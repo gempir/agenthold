@@ -40,14 +40,6 @@ type SlashCommand struct {
 	InputHint   string `json:"inputHint,omitempty"`
 }
 
-// ContextUsage tracks the latest context window occupancy and cost reported
-// for a session.
-type ContextUsage struct {
-	UsedTokens int64   `json:"usedTokens"`
-	MaxTokens  int64   `json:"maxTokens,omitempty"`
-	CostUSD    float64 `json:"costUsd,omitempty"`
-}
-
 // HarnessResolver resolves built-in and user-configured ACP Store / local ACP
 // harnesses, installing Registry agents on demand inside the sandbox.
 type HarnessResolver interface {

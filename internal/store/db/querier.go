@@ -61,7 +61,6 @@ type Querier interface {
 	CreateSkill(ctx context.Context, arg CreateSkillParams) error
 	CreateSlackLinkCode(ctx context.Context, arg CreateSlackLinkCodeParams) error
 	CreateSlackThread(ctx context.Context, arg CreateSlackThreadParams) error
-	CreateUsageRecord(ctx context.Context, arg CreateUsageRecordParams) error
 	CreateUser(ctx context.Context, arg CreateUserParams) error
 	CreateWebhook(ctx context.Context, arg CreateWebhookParams) error
 	CreateWorkflow(ctx context.Context, arg CreateWorkflowParams) error
@@ -80,7 +79,6 @@ type Querier interface {
 	DeleteGitCredential(ctx context.Context, arg DeleteGitCredentialParams) (int64, error)
 	DeleteImage(ctx context.Context, id string) error
 	DeleteMCPServer(ctx context.Context, id string) error
-	DeleteModelPrice(ctx context.Context, model string) (int64, error)
 	DeleteNode(ctx context.Context, id string) error
 	DeleteOldReleasedExposureNames(ctx context.Context, releasedAt int64) error
 	DeleteOrgProviderLogin(ctx context.Context, provider string) (int64, error)
@@ -138,7 +136,6 @@ type Querier interface {
 	GetImageByName(ctx context.Context, name string) (Image, error)
 	GetMCPServer(ctx context.Context, id string) (McpServer, error)
 	GetModelCatalog(ctx context.Context, agentID string) (AgentModelCatalog, error)
-	GetModelPrice(ctx context.Context, model string) (ModelPrice, error)
 	GetNode(ctx context.Context, id string) (Node, error)
 	GetNodeByFingerprint(ctx context.Context, certFingerprint string) (Node, error)
 	GetOrgProviderLogin(ctx context.Context, provider string) (OrgProviderLogin, error)
@@ -215,7 +212,6 @@ type Querier interface {
 	ListImageBuilds(ctx context.Context, imageID string) ([]ImageBuild, error)
 	ListImageBuildsByRev(ctx context.Context, arg ListImageBuildsByRevParams) ([]ImageBuild, error)
 	ListImages(ctx context.Context) ([]Image, error)
-	ListModelPrices(ctx context.Context) ([]ModelPrice, error)
 	ListNodeSandboxes(ctx context.Context, nodeID string) ([]Sandbox, error)
 	ListNodes(ctx context.Context) ([]Node, error)
 	ListOrgProviderLogins(ctx context.Context) ([]OrgProviderLogin, error)
@@ -244,7 +240,6 @@ type Querier interface {
 	ListSlackThreads(ctx context.Context) ([]SlackThread, error)
 	ListSlackThreadsOfSession(ctx context.Context, sessionID string) ([]SlackThread, error)
 	ListUnfinishedSessions(ctx context.Context) ([]string, error)
-	ListUsageRecordsSince(ctx context.Context, createdAt int64) ([]UsageRecord, error)
 	ListUserAgents(ctx context.Context, userID string) ([]ListUserAgentsRow, error)
 	ListUserAudit(ctx context.Context, userID string) ([]AuditLog, error)
 	ListUserMCPServers(ctx context.Context, ownerID string) ([]McpServer, error)
@@ -255,7 +250,6 @@ type Querier interface {
 	ListUserSkills(ctx context.Context, ownerID string) ([]Skill, error)
 	ListUserSlackUsers(ctx context.Context, userID string) ([]SlackUser, error)
 	ListUserToolPreferences(ctx context.Context, userID string) ([]UserToolPreference, error)
-	ListUserUsageRecordsSince(ctx context.Context, arg ListUserUsageRecordsSinceParams) ([]UsageRecord, error)
 	ListUserWorkflowRuns(ctx context.Context, arg ListUserWorkflowRunsParams) ([]WorkflowRun, error)
 	ListUserWorkflowRunsByStatus(ctx context.Context, arg ListUserWorkflowRunsByStatusParams) ([]WorkflowRun, error)
 	ListUserWorkflows(ctx context.Context, ownerID string) ([]Workflow, error)
@@ -374,7 +368,6 @@ type Querier interface {
 	UpdateWorkflowStep(ctx context.Context, arg UpdateWorkflowStepParams) error
 	UpsertLocalNode(ctx context.Context, arg UpsertLocalNodeParams) error
 	UpsertModelCatalog(ctx context.Context, arg UpsertModelCatalogParams) error
-	UpsertModelPrice(ctx context.Context, arg UpsertModelPriceParams) error
 	UpsertOrgProviderLogin(ctx context.Context, arg UpsertOrgProviderLoginParams) error
 	UpsertPushSubscription(ctx context.Context, arg UpsertPushSubscriptionParams) error
 	UpsertService(ctx context.Context, arg UpsertServiceParams) error

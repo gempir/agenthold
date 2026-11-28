@@ -7,67 +7,6 @@ import (
 	"github.com/gempir/agenthold/internal/store/db"
 )
 
-func TestUsageRecordsAndModelPrices(t *testing.T) {
-	s, err := Open(t.Context(), ":memory:")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.Close()
-	ctx := t.Context()
-
-	for _, id := range []string{"u1", "u2"} {
-		if err := s.CreateUser(ctx, db.CreateUserParams{
-			ID: id, Name: id, Email: id + "@example.com", CreatedAt: 100, UpdatedAt: 100,
-		}); err != nil {
-			t.Fatal(err)
-		}
-	}
-
-	recs := []db.CreateUsageRecordParams{
-		{ID: "usg_1", UserID: "u1", AgentID: "ag_1", SessionID: "ses_1", Harness: "claude-code", Model: "claude-sonnet-4-6", InputTokens: 1000, OutputTokens: 500, CacheReadTokens: 200, CacheWriteTokens: 100, CostUsd: 0.012, CreatedAt: 1000},
-		{ID: "usg_2", UserID: "u1", AgentID: "ag_1", SessionID: "ses_1", Harness: "codex", Model: "gpt-5.3-codex", InputTokens: 2000, OutputTokens: 1000, CostUsd: 0.02, CreatedAt: 2000},
-		{ID: "usg_3", UserID: "u2", AgentID: "ag_2", SessionID: "ses_2", Harness: "antigravity", Model: "gemini-2.5-pro", InputTokens: 500, OutputTokens: 300, CostUsd: 0.004, CreatedAt: 3000},
-	}
-	for _, r := range recs {
-		if err := s.CreateUsageRecord(ctx, r); err != nil {
-			t.Fatalf("create usage %s: %v", r.ID, err)
-		}
-	}
-
-	all, err := s.ListUsageRecordsSince(ctx, 1500)
-	if err != nil || len(all) != 2 {
-		t.Fatalf("ListUsageRecordsSince(1500) = %d, %v; want 2", len(all), err)
-	}
-	u1, err := s.ListUserUsageRecordsSince(ctx, db.ListUserUsageRecordsSinceParams{UserID: "u1", CreatedAt: 500})
-	if err != nil || len(u1) != 2 {
-		t.Fatalf("ListUserUsageRecordsSince(u1) = %d, %v; want 2", len(u1), err)
-	}
-
-	// Custom model prices upsert, get, list, delete.
-	if err := s.UpsertModelPrice(ctx, db.UpsertModelPriceParams{
-		Model: "my-custom-model", InputPerM: 1.5, OutputPerM: 6.0, CacheReadPerM: 0.15, UpdatedAt: 100,
-	}); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.UpsertModelPrice(ctx, db.UpsertModelPriceParams{
-		Model: "my-custom-model", InputPerM: 2.0, OutputPerM: 8.0, CacheReadPerM: 0.2, UpdatedAt: 200,
-	}); err != nil {
-		t.Fatal(err)
-	}
-	p, err := s.GetModelPrice(ctx, "my-custom-model")
-	if err != nil || p.InputPerM != 2.0 || p.OutputPerM != 8.0 || p.UpdatedAt != 200 {
-		t.Fatalf("GetModelPrice = %+v, %v", p, err)
-	}
-	prices, err := s.ListModelPrices(ctx)
-	if err != nil || len(prices) != 1 {
-		t.Fatalf("ListModelPrices = %d, %v", len(prices), err)
-	}
-	n, err := s.DeleteModelPrice(ctx, "my-custom-model")
-	if err != nil || n != 1 {
-		t.Fatalf("DeleteModelPrice = %d, %v", n, err)
-	}
-}
-
 func TestWorkflowsRunsAndStepsPersistence(t *testing.T) {
 	s, err := Open(t.Context(), ":memory:")
 	if err != nil {

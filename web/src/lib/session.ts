@@ -161,8 +161,6 @@ export type ChatItem =
 export interface ContextUsage {
   used: number;
   size: number;
-  costAmount?: number;
-  costCurrency?: string;
 }
 
 export interface ChatState {
@@ -424,22 +422,7 @@ function applyUpdate(s: ChatState, seq: number, u: Obj): ChatState {
     case 'usage_update': {
       const used = typeof u.used === 'number' ? u.used : (s.usage?.used ?? 0);
       const size = typeof u.size === 'number' ? u.size : (s.usage?.size ?? 0);
-      const cost = isObj(u.cost) ? u.cost : undefined;
-      return {
-        ...s,
-        usage: {
-          used,
-          size,
-          costAmount:
-            typeof cost?.amount === 'number'
-              ? cost.amount
-              : s.usage?.costAmount,
-          costCurrency:
-            typeof cost?.currency === 'string'
-              ? cost.currency
-              : s.usage?.costCurrency,
-        },
-      };
+      return { ...s, usage: { used, size } };
     }
     default:
       return s;

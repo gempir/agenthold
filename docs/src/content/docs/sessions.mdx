@@ -10,7 +10,7 @@ the ACP Store) runs inside each sandbox over stdio:
 - **Codex** runs natively via `codex app-server -c thread_unload_delay_secs=0 -c approval_policy="never" -c sandbox_mode="danger-full-access"` (JSON-RPC 2.0 over stdio, including native `thread/inject_items` for context handoff).
 - **Antigravity (`agy`)** runs via `agy acp --disable-telemetry --dangerously-skip-permissions`, **OpenCode** runs via `opencode acp` with `permission: "allow"`, and **ACP Store** / **local ACP** agents speak the [Agent Client Protocol](https://agentclientprotocol.com) (ACP) on stdio.
 
-All harnesses normalize into the same session event log, model picker, and token usage updates.
+All harnesses normalize into the same session event log, model picker, and context window updates.
 
 A conversation with an agent is a **thread**. In the API, the database and the event log a thread is a
 **session** (`/api/v1/sessions/...`), so the rest of this page uses both words for the same thing.

@@ -59,7 +59,6 @@ import (
 	"github.com/gempir/agenthold/internal/tools"
 	"github.com/gempir/agenthold/internal/trigger"
 	"github.com/gempir/agenthold/internal/tunnel"
-	"github.com/gempir/agenthold/internal/usage"
 	"github.com/gempir/agenthold/internal/workflows"
 )
 
@@ -94,7 +93,6 @@ type env struct {
 	apps      *apps.Manager
 	images    *images.Manager
 	acpStore  *acpstore.Catalog
-	usage     *usage.Service
 	workflows *workflows.Engine
 
 	// api, auth and box are the in-process API and its services (the Slack
@@ -293,21 +291,6 @@ func newEnvWith(t *testing.T, configure func(*config.Config)) *env {
 		}
 	}()
 	e.clock = &clock{t: time.Now()}
-	e.usage = &usage.Service{Store: st, Now: e.clock.Now}
-	e.sessions.SetUsageRecorder(func(rctx context.Context, u session.TurnUsage) {
-		_ = e.usage.Record(rctx, usage.RecordInput{
-			UserID:           u.UserID,
-			AgentID:          u.AgentID,
-			SessionID:        u.SessionID,
-			Harness:          u.Harness,
-			Model:            u.Model,
-			InputTokens:      u.InputTokens,
-			OutputTokens:     u.OutputTokens,
-			CacheReadTokens:  u.CacheReadTokens,
-			CacheWriteTokens: u.CacheWriteTokens,
-			ReportedCostUSD:  u.CostUSD,
-		})
-	})
 	e.tracker = idle.NewTracker()
 	e.tracker.SetClock(e.clock.Now)
 	e.sessions.OnActivity(e.tracker.Touch)
@@ -333,7 +316,7 @@ func newEnvWith(t *testing.T, configure func(*config.Config)) *env {
 		Triggers: &trigger.Runner{Store: st, Sessions: e.sessions, Audit: &audit.Log{Store: st}}, Logins: e.logins, Git: e.git, Projects: e.projects,
 		PullRequests: e.prs,
 		Preview:      e.preview, Identity: e.identity, Apps: e.apps, Images: e.images, Activity: e.activity, UserMaxAgents: cfg.Auth.UserMaxAgents,
-		Org: cfg.Org, ACPStore: e.acpStore, Harnesses: resolver, Usage: e.usage, Now: e.clock.Now,
+		Org: cfg.Org, ACPStore: e.acpStore, Harnesses: resolver, Now: e.clock.Now,
 	})
 	e.api, e.auth, e.box = a, authSvc, box
 	e.sessions.SetWaker(a.Wake)

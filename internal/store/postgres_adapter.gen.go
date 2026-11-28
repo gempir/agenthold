@@ -258,10 +258,6 @@ func (p postgresQueries) CreateSlackThread(ctx context.Context, arg db.CreateSla
 	return p.q.CreateSlackThread(ctx, postgres.CreateSlackThreadParams(arg))
 }
 
-func (p postgresQueries) CreateUsageRecord(ctx context.Context, arg db.CreateUsageRecordParams) error {
-	return p.q.CreateUsageRecord(ctx, postgres.CreateUsageRecordParams(arg))
-}
-
 func (p postgresQueries) CreateUser(ctx context.Context, arg db.CreateUserParams) error {
 	return p.q.CreateUser(ctx, postgres.CreateUserParams(arg))
 }
@@ -336,11 +332,6 @@ func (p postgresQueries) DeleteImage(ctx context.Context, id string) error {
 
 func (p postgresQueries) DeleteMCPServer(ctx context.Context, id string) error {
 	return p.q.DeleteMCPServer(ctx, id)
-}
-
-func (p postgresQueries) DeleteModelPrice(ctx context.Context, model string) (int64, error) {
-	value, err := p.q.DeleteModelPrice(ctx, model)
-	return value, err
 }
 
 func (p postgresQueries) DeleteNode(ctx context.Context, id string) error {
@@ -611,11 +602,6 @@ func (p postgresQueries) GetMCPServer(ctx context.Context, id string) (db.McpSer
 func (p postgresQueries) GetModelCatalog(ctx context.Context, agentID string) (db.AgentModelCatalog, error) {
 	value, err := p.q.GetModelCatalog(ctx, agentID)
 	return db.AgentModelCatalog(value), err
-}
-
-func (p postgresQueries) GetModelPrice(ctx context.Context, model string) (db.ModelPrice, error) {
-	value, err := p.q.GetModelPrice(ctx, model)
-	return db.ModelPrice(value), err
 }
 
 func (p postgresQueries) GetNode(ctx context.Context, id string) (db.Node, error) {
@@ -1185,18 +1171,6 @@ func (p postgresQueries) ListImages(ctx context.Context) ([]db.Image, error) {
 	return result, nil
 }
 
-func (p postgresQueries) ListModelPrices(ctx context.Context) ([]db.ModelPrice, error) {
-	value, err := p.q.ListModelPrices(ctx)
-	if err != nil {
-		return nil, err
-	}
-	result := make([]db.ModelPrice, 0, len(value))
-	for _, row := range value {
-		result = append(result, db.ModelPrice(row))
-	}
-	return result, nil
-}
-
 func (p postgresQueries) ListNodeSandboxes(ctx context.Context, nodeID string) ([]db.Sandbox, error) {
 	value, err := p.q.ListNodeSandboxes(ctx, nodeID)
 	if err != nil {
@@ -1533,18 +1507,6 @@ func (p postgresQueries) ListUnfinishedSessions(ctx context.Context) ([]string, 
 	return result, nil
 }
 
-func (p postgresQueries) ListUsageRecordsSince(ctx context.Context, createdAt int64) ([]db.UsageRecord, error) {
-	value, err := p.q.ListUsageRecordsSince(ctx, createdAt)
-	if err != nil {
-		return nil, err
-	}
-	result := make([]db.UsageRecord, 0, len(value))
-	for _, row := range value {
-		result = append(result, db.UsageRecord(row))
-	}
-	return result, nil
-}
-
 func (p postgresQueries) ListUserAgents(ctx context.Context, userID string) ([]db.ListUserAgentsRow, error) {
 	value, err := p.q.ListUserAgents(ctx, userID)
 	if err != nil {
@@ -1661,18 +1623,6 @@ func (p postgresQueries) ListUserToolPreferences(ctx context.Context, userID str
 	result := make([]db.UserToolPreference, 0, len(value))
 	for _, row := range value {
 		result = append(result, db.UserToolPreference(row))
-	}
-	return result, nil
-}
-
-func (p postgresQueries) ListUserUsageRecordsSince(ctx context.Context, arg db.ListUserUsageRecordsSinceParams) ([]db.UsageRecord, error) {
-	value, err := p.q.ListUserUsageRecordsSince(ctx, postgres.ListUserUsageRecordsSinceParams(arg))
-	if err != nil {
-		return nil, err
-	}
-	result := make([]db.UsageRecord, 0, len(value))
-	for _, row := range value {
-		result = append(result, db.UsageRecord(row))
 	}
 	return result, nil
 }
@@ -2256,10 +2206,6 @@ func (p postgresQueries) UpsertLocalNode(ctx context.Context, arg db.UpsertLocal
 
 func (p postgresQueries) UpsertModelCatalog(ctx context.Context, arg db.UpsertModelCatalogParams) error {
 	return p.q.UpsertModelCatalog(ctx, postgres.UpsertModelCatalogParams(arg))
-}
-
-func (p postgresQueries) UpsertModelPrice(ctx context.Context, arg db.UpsertModelPriceParams) error {
-	return p.q.UpsertModelPrice(ctx, postgres.UpsertModelPriceParams(arg))
 }
 
 func (p postgresQueries) UpsertOrgProviderLogin(ctx context.Context, arg db.UpsertOrgProviderLoginParams) error {

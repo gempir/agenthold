@@ -16,7 +16,7 @@ Update checkboxes as each milestone merges cleanly to `main` with `make test` an
 - `00020_org_tools.sql` — Organization tools/MCP catalog, org skills, org shared provider logins, per-user/project overrides
 - `00021_thread_sharing.sql` — Thread-level shares, guest links & approval queue, collaborative review comments, Web Push subscriptions
 - `00022_pull_requests.sql` — Linked PRs per thread, PR watching state
-- `00023_usage_and_workflows.sql` — Per-turn token/cost usage records, durable multi-stage workflows & approval asks
+- `00023_usage_and_workflows.sql` — Durable multi-stage workflows & approval asks
 
 ---
 
@@ -41,7 +41,7 @@ Update checkboxes as each milestone merges cleanly to `main` with `make test` an
   - General file attachments (upload to workspace) + 32 KiB+ large paste → file chip.
   - `ArrowUp` sent-prompt recall, `Cmd+S` prompt stash, `Shift`-click multi-model parallel launch, `Cmd/Ctrl+Enter` background start.
 - [x] **1E. Sidebar Redesign, Command Palette (`Cmd+K`) & Clutter Pruning (`00019_prune_tasks.sql`)**
-  - Sidebar: **Pinned**, **Active**, **Working** (collapsible running threads), **Snoozed**, **Settled**, optional **Group by project** toggle, Undo toast (`Cmd+Z`), and T3-style bottom-left utility dock (Settings, PRs, Automations, Usage).
+  - Sidebar: **Pinned**, **Active**, **Working** (collapsible running threads), **Snoozed**, **Settled**, optional **Group by project** toggle, Undo toast (`Cmd+Z`), and T3-style bottom-left utility dock (Settings, PRs, Automations).
   - Global Command Palette (`Cmd/Ctrl+K`) searching threads (titles, branches, message text via backend search endpoint), projects, scripts, settings, and actions.
   - Prune clutter: remove built-in `ProjectTask` mini-tracker (`00019_prune_tasks.sql`, API, tools, UI); remove duplicated workspace tabs (`Files`, `Git`, `Terminal`, `Preview`) from `AgentSettingsPage`; promote Projects out of Settings to first-class navigation; replace manual `GitTab` worktree ceremony with clean in-thread project/branch/worktree controls.
 
@@ -80,6 +80,5 @@ Update checkboxes as each milestone merges cleanly to `main` with `make test` an
 - [x] **4B. Inline Visual Replies (`html_render`) & MCP Apps**
   - `html_render` platform MCP tool storing sanitized/sandboxed self-contained HTML visuals (charts, diagrams, mockups) rendered inline in `ChatView` with theme adaptation and fullscreen view.
   - Support interactive MCP App UIs rendered below tool calls with safety confirmation for non-read-only tool actions.
-- [x] **4C. Usage & Quota Analytics Dashboard + Durable Multi-Stage Workflows (`00023_usage_and_workflows.sql`)**
-  - Persist per-turn token & estimated cost records; build **Usage** view (Cost / Tokens / Models / Users / 24h-7d-30d-90d filters, org-wide admin breakdown, custom model pricing).
+- [x] **4C. Durable Multi-Stage Workflows (`00023_usage_and_workflows.sql`)**
   - Always-on durable **Workflows** engine: multi-step pipelines (agent steps, shell/code steps, human approval `ask` cards, schedules, webhooks, concurrency limits) with a live **Workflows** dashboard ("Needs you" / "Running" / "All").

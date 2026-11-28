@@ -9,72 +9,7 @@ import (
 	"time"
 
 	"github.com/gempir/agenthold/internal/api/gen"
-	"github.com/gempir/agenthold/internal/config"
-	"github.com/gempir/agenthold/internal/usage"
 )
-
-func TestUsageEndpointsAndAdminPricing(t *testing.T) {
-	e := newEnvWith(t, func(c *config.Config) {
-		c.Auth.Admins = []string{"alice@example.com"}
-	})
-	admin := e.login("alice-sub", "Alice", "alice@example.com")
-	regular := e.login("bob-sub", "Bob", "bob@example.com")
-
-	adminUser := admin.me()
-	bobUser := regular.me()
-
-	// Record usage for both users.
-	if err := e.usage.Record(t.Context(), usage.RecordInput{
-		UserID: adminUser.Id, AgentID: "ag_a", SessionID: "s_a", Harness: "claude-code", Model: "claude-sonnet-4-6",
-		InputTokens: 1_000_000, OutputTokens: 200_000, CacheReadTokens: 100_000,
-	}); err != nil {
-		t.Fatal(err)
-	}
-	if err := e.usage.Record(t.Context(), usage.RecordInput{
-		UserID: bobUser.Id, AgentID: "ag_b", SessionID: "s_b", Harness: "codex", Model: "gpt-5.3-codex",
-		InputTokens: 500_000, OutputTokens: 100_000,
-	}); err != nil {
-		t.Fatal(err)
-	}
-
-	// Regular user can view own usage, but gets 403 for org scope and PUT /usage/prices.
-	var bobSum gen.UsageSummary
-	expect(t, "bob usage summary", regular.do("GET", "/usage/summary?range=7d&scope=me", nil, &bobSum), 200)
-	if bobSum.Totals.TurnCount != 1 || len(bobSum.ByUser) != 0 {
-		t.Fatalf("bob summary = %+v", bobSum)
-	}
-
-	expect(t, "bob org scope", regular.do("GET", "/usage/summary?scope=org", nil, nil), 403)
-	expect(t, "bob put price", regular.do("PUT", "/usage/prices", map[string]any{"model": "foo", "inputPerM": 1, "outputPerM": 2}, nil), 403)
-
-	// Admin views org scope with per-user breakdown.
-	var orgSum gen.UsageSummary
-	expect(t, "admin org summary", admin.do("GET", "/usage/summary?range=30d&scope=org", nil, &orgSum), 200)
-	if orgSum.Totals.TurnCount != 2 || len(orgSum.ByUser) != 2 || len(orgSum.Series) != 30 {
-		t.Fatalf("org summary turns=%d users=%d series=%d", orgSum.Totals.TurnCount, len(orgSum.ByUser), len(orgSum.Series))
-	}
-
-	// Admin sets custom model price and sees it reflected in GET /usage/prices and summary.
-	var updated gen.UsageModelPrice
-	expect(t, "admin put price", admin.do("PUT", "/usage/prices", map[string]any{
-		"model": "claude-sonnet-4-6", "inputPerM": 10.0, "outputPerM": 50.0, "cacheReadPerM": 1.0,
-	}, &updated), 200)
-	if !updated.Custom || updated.InputPerM != 10.0 {
-		t.Fatalf("updated price = %+v", updated)
-	}
-
-	var prices []gen.UsageModelPrice
-	expect(t, "list usage prices", admin.do("GET", "/usage/prices", nil, &prices), 200)
-	foundCustom := false
-	for _, p := range prices {
-		if p.Model == "claude-sonnet-4-6" && p.Custom && p.InputPerM == 10.0 {
-			foundCustom = true
-		}
-	}
-	if !foundCustom {
-		t.Fatal("custom price not present in GET /usage/prices")
-	}
-}
 
 func TestWorkflowsAPIAndWebhookLifecycle(t *testing.T) {
 	e := newEnv(t)

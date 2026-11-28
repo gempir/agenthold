@@ -15,7 +15,6 @@ import {
   ChevronRight,
   FolderGit2,
   Workflow,
-  ChartNoAxesColumn,
   GitBranch,
   Layers,
   Loader2,
@@ -1012,7 +1011,6 @@ function Footer({
   const user = me.data?.user;
   const inSettings = pathname.startsWith('/settings');
   const inWorkflows = pathname.startsWith('/workflows');
-  const inUsage = pathname.startsWith('/usage');
 
   return (
     <div className="@container shrink-0 px-2.5 py-2">
@@ -1142,20 +1140,6 @@ function Footer({
             )}
           >
             <Workflow className="size-3.5" aria-hidden />
-          </Link>
-          <Link
-            to="/usage"
-            aria-label="Usage"
-            title="Usage"
-            aria-current={inUsage ? 'page' : undefined}
-            className={cn(
-              'flex size-7 items-center justify-center rounded-lg transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
-              inUsage
-                ? 'bg-accent text-foreground'
-                : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground',
-            )}
-          >
-            <ChartNoAxesColumn className="size-3.5" aria-hidden />
           </Link>
           <button
             type="button"

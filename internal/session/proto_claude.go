@@ -79,8 +79,6 @@ type claudeControlResponse struct {
 
 type claudeTurnOutcome struct {
 	stopReason acp.StopReason
-	usage      *acp.Usage
-	costUSD    float64
 	err        error
 }
 
@@ -539,11 +537,7 @@ func (p *claudeProtoClient) Prompt(ctx context.Context, sessionID, text string, 
 		if out.err != nil {
 			return acp.PromptResponse{}, out.err
 		}
-		resp := acp.PromptResponse{StopReason: out.stopReason, Usage: out.usage}
-		if out.costUSD > 0 {
-			resp.Meta = map[string]any{"costUsd": out.costUSD}
-		}
-		return resp, nil
+		return acp.PromptResponse{StopReason: out.stopReason}, nil
 	case <-ctx.Done():
 		return acp.PromptResponse{}, ctx.Err()
 	case <-cp.done:
@@ -670,7 +664,6 @@ func (cp *claudeProc) handleLine(line []byte) {
 		IsError   bool            `json:"is_error"`
 		Result    string          `json:"result"`
 		Errors    []string        `json:"errors"`
-		TotalCost float64         `json:"total_cost_usd"`
 		Usage     *struct {
 			InputTokens              int64 `json:"input_tokens"`
 			CacheCreationInputTokens int64 `json:"cache_creation_input_tokens"`
@@ -722,7 +715,7 @@ func (cp *claudeProc) handleLine(line []byte) {
 	case "user":
 		cp.handleToolResultMessage(env.Message)
 	case "result":
-		// Emit context window / cost usage update before ending the turn.
+		// Emit context window update before ending the turn.
 		if env.Usage != nil {
 			used := env.Usage.InputTokens + env.Usage.CacheCreationInputTokens + env.Usage.CacheReadInputTokens + env.Usage.OutputTokens
 			var maxWin int64
@@ -736,26 +729,10 @@ func (cp *claudeProc) handleLine(line []byte) {
 					"sessionUpdate": "usage_update",
 					"used":          used,
 					"size":          maxWin,
-					"cost":          map[string]any{"amount": env.TotalCost, "currency": "USD"},
 				})
 			}
 		}
 		var out claudeTurnOutcome
-		if env.Usage != nil {
-			cacheRead := int(env.Usage.CacheReadInputTokens)
-			cacheWrite := int(env.Usage.CacheCreationInputTokens)
-			total := int(env.Usage.InputTokens + env.Usage.OutputTokens + env.Usage.CacheReadInputTokens + env.Usage.CacheCreationInputTokens)
-			if total > 0 || env.TotalCost > 0 {
-				out.usage = &acp.Usage{
-					InputTokens:       int(env.Usage.InputTokens),
-					OutputTokens:      int(env.Usage.OutputTokens),
-					CachedReadTokens:  &cacheRead,
-					CachedWriteTokens: &cacheWrite,
-					TotalTokens:       total,
-				}
-				out.costUSD = env.TotalCost
-			}
-		}
 		switch {
 		case env.IsError || env.Subtype == "error_during_execution":
 			msg := env.Result

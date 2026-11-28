@@ -67,7 +67,6 @@ type harnessConn struct {
 	active   map[string]bool            // native sessions known to this process
 	config   map[string][]ConfigOption  // native session id -> its current config options
 	commands map[string][]SlashCommand  // native session id -> advertised slash commands
-	usage    map[string]ContextUsage    // native session id -> latest context usage
 	warned   map[string]map[string]bool // native session id -> notices already given
 	defaults map[string]string          // config option values of the first fresh session (nil: none yet)
 	gaveUp   map[string]bool            // "option=value" the harness refused or did not answer
@@ -86,7 +85,7 @@ func newHarnessConn(m *Manager, agentID string, ad *harness.Adapter, ts *tunnel.
 		m: m, agentID: agentID, adapter: ad, name: ad.Name, ts: ts,
 		sessions: map[string]string{}, active: map[string]bool{}, done: make(chan struct{}),
 		config: map[string][]ConfigOption{}, commands: map[string][]SlashCommand{},
-		usage: map[string]ContextUsage{}, warned: map[string]map[string]bool{}, gaveUp: map[string]bool{},
+		warned: map[string]map[string]bool{}, gaveUp: map[string]bool{},
 	}
 	c.alive()
 	return c
@@ -596,27 +595,6 @@ func (c *harnessConn) setCommands(acpID string, cmds []SlashCommand) {
 	c.mu.Unlock()
 }
 
-func (c *harnessConn) noteUsage(acpID string, u ContextUsage) {
-	c.mu.Lock()
-	c.usage[acpID] = u
-	c.mu.Unlock()
-}
-
-func (c *harnessConn) usageOf(acpID string) ContextUsage {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return c.usage[acpID]
-}
-
-func (c *harnessConn) currentModel(acpID string) string {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if mo, ok := modelOption(c.config[acpID]); ok && mo.Current != "" {
-		return mo.Current
-	}
-	return c.startModel
-}
-
 // emitRawUpdate appends a normalized ACP-shaped SessionUpdate JSON payload from
 // a native protocol driver (Codex App Server or Claude stream-json).
 func (c *harnessConn) emitRawUpdate(nativeID string, raw json.RawMessage) {
@@ -628,16 +606,11 @@ func (c *harnessConn) emitRawUpdate(nativeID string, raw json.RawMessage) {
 	if at := c.promptAt.Swap(0); at != 0 {
 		c.m.lg.Info("harness: first update of the turn", "agent", c.agentID, "session", sessionID, "took", time.Since(time.Unix(0, at)))
 	}
-	// Track usage & file locations if present.
+	// Track file locations and tool inputs.
 	var meta struct {
-		SessionUpdate string `json:"sessionUpdate"`
-		Used          int64  `json:"used"`
-		Size          int64  `json:"size"`
-		Cost          *struct {
-			Amount float64 `json:"amount"`
-		} `json:"cost"`
-		Locations []acp.ToolCallLocation `json:"locations"`
-		RawInput  json.RawMessage        `json:"rawInput"`
+		SessionUpdate string                 `json:"sessionUpdate"`
+		Locations     []acp.ToolCallLocation `json:"locations"`
+		RawInput      json.RawMessage        `json:"rawInput"`
 	}
 	if json.Unmarshal(raw, &meta) == nil {
 		if len(meta.Locations) > 0 {
@@ -645,13 +618,6 @@ func (c *harnessConn) emitRawUpdate(nativeID string, raw json.RawMessage) {
 		}
 		if strings.HasPrefix(meta.SessionUpdate, "tool_call") {
 			c.m.noteToolInput(sessionID, meta.RawInput)
-		}
-		if meta.SessionUpdate == "usage_update" && meta.Used > 0 {
-			u := ContextUsage{UsedTokens: meta.Used, MaxTokens: meta.Size}
-			if meta.Cost != nil {
-				u.CostUSD = meta.Cost.Amount
-			}
-			c.noteUsage(nativeID, u)
 		}
 	}
 	_ = c.m.log.append(context.WithoutCancel(c.m.ctx), sessionID, EventUpdate, "", raw)
@@ -681,13 +647,6 @@ func (c *harnessConn) SessionUpdate(ctx context.Context, n acp.SessionNotificati
 		}
 		c.setCommands(string(n.SessionId), cmds)
 	}
-	if u := n.Update.UsageUpdate; u != nil {
-		cu := ContextUsage{UsedTokens: int64(u.Used), MaxTokens: int64(u.Size)}
-		if u.Cost != nil {
-			cu.CostUSD = u.Cost.Amount
-		}
-		c.noteUsage(string(n.SessionId), cu)
-	}
 	sessionID, ok := c.sessionFor(n.SessionId)
 	if !ok {
 		return nil
@@ -706,6 +665,11 @@ func (c *harnessConn) SessionUpdate(ctx context.Context, n acp.SessionNotificati
 			c.m.noteLocations(sessionID, tc.Locations)
 		}
 		c.m.noteToolInputValue(sessionID, tc.RawInput)
+	}
+	if u := n.Update.UsageUpdate; u != nil && u.Cost != nil {
+		contextUpdate := *u
+		contextUpdate.Cost = nil
+		n.Update.UsageUpdate = &contextUpdate
 	}
 	raw, err := json.Marshal(n.Update)
 	if err != nil {

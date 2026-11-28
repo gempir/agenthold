@@ -37,7 +37,6 @@ import { ProvidersPage } from '@/pages/ProvidersPage';
 import { SlackLinkPage } from '@/pages/SlackLinkPage';
 import { SlackPage } from '@/pages/SlackPage';
 import { ThreadsSettingsPage } from '@/pages/ThreadsSettingsPage';
-import { UsagePage } from '@/pages/UsagePage';
 import { WorkflowsPage } from '@/pages/WorkflowsPage';
 import { AgentsSettingsPage, SecretsSettingsPage } from '@/pages/LibraryPages';
 
@@ -315,12 +314,6 @@ const toolsRoute = createRoute({
   component: () => <IntegrationsPage tab="advanced" />,
 });
 
-const usageRoute = createRoute({
-  getParentRoute: () => appRoute,
-  path: '/usage',
-  component: UsagePage,
-});
-
 const workflowsRoute = createRoute({
   getParentRoute: () => appRoute,
   path: '/workflows',
@@ -339,7 +332,6 @@ const routeTree = rootRoute.addChildren([
     projectsRedirectRoute,
     projectRoute,
     pullsRedirectRoute,
-    usageRoute,
     workflowsRoute,
     overviewRedirectRoute,
     slackLinkRoute,

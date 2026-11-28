@@ -84,6 +84,10 @@ cat > "$work/bin/curl" <<'MOCK'
 url=""; out=""
 while (($#)); do case "$1" in -o) out="$2"; shift 2;; https://*|http://*) url="$1"; shift;; *) shift;; esac; done
 case "$url" in
+ https://controller.test/api/v1/version)
+  printf '{"version":"%s"}\n' "$MOCK_CONTROLLER_VERSION";;
+ https://controller.test/healthz)
+  [[ "${MOCK_MODE:-}" != controller_unhealthy ]];;
  */healthz) exit 0;;
  */api/v1/version)
   active="$(basename "$(readlink -f "$AGENTHOLD_DEPLOY_ROOT/current")")"
@@ -231,6 +235,20 @@ reset
 AGENTHOLD_DEPLOY_MODE=node AGENTHOLD_DEPLOY_HEALTH=http://127.0.0.1:1 run success || fail 'node deploy'
 deployed
 [[ "$(wc -l < "$work/restarts")" == 1 ]] || fail 'node restart count'
+# A prepared edge release cannot switch until the controller is healthy and
+# serving that version, even when the store's latest channel points elsewhere.
+reset
+AGENTHOLD_DEPLOY_MODE=node AGENTHOLD_DEPLOY_CONTROLLER=https://controller.test \
+  MOCK_CONTROLLER_VERSION="sha-$old" run success || fail 'controller version gate'
+unchanged 'controller behind'
+AGENTHOLD_DEPLOY_MODE=node AGENTHOLD_DEPLOY_CONTROLLER=https://controller.test \
+  MOCK_CONTROLLER_VERSION="$v" run controller_unhealthy || fail 'controller health gate'
+unchanged 'controller unhealthy'
+cp "$work/src/channel.json" "$work/src/$v/channel.json"
+jq --arg old "$old" '.version = ("sha-" + $old)' "$work/src/$v/channel.json" > "$work/src/channel.json"
+AGENTHOLD_DEPLOY_MODE=node AGENTHOLD_DEPLOY_CONTROLLER=https://controller.test \
+  MOCK_CONTROLLER_VERSION="$v" run success || fail 'prepared version deploy'
+deployed
 for mode in healthfail unreachable; do
   reset
   if AGENTHOLD_DEPLOY_MODE=node run "$mode"; then fail "node $mode unexpectedly succeeded"; fi

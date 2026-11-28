@@ -14,6 +14,7 @@
 #   host_mount=/Users/gempir/dev/agenthold  also require free space on this mount (empty: skip)
 #   mode=node                               an edge node (agenthold node): deploy agenthold-node.service
 #                                           and judge its health by its journal (default: controller)
+#   controller=https://demo.agenthold.dev    activate only the healthy controller version (node mode)
 #
 # A source is a directory tree shaped like /dl/: channel.json (format 3) names a release version
 # (a semver tag like v0.1.0, or sha-<commit> for a main build), the sha256 of its binary, runtime
@@ -43,6 +44,10 @@ SOURCE="${SOURCE:-/srv/agenthold/releases}"
 HOST_MOUNT="${AGENTHOLD_DEPLOY_HOST_MOUNT-$(conf host_mount)}"
 MODE="${AGENTHOLD_DEPLOY_MODE:-$(conf mode)}"
 MODE="${MODE:-controller}"
+CONTROLLER="${AGENTHOLD_DEPLOY_CONTROLLER:-$(conf controller)}"
+CONTROLLER="${CONTROLLER%/}"
+[[ -z "$CONTROLLER" || ( "$MODE" == node && "$CONTROLLER" =~ ^https://[A-Za-z0-9.-]+(:[0-9]+)?$ ) ]] ||
+  { echo 'controller requires node mode and an HTTPS origin' >&2; exit 2; }
 [[ "$MODE" == controller || "$MODE" == node ]] || { echo "invalid mode $MODE: controller or node" >&2; exit 1; }
 ROOT="${AGENTHOLD_DEPLOY_ROOT:-/opt/agenthold}"
 HEALTH="${AGENTHOLD_DEPLOY_HEALTH:-http://127.0.0.1:8080}"
@@ -163,7 +168,23 @@ sum_of() { # sum_of <file name>: its sha256 according to SHA256SUMS
   awk -v f="$1" '$2 == f || $2 == "*" f {print $1; n++} END {exit n == 1 ? 0 : 1}' "$work/SHA256SUMS"
 }
 
+controller_version() {
+  local reply
+  reply="$(curl -fsS --proto '=https' --max-time 5 "$CONTROLLER/api/v1/version")" &&
+    curl -fsS --proto '=https' --max-time 5 "$CONTROLLER/healthz" >/dev/null &&
+    jq -er --arg re "^$VERSION_RE\$" '.version | select(type == "string" and test($re))' <<<"$reply"
+}
+
 get channel.json 65536 "$work/channel.json"
+if [[ -n "$CONTROLLER" ]] && ((!check && !install)); then
+  target="$(controller_version)" || { echo 'waiting for a healthy controller'; exit 0; }
+  if ! jq -e --arg target "$target" '.version == $target' "$work/channel.json" >/dev/null; then
+    get "$target/channel.json" 65536 "$work/channel.json" 10 2>/dev/null ||
+      { echo "waiting for a local build of controller release $target"; exit 0; }
+    jq -e --arg target "$target" '.version == $target' "$work/channel.json" >/dev/null ||
+      { echo 'prepared channel has the wrong version' >&2; exit 1; }
+  fi
+fi
 commit="$(jq -er --arg arch "$ARCH" 'select(.format == 3 and .arch == $arch) | .commit | select(type == "string" and test("^[0-9a-f]{40}$"))' "$work/channel.json")" ||
   { echo "channel.json is not a format 3 $ARCH channel" >&2; exit 1; }
 version="$(jq -er --arg c "$commit" --arg semver "^${SEMVER_RE}\$" '
@@ -262,12 +283,15 @@ asset_file() { # asset_file <kind> <sha256>
 }
 # Disk space for what is missing, plus headroom for a rollback.
 required=536870912
+declare -A cached_raw=() cached_compressed=()
 for k in "${asset_kinds[@]}"; do
   sha="$(jq -er .sha256 "$work/$k.json")"; csha="$(jq -er .compressed.sha256 "$work/$k.json")"
   size="$(jq -er .size "$work/$k.json")"; csize="$(jq -er .compressed.size "$work/$k.json")"
   f="$(asset_file "$k" "$sha")"
-  [[ -f "$f.zst" && ! -L "$f.zst" && "$(stat -c %s "$f.zst")" == "$csize" ]] && verify "$csha" "$f.zst" || required=$((required + csize))
-  [[ -f "$f" && ! -L "$f" && "$(stat -c %s "$f")" == "$size" ]] && verify "$sha" "$f" || required=$((required + size))
+  [[ -f "$f.zst" && ! -L "$f.zst" && "$(stat -c %s "$f.zst")" == "$csize" ]] && verify "$csha" "$f.zst" &&
+    cached_compressed[$k]=1 || required=$((required + csize))
+  [[ -f "$f" && ! -L "$f" && "$(stat -c %s "$f")" == "$size" ]] && verify "$sha" "$f" &&
+    cached_raw[$k]=1 || required=$((required + size))
 done
 if ((required > 536870912)); then
   available="$(df -PB1 "$base_dir" | awk 'END {print $4}')"
@@ -285,13 +309,13 @@ place_asset() {
   sha="$(jq -er .sha256 "$work/$k.json")"; csha="$(jq -er .compressed.sha256 "$work/$k.json")"
   size="$(jq -er .size "$work/$k.json")"; csize="$(jq -er .compressed.size "$work/$k.json")"
   f="$(asset_file "$k" "$sha")"
-  if [[ -f "$f.zst" && ! -L "$f.zst" && "$(stat -c %s "$f.zst")" == "$csize" ]] && verify "$csha" "$f.zst"; then
+  if [[ -n "${cached_compressed[$k]:-}" ]]; then
     echo "verified compressed $k is already cached"
   else
     place_zst "assets/$ARCH/$k-$key.zst" "$csha" "$csize" "$f.zst"
   fi
   chmod 0644 "$f.zst"
-  if [[ -f "$f" && ! -L "$f" && "$(stat -c %s "$f")" == "$size" ]] && verify "$sha" "$f"; then
+  if [[ -n "${cached_raw[$k]:-}" ]]; then
     echo "verified $k is already cached"
   else
     tmp="$(mktemp "$(dirname -- "$f")/.unpack.XXXXXXXX")"
@@ -553,9 +577,10 @@ prune() {
   prune_manifests
   prune_releases "$1" "$2"
   prune_versions "$dl" 1 "$version"
-  if [[ "$kind" == local ]]; then
+  if [[ "$kind" == local ]] && { exec 8>>"$SOURCE/.publish.lock"; } && flock -n 8; then
     prune_versions "$SOURCE" "$KEEP_STORE" "$version" "$previous"
     prune_store_assets
+    flock -u 8
   fi
   echo "prune: freed $prune_bytes bytes"
 }
@@ -568,6 +593,10 @@ if ((install)); then
   exit 0
 fi
 
+if [[ -n "$CONTROLLER" ]] && [[ "$(controller_version || true)" != "$version" ]]; then
+  echo 'controller changed during preparation; leaving the current node release running'
+  exit 0
+fi
 ln -s "$release_dir" "$work/next"
 switched=1
 mv -Tf "$work/next" "$ROOT/current"

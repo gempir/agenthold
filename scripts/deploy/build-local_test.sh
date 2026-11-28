@@ -6,7 +6,7 @@
 set -euo pipefail
 [[ "$(uname -s)" == Linux ]] || { echo 'run on Linux' >&2; exit 1; }
 [[ $EUID -eq 0 ]] || { echo 'run as root (for example: sudo bash scripts/deploy/build-local_test.sh)' >&2; exit 1; }
-for tool in git jq zstd sha256sum flock curl make; do
+for tool in git jq zstd sha256sum flock curl make python3 unzip; do
   command -v "$tool" >/dev/null || { echo "$tool required" >&2; exit 1; }
 done
 
@@ -148,7 +148,7 @@ args=("$@")
 while (($#)); do
   case "$1" in
     --head|-I) head_only=1; shift ;;
-    -o) out="$2"; shift 2 ;;
+    -o|--output) out="$2"; shift 2 ;;
     http://*|https://*|file://*) url="$1"; shift ;;
     *) shift ;;
   esac
@@ -157,6 +157,21 @@ case "$url" in
   http://controller.test/api/v1/version)
     cat "$MOCK_FOLLOW_FILE"
     exit 0 ;;
+  https://api.github.com/repos/gempir/agenthold/actions/workflows/ci.yml/runs)
+    read -r auth
+    [[ "$auth" == 'Authorization: Bearer fake_test_token' ]]
+    cat "$MOCK_WORK/ci-runs.json" ;;
+  'https://api.github.com/repos/gempir/agenthold/actions/runs/101/artifacts?name='*)
+    read -r auth
+    [[ "$auth" == 'Authorization: Bearer fake_test_token' ]]
+    cat "$MOCK_WORK/ci-artifacts.json" ;;
+  https://api.github.com/repos/gempir/agenthold/actions/artifacts/102/zip)
+    read -r auth
+    [[ "$auth" == 'Authorization: Bearer fake_test_token' ]]
+    printf 'https://artifact.test/file.zip' ;;
+  https://artifact.test/file.zip)
+    [[ " ${args[*]} " != *Authorization* && " ${args[*]} " != *' --header '* ]]
+    cp "$MOCK_WORK/artifact.zip" "$out" ;;
   https://github.com/gempir/agenthold/releases/download/*)
     rel="${url#https://github.com/gempir/agenthold/releases/download/}"
     echo "gh-download:$rel" >> "$MOCK_WORK/events.log"
@@ -235,6 +250,9 @@ verify_pull_check "sha-$c1"
 # Re-running skips already-built release.
 run_build || fail 'idempotent main build'
 grep -q "sha-$c1 is already built" "$work/run.log" || fail 'did not skip already built sha'
+rm "$work/store/channel.json"
+run_build || fail 'repair interrupted channel publication'
+cmp -s "$work/store/channel.json" "$work/store/sha-$c1/channel.json" || fail 'channel not recovered'
 
 # 2. New code commit c3 on main triggers a fresh local build.
 printf 'v2\n' > "$src/app.txt"
@@ -286,6 +304,53 @@ jq -n --arg v "v0.2.0-rc.1" --arg c "${c3:0:12}" '{version:$v,commit:$c}' > "$MO
 run_build AGENTHOLD_BUILD_FOLLOW=http://controller.test || fail 'follow unpublished semver must exit 0'
 grep -q "v0.2.0-rc.1 has no release for $ARCH yet; nothing to build" "$work/run.log" || fail 'follow unpublished message'
 [[ ! -e "$work/store/channel.json" ]] || fail 'unpublished semver wrote channel'
+
+# Parallel edge prep prefers main, then backfills an older live controller SHA
+# without needing to overwrite the prepared version's own channel.
+reset_env
+jq -n --arg v "sha-$c1" '{version:$v}' > "$MOCK_FOLLOW_FILE"
+run_build AGENTHOLD_BUILD_FOLLOW=http://controller.test AGENTHOLD_BUILD_PARALLEL=1 || fail 'parallel build'
+cmp -s "$work/store/channel.json" "$work/store/sha-$c3/channel.json" || fail 'parallel build did not prepare main'
+run_build AGENTHOLD_BUILD_FOLLOW=http://controller.test AGENTHOLD_BUILD_PARALLEL=1 || fail 'parallel backfill'
+[[ -f "$work/store/sha-$c1/channel.json" && -f "$work/store/sha-$c3/channel.json" ]] || fail 'missing version channel'
+grep -q '==> phase assets' "$work/run.log" && fail 'published assets rebuilt on backfill'
+
+# A successful branch push for another SHA (or a PR for this SHA) is not eligible.
+reset_env
+printf '%s\n' fake_test_token > "$work/ci-token"
+ci_env=(AGENTHOLD_BUILD_RELEASES=ci "AGENTHOLD_BUILD_CI_TOKEN_FILE=$work/ci-token")
+jq -n --arg old "$c1" --arg current "$c3" '
+  {workflow_runs:[
+    {id:101,head_sha:$old,head_branch:"main",event:"push",status:"completed",conclusion:"success"},
+    {id:101,head_sha:$current,head_branch:"main",event:"pull_request",status:"completed",conclusion:"success"}]}
+' > "$work/ci-runs.json"
+run_build "${ci_env[@]}" || fail 'CI wait'
+[[ ! -f "$work/store/channel.json" ]] || fail 'ineligible CI run published'
+grep -q 'waiting for successful CI' "$work/run.log" || fail 'CI wait message'
+make_ci_artifact() {
+  local commit="$1" digest
+  make_gh_release "sha-$commit" "$commit"
+  (cd "$work/gh-releases/sha-$commit" && python3 -m zipfile -c "$work/artifact.zip" ./*)
+  digest="$(sha256sum "$work/artifact.zip" | cut -d' ' -f1)"
+  jq -n --arg name "release-$ARCH" --arg digest "sha256:$digest" '
+    {artifacts:[{id:102,name:$name,digest:$digest,expired:false}]}
+  ' > "$work/ci-artifacts.json"
+}
+make_ci_artifact "$c1"
+run_build "${ci_env[@]}" AGENTHOLD_BUILD_FOLLOW=http://controller.test AGENTHOLD_BUILD_PARALLEL=1 ||
+  fail 'catch up to live controller while main CI is pending'
+verify_pull_check "sha-$c1"
+
+jq --arg c "$c3" '.workflow_runs[0].head_sha = $c' "$work/ci-runs.json" > "$work/ci-runs.tmp"
+mv "$work/ci-runs.tmp" "$work/ci-runs.json"
+make_ci_artifact "$c3"
+run_build "${ci_env[@]}" || fail 'verified CI artifact build'
+if grep -Eq '==> phase (deploy-tests|test-go|web|binary)' "$work/run.log"; then fail 'CI checks or binary build repeated'; fi
+verify_pull_check "sha-$c3"
+printf corrupt >> "$work/artifact.zip"
+if run_build "${ci_env[@]}" -- --force; then fail 'corrupt CI archive accepted'; fi
+grep -q 'CI artifact digest mismatch' "$work/run.log" || fail 'CI digest diagnostic'
+verify_pull_check "sha-$c3"
 
 # 8. Invalid tags and conflicting options are rejected.
 for bad in "sha-$c1" "v01.0.0" "v0.1" "v0.1.0-" "v0.1.0..1"; do

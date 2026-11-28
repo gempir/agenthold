@@ -16,8 +16,8 @@ concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
-# Release builds and publication run on the demo host itself
-# (scripts/deploy/build-local.sh): GitHub keeps only what needs neither KVM nor hosting.
+# Deployment hosts can consume the binaries from a successful push run.
+# Guest assets and publication into the live release stores remain on the hosts.
 jobs:
   go:
     runs-on: ubuntu-latest
@@ -130,7 +130,7 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version-file: web/package.json
-      - run: make build
+      - run: make web
       - name: Build release binary
         env:
           VERSION: sha-${{ github.sha }}

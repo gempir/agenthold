@@ -3,7 +3,8 @@ Description=Periodically deploy a new tested agenthold release
 
 [Timer]
 OnBootSec=5min
-OnUnitActiveSec=5min
+OnUnitInactiveSec=30s
+AccuracySec=5s
 Unit=agenthold-pull.service
 
 [Install]

@@ -1,0 +1,9 @@
+[Unit]
+Description=Deploy after the local agenthold release channel is published
+
+[Path]
+PathChanged=/srv/agenthold/releases/channel.json
+Unit=agenthold-pull.service
+
+[Install]
+WantedBy=multi-user.target

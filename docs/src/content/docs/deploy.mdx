@@ -6,21 +6,21 @@ description: "Deploy the native binary behind your own HTTPS proxy or tunnel, an
 ## The demo builds and deploys itself
 
 The demo at `https://demo.agenthold.dev` runs in the Lima VM `agenthold` on `scarif.local` (arm64, `/dev/kvm`).
-It tests, builds and deploys every new `main` commit on its own and is the project's arm64 asset source.
-Nothing connects to the box: it polls GitHub over anonymous HTTPS, and Cloudflare Tunnel carries the
-traffic. GitHub Actions runs what needs no KVM (`ci.yml`: unit tests on SQLite and PostgreSQL, lint,
+It prepares and deploys new `main` commits and is the project's arm64 asset source.
+The builder initiates its GitHub requests, and Cloudflare Tunnel carries the demo traffic. GitHub Actions runs what needs no KVM (`ci.yml`: unit tests on SQLite and PostgreSQL, lint,
 generated code, web, deploy script tests and native `amd64`/`arm64` release builds uploaded as workflow
 artifacts `release-amd64` and `release-arm64`). Official GitHub releases are published only for semver tags
 (`release.yml`: `v0.1.0` and later, with `agenthold-linux-amd64` and `-arm64`); `main` commits are not
 published as `sha-*` GitHub releases. Guest kernels, base images and harness layers are never on GitHub:
 each architecture's host builds them natively and serves them under `/dl/assets/`.
 
-Two timers do the work:
+Publication triggers the puller immediately on a local store. Timers reconcile missed events and wait for CI or controller readiness:
 
 | Unit | Runs | Does |
 | --- | --- | --- |
-| `agenthold-build.timer` → `agenthold-build.service` | 3 minutes after the last check | `/usr/local/lib/agenthold/build-local.sh`: test a `main` commit (or tagged release), build its binary and assets, publish it into the release store |
-| `agenthold-pull.timer` → `agenthold-pull.service` | every 5 minutes, and right after a publish | `/usr/local/lib/agenthold/pull.sh`: deploy the store's channel |
+| `agenthold-build.timer` → `agenthold-build.service` | 30 seconds after the last check | `/usr/local/lib/agenthold/build-local.sh`: test a `main` commit (or tagged release), build its binary and assets, publish it into the release store |
+| `agenthold-pull.path` → `agenthold-pull.service` | after local channel publication | Start deployment on the demo VM or across korriban’s container bind mount |
+| `agenthold-pull.timer` → `agenthold-pull.service` | 30 seconds after the last check | `/usr/local/lib/agenthold/pull.sh`: deploy the store's channel |
 
 ### Build (`build-local.sh`)
 
@@ -43,10 +43,21 @@ the source computes (`scripts/guest/{kernel,base,harnesses}-key.sh`), and runs, 
    covered by GitHub CI)
 3. `make web` (build user), and with `AGENTHOLD_BUILD_RELEASES=local` the release binary (`scripts/release/build.sh`).
 4. the guest kernel, cached in `/var/cache/agenthold-build/kernel/<kernel key>` (build user)
-5. `scripts/release/build-assets.sh` (root: `mmdebstrap` for the base), which builds the base image and
+5. If an asset is missing, `scripts/release/build-assets.sh` (root: `mmdebstrap` for the base), which builds the base image and
    harnesses layer only when their keys changed (cached in `/var/cache/agenthold-build/root/{base,harnesses}/<key>`,
    root only, and unpacked into the worktree when the key matches) and writes the assets,
    `{kernel,base,harnesses}-<key>.{json,zst}`
+
+For CI-backed builds, put `AGENTHOLD_BUILD_RELEASES=ci` in `/etc/agenthold/build.conf` and place a
+fine-grained GitHub token with **Actions: read** for this repo in `/etc/agenthold/build-ci.token` (owned by
+root, mode `0600`). Set `AGENTHOLD_BUILD_CI_REPO=owner/repo` for a fork. The builder waits for a successful
+`ci.yml` push run on the configured branch for the exact commit, verifies the architecture artifact's ZIP
+digest, release checksums, binary version and guest keys, and skips the local test and binary build phases.
+Missing, failed or expired CI runs do not publish a release. Semver tags still use GitHub Releases by
+default. Remove the setting to return to local builds.
+
+When every guest asset is already in the local store under its content key, the builder reuses it directly.
+The puller still verifies the compressed and unpacked files, once per pull for each cached file.
 
 Every phase is a transient systemd unit in `agenthold-build.slice` (`CPUWeight=20`, `IOWeight=20`,
 `MemoryHigh=3G`, `MemoryMax=4G`, `nice 10`, idle I/O, `GOMAXPROCS=4`), so a build yields to the live
@@ -58,11 +69,11 @@ and the journal (`journalctl -u agenthold-build`); runtime and memory peak per p
 Only when everything passed is the release published into the store `/srv/agenthold/releases/`: the assets
 into `assets/<arch>/` (an asset that is already there stays: its key names it; the compressed base is a hard
 link to the cached one), then `<version>/` (`sha-<commit>/` or `v0.1.0/`, with binary, runtime manifest and
-`SHA256SUMS`) is renamed into place, then `channel.json` (format 3: the commit, version, the sha256 of
+`SHA256SUMS` and its own `channel.json`) is renamed into place, then the top-level `channel.json` (format 3: the commit, version, the sha256 of
 binary, runtime manifest and `SHA256SUMS`, and the kernel's, base's and harnesses' key and asset manifest
 sha256) is replaced. A failure keeps the previous
 channel and records the attempt: `/srv/agenthold/failed/<release>.attempt-N.log` (N = 1 to 3), the latest one
-in `<release>.log` and the count in `<release>.attempts`. The same release is retried automatically, at least 15
+in `<release>.log` and the count in `<release>.attempts`. The same release is retried automatically, at least 2
 minutes after its last failure, until it has failed 3 times; after the third failure it is not rebuilt (a new
 commit is). A release that passes on a retry is published as usual and keeps its attempt logs until they age
 out, so a flaky test shows up there. Failure records older than 60 days are removed. To build now,
@@ -95,7 +106,9 @@ nothing is pruned in that case.
 With `mode=node` in `pull.conf` it deploys an [edge node](/edge-nodes/) instead: the service is
 `agenthold-node.service`, and the node counts as healthy when the journal of its new invocation shows the
 expected version in its start line and a connection to its controller (an unreachable controller therefore
-rolls the switch back; the next run tries again).
+rolls the switch back; the next run tries again). Set `controller=https://demo.agenthold.dev` to select a
+prepared release only when the controller reports that exact version and is healthy. The puller rechecks
+that condition before switching.
 
 After a healthy switch it publishes `channel.json` and `<version>/SHA256SUMS` (`sha-<commit>` for `main`, or
 a semver tag such as `v0.1.0`) into `<data_dir>/dl/`. The
@@ -108,7 +121,9 @@ assets, into a temporary directory and changes nothing.
 
 The deploy scripts and units themselves are not updated by a deploy. After changing `scripts/deploy`, install
 them by hand (`install -m 0755 scripts/deploy/{pull,build-local}.sh /usr/local/lib/agenthold/`, units into
-`/etc/systemd/system`, `systemctl daemon-reload`).
+`/etc/systemd/system`, `systemctl daemon-reload`). On hosts pulling from the default local store,
+enable `agenthold-pull.path` alongside the pull timer, then restart the updated timers. On korriban,
+install the pull units on the host and the build units in the container.
 
 ### Bootstrap a new host
 
@@ -213,10 +228,13 @@ arm64 controller cannot:
   the LAN (`portForwards` in `~/.lima/agenthold/lima.yaml` with `hostIP: 0.0.0.0`). The controller never
   connects to the node.
 
-An update therefore flows: a `main` commit lands → the demo builds its arm64 binary and assets locally,
-tests and deploys it → korriban's builder sees the new controller version, builds its amd64 binary (or
-downloads it from GitHub Releases when following a semver `v*` tag) and assets (only when their keys
-changed), publishes → korriban's puller switches the node.
+To prepare both architectures concurrently, first add `controller=https://demo.agenthold.dev` to
+korriban's host `pull.conf`. Then set `AGENTHOLD_BUILD_PARALLEL=1` in the container's
+`/etc/agenthold/build.conf` alongside the existing `AGENTHOLD_BUILD_FOLLOW` setting (the latter can stay
+in the service drop-in). The container now prepares the newest eligible main SHA independently while
+still following an explicitly deployed semver tag. The host activates only the controller's healthy
+version, using the versioned channel when a newer release is already prepared. Enable CI artifact mode
+in both build environments to avoid repeating the CI checks and application builds.
 
 ## Disk usage
 

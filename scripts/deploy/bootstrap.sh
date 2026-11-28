@@ -18,7 +18,7 @@ DATA_DIR="${AGENTHOLD_DEPLOY_DATA_DIR:-/var/lib/agenthold}"
 LIB_DIR="${AGENTHOLD_DEPLOY_LIB_DIR:-/usr/local/lib/agenthold}"
 UNIT_DIR="${AGENTHOLD_DEPLOY_UNIT_DIR:-/etc/systemd/system}"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-UNITS="agenthold.service agenthold-node.service agenthold-pull.service agenthold-pull.timer agenthold-cloudflared.service agenthold-build.service agenthold-build.timer agenthold-build.slice"
+UNITS="agenthold.service agenthold-node.service agenthold-pull.service agenthold-pull.timer agenthold-pull.path agenthold-cloudflared.service agenthold-build.service agenthold-build.timer agenthold-build.slice"
 [[ $# -eq 1 ]] || { echo 'usage: bootstrap.sh SOURCE (a release store directory or a /dl/ root URL ending in /)' >&2; exit 2; }
 SOURCE="$1"
 [[ "$SOURCE" == https://*/ || -d "$SOURCE" ]] || { echo "$SOURCE is neither a directory nor an https /dl/ root ending in /" >&2; exit 2; }

@@ -7,6 +7,7 @@ Wants=network-online.target
 Type=oneshot
 User=root
 Slice=agenthold-build.slice
+EnvironmentFile=-/etc/agenthold/build.conf
 ExecStart=/usr/local/lib/agenthold/build-local.sh
 Nice=10
 IOSchedulingClass=idle

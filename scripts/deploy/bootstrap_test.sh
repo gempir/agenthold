@@ -50,7 +50,7 @@ cmp "$A/base-$bkey.zst" "$work/data/base/$base_sha.ext4.zst" || fail 'compressed
 cmp "$A/kernel-$kkey.json" "$work/data/assets/arm64/kernel-$kkey.json" || fail 'kernel asset manifest'
 [[ "$(stat -c %a "$work/data/base/$base_sha.ext4.zst")" == 644 && "$(stat -c %a "$work/data/base/$base_sha.ext4")" == 644 ]] || fail 'permissions'
 [[ -x "$work/lib/pull.sh" && -x "$work/lib/build-local.sh" ]] || fail 'scripts'
-for unit in agenthold.service agenthold-node.service agenthold-pull.service agenthold-pull.timer agenthold-cloudflared.service agenthold-build.service agenthold-build.timer agenthold-build.slice; do [[ -f "$work/units/$unit" ]] || fail "$unit"; done
+for unit in agenthold.service agenthold-node.service agenthold-pull.service agenthold-pull.timer agenthold-pull.path agenthold-cloudflared.service agenthold-build.service agenthold-build.timer agenthold-build.slice; do [[ -f "$work/units/$unit" ]] || fail "$unit"; done
 cmp -s "$store/channel.json" "$work/data/dl/channel.json" || fail 'channel not published'
 if bash "$script" "$store" >/dev/null 2>&1; then fail 'second bootstrap must refuse'; fi
 

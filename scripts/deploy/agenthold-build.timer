@@ -1,9 +1,10 @@
 [Unit]
-Description=Check main for a commit to build every three minutes
+Description=Check for an eligible agenthold release
 
 [Timer]
 OnBootSec=4min
-OnUnitInactiveSec=3min
+OnUnitInactiveSec=30s
+AccuracySec=5s
 Unit=agenthold-build.service
 
 [Install]

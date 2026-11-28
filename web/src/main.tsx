@@ -3,9 +3,11 @@ import { createRoot } from 'react-dom/client';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { RouterProvider } from '@tanstack/react-router';
 import { createAppRouter } from './router';
+import { restoreTheme } from './lib/theme';
 import '@xterm/xterm/css/xterm.css';
 import './index.css';
 
+restoreTheme();
 const { router, queryClient } = createAppRouter();
 
 createRoot(document.getElementById('root')!).render(

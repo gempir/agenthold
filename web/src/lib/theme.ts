@@ -2,6 +2,16 @@ export type Theme = 'dark' | 'light';
 
 const KEY = 'agenthold.theme';
 
+/** Restore the saved theme before rendering the app, without an inline script. */
+export function restoreTheme() {
+  try {
+    if (localStorage.getItem(KEY) === 'light')
+      document.documentElement.dataset.theme = 'light';
+  } catch {
+    // Storage may be unavailable; keep the default dark theme.
+  }
+}
+
 export function getTheme(): Theme {
   return document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
 }

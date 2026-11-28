@@ -29,16 +29,16 @@
 
   /* Semantic statuses (AA+ on background, card, and their own soft surface) */
   --success: oklch(0.77 0.15 163);
-  --success-soft: color-mix(in oklch, var(--success) 14%, transparent);
+  --success-soft: oklch(0.77 0.15 163 / 14%);
   --warning: oklch(0.82 0.155 80);
-  --warning-soft: color-mix(in oklch, var(--warning) 14%, transparent);
+  --warning-soft: oklch(0.82 0.155 80 / 14%);
   --info: oklch(0.76 0.13 235);
-  --info-soft: color-mix(in oklch, var(--info) 14%, transparent);
+  --info-soft: oklch(0.76 0.13 235 / 14%);
   --destructive: oklch(0.704 0.191 22.216);
   --destructive-foreground: oklch(0.145 0 0);
-  --destructive-soft: color-mix(in oklch, var(--destructive) 14%, transparent);
+  --destructive-soft: oklch(0.704 0.191 22.216 / 14%);
   --violet: oklch(0.75 0.14 295);
-  --violet-soft: color-mix(in oklch, var(--violet) 14%, transparent);
+  --violet-soft: oklch(0.75 0.14 295 / 14%);
 
   /* Borders & focus */
   --border: oklch(1 0 0 / 10%);
@@ -76,16 +76,16 @@
   --accent-foreground: oklch(0.17 0 0);
 
   --success: oklch(0.48 0.11 163);
-  --success-soft: color-mix(in oklch, var(--success) 10%, transparent);
+  --success-soft: oklch(0.48 0.11 163 / 10%);
   --warning: oklch(0.52 0.14 52);
-  --warning-soft: color-mix(in oklch, var(--warning) 10%, transparent);
+  --warning-soft: oklch(0.52 0.14 52 / 10%);
   --info: oklch(0.49 0.13 242);
-  --info-soft: color-mix(in oklch, var(--info) 10%, transparent);
+  --info-soft: oklch(0.49 0.13 242 / 10%);
   --destructive: oklch(0.53 0.22 27);
   --destructive-foreground: oklch(0.985 0 0);
-  --destructive-soft: color-mix(in oklch, var(--destructive) 10%, transparent);
+  --destructive-soft: oklch(0.53 0.22 27 / 10%);
   --violet: oklch(0.50 0.16 295);
-  --violet-soft: color-mix(in oklch, var(--violet) 10%, transparent);
+  --violet-soft: oklch(0.50 0.16 295 / 10%);
 
   --border: oklch(0 0 0 / 10%);
   --divider: oklch(0 0 0 / 6%);

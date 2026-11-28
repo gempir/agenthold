@@ -725,8 +725,8 @@ function ThreadCard({
               canManage &&
                 (session.snoozed
                   ? 'group-focus-within/thread:pr-24 group-hover/thread:pr-24 [@media(hover:none)]:pr-24'
-                  : 'group-focus-within/thread:pr-21 group-hover/thread:pr-21 [@media(hover:none)]:pr-9'),
-              menuOpen && (session.snoozed ? 'pr-24' : 'pr-21'),
+                  : 'group-focus-within/thread:pr-26 group-hover/thread:pr-26 [@media(hover:none)]:pr-9'),
+              menuOpen && (session.snoozed ? 'pr-24' : 'pr-26'),
             )}
           >
             {pinned && (
@@ -802,7 +802,7 @@ function ThreadCard({
                   aria-label="Wake"
                   title="Wake thread"
                   onClick={onWake}
-                  className="inline-flex h-6 cursor-pointer items-center gap-1 rounded-md px-1.5 text-2xs font-medium text-muted-foreground transition-colors hover:bg-selected hover:text-foreground"
+                  className="inline-flex h-6 cursor-pointer items-center gap-1 rounded-md px-1.5 text-2xs font-medium text-muted-foreground transition-colors hover:bg-selected hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                 >
                   <Bell className="size-3" aria-hidden />
                   Wake
@@ -810,18 +810,6 @@ function ThreadCard({
               )
             ) : (
               <>
-                {onSettle && (
-                  <button
-                    type="button"
-                    onClick={onSettle}
-                    disabled={settling}
-                    aria-label={`Settle thread ${title}`}
-                    title="Settle thread"
-                    className={cn(actionBtn, '[@media(hover:none)]:hidden')}
-                  >
-                    <Check className="size-3.5" aria-hidden />
-                  </button>
-                )}
                 <Menu
                   align="end"
                   onOpenChange={setMenuOpen}
@@ -916,6 +904,18 @@ function ThreadCard({
                     </>
                   )}
                 </Menu>
+                {onSettle && (
+                  <button
+                    type="button"
+                    onClick={onSettle}
+                    disabled={settling}
+                    aria-label={`Settle thread ${title}`}
+                    title="Settle thread"
+                    className="inline-flex h-6 cursor-pointer items-center rounded-md px-1.5 text-2xs font-medium text-muted-foreground transition-colors hover:bg-selected hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50 [@media(hover:none)]:hidden"
+                  >
+                    Settle
+                  </button>
+                )}
               </>
             )}
           </div>
@@ -1305,7 +1305,7 @@ function NewThreadLink() {
   const { agentId } = useParams({ strict: false }) as { agentId?: string };
   const { panel } = useSearch({ strict: false }) as { panel?: PanelTab };
   const cls =
-    'inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none';
+    'inline-flex size-8 shrink-0 items-center justify-center rounded-md border border-border bg-card text-muted-foreground transition-colors hover:border-border-strong hover:bg-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none';
   return agentId ? (
     <Link
       to="/a/$agentId"

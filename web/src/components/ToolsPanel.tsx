@@ -334,7 +334,7 @@ export function LibraryToolsPanel() {
     <div className="flex flex-col gap-8">
       <section className="flex flex-col gap-3">
         <div className="flex items-center justify-between">
-          <h2 className="text-base font-semibold">MCP servers</h2>
+          <h2 className="text-sm font-semibold">MCP servers</h2>
           <Button
             size="sm"
             variant="outline"
@@ -415,7 +415,7 @@ export function LibraryToolsPanel() {
 
       <section className="flex flex-col gap-3">
         <div className="flex items-center justify-between">
-          <h2 className="text-base font-semibold">Skills</h2>
+          <h2 className="text-sm font-semibold">Skills</h2>
           <Button
             size="sm"
             variant="outline"
@@ -622,7 +622,7 @@ export function AgentToolsPanel({
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h2 className="text-base font-semibold">Executor accounts</h2>
+              <h2 className="text-sm font-semibold">Executor accounts</h2>
               <p className="text-sm text-muted-foreground">
                 Expose your connected Executor apps and accounts to this agent
                 over the built-in <code>executor</code> MCP server. Credentials
@@ -689,7 +689,7 @@ export function AgentToolsPanel({
         </section>
       )}
       <section className="flex flex-col gap-3">
-        <h2 className="text-base font-semibold">MCP servers</h2>
+        <h2 className="text-sm font-semibold">MCP servers</h2>
         <ErrorText
           error={servers.error ?? detachServer.error ?? attachServer.error}
         />
@@ -763,7 +763,7 @@ export function AgentToolsPanel({
       </section>
 
       <section className="flex flex-col gap-3">
-        <h2 className="text-base font-semibold">Skills</h2>
+        <h2 className="text-sm font-semibold">Skills</h2>
         <ErrorText
           error={skills.error ?? detachSkill.error ?? attachSkill.error}
         />

@@ -66,7 +66,7 @@ export function AgentControls({
       {a.state === 'error' && a.stateError && (
         <p
           role="alert"
-          className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/5 p-2.5 text-sm text-destructive"
+          className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive-soft p-2.5 text-sm text-destructive"
         >
           <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
           {a.stateError}
@@ -75,7 +75,7 @@ export function AgentControls({
       {tooSmall && (
         <p
           role="alert"
-          className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/5 p-2.5 text-sm text-destructive"
+          className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive-soft p-2.5 text-sm text-destructive"
         >
           <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
           This agent has only {a.memoryMb} MB of memory, too little to run a
@@ -83,13 +83,13 @@ export function AgentControls({
         </p>
       )}
       {a.needsRebuild && (
-        <p className="flex items-center gap-2 text-sm text-amber-600 dark:text-amber-400">
+        <p className="flex items-center gap-2 text-sm text-warning">
           <RefreshCw className="size-3.5" aria-hidden />
           Reset the system to apply image, resource or environment changes
         </p>
       )}
       {a.imageUpdateAvailable && a.role === 'owner' && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-500/40 bg-amber-500/5 p-2.5 text-sm">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-warning/30 bg-warning-soft p-2.5 text-sm">
           <span>
             A newer revision of <strong>{a.imageName}</strong> is available.
           </span>
@@ -104,7 +104,7 @@ export function AgentControls({
         </div>
       )}
       {a.isTemplate && (
-        <p className="flex items-start gap-2 rounded-lg border bg-muted/40 p-2.5 text-sm text-muted-foreground">
+        <p className="flex items-start gap-2 rounded-lg border border-border bg-muted/40 p-2.5 text-sm text-muted-foreground">
           <Copy className="mt-0.5 size-4 shrink-0" aria-hidden />
           This machine is a template. It is never started or chatted with; clone
           it to get a new agent.
@@ -142,7 +142,7 @@ export function AgentControls({
               <Button
                 size={compact ? 'sm' : 'default'}
                 variant={a.needsRebuild ? 'default' : 'outline'}
-                className={a.needsRebuild ? 'ring-2 ring-amber-500' : undefined}
+                className={a.needsRebuild ? 'ring-2 ring-warning' : undefined}
                 disabled={busy}
                 onClick={() => action.mutate('rebuild')}
               >
@@ -183,10 +183,7 @@ export function AgentDetails({
           {a.imageRevision ? ` (rev ${a.imageRevision})` : ''}
         </span>
         {a.imageUpdateAvailable && (
-          <Badge
-            variant="outline"
-            className="text-amber-600 dark:text-amber-400"
-          >
+          <Badge variant="outline" tone="warning">
             Update available
           </Badge>
         )}
@@ -253,7 +250,7 @@ export function AgentSettingsForm({
 
   return (
     <form
-      className="grid gap-3 rounded-xl border p-4"
+      className="grid gap-3 rounded-lg border border-border bg-card p-4"
       onSubmit={(e) => {
         e.preventDefault();
         save.mutate();
@@ -334,7 +331,7 @@ export function DeleteAgent({ agent }: { agent: Agent }) {
   const { remove, busy } = useAgentActions(agent);
   const [open, setOpen] = useState(false);
   return (
-    <section className="grid gap-2 rounded-xl border border-destructive/30 p-4">
+    <section className="grid gap-2 rounded-lg border border-destructive/30 bg-card p-4">
       <h2 className="text-sm font-semibold">Delete agent</h2>
       <p className="text-sm text-muted-foreground">
         Destroys the sandbox, its files and all conversations.

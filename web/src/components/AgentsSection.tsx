@@ -18,6 +18,7 @@ import { cn } from '@/lib/utils';
 import { quotaFull, quotaText } from '@/lib/roles';
 import { AgentStateBadge } from '@/components/AgentStateBadge';
 import { ErrorText, Loading } from '@/components/Spinner';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -28,6 +29,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { SectionHeader } from '@/components/ui/section-header';
 import { Select } from '@/components/ui/select';
 import { nodeChoice, nodeLabel } from '@/lib/nodes';
 
@@ -37,23 +39,23 @@ export function AgentList({ agents }: { agents: Agent[] }) {
   return (
     <ul
       aria-label="Agents"
-      className="flex flex-col divide-y overflow-hidden rounded-xl border"
+      className="flex flex-col divide-y divide-divider overflow-hidden rounded-lg border border-border bg-card"
     >
       {agents.map((a) => (
         <li key={a.id}>
           <Link
             to="/a/$agentId"
             params={{ agentId: a.id }}
-            className="flex flex-wrap items-center gap-3 px-4 py-3 text-sm hover:bg-accent/60"
+            className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-4 py-3 text-sm transition-colors hover:bg-hover"
           >
-            <span className="font-medium">{a.name}</span>
+            <span className="font-medium text-foreground">{a.name}</span>
             <AgentStateBadge state={a.state} sleepsAt={a.sleepsAt} />
             {a.needsRebuild && (
-              <span className="text-xs text-amber-600 dark:text-amber-400">
-                reset pending
-              </span>
+              <Badge variant="soft" tone="warning" className="px-2 py-1">
+                Reset pending
+              </Badge>
             )}
-            <span className="ml-auto text-xs text-muted-foreground">
+            <span className="ml-auto text-xs whitespace-nowrap text-subtle-foreground">
               {a.role === 'owner' ? 'yours' : `shared by ${a.owner.name}`}
             </span>
           </Link>
@@ -68,7 +70,7 @@ export function TemplateList({ templates }: { templates: Agent[] }) {
   return (
     <ul
       aria-label="Templates"
-      className="flex flex-col divide-y overflow-hidden rounded-xl border"
+      className="flex flex-col divide-y divide-divider overflow-hidden rounded-lg border border-border bg-card"
     >
       {templates.map((a) => (
         <li key={a.id}>
@@ -76,12 +78,12 @@ export function TemplateList({ templates }: { templates: Agent[] }) {
             to="/a/$agentId/settings"
             params={{ agentId: a.id }}
             search={{ tab: 'general' }}
-            className="flex flex-wrap items-center gap-3 px-4 py-3 text-sm hover:bg-accent/60"
+            className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-4 py-3 text-sm transition-colors hover:bg-hover"
           >
-            <Copy className="size-3.5 text-muted-foreground" aria-hidden />
-            <span className="font-medium">{a.name}</span>
+            <Copy className="size-3.5 text-subtle-foreground" aria-hidden />
+            <span className="font-medium text-foreground">{a.name}</span>
             <AgentStateBadge state={a.state} sleepsAt={a.sleepsAt} />
-            <span className="ml-auto text-xs text-muted-foreground">
+            <span className="ml-auto text-xs whitespace-nowrap text-subtle-foreground tabular-nums">
               {a.memoryMb} MB · {a.cpus} CPU
             </span>
           </Link>
@@ -91,32 +93,34 @@ export function TemplateList({ templates }: { templates: Agent[] }) {
   );
 }
 
-export function AgentsSection() {
+export function AgentsSection({ showHeader = true }: { showHeader?: boolean }) {
   const agents = useQuery(agentsQuery);
   const [open, setOpen] = useState(false);
   const templates = useQuery(templatesQuery).data ?? [];
   return (
     <>
       <section className="flex flex-col gap-3">
-        <div className="flex items-center justify-between">
-          <h2 className="text-base font-semibold">Agents</h2>
-          <Button size="sm" onClick={() => setOpen(true)}>
-            New agent
-          </Button>
-        </div>
+        {showHeader && (
+          <SectionHeader
+            title="Agents"
+            action={
+              <Button size="sm" onClick={() => setOpen(true)}>
+                New agent
+              </Button>
+            }
+          />
+        )}
         {agents.isPending && <Loading />}
         <ErrorText error={agents.error} />
         {agents.data && <AgentList agents={agents.data} />}
         {open && <NewAgentDialog onClose={() => setOpen(false)} />}
       </section>
       {templates.length > 0 && (
-        <section className="mt-6 flex flex-col gap-3">
-          <div>
-            <h2 className="text-base font-semibold">Templates</h2>
-            <p className="text-sm text-muted-foreground">
-              Stopped machines to start new agents from.
-            </p>
-          </div>
+        <section className="mt-8 flex flex-col gap-3">
+          <SectionHeader
+            title="Templates"
+            description="Stopped machines to start new agents from."
+          />
           <TemplateList templates={templates} />
         </section>
       )}

@@ -5,6 +5,7 @@ import { Avatar } from '@/components/Avatar';
 import { ErrorText, Loading } from '@/components/Spinner';
 import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
+import { SectionHeader } from '@/components/ui/section-header';
 import { Select } from '@/components/ui/select';
 import { ROLE_LABEL, type Role } from '@/lib/roles';
 import { relTime, useNow } from '@/lib/time';
@@ -19,30 +20,36 @@ export function UsersAdmin() {
   const now = useNow(60_000);
   return (
     <section aria-labelledby="users-heading" className="grid gap-3">
-      <div>
-        <h2 id="users-heading" className="text-base font-semibold">
-          Users
-        </h2>
-        <p className="text-sm text-muted-foreground">
-          Roles come from the sign-in configuration (see the auth docs). An
-          override here wins over it and applies at the user's next request.
-        </p>
-      </div>
+      <SectionHeader
+        id="users-heading"
+        title="Users"
+        description="Roles come from the sign-in configuration. An override here wins over it and applies at the user's next request."
+      />
       {users.isPending && <Loading />}
       <ErrorText error={users.error} />
       {users.data && (
         <Card className="overflow-x-auto p-0">
-          <table className="w-full text-sm">
-            <thead className="text-left text-xs text-muted-foreground">
-              <tr className="border-b">
-                <th className="px-3 py-2 font-medium">User</th>
-                <th className="px-3 py-2 font-medium">Signs in with</th>
-                <th className="px-3 py-2 font-medium">Agents</th>
-                <th className="px-3 py-2 font-medium">Last sign-in</th>
-                <th className="px-3 py-2 font-medium">Role</th>
+          <table className="w-full border-collapse text-sm">
+            <thead className="border-b border-divider bg-muted/40 text-left text-xs text-muted-foreground">
+              <tr>
+                <th className="px-3.5 py-2.5 font-medium whitespace-nowrap">
+                  User
+                </th>
+                <th className="px-3.5 py-2.5 font-medium whitespace-nowrap">
+                  Signs in with
+                </th>
+                <th className="px-3.5 py-2.5 font-medium whitespace-nowrap">
+                  Agents
+                </th>
+                <th className="px-3.5 py-2.5 font-medium whitespace-nowrap">
+                  Last sign-in
+                </th>
+                <th className="px-3.5 py-2.5 font-medium whitespace-nowrap">
+                  Role
+                </th>
               </tr>
             </thead>
-            <tbody>
+            <tbody className="divide-y divide-divider">
               {users.data.map((u) => (
                 <UserRow
                   key={u.user.id}
@@ -82,37 +89,42 @@ function UserRow({
   });
   const locked = u.local || self;
   return (
-    <tr className="border-b last:border-0">
-      <td className="px-3 py-2">
-        <div className="flex items-center gap-2">
+    <tr className="transition-colors hover:bg-hover">
+      <td className="px-3.5 py-3">
+        <div className="flex items-center gap-2.5">
           <Avatar name={u.user.name} url={u.user.avatarUrl} size="sm" />
           <div className="grid min-w-0">
-            <span className="truncate">
+            <span className="truncate font-medium">
               {u.user.name}
-              {self && <span className="text-muted-foreground"> (you)</span>}
+              {self && (
+                <span className="font-normal text-subtle-foreground">
+                  {' '}
+                  (you)
+                </span>
+              )}
             </span>
-            <span className="truncate text-xs text-muted-foreground">
+            <span className="truncate text-xs text-subtle-foreground">
               {u.user.email}
             </span>
           </div>
         </div>
       </td>
-      <td className="px-3 py-2 text-muted-foreground">
+      <td className="px-3.5 py-3 whitespace-nowrap text-muted-foreground">
         {u.provider}
         {u.username && ` (${u.username})`}
       </td>
-      <td className="px-3 py-2">{u.agents}</td>
-      <td className="px-3 py-2 text-muted-foreground">
+      <td className="px-3.5 py-3 whitespace-nowrap tabular-nums">{u.agents}</td>
+      <td className="px-3.5 py-3 text-xs whitespace-nowrap text-muted-foreground tabular-nums">
         {u.lastLoginAt ? relTime(u.lastLoginAt, now) : 'never'}
       </td>
-      <td className="px-3 py-2">
+      <td className="px-3.5 py-3">
         <div className="flex flex-wrap items-center gap-2">
           <Badge variant={u.role === 'disabled' ? 'outline' : 'secondary'}>
             {ROLE_LABEL[u.role]}
           </Badge>
           <Select
             aria-label={`Role of ${u.user.name}`}
-            className="h-8 w-auto"
+            className="w-auto"
             value={u.override ?? ''}
             disabled={locked || set.isPending}
             title={

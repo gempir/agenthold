@@ -193,13 +193,10 @@ export function DraftChat({
           <div
             role="status"
             data-testid="background-started"
-            className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-card/80 px-3 py-2 text-xs"
+            className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-card px-3 py-2 text-xs"
           >
             <div className="flex flex-wrap items-center gap-2">
-              <Check
-                className="size-3.5 shrink-0 text-emerald-500"
-                aria-hidden
-              />
+              <Check className="size-3.5 shrink-0 text-success" aria-hidden />
               <span className="text-foreground">
                 Started{' '}
                 {backgroundSessions.length === 1
@@ -213,7 +210,7 @@ export function DraftChat({
                   to="/a/$agentId"
                   params={{ agentId: s.agentId }}
                   search={{ s: s.id }}
-                  className="inline-flex items-center gap-1 rounded-md border bg-background px-2 py-0.5 font-medium text-foreground hover:bg-accent"
+                  className="inline-flex items-center gap-1 rounded-md border border-input bg-background px-2 py-0.5 font-medium text-foreground transition-colors hover:bg-hover"
                 >
                   <span className="max-w-40 truncate">
                     {s.title || 'Open thread'}
@@ -227,7 +224,7 @@ export function DraftChat({
                 type="button"
                 aria-label="Dismiss"
                 onClick={onDismissBackground}
-                className="rounded p-0.5 text-muted-foreground hover:text-foreground"
+                className="cursor-pointer rounded-md p-0.5 text-muted-foreground transition-colors hover:bg-hover hover:text-foreground"
               >
                 <X className="size-3.5" />
               </button>
@@ -235,7 +232,7 @@ export function DraftChat({
           </div>
         )}
         {readOnly ? (
-          <p className="rounded-2xl border border-dashed px-4 py-3 text-center text-sm text-muted-foreground">
+          <p className="rounded-xl border border-dashed border-border px-4 py-3 text-center text-sm text-muted-foreground">
             You have read-only access to this agent.
           </p>
         ) : (

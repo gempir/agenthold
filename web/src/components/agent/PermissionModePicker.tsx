@@ -98,9 +98,9 @@ export function PermissionModePicker({
           className={cn(
             'flex shrink-0 items-center gap-1 rounded-md px-1.5 py-1 text-xs transition-colors hover:bg-accent hover:text-foreground disabled:pointer-events-none disabled:opacity-60',
             active.value === 'plan'
-              ? 'text-sky-600 dark:text-sky-400'
+              ? 'text-info'
               : active.value === 'supervised'
-                ? 'text-amber-600 dark:text-amber-400'
+                ? 'text-warning'
                 : 'text-muted-foreground',
           )}
         >
@@ -133,7 +133,7 @@ export function PermissionModePicker({
                   <Check className="size-3.5 shrink-0" aria-hidden />
                 )}
               </div>
-              <p className="mt-0.5 text-[11px] leading-snug text-muted-foreground">
+              <p className="mt-0.5 text-2xs leading-snug text-muted-foreground">
                 {opt.description}
               </p>
             </div>

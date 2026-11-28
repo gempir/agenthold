@@ -155,17 +155,14 @@ export function SessionGitLine({
         )
       )}
       {proj?.direct && !branch && (
-        <span className="ml-1.5 truncate font-mono text-[11px]">
+        <span className="ml-1.5 truncate font-mono text-2xs">
           main checkouts
         </span>
       )}
       {branch && (
         <>
           <GitBranch className="ml-1.5 size-3 shrink-0" aria-hidden />
-          <span
-            title={branch}
-            className="min-w-0 truncate font-mono text-[11px]"
-          >
+          <span title={branch} className="min-w-0 truncate font-mono text-2xs">
             {branch}
           </span>
           <button
@@ -176,7 +173,7 @@ export function SessionGitLine({
             className="flex size-5 shrink-0 items-center justify-center rounded hover:bg-accent hover:text-foreground"
           >
             {copied ? (
-              <Check className="size-3 text-emerald-600 dark:text-emerald-400" />
+              <Check className="size-3 text-success" />
             ) : (
               <Copy className="size-3" />
             )}
@@ -316,16 +313,25 @@ function DraftProjectPicker({
           {selected && (
             <>
               <MenuSeparator />
-              <label className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-xs text-muted-foreground hover:bg-accent/50 hover:text-foreground">
-                <input
-                  type="checkbox"
-                  checked={draft.direct}
-                  onChange={(e) =>
-                    onDraft({ ...draft, direct: e.target.checked })
-                  }
-                />
+              <MenuItem
+                role="menuitemcheckbox"
+                aria-checked={draft.direct}
+                onClick={() => onDraft({ ...draft, direct: !draft.direct })}
+                className="text-xs text-muted-foreground hover:text-foreground"
+              >
+                <span
+                  aria-hidden
+                  className={cn(
+                    'flex size-3.5 shrink-0 items-center justify-center rounded-sm border',
+                    draft.direct
+                      ? 'border-primary bg-primary text-primary-foreground'
+                      : 'border-input bg-transparent',
+                  )}
+                >
+                  {draft.direct && <Check className="size-2.5" />}
+                </span>
                 <span>Work directly in main checkouts</span>
-              </label>
+              </MenuItem>
             </>
           )}
           <MenuSeparator />

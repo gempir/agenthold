@@ -51,13 +51,17 @@ function runStatusBadge(status: WorkflowRun['status']) {
   switch (status) {
     case 'needs_input':
       return (
-        <Badge className="bg-amber-500/15 text-amber-700 dark:text-amber-300">
+        <Badge
+          variant="soft"
+          tone="warning"
+          className="border border-warning/25"
+        >
           Needs input
         </Badge>
       );
     case 'running':
       return (
-        <Badge className="bg-sky-500/15 text-sky-700 dark:text-sky-300">
+        <Badge variant="soft" tone="info" className="border border-info/25">
           Running
         </Badge>
       );
@@ -65,13 +69,23 @@ function runStatusBadge(status: WorkflowRun['status']) {
       return <Badge variant="secondary">Queued</Badge>;
     case 'completed':
       return (
-        <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
+        <Badge
+          variant="soft"
+          tone="success"
+          className="border border-success/25"
+        >
           Completed
         </Badge>
       );
     case 'failed':
       return (
-        <Badge className="bg-destructive/15 text-destructive">Failed</Badge>
+        <Badge
+          variant="soft"
+          tone="danger"
+          className="border border-destructive/25"
+        >
+          Failed
+        </Badge>
       );
     case 'cancelled':
       return <Badge variant="outline">Cancelled</Badge>;
@@ -81,11 +95,11 @@ function runStatusBadge(status: WorkflowRun['status']) {
 function stepKindIcon(kind: WorkflowStepKind) {
   switch (kind) {
     case 'agent':
-      return <Bot className="size-3.5 text-sky-500" aria-hidden />;
+      return <Bot className="size-3.5 text-info" aria-hidden />;
     case 'shell':
-      return <Terminal className="size-3.5 text-violet-500" aria-hidden />;
+      return <Terminal className="size-3.5 text-violet" aria-hidden />;
     case 'ask':
-      return <Hand className="size-3.5 text-amber-500" aria-hidden />;
+      return <Hand className="size-3.5 text-warning" aria-hidden />;
   }
 }
 
@@ -94,19 +108,19 @@ function stepStatusIcon(status: WorkflowStep['status']) {
     case 'completed':
       return (
         <CheckCircle2
-          className="size-3.5 text-emerald-500"
+          className="size-3.5 text-success"
           aria-label="completed"
         />
       );
     case 'running':
       return (
         <Loader2
-          className="size-3.5 animate-spin text-sky-500"
+          className="size-3.5 animate-spin text-info"
           aria-label="running"
         />
       );
     case 'waiting':
-      return <Hand className="size-3.5 text-amber-500" aria-label="waiting" />;
+      return <Hand className="size-3.5 text-warning" aria-label="waiting" />;
     case 'failed':
       return (
         <XCircle className="size-3.5 text-destructive" aria-label="failed" />
@@ -277,27 +291,29 @@ export function WorkflowsPage() {
       <TopBar>
         <Crumb current>Workflows</Crumb>
       </TopBar>
-      <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 p-6">
+      <div className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 py-6 md:px-8 md:py-7">
         <SettingsHeader
           title="Workflows"
           description="Always-on durable multi-stage pipelines chaining agent turns, sandbox shell steps, and human approval gates."
+          className="mb-0"
         >
           <Button
+            size="sm"
             onClick={() => {
               setTab('definitions');
               setEditing('new');
             }}
           >
-            <Plus className="size-4" />
+            <Plus className="size-3.5" />
             New workflow
           </Button>
         </SettingsHeader>
 
         {webhookBanner && (
-          <Card className="flex flex-wrap items-center gap-2 border-emerald-500/40 bg-emerald-500/5 p-3 text-xs">
-            <Webhook className="size-4 shrink-0 text-emerald-600" />
+          <Card className="flex flex-wrap items-center gap-2 border-success/30 bg-success-soft p-3 text-xs">
+            <Webhook className="size-4 shrink-0 text-success" />
             <span className="font-medium">Webhook URL (shown once):</span>
-            <code className="flex-1 truncate rounded bg-muted px-2 py-1 font-mono">
+            <code className="flex-1 truncate rounded-sm bg-background/70 px-2 py-1 font-mono">
               {webhookBanner}
             </code>
             <Button
@@ -321,7 +337,7 @@ export function WorkflowsPage() {
         <div
           role="tablist"
           aria-label="Workflow views"
-          className="flex flex-wrap gap-1 border-b pb-2"
+          className="flex flex-wrap gap-1 border-b border-divider pb-2"
         >
           {tabs.map((t) => (
             <button
@@ -331,19 +347,19 @@ export function WorkflowsPage() {
               aria-selected={tab === t.id}
               onClick={() => setTab(t.id)}
               className={cn(
-                'inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors',
+                'inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md px-2.5 text-sm font-medium transition-colors',
                 tab === t.id
-                  ? 'bg-accent text-foreground'
-                  : 'text-muted-foreground hover:bg-accent/50 hover:text-foreground',
+                  ? 'bg-selected text-foreground'
+                  : 'text-muted-foreground hover:bg-hover hover:text-foreground',
               )}
             >
               <span>{t.label}</span>
               {typeof t.count === 'number' && (
                 <span
                   className={cn(
-                    'rounded-full px-1.5 py-0.5 text-[11px] leading-none tabular-nums',
+                    'rounded-full px-1.5 py-0.5 text-2xs leading-none tabular-nums',
                     t.id === 'needs_input' && t.count > 0
-                      ? 'bg-amber-500/20 text-amber-700 dark:text-amber-300'
+                      ? 'bg-warning-soft text-warning'
                       : 'bg-muted text-muted-foreground',
                   )}
                 >
@@ -472,10 +488,7 @@ export function WorkflowsPage() {
                         {wf.enabled ? 'Enabled' : 'Disabled'}
                       </Badge>
                       {wf.definition.schedule && (
-                        <Badge
-                          variant="outline"
-                          className="font-mono text-[11px]"
-                        >
+                        <Badge variant="outline" className="font-mono">
                           cron: {wf.definition.schedule}
                         </Badge>
                       )}
@@ -536,7 +549,7 @@ export function WorkflowsPage() {
                       key={s.name}
                       className="inline-flex items-center gap-1.5 rounded-md border bg-muted/30 px-2 py-1"
                     >
-                      <span className="font-mono text-[10px] opacity-60">
+                      <span className="font-mono text-2xs text-subtle-foreground">
                         {idx + 1}.
                       </span>
                       {stepKindIcon(s.kind)}
@@ -576,17 +589,17 @@ function ApprovalCard({
     (s) => s.stepIndex < step.stepIndex && s.status === 'completed',
   );
   return (
-    <Card className="grid gap-4 border-amber-500/40 p-4">
+    <Card className="grid gap-4 border-warning/30 p-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="grid gap-1">
           <div className="flex items-center gap-2">
-            <Hand className="size-4 text-amber-500" aria-hidden />
+            <Hand className="size-4 text-warning" aria-hidden />
             <span className="text-xs font-medium text-muted-foreground">
               {run.workflowName} · step {step.stepIndex + 1} ({step.name})
             </span>
             {runStatusBadge(run.status)}
           </div>
-          <h3 className="text-base font-medium">
+          <h3 className="text-sm font-semibold">
             {step.askTitle || 'Approval required'}
           </h3>
         </div>
@@ -617,7 +630,7 @@ function ApprovalCard({
                 )}
               </div>
               {ps.output && (
-                <pre className="max-h-28 overflow-auto whitespace-pre-wrap font-mono text-[11px] text-muted-foreground">
+                <pre className="max-h-28 overflow-auto whitespace-pre-wrap font-mono text-2xs text-muted-foreground">
                   {ps.output}
                 </pre>
               )}
@@ -689,9 +702,7 @@ function RunCard({
         <div className="flex flex-wrap items-center gap-2">
           <h3 className="font-medium">{run.workflowName}</h3>
           {runStatusBadge(run.status)}
-          <Badge variant="outline" className="text-[11px]">
-            {run.triggerKind}
-          </Badge>
+          <Badge variant="outline">{run.triggerKind}</Badge>
           <span className="font-mono text-xs text-muted-foreground">
             {run.id}
           </span>
@@ -726,7 +737,7 @@ function RunCard({
       </div>
 
       {run.error && (
-        <p className="rounded-md bg-destructive/10 px-3 py-1.5 text-xs text-destructive">
+        <p className="rounded-md border border-destructive/30 bg-destructive-soft px-3 py-1.5 text-xs text-destructive">
           {run.error}
         </p>
       )}
@@ -760,7 +771,7 @@ function RunCard({
               )}
             </div>
             {s.output && (
-              <pre className="max-h-24 overflow-auto whitespace-pre-wrap rounded bg-background/60 p-2 font-mono text-[11px] text-muted-foreground">
+              <pre className="max-h-24 overflow-auto whitespace-pre-wrap rounded-sm bg-background/60 p-2 font-mono text-2xs text-muted-foreground">
                 {s.output}
               </pre>
             )}
@@ -902,7 +913,7 @@ function WorkflowBuilderForm({
 
   return (
     <Card className="grid gap-4 p-4">
-      <h2 className="text-base font-medium">
+      <h2 className="text-sm font-semibold">
         {initial ? `Edit workflow: ${initial.name}` : 'New workflow'}
       </h2>
       <form onSubmit={onSubmit} className="grid gap-4">

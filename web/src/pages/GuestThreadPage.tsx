@@ -36,7 +36,7 @@ function GuestItem({ item }: { item: ChatItem }) {
             </span>
           )}
           {item.text && (
-            <p className="rounded-2xl rounded-br-md bg-secondary px-4 py-2.5 text-[15px] leading-6 whitespace-pre-wrap text-secondary-foreground">
+            <p className="rounded-xl rounded-br-sm border border-border bg-secondary px-3.5 py-2 text-prose whitespace-pre-wrap text-secondary-foreground">
               {item.text}
             </p>
           )}
@@ -44,7 +44,7 @@ function GuestItem({ item }: { item: ChatItem }) {
       );
     case 'agent':
       return (
-        <div className="text-[15px] leading-7">
+        <div className="text-prose">
           <Suspense
             fallback={<p className="whitespace-pre-wrap">{item.text}</p>}
           >
@@ -275,9 +275,9 @@ export function GuestThreadPage({ token }: { token: string }) {
         <div className="flex items-center gap-3 text-xs text-muted-foreground">
           <span className="flex items-center gap-1">
             {connected ? (
-              <Wifi className="size-3.5 text-emerald-500" aria-hidden />
+              <Wifi className="size-3.5 text-success" aria-hidden />
             ) : (
-              <WifiOff className="size-3.5 text-amber-500" aria-hidden />
+              <WifiOff className="size-3.5 text-warning" aria-hidden />
             )}
             {connected ? 'Live' : 'Reconnecting…'}
           </span>
@@ -316,10 +316,7 @@ export function GuestThreadPage({ token }: { token: string }) {
             role="status"
             className="flex items-center gap-2 text-sm text-muted-foreground"
           >
-            <Loader2
-              className="size-3.5 animate-spin text-sky-400"
-              aria-hidden
-            />
+            <Loader2 className="size-3.5 animate-spin text-info" aria-hidden />
             Working…
           </p>
         )}
@@ -327,9 +324,9 @@ export function GuestThreadPage({ token }: { token: string }) {
         {pendingRequests.length > 0 && (
           <section
             aria-label="Pending guest requests"
-            className="grid gap-2 rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 text-sm"
+            className="grid gap-2 rounded-lg border border-warning/30 bg-warning-soft p-3 text-sm"
           >
-            <h2 className="text-xs font-medium text-amber-700 dark:text-amber-400">
+            <h2 className="text-xs font-medium text-warning">
               Pending host approval ({pendingRequests.length})
             </h2>
             {pendingRequests.map((r) => (
@@ -392,10 +389,7 @@ export function GuestThreadPage({ token }: { token: string }) {
             </p>
           )}
           {submittedNote && (
-            <p
-              role="status"
-              className="text-xs text-emerald-600 dark:text-emerald-400"
-            >
+            <p role="status" className="text-xs text-success">
               {submittedNote}
             </p>
           )}

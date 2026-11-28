@@ -9,19 +9,22 @@ import {
 } from '@tanstack/react-router';
 import {
   AppWindow,
+  Bell,
   Bot,
   Check,
   ChevronLeft,
   ChevronRight,
+  Clock,
   FolderGit2,
-  Workflow,
   GitBranch,
   Layers,
   Loader2,
   LogOut,
   Moon,
+  MoreHorizontal,
   PenLine,
   Pin,
+  PinOff,
   Plus,
   Search,
   Settings,
@@ -30,6 +33,7 @@ import {
   Undo2,
   UserRound,
   Users,
+  Workflow,
 } from 'lucide-react';
 import { api, unwrap } from '@/api/client';
 import { appsQuery, meQuery, type SessionGit } from '@/api/queries';
@@ -54,8 +58,6 @@ import { cn } from '@/lib/utils';
 
 const SETTLED_PREVIEW = 10;
 const SETTLED_PAGE = 50;
-const THREAD_ACTION =
-  'cursor-pointer transition-colors hover:text-foreground/85';
 /** localStorage key (agenthold.<key>) of the Settled section's fold. */
 export const SETTLED_OPEN_PREF = 'sidebar.settledOpen';
 
@@ -64,6 +66,13 @@ type SidebarView = 'threads' | 'agents' | 'apps';
 /** Who may settle: whoever may send prompts to the agent. */
 const canUse = (c: ChatEntry) =>
   c.agent.role === 'owner' || c.agent.role === 'shared';
+
+const SNOOZE_OPTIONS = [
+  { label: '1 hour', hours: 1 },
+  { label: '3 hours', hours: 3 },
+  { label: 'Tomorrow 9:00 AM', tomorrow: true },
+  { label: 'Indefinitely', indefinite: true },
+] as const;
 
 export function Sidebar() {
   const me = useQuery(meQuery);
@@ -225,7 +234,7 @@ export function Sidebar() {
     )?.session.id;
 
   const renderThread = (c: ChatEntry) => (
-    <li key={c.session.id} className="group/thread">
+    <li key={c.session.id}>
       <ThreadCard
         chat={c}
         subthreads={childrenByParent.get(c.session.id)}
@@ -235,103 +244,19 @@ export function Sidebar() {
         done={done.has(c.session.id)}
         doneIds={done}
         me={me.data?.user.id}
+        canManage={canUse(c)}
         onSettle={canUse(c) ? () => settleThread(c, true) : undefined}
+        onTogglePin={
+          canUse(c)
+            ? () => void change(c, c.session.pinnedAt ? 'unpin' : 'pin')
+            : undefined
+        }
+        onSnooze={
+          canUse(c) ? (until) => void change(c, 'snooze', until) : undefined
+        }
+        onWake={canUse(c) ? () => void change(c, 'unsnooze') : undefined}
         settling={settle.isPending}
       />
-      {canUse(c) && (
-        <div className="flex justify-end gap-2 px-2 text-xs text-muted-foreground opacity-0 group-hover/thread:opacity-100 group-focus-within/thread:opacity-100 [@media(hover:none)]:opacity-100">
-          <button
-            type="button"
-            className={THREAD_ACTION}
-            title={c.session.pinnedAt ? 'Unpin' : 'Pin'}
-            onClick={() => void change(c, c.session.pinnedAt ? 'unpin' : 'pin')}
-          >
-            {c.session.pinnedAt ? 'Unpin' : 'Pin'}
-          </button>
-          {c.session.snoozed ? (
-            <button
-              type="button"
-              className={THREAD_ACTION}
-              onClick={() => void change(c, 'unsnooze')}
-            >
-              Wake
-            </button>
-          ) : (
-            <Menu
-              align="end"
-              trigger={({ open, toggle }) => (
-                <button
-                  type="button"
-                  className={THREAD_ACTION}
-                  aria-label={`Actions for ${c.session.title || 'New thread'}`}
-                  aria-haspopup="menu"
-                  aria-expanded={open}
-                  onClick={toggle}
-                >
-                  Actions
-                </button>
-              )}
-            >
-              {(close) => (
-                <>
-                  <MenuItem
-                    className={THREAD_ACTION}
-                    onClick={() => {
-                      void change(c, c.session.pinnedAt ? 'unpin' : 'pin');
-                      close();
-                    }}
-                  >
-                    {c.session.pinnedAt ? 'Unpin' : 'Pin'}
-                  </MenuItem>
-                  <MenuItem
-                    className={THREAD_ACTION}
-                    onClick={() => {
-                      settleThread(c, true);
-                      close();
-                    }}
-                  >
-                    Settle
-                  </MenuItem>
-                  <MenuSeparator />
-                  <span className="px-2 text-xs text-muted-foreground">
-                    Snooze
-                  </span>
-                  {[
-                    '1 hour',
-                    '3 hours',
-                    'Tomorrow 9:00 AM',
-                    'Indefinitely',
-                  ].map((label, i) => (
-                    <MenuItem
-                      className={THREAD_ACTION}
-                      key={label}
-                      onClick={() => {
-                        const tomorrow = new Date();
-                        tomorrow.setDate(tomorrow.getDate() + 1);
-                        tomorrow.setHours(9, 0, 0, 0);
-                        void change(
-                          c,
-                          'snooze',
-                          i === 3
-                            ? undefined
-                            : i === 2
-                              ? tomorrow.toISOString()
-                              : new Date(
-                                  Date.now() + (i === 0 ? 1 : 3) * 3600000,
-                                ).toISOString(),
-                        );
-                        close();
-                      }}
-                    >
-                      {label}
-                    </MenuItem>
-                  ))}
-                </>
-              )}
-            </Menu>
-          )}
-        </div>
-      )}
     </li>
   );
 
@@ -340,28 +265,29 @@ export function Sidebar() {
       aria-label="Sidebar"
       className="flex h-full w-full flex-col bg-sidebar text-sm"
     >
-      <div className="flex h-13 shrink-0 items-center gap-2 px-3">
+      <div className="flex h-12 shrink-0 items-center gap-2 border-b border-divider px-3">
         <Link
           to="/"
           aria-label="agenthold"
           title="agenthold"
           onClick={() => setView('threads')}
-          className="shrink-0 px-1"
+          className="shrink-0 rounded-md focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
         >
           <span
             aria-hidden
-            className="flex size-7 items-center justify-center rounded-md bg-zinc-900 text-zinc-50 ring-1 ring-white/15"
+            className="flex size-8 items-center justify-center rounded-md border border-border bg-card text-foreground"
           >
             <Layers className="size-4" />
           </span>
         </Link>
-        <div className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-lg px-2 text-muted-foreground focus-within:bg-accent/60 hover:bg-accent/40">
+        <div className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md border border-transparent bg-hover px-2 text-muted-foreground transition-colors focus-within:border-input focus-within:bg-background hover:border-border">
           <button
             type="button"
             aria-label="Open command palette"
             onClick={() => window.dispatchEvent(new Event('agenthold:search'))}
+            className="cursor-pointer hover:text-foreground"
           >
-            <Search className="size-4 shrink-0" aria-hidden />
+            <Search className="size-3.5 shrink-0" aria-hidden />
           </button>
           <input
             type="search"
@@ -369,7 +295,7 @@ export function Sidebar() {
             placeholder="Search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            className="min-w-0 flex-1 bg-transparent text-foreground placeholder:text-muted-foreground focus:outline-none"
+            className="min-w-0 flex-1 bg-transparent text-sm text-foreground placeholder:text-subtle-foreground focus:outline-none"
           />
         </div>
         <NewThreadLink />
@@ -377,13 +303,12 @@ export function Sidebar() {
 
       {view === 'threads' && (
         <>
-          <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-3">
+          <div className="min-h-0 flex-1 overflow-y-auto px-2 py-2">
             <ErrorText error={index.error ?? settle.error} />
-
             <ErrorText error={actionError} />
-            <ul aria-label="Threads" className="grid gap-1">
+            <ul aria-label="Threads" className="grid gap-0.5">
               {topActive.length === 0 && (
-                <li className="px-2 text-muted-foreground">
+                <li className="px-2.5 py-2 text-xs text-subtle-foreground">
                   No active threads.
                 </li>
               )}
@@ -391,61 +316,63 @@ export function Sidebar() {
             </ul>
           </div>
 
-          <div className="flex max-h-[60%] shrink-0 flex-col px-3">
-            {allSnoozed.length > 0 && (
-              <ThreadSection
-                label="Snoozed"
-                count={q ? snoozed.length : allSnoozed.length}
-                open={showSnoozed}
-                onToggle={() => setSnoozedOpen(!showSnoozed)}
-              >
-                {snoozed.length === 0 && (
-                  <li className="px-2 py-1.5 text-muted-foreground">
-                    No matching snoozed threads.
-                  </li>
-                )}
-                {snoozed.map(renderThread)}
-              </ThreadSection>
-            )}
-            {index.settled.length > 0 && (
-              <ThreadSection
-                label="Settled"
-                count={q ? settled.length : index.settled.length}
-                open={showSettled}
-                onToggle={() => setSettledOpen(!showSettled)}
-              >
-                {settled.length === 0 && (
-                  <li className="px-2 py-1.5 text-muted-foreground">
-                    No matching settled threads.
-                  </li>
-                )}
-                {settled.slice(0, settledLimit).map((c) => (
-                  <SettledRow
-                    key={c.session.id}
-                    chat={c}
-                    now={now}
-                    active={search.s === c.session.id}
-                    onUnsettle={
-                      canUse(c) ? () => settleThread(c, false) : undefined
-                    }
-                  />
-                ))}
-                {settled.length > settledLimit && (
-                  <li>
-                    <button
-                      type="button"
-                      onClick={() => setSettledLimit((l) => l + SETTLED_PAGE)}
-                      className="px-2 py-1 text-xs text-muted-foreground hover:text-foreground"
-                    >
-                      Show{' '}
-                      {Math.min(settled.length - settledLimit, SETTLED_PAGE)}{' '}
-                      more
-                    </button>
-                  </li>
-                )}
-              </ThreadSection>
-            )}
-          </div>
+          {(allSnoozed.length > 0 || index.settled.length > 0) && (
+            <div className="flex max-h-[55%] shrink-0 flex-col border-t border-divider px-2 py-1">
+              {allSnoozed.length > 0 && (
+                <ThreadSection
+                  label="Snoozed"
+                  count={q ? snoozed.length : allSnoozed.length}
+                  open={showSnoozed}
+                  onToggle={() => setSnoozedOpen(!showSnoozed)}
+                >
+                  {snoozed.length === 0 && (
+                    <li className="px-2.5 py-1.5 text-xs text-subtle-foreground">
+                      No matching snoozed threads.
+                    </li>
+                  )}
+                  {snoozed.map(renderThread)}
+                </ThreadSection>
+              )}
+              {index.settled.length > 0 && (
+                <ThreadSection
+                  label="Settled"
+                  count={q ? settled.length : index.settled.length}
+                  open={showSettled}
+                  onToggle={() => setSettledOpen(!showSettled)}
+                >
+                  {settled.length === 0 && (
+                    <li className="px-2.5 py-1.5 text-xs text-subtle-foreground">
+                      No matching settled threads.
+                    </li>
+                  )}
+                  {settled.slice(0, settledLimit).map((c) => (
+                    <SettledRow
+                      key={c.session.id}
+                      chat={c}
+                      now={now}
+                      active={search.s === c.session.id}
+                      onUnsettle={
+                        canUse(c) ? () => settleThread(c, false) : undefined
+                      }
+                    />
+                  ))}
+                  {settled.length > settledLimit && (
+                    <li>
+                      <button
+                        type="button"
+                        onClick={() => setSettledLimit((l) => l + SETTLED_PAGE)}
+                        className="cursor-pointer px-2.5 py-1 text-xs text-muted-foreground hover:text-foreground"
+                      >
+                        Show{' '}
+                        {Math.min(settled.length - settledLimit, SETTLED_PAGE)}{' '}
+                        more
+                      </button>
+                    </li>
+                  )}
+                </ThreadSection>
+              )}
+            </div>
+          )}
         </>
       )}
 
@@ -497,20 +424,25 @@ function ThreadSection({
         aria-expanded={open}
         aria-controls={listId}
         onClick={onToggle}
-        className="flex h-8 w-full shrink-0 cursor-pointer items-center gap-2 rounded-md px-2 text-xs font-medium text-muted-foreground hover:text-foreground"
+        className="flex h-8 w-full shrink-0 cursor-pointer items-center gap-2 rounded-md px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-hover hover:text-foreground"
       >
         <span className="flex-1 text-left">{label}</span>
-        <span className="tabular-nums">{count}</span>
+        <span className="text-2xs text-subtle-foreground tabular-nums">
+          {count}
+        </span>
         <ChevronRight
           aria-hidden
-          className={cn('size-3.5 transition-transform', open && 'rotate-90')}
+          className={cn(
+            'size-3.5 text-subtle-foreground transition-transform',
+            open && 'rotate-90',
+          )}
         />
       </button>
       <ul
         id={listId}
         aria-label={label + ' threads'}
         hidden={!open}
-        className="max-h-[40vh] space-y-1 overflow-y-auto pb-1"
+        className="max-h-[40vh] space-y-0.5 overflow-y-auto pb-1"
       >
         {open && children}
       </ul>
@@ -538,12 +470,12 @@ function AgentsSidebarView({
   const shell = useShell();
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex h-9 shrink-0 items-center gap-1 px-3">
+      <div className="flex h-10 shrink-0 items-center gap-1 border-b border-divider px-2.5">
         <button
           type="button"
           onClick={onBack}
           aria-label="Back to threads"
-          className="flex items-center gap-1 rounded-md px-1.5 py-1 text-xs font-medium text-muted-foreground hover:bg-accent/50 hover:text-foreground"
+          className="flex cursor-pointer items-center gap-1 rounded-md px-1.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-hover hover:text-foreground"
         >
           <ChevronLeft className="size-3.5" aria-hidden />
           <span>Agents</span>
@@ -553,17 +485,17 @@ function AgentsSidebarView({
           onClick={shell.openNewAgent}
           aria-label="New agent"
           title="New agent"
-          className="ml-auto flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
+          className="ml-auto flex size-7 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-hover hover:text-foreground"
         >
-          <Plus className="size-3.5" />
+          <Plus className="size-4" />
         </button>
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-3">
+      <div className="min-h-0 flex-1 overflow-y-auto px-2 py-2">
         <ErrorText error={error} />
-        <ul aria-label="Agents" className="grid grid-cols-1 gap-1">
+        <ul aria-label="Agents" className="grid grid-cols-1 gap-0.5">
           {loading && agents.length === 0 && <SkeletonRows n={3} />}
           {!loading && agents.length === 0 && (
-            <li className="px-2 py-1.5 text-muted-foreground">
+            <li className="px-2.5 py-2 text-xs text-subtle-foreground">
               {q ? 'No matching agents.' : 'No agents yet.'}
             </li>
           )}
@@ -577,15 +509,15 @@ function AgentsSidebarView({
                   search={{ s: latestSession(agent.id) }}
                   aria-current={current ? 'page' : undefined}
                   className={cn(
-                    'flex h-9 items-center gap-2 rounded-lg pr-9 pl-2 hover:bg-accent/50',
-                    current && 'bg-accent/70',
+                    'flex h-8 items-center gap-2 rounded-md pr-8 pl-2.5 transition-colors hover:bg-hover',
+                    current && 'bg-selected font-medium',
                   )}
                 >
                   <AgentStateDot state={agent.state} />
                   <span className="min-w-0 flex-1 truncate">{agent.name}</span>
                   {agent.role === 'shared' && (
                     <Users
-                      className="size-3.5 shrink-0 text-muted-foreground"
+                      className="size-3.5 shrink-0 text-subtle-foreground"
                       aria-label={`shared by ${agent.owner.name}`}
                     />
                   )}
@@ -595,7 +527,7 @@ function AgentsSidebarView({
                   params={{ agentId: agent.id }}
                   aria-label={`New thread with ${agent.name}`}
                   title="New thread"
-                  className="absolute top-1.5 right-1.5 flex size-6 items-center justify-center rounded-md text-muted-foreground opacity-0 group-hover:opacity-100 hover:bg-accent hover:text-foreground focus-visible:opacity-100 [@media(hover:none)]:opacity-100"
+                  className="absolute top-1 right-1 flex size-6 items-center justify-center rounded-md text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 hover:bg-selected hover:text-foreground focus-visible:opacity-100 [@media(hover:none)]:opacity-100"
                 >
                   <Plus className="size-3.5" />
                 </Link>
@@ -635,12 +567,12 @@ function AppsSidebarView({
   };
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex h-9 shrink-0 items-center gap-1 px-3">
+      <div className="flex h-10 shrink-0 items-center gap-1 border-b border-divider px-2.5">
         <button
           type="button"
           onClick={onBack}
           aria-label="Back to threads"
-          className="flex items-center gap-1 rounded-md px-1.5 py-1 text-xs font-medium text-muted-foreground hover:bg-accent/50 hover:text-foreground"
+          className="flex cursor-pointer items-center gap-1 rounded-md px-1.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-hover hover:text-foreground"
         >
           <ChevronLeft className="size-3.5" aria-hidden />
           <span>Apps</span>
@@ -651,17 +583,17 @@ function AppsSidebarView({
           onClick={promptNewApp}
           aria-label="New app"
           title="New app"
-          className="ml-auto flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-50"
+          className="ml-auto flex size-7 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-hover hover:text-foreground disabled:opacity-50"
         >
-          <Plus className="size-3.5" />
+          <Plus className="size-4" />
         </button>
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-3">
+      <div className="min-h-0 flex-1 overflow-y-auto px-2 py-2">
         <ErrorText error={apps.error ?? create.error} />
-        <ul aria-label="Apps" className="grid grid-cols-1 gap-1">
+        <ul aria-label="Apps" className="grid grid-cols-1 gap-0.5">
           {apps.isPending && <SkeletonRows n={3} />}
           {apps.isSuccess && list.length === 0 && (
-            <li className="px-2 py-1.5 text-muted-foreground">
+            <li className="px-2.5 py-2 text-xs text-subtle-foreground">
               {q
                 ? 'No matching apps.'
                 : 'No apps yet. Agents create them with deploy_app.'}
@@ -675,16 +607,18 @@ function AppsSidebarView({
                 aria-current={params.appId === a.id ? 'page' : undefined}
                 title={a.url || a.name}
                 className={cn(
-                  'grid grid-cols-1 rounded-lg px-2 py-1.5 hover:bg-accent/50',
-                  params.appId === a.id && 'bg-accent/70',
+                  'grid grid-cols-1 rounded-md px-2.5 py-1.5 transition-colors hover:bg-hover',
+                  params.appId === a.id && 'bg-selected',
                 )}
               >
                 <span className="flex min-w-0 items-center gap-2">
                   <AgentStateDot state={a.state} />
-                  <span className="min-w-0 flex-1 truncate">{a.name}</span>
+                  <span className="min-w-0 flex-1 truncate font-medium">
+                    {a.name}
+                  </span>
                 </span>
                 {a.url && (
-                  <span className="truncate pl-4 text-xs text-muted-foreground">
+                  <span className="truncate pl-5 text-xs text-subtle-foreground">
                     {a.url.replace(/^https?:\/\//, '').replace(/\/$/, '')}
                   </span>
                 )}
@@ -697,7 +631,11 @@ function AppsSidebarView({
   );
 }
 
-/** An active thread: agent, title, and how it stands; Settle on hover. */
+/**
+ * A thread row: crisp two-line layout with zero extra vertical gap, and an
+ * inline hover/focus action strip (Pin, Settle / Wake, and More menu for Snooze)
+ * anchored cleanly in the top-right slot where the timestamp lives.
+ */
 function ThreadCard({
   chat: { session, agent },
   subthreads,
@@ -707,7 +645,11 @@ function ThreadCard({
   done,
   doneIds,
   me,
+  canManage,
   onSettle,
+  onTogglePin,
+  onSnooze,
+  onWake,
   settling,
 }: {
   chat: ChatEntry;
@@ -718,11 +660,17 @@ function ThreadCard({
   done: boolean;
   doneIds: Set<string>;
   me?: string;
+  canManage: boolean;
   onSettle?: () => void;
+  onTogglePin?: () => void;
+  onSnooze?: (until?: string) => void;
+  onWake?: () => void;
   settling: boolean;
 }) {
+  const [menuOpen, setMenuOpen] = useState(false);
   const title = session.title || 'New thread';
   const hasDraft = useHasDraft(session.id);
+  const pinned = Boolean(session.pinnedAt);
   const by =
     session.origin != null
       ? session.origin.agentId === agent.id
@@ -731,8 +679,9 @@ function ThreadCard({
       : me && session.createdBy.id !== me
         ? `by ${session.createdBy.name}`
         : null;
+
   const status = hasDraft ? (
-    <span className="flex shrink-0 items-center gap-1 font-medium text-amber-600 dark:text-amber-400">
+    <span className="flex shrink-0 items-center gap-1 text-2xs font-medium text-warning">
       <PenLine className="size-3" aria-hidden />
       Draft
     </span>
@@ -740,83 +689,243 @@ function ThreadCard({
     <Loader2
       role="img"
       aria-label="running"
-      className="size-3.5 shrink-0 animate-spin text-sky-500 dark:text-sky-400"
+      className="size-3.5 shrink-0 animate-spin text-info"
     />
   ) : done ? (
-    <span className="flex shrink-0 items-center gap-0.5 font-medium text-emerald-600 dark:text-emerald-400">
+    <span className="flex shrink-0 items-center gap-0.5 text-2xs font-medium text-success">
       <Check className="size-3" aria-hidden />
       Done
     </span>
   ) : (
-    <span className="shrink-0 tabular-nums">
+    <span className="shrink-0 text-2xs text-subtle-foreground tabular-nums">
       {relTime(session.updatedAt, now)}
     </span>
   );
+
+  const actionBtn =
+    'flex size-6 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-selected hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50';
+
   return (
     <div>
-      <div className="group relative">
+      <div className={cn('group/thread relative', menuOpen && 'z-20')}>
         <Link
           to="/a/$agentId"
           params={{ agentId: agent.id }}
           search={{ s: session.id }}
           aria-current={active ? 'page' : undefined}
           className={cn(
-            'grid grid-cols-1 gap-0.5 rounded-lg bg-accent/25 px-2 py-1.5 hover:bg-accent/50',
-            active && 'bg-accent/70 hover:bg-accent/70',
+            'grid grid-cols-1 gap-0.5 rounded-lg px-2.5 py-2 transition-colors hover:bg-hover',
+            active && 'bg-selected',
+            menuOpen && 'bg-hover',
           )}
         >
-          <span className="flex min-w-0 items-center gap-1.5 text-[13px] leading-5 font-medium text-foreground">
-            {session.pinnedAt && (
+          <span
+            className={cn(
+              'flex min-w-0 items-center gap-1.5 text-sm leading-5 font-medium text-foreground',
+              canManage &&
+                (session.snoozed
+                  ? 'group-focus-within/thread:pr-24 group-hover/thread:pr-24 [@media(hover:none)]:pr-24'
+                  : 'group-focus-within/thread:pr-21 group-hover/thread:pr-21 [@media(hover:none)]:pr-9'),
+              menuOpen && (session.snoozed ? 'pr-24' : 'pr-21'),
+            )}
+          >
+            {pinned && (
               <Pin
                 role="img"
                 aria-label="Pinned"
                 className="size-3 shrink-0 text-muted-foreground"
               />
             )}
-            <span className="truncate">{title}</span>
+            <span className="min-w-0 flex-1 truncate">{title}</span>
+            <span
+              className={cn(
+                'ml-1 flex shrink-0 items-center',
+                canManage &&
+                  'group-focus-within/thread:hidden group-hover/thread:hidden',
+                menuOpen && 'hidden',
+              )}
+            >
+              {status}
+            </span>
           </span>
           <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
             <AgentBadge name={agent.name} />
             <span className="min-w-0 truncate">
               {[agent.name, by].filter(Boolean).join(' · ')}
             </span>
-            {session.origin && <Bot className="size-3 shrink-0" aria-hidden />}
+            {session.origin && (
+              <Bot
+                className="size-3 shrink-0 text-subtle-foreground"
+                aria-hidden
+              />
+            )}
             {agent.role === 'shared' && (
               <Users
-                className="size-3 shrink-0"
+                className="size-3 shrink-0 text-subtle-foreground"
                 aria-label={`shared by ${agent.owner.name}`}
               />
             )}
-            <span
-              className={cn(
-                'ml-auto flex shrink-0 items-center',
-                onSettle &&
-                  'group-focus-within:invisible group-hover:invisible [@media(hover:none)]:invisible',
-              )}
-            >
-              {status}
-            </span>
           </span>
           {hasGit(gitOf(session)) && <GitLine git={gitOf(session)!} />}
         </Link>
-        {onSettle && (
-          <button
-            type="button"
-            onClick={onSettle}
-            disabled={settling}
-            aria-label={`Settle thread ${title}`}
-            title="Settle thread"
-            className="absolute right-1.5 bottom-1.5 flex h-5 cursor-pointer items-center gap-1 rounded-md border bg-background px-1.5 text-[11px] font-medium text-muted-foreground opacity-0 shadow-xs group-focus-within:opacity-100 group-hover:opacity-100 hover:text-foreground/85 focus-visible:opacity-100 disabled:cursor-default disabled:opacity-50 [@media(hover:none)]:opacity-100"
+
+        {canManage && (
+          <div
+            className={cn(
+              'absolute top-1.5 right-1.5 flex items-center gap-0.5 rounded-md border border-border bg-popover p-0.5 shadow-raised opacity-0 transition-opacity group-focus-within/thread:opacity-100 group-hover/thread:opacity-100 [@media(hover:none)]:opacity-100',
+              menuOpen && 'opacity-100',
+            )}
           >
-            <Check className="size-3" aria-hidden />
-            Settle
-          </button>
+            {onTogglePin && (
+              <button
+                type="button"
+                aria-label={pinned ? 'Unpin' : 'Pin'}
+                title={pinned ? 'Unpin' : 'Pin'}
+                onClick={onTogglePin}
+                className={cn(
+                  actionBtn,
+                  !session.snoozed && '[@media(hover:none)]:hidden',
+                  pinned && 'text-foreground',
+                )}
+              >
+                {pinned ? (
+                  <PinOff className="size-3" aria-hidden />
+                ) : (
+                  <Pin className="size-3" aria-hidden />
+                )}
+              </button>
+            )}
+            {session.snoozed ? (
+              onWake && (
+                <button
+                  type="button"
+                  aria-label="Wake"
+                  title="Wake thread"
+                  onClick={onWake}
+                  className="inline-flex h-6 cursor-pointer items-center gap-1 rounded-md px-1.5 text-2xs font-medium text-muted-foreground transition-colors hover:bg-selected hover:text-foreground"
+                >
+                  <Bell className="size-3" aria-hidden />
+                  Wake
+                </button>
+              )
+            ) : (
+              <>
+                {onSettle && (
+                  <button
+                    type="button"
+                    onClick={onSettle}
+                    disabled={settling}
+                    aria-label={`Settle thread ${title}`}
+                    title="Settle thread"
+                    className={cn(actionBtn, '[@media(hover:none)]:hidden')}
+                  >
+                    <Check className="size-3.5" aria-hidden />
+                  </button>
+                )}
+                <Menu
+                  align="end"
+                  onOpenChange={setMenuOpen}
+                  trigger={({ open, toggle }) => (
+                    <button
+                      type="button"
+                      className={cn(
+                        actionBtn,
+                        open && 'bg-selected text-foreground',
+                      )}
+                      aria-label={`Actions for ${title}`}
+                      aria-haspopup="menu"
+                      aria-expanded={open}
+                      title="More actions"
+                      onClick={toggle}
+                    >
+                      <MoreHorizontal className="size-3.5" aria-hidden />
+                    </button>
+                  )}
+                >
+                  {(close) => (
+                    <>
+                      {onTogglePin && (
+                        <MenuItem
+                          onClick={() => {
+                            onTogglePin();
+                            close();
+                          }}
+                        >
+                          {pinned ? (
+                            <PinOff
+                              className="size-3.5 text-muted-foreground"
+                              aria-hidden
+                            />
+                          ) : (
+                            <Pin
+                              className="size-3.5 text-muted-foreground"
+                              aria-hidden
+                            />
+                          )}
+                          {pinned ? 'Unpin' : 'Pin'}
+                        </MenuItem>
+                      )}
+                      {onSettle && (
+                        <MenuItem
+                          onClick={() => {
+                            onSettle();
+                            close();
+                          }}
+                        >
+                          <Check
+                            className="size-3.5 text-muted-foreground"
+                            aria-hidden
+                          />
+                          Settle
+                        </MenuItem>
+                      )}
+                      {onSnooze && (
+                        <>
+                          <MenuSeparator />
+                          <span className="flex items-center gap-1.5 px-2 py-1 text-2xs font-medium text-subtle-foreground">
+                            <Clock className="size-3" aria-hidden />
+                            Snooze
+                          </span>
+                          {SNOOZE_OPTIONS.map((opt) => (
+                            <MenuItem
+                              key={opt.label}
+                              className="pl-7.5"
+                              onClick={() => {
+                                if ('indefinite' in opt) {
+                                  onSnooze(undefined);
+                                } else if ('tomorrow' in opt) {
+                                  const tomorrow = new Date();
+                                  tomorrow.setDate(tomorrow.getDate() + 1);
+                                  tomorrow.setHours(9, 0, 0, 0);
+                                  onSnooze(tomorrow.toISOString());
+                                } else {
+                                  onSnooze(
+                                    new Date(
+                                      Date.now() + opt.hours * 3600000,
+                                    ).toISOString(),
+                                  );
+                                }
+                                close();
+                              }}
+                            >
+                              {opt.label}
+                            </MenuItem>
+                          ))}
+                        </>
+                      )}
+                    </>
+                  )}
+                </Menu>
+              </>
+            )}
+          </div>
         )}
       </div>
+
       {subthreads && subthreads.length > 0 && (
         <ul
           aria-label={`Sub-threads of ${title}`}
-          className="mt-1 ml-3 grid grid-cols-1 gap-0.5 border-l pl-2"
+          className="mt-0.5 ml-3 grid grid-cols-1 gap-0.5 border-l border-divider pl-2"
         >
           {subthreads.map(({ session: sub, agent: subAgent }) => {
             const subActive = activeSessionId === sub.id;
@@ -831,8 +940,8 @@ function ThreadCard({
                   aria-current={subActive ? 'page' : undefined}
                   title={subTitle}
                   className={cn(
-                    'flex h-7 items-center gap-1.5 rounded-md px-2 text-xs text-muted-foreground hover:bg-accent/50 hover:text-foreground',
-                    subActive && 'bg-accent/70 text-foreground',
+                    'flex h-7 items-center gap-1.5 rounded-md px-2 text-xs text-muted-foreground transition-colors hover:bg-hover hover:text-foreground',
+                    subActive && 'bg-selected text-foreground',
                   )}
                 >
                   <HarnessIcon
@@ -844,15 +953,15 @@ function ThreadCard({
                     <Loader2
                       role="img"
                       aria-label="running"
-                      className="size-3 shrink-0 animate-spin text-sky-500 dark:text-sky-400"
+                      className="size-3 shrink-0 animate-spin text-info"
                     />
                   ) : subDone ? (
                     <Check
-                      className="size-3 shrink-0 text-emerald-600 dark:text-emerald-400"
+                      className="size-3 shrink-0 text-success"
                       aria-hidden
                     />
                   ) : (
-                    <span className="shrink-0 text-[11px] tabular-nums">
+                    <span className="shrink-0 text-2xs text-subtle-foreground tabular-nums">
                       {relTime(sub.updatedAt, now)}
                     </span>
                   )}
@@ -891,18 +1000,18 @@ function SettledRow({
           .filter(Boolean)
           .join(' · ')}
         className={cn(
-          'flex h-8 items-center gap-2 rounded-lg bg-accent/25 px-2 hover:bg-accent/50',
-          active && 'bg-accent/70',
+          'flex h-8 items-center gap-2 rounded-md px-2 transition-colors hover:bg-hover',
+          active && 'bg-selected',
         )}
       >
         <AgentBadge name={agent.name} />
-        <span className="min-w-0 flex-1 truncate text-muted-foreground group-hover:text-foreground">
+        <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground group-hover:text-foreground">
           {title}
         </span>
         {session.git?.branch && (
           <span
             data-testid="chat-branch"
-            className="flex max-w-[40%] min-w-0 shrink items-center gap-1 font-mono text-[11px] text-muted-foreground/70"
+            className="flex max-w-[38%] min-w-0 shrink items-center gap-1 font-mono text-2xs text-subtle-foreground"
           >
             <GitBranch className="size-3 shrink-0" aria-hidden />
             <span className="truncate">{session.git.branch}</span>
@@ -910,13 +1019,13 @@ function SettledRow({
         )}
         <span
           className={cn(
-            'shrink-0 text-xs text-muted-foreground tabular-nums',
+            'shrink-0 text-2xs text-subtle-foreground tabular-nums',
             onUnsettle &&
               'group-focus-within:invisible group-hover:invisible [@media(hover:none)]:invisible',
           )}
         >
           {hasDraft ? (
-            <span className="flex items-center gap-1 font-medium text-amber-600 dark:text-amber-400">
+            <span className="flex items-center gap-1 font-medium text-warning">
               <PenLine className="size-3" aria-hidden />
               Draft
             </span>
@@ -931,7 +1040,7 @@ function SettledRow({
           onClick={onUnsettle}
           aria-label={`Unsettle thread ${title}`}
           title="Unsettle thread"
-          className="absolute top-1 right-1 flex size-6 cursor-pointer items-center justify-center rounded-md text-muted-foreground opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 hover:bg-accent hover:text-foreground/85 focus-visible:opacity-100 [@media(hover:none)]:opacity-100"
+          className="absolute top-1 right-1 flex size-6 cursor-pointer items-center justify-center rounded-md text-muted-foreground opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 hover:bg-selected hover:text-foreground focus-visible:opacity-100 [@media(hover:none)]:opacity-100"
         >
           <Undo2 className="size-3.5" />
         </button>
@@ -955,7 +1064,7 @@ function GitLine({ git }: { git: SessionGit }) {
     <span
       data-testid="chat-git"
       title={[git.project, git.branch].filter(Boolean).join(' · ')}
-      className="flex min-w-0 items-center gap-2 truncate text-xs text-muted-foreground"
+      className="mt-0.5 flex min-w-0 items-center gap-2 truncate text-2xs text-subtle-foreground"
     >
       {git.project && (
         <span className="flex max-w-[50%] min-w-0 items-center gap-1">
@@ -964,7 +1073,7 @@ function GitLine({ git }: { git: SessionGit }) {
         </span>
       )}
       {git.branch && (
-        <span className="flex min-w-0 items-center gap-1 font-mono text-[11px]">
+        <span className="flex min-w-0 items-center gap-1 font-mono">
           <GitBranch className="size-3 shrink-0" aria-hidden />
           <span className="truncate">{git.branch}</span>
         </span>
@@ -981,8 +1090,8 @@ function SkeletonRows({ n, tall }: { n: number; tall?: boolean }) {
           key={i}
           aria-hidden
           className={cn(
-            'mx-2 my-1 animate-pulse rounded-md bg-accent/50',
-            tall ? 'h-9' : 'h-5',
+            'mx-2 my-1 animate-pulse rounded-md bg-muted',
+            tall ? 'h-9' : 'h-6',
           )}
         />
       ))}
@@ -990,7 +1099,7 @@ function SkeletonRows({ n, tall }: { n: number; tall?: boolean }) {
   );
 }
 
-/** Bottom menu bar: profile icon, settings button, and Agents/Apps view switchers. */
+/** Bottom menu bar: profile icon, settings button, workflows, and Agents/Apps switchers. */
 function Footer({
   view,
   onView,
@@ -1012,8 +1121,24 @@ function Footer({
   const inSettings = pathname.startsWith('/settings');
   const inWorkflows = pathname.startsWith('/workflows');
 
+  const iconNavCls = (active: boolean) =>
+    cn(
+      'flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+      active
+        ? 'bg-selected text-foreground'
+        : 'text-muted-foreground hover:bg-hover hover:text-foreground',
+    );
+
+  const countNavCls = (active: boolean) =>
+    cn(
+      'flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-2 text-xs font-medium transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+      active
+        ? 'bg-selected text-foreground'
+        : 'text-muted-foreground hover:bg-hover hover:text-foreground',
+    );
+
   return (
-    <div className="@container shrink-0 px-2.5 py-2">
+    <div className="@container shrink-0 border-t border-divider px-2.5 py-2">
       <div className="flex items-center gap-1">
         <Menu
           side="top"
@@ -1026,18 +1151,12 @@ function Footer({
               aria-label="Account menu"
               title={user?.name ?? 'Account'}
               onClick={toggle}
-              className={cn(
-                'flex size-8 shrink-0 items-center justify-center rounded-lg transition-colors hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
-                open && 'bg-accent',
-              )}
+              className={iconNavCls(open)}
             >
               {user ? (
                 <Avatar name={user.name} url={user.avatarUrl} size="sm" />
               ) : (
-                <UserRound
-                  className="size-4 text-muted-foreground"
-                  aria-hidden
-                />
+                <UserRound className="size-4" aria-hidden />
               )}
             </button>
           )}
@@ -1116,52 +1235,37 @@ function Footer({
           aria-label="Settings"
           title="Settings"
           aria-current={inSettings ? 'page' : undefined}
-          className={cn(
-            'flex size-8 shrink-0 items-center justify-center rounded-lg transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
-            inSettings
-              ? 'bg-accent text-foreground'
-              : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground',
-          )}
+          className={iconNavCls(inSettings)}
         >
           <Settings className="size-4" aria-hidden />
         </Link>
 
+        <Link
+          to="/workflows"
+          aria-label="Workflows"
+          title="Workflows"
+          aria-current={inWorkflows ? 'page' : undefined}
+          className={iconNavCls(inWorkflows)}
+        >
+          <Workflow className="size-4" aria-hidden />
+        </Link>
+
         <div className="ml-auto flex items-center gap-1">
-          <Link
-            to="/workflows"
-            aria-label="Workflows"
-            title="Workflows"
-            aria-current={inWorkflows ? 'page' : undefined}
-            className={cn(
-              'flex size-7 items-center justify-center rounded-lg transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
-              inWorkflows
-                ? 'bg-accent text-foreground'
-                : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground',
-            )}
-          >
-            <Workflow className="size-3.5" aria-hidden />
-          </Link>
           <button
             type="button"
             aria-pressed={view === 'agents'}
             aria-label={`Agents (${agentsCount})`}
             title="Agents"
             onClick={() => onView(view === 'agents' ? 'threads' : 'agents')}
-            className={cn(
-              'flex h-8 items-center gap-1.5 rounded-lg px-2 text-xs font-medium transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
-              view === 'agents'
-                ? 'bg-accent text-foreground'
-                : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground',
-            )}
+            className={countNavCls(view === 'agents')}
           >
-            <Bot className="size-3.5 shrink-0" aria-hidden />
-
+            <Bot className="size-4 shrink-0" aria-hidden />
             <span
               className={cn(
-                'rounded-md px-1.5 py-0.5 text-[11px] leading-none tabular-nums',
+                'rounded-sm px-1.5 py-0.5 text-2xs leading-none tabular-nums',
                 view === 'agents'
-                  ? 'bg-background/70 text-foreground'
-                  : 'bg-accent/70 text-muted-foreground',
+                  ? 'bg-background text-foreground'
+                  : 'bg-muted text-muted-foreground',
               )}
             >
               {agentsCount}
@@ -1175,21 +1279,15 @@ function Footer({
               aria-label={`Apps (${appsCount})`}
               title="Apps"
               onClick={() => onView(view === 'apps' ? 'threads' : 'apps')}
-              className={cn(
-                'flex h-8 items-center gap-1.5 rounded-lg px-2 text-xs font-medium transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
-                view === 'apps'
-                  ? 'bg-accent text-foreground'
-                  : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground',
-              )}
+              className={countNavCls(view === 'apps')}
             >
-              <AppWindow className="size-3.5 shrink-0" aria-hidden />
-
+              <AppWindow className="size-4 shrink-0" aria-hidden />
               <span
                 className={cn(
-                  'rounded-md px-1.5 py-0.5 text-[11px] leading-none tabular-nums',
+                  'rounded-sm px-1.5 py-0.5 text-2xs leading-none tabular-nums',
                   view === 'apps'
-                    ? 'bg-background/70 text-foreground'
-                    : 'bg-accent/70 text-muted-foreground',
+                    ? 'bg-background text-foreground'
+                    : 'bg-muted text-muted-foreground',
                 )}
               >
                 {appsCount}
@@ -1207,7 +1305,7 @@ function NewThreadLink() {
   const { agentId } = useParams({ strict: false }) as { agentId?: string };
   const { panel } = useSearch({ strict: false }) as { panel?: PanelTab };
   const cls =
-    'inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground';
+    'inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none';
   return agentId ? (
     <Link
       to="/a/$agentId"

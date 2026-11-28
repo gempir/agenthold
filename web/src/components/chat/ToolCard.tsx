@@ -39,7 +39,7 @@ function StatusGlyph({ status }: { status: string }) {
       <Loader2
         role="img"
         aria-label={label}
-        className="size-3.5 shrink-0 animate-spin text-sky-400"
+        className="size-3.5 shrink-0 animate-spin text-info"
       />
     );
   if (status === 'failed')
@@ -55,14 +55,14 @@ function StatusGlyph({ status }: { status: string }) {
       <Check
         role="img"
         aria-label={label}
-        className="size-3.5 shrink-0 text-muted-foreground/70"
+        className="size-3.5 shrink-0 text-subtle-foreground"
       />
     );
   return (
     <Circle
       role="img"
       aria-label={label}
-      className="size-3 shrink-0 text-muted-foreground/60"
+      className="size-3 shrink-0 text-subtle-foreground"
     />
   );
 }
@@ -92,7 +92,7 @@ export function DiffView({
       )}
       {patch.hunks.map((h, i) => (
         <pre key={i} className="py-1 font-mono leading-snug">
-          <div className="px-3 text-muted-foreground/70">
+          <div className="px-3 text-subtle-foreground">
             {`@@ -${h.oldStart},${h.oldLines} +${h.newStart},${h.newLines} @@`}
           </div>
           {h.lines.map((l, j) => (
@@ -100,9 +100,9 @@ export function DiffView({
               key={j}
               className={`px-3 whitespace-pre ${
                 l[0] === '+'
-                  ? 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
+                  ? 'bg-success-soft text-success'
                   : l[0] === '-'
-                    ? 'bg-red-500/12 text-red-700 dark:text-red-300'
+                    ? 'bg-destructive-soft text-destructive'
                     : ''
               }`}
             >
@@ -186,7 +186,7 @@ export function ToolCard({
         aria-expanded={hasBody ? open : undefined}
         disabled={!hasBody}
         onClick={() => setOpen((o) => !o)}
-        className="group flex w-full min-w-0 items-center gap-2 overflow-hidden rounded-md py-0.5 text-left text-xs text-muted-foreground/60 enabled:hover:text-muted-foreground"
+        className="group flex w-full min-w-0 items-center gap-2 overflow-hidden rounded-md py-0.5 text-left text-xs text-subtle-foreground enabled:hover:text-foreground"
       >
         <Icon className="size-3.5 shrink-0" aria-hidden />
         <span
@@ -195,7 +195,7 @@ export function ToolCard({
         >
           {tool.title.replace(/\s+/g, ' ')}
           {detail && (
-            <span className="ml-2 font-mono text-muted-foreground/45">
+            <span className="ml-2 font-mono text-subtle-foreground">
               {detail}
             </span>
           )}

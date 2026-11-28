@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, unwrap } from '@/api/client';
 import { mySettingsQuery } from '@/api/queries';
 import { ErrorText, Loading } from '@/components/Spinner';
+import { SettingsHeader } from '@/components/layout/SettingsLayout';
 import { Select } from '@/components/ui/select';
 
 const PRESETS = [1, 2, 3, 7, 14, 30, 90];
@@ -24,48 +25,46 @@ export function ThreadsSettingsPage() {
   options.sort((a, b) => a - b);
 
   return (
-    <div className="flex max-w-3xl flex-col gap-6">
-      <header>
-        <h1 className="text-xl font-semibold">Threads</h1>
-        <p className="text-sm text-muted-foreground">
-          A settled thread is done: it moves out of the active list into
-          Settled, and a new message makes it active again. You, people you
-          share an agent with, and the agent itself can settle threads.
-        </p>
-      </header>
-      {settings.isPending ? (
-        <Loading />
-      ) : (
-        <section className="grid gap-2">
-          <label className="grid max-w-xs gap-1 text-sm font-medium">
-            Settle idle threads
-            <Select
-              value={current ?? 3}
-              disabled={save.isPending || settings.isError}
-              onChange={(e) => save.mutate(Number(e.target.value))}
-            >
-              {options.map((d) => (
-                <option key={d} value={d}>
-                  {daysLabel(d)}
-                  {d === 3 ? ' (default)' : ''}
-                </option>
-              ))}
-            </Select>
-          </label>
-          <p className="text-sm text-muted-foreground">
-            Threads of the agents you own settle themselves after this long
-            without a new message. It applies to every thread of your agents,
-            also those that people you share them with started; their own
-            setting applies to their agents.
-          </p>
-          {save.isSuccess && (
-            <p role="status" className="text-sm text-muted-foreground">
-              Saved.
+    <>
+      <SettingsHeader
+        title="Threads"
+        description="A settled thread is done: it moves out of the active list into Settled, and a new message makes it active again. You, people you share an agent with, and the agent itself can settle threads."
+      />
+      <div className="grid gap-6">
+        {settings.isPending ? (
+          <Loading />
+        ) : (
+          <section className="grid gap-2">
+            <label className="grid max-w-xs gap-1.5 text-sm font-medium">
+              Settle idle threads
+              <Select
+                value={current ?? 3}
+                disabled={save.isPending || settings.isError}
+                onChange={(e) => save.mutate(Number(e.target.value))}
+              >
+                {options.map((d) => (
+                  <option key={d} value={d}>
+                    {daysLabel(d)}
+                    {d === 3 ? ' (default)' : ''}
+                  </option>
+                ))}
+              </Select>
+            </label>
+            <p className="text-xs text-muted-foreground">
+              Threads of the agents you own settle themselves after this long
+              without a new message. It applies to every thread of your agents,
+              also those that people you share them with started; their own
+              setting applies to their agents.
             </p>
-          )}
-        </section>
-      )}
-      <ErrorText error={settings.error ?? save.error} />
-    </div>
+            {save.isSuccess && (
+              <p role="status" className="text-xs text-success">
+                Saved.
+              </p>
+            )}
+          </section>
+        )}
+        <ErrorText error={settings.error ?? save.error} />
+      </div>
+    </>
   );
 }

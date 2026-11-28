@@ -12,11 +12,14 @@ import {
   type ProviderLoginInfo,
 } from '@/api/queries';
 import { AcpStoreSection } from '@/components/AcpStoreSection';
+import { SettingsHeader } from '@/components/layout/SettingsLayout';
 import { ErrorText, Loading } from '@/components/Spinner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
+import { Textarea } from '@/components/ui/textarea';
 
 /** Harness logins kept on your account and used by your agents. */
 export function ProvidersPage() {
@@ -28,36 +31,31 @@ export function ProvidersPage() {
       .map((p) => p.provider),
   );
   return (
-    <div className="flex max-w-3xl flex-col gap-6">
-      <header>
-        <h1 className="text-xl font-semibold">Providers &amp; Harnesses</h1>
-        <p className="text-sm text-muted-foreground">
-          Sign in to Claude Code, Codex, and Antigravity once, or install
-          additional agents from the ACP Store. Every agent that uses your
-          logins gets them when it starts, and switching an agent between
-          harnesses continues conversations automatically with context handoff.
-          Agents only see placeholders: the egress proxy adds the real
-          credential to their requests.
-        </p>
-      </header>
-      <OrgProviderPools
-        pools={org.data}
-        error={org.error}
-        names={Object.fromEntries(
-          (logins.data ?? []).map((p) => [p.provider, p.name]),
-        )}
+    <>
+      <SettingsHeader
+        title="Providers & Harnesses"
+        description="Sign in to Claude Code, Codex, and Antigravity once, or install additional agents from the ACP Store. Every agent that uses your logins gets them when it starts, and switching an agent between harnesses continues conversations automatically with context handoff. Agents only see placeholders: the egress proxy adds the real credential to their requests."
       />
-      {logins.isPending && <Loading />}
-      <ErrorText error={logins.error} />
-      {logins.data?.map((p) => (
-        <Provider
-          key={p.provider}
-          info={p}
-          orgProvided={orgProvided.has(p.provider)}
+      <div className="grid gap-4">
+        <OrgProviderPools
+          pools={org.data}
+          error={org.error}
+          names={Object.fromEntries(
+            (logins.data ?? []).map((p) => [p.provider, p.name]),
+          )}
         />
-      ))}
-      <AcpStoreSection />
-    </div>
+        {logins.isPending && <Loading />}
+        <ErrorText error={logins.error} />
+        {logins.data?.map((p) => (
+          <Provider
+            key={p.provider}
+            info={p}
+            orgProvided={orgProvided.has(p.provider)}
+          />
+        ))}
+        <AcpStoreSection />
+      </div>
+    </>
   );
 }
 
@@ -83,7 +81,7 @@ function Provider({
   return (
     <section
       aria-label={info.name}
-      className="grid gap-3 rounded-lg border p-4"
+      className="grid gap-3 rounded-lg border border-border bg-card p-4"
     >
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="text-sm font-semibold">{info.name}</h2>
@@ -92,11 +90,21 @@ function Provider({
         ) : !login ? (
           <Badge variant="outline">not connected</Badge>
         ) : login.status === 'error' ? (
-          <Badge className="bg-amber-500/15 text-amber-700">
+          <Badge
+            variant="soft"
+            tone="warning"
+            className="border border-warning/25"
+          >
             connect again
           </Badge>
         ) : (
-          <Badge>connected</Badge>
+          <Badge
+            variant="soft"
+            tone="success"
+            className="border border-success/25"
+          >
+            connected
+          </Badge>
         )}
         <div className="ml-auto flex gap-2">
           <Button size="sm" variant="outline" onClick={() => setOpen(!open)}>
@@ -225,9 +233,9 @@ function ConnectForm({
       <label className="grid gap-1 text-sm" htmlFor={field}>
         {kind?.inputLabel ?? 'Credential'}
         {kind?.multiline ? (
-          <textarea
+          <Textarea
             id={field}
-            className="min-h-32 w-full rounded-md border border-input bg-transparent px-3 py-2 font-mono text-xs shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="min-h-32 font-mono text-xs"
             value={credential}
             onChange={(e) => setCredential(e.target.value)}
             spellCheck={false}
@@ -273,7 +281,7 @@ const ORG_KIND_LABEL: Record<OrgProviderLoginInput['kind'], string> = {
 
 function OrgBadge() {
   return (
-    <Badge className="gap-1 bg-sky-500/15 text-sky-700 dark:text-sky-400">
+    <Badge variant="soft" tone="info" className="border border-info/25">
       <Building2 className="size-3" aria-hidden />
       Provided by organization
     </Badge>
@@ -302,18 +310,18 @@ function OrgProviderPools({
   return (
     <section
       aria-label="Organization provider pools"
-      className="grid gap-3 rounded-lg border p-4"
+      className="grid gap-3 rounded-lg border border-border bg-card p-4"
     >
       <div>
         <h2 className="text-sm font-semibold">Organization provider pools</h2>
-        <p className="text-sm text-muted-foreground">
+        <p className="mt-0.5 text-xs text-muted-foreground">
           {admin
             ? 'Shared logins every user gets without setting up their own. A personal login always wins over the organization one.'
             : 'These work for you right away, no personal keys needed. Your own login below overrides them.'}
         </p>
       </div>
       <ErrorText error={error} />
-      <ul className="divide-y rounded-md border">
+      <ul className="divide-y divide-divider rounded-md border border-border">
         {visible.map((p) => (
           <OrgPool
             key={p.provider}
@@ -514,8 +522,7 @@ function OrgPoolForm({
         />
       </label>
       <label className="flex items-center gap-2">
-        <input
-          type="checkbox"
+        <Checkbox
           checked={enabled}
           onChange={(e) => setEnabled(e.target.checked)}
         />

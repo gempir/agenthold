@@ -116,7 +116,7 @@ export function QuoteSelectionPopover({
       role="dialog"
       aria-label="Cite selection"
       style={{ top: selection.top, left: selection.left }}
-      className="absolute z-30 flex flex-col gap-1.5 rounded-xl border bg-card p-1.5 shadow-lg shadow-black/25"
+      className="absolute z-30 flex flex-col gap-1.5 rounded-xl border border-border bg-popover p-1.5 text-popover-foreground shadow-raised"
     >
       {addingNote ? (
         <form
@@ -230,7 +230,7 @@ export function RewindAction({
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] text-muted-foreground opacity-0 transition-opacity group-hover/user-msg:opacity-100 hover:bg-accent hover:text-foreground focus-visible:opacity-100"
+        className="inline-flex cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 text-2xs text-muted-foreground opacity-0 transition-opacity group-hover/user-msg:opacity-100 hover:bg-hover hover:text-foreground focus-visible:opacity-100"
       >
         <RotateCcw className="size-3" aria-hidden />
         Edit from here
@@ -239,7 +239,7 @@ export function RewindAction({
         <div
           role="dialog"
           aria-label="Rewind conversation"
-          className="mt-1 grid w-72 gap-2 rounded-xl border bg-card p-3 text-left text-xs shadow-xl shadow-black/25"
+          className="mt-1 grid w-72 gap-2 rounded-xl border border-border bg-popover p-3 text-left text-xs text-popover-foreground shadow-raised"
         >
           <p className="font-medium text-foreground">Edit from this message?</p>
           <p className="leading-snug text-muted-foreground">

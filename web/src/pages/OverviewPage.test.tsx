@@ -268,3 +268,35 @@ it('lists the overview in the settings for admins', async () => {
     '/settings/overview',
   );
 });
+
+it('shortens long sha node versions and renders zero-value meters empty', async () => {
+  const fullSha = 'sha-a858b85d113f744338099a22a25c904360a2935f';
+  mockApi({
+    'GET /me': admin,
+    'GET /agents': [],
+    'GET /apps': [],
+    'GET /admin/overview': {
+      ...overview,
+      nodes: [
+        {
+          ...overview.nodes[0],
+          version: fullSha,
+          running: { machines: 0, cpus: 0, memoryMb: 0 },
+        },
+      ],
+      totals: {
+        ...overview.totals,
+        running: { machines: 0, cpus: 0, memoryMb: 0 },
+      },
+    },
+  });
+  renderApp('/overview');
+  const nodes = await screen.findByRole('region', { name: 'Nodes' });
+  const versionCell = within(nodes).getByText('sha-a858b85');
+  expect(versionCell).toHaveAttribute('title', fullSha);
+  const vcpuBar = within(
+    screen.getByRole('region', { name: 'Totals' }),
+  ).getByRole('progressbar', { name: 'vCPU allocation' });
+  expect(vcpuBar).toHaveAttribute('aria-valuenow', '0');
+  expect(vcpuBar.firstElementChild).toBeNull();
+});

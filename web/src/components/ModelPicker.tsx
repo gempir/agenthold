@@ -259,7 +259,7 @@ export function ModelPicker({
         {isMulti ? (
           <span className="flex min-w-0 items-center gap-1 truncate">
             <span className="truncate">{selectedModels[0].label}</span>
-            <span className="shrink-0 rounded-full bg-primary/15 px-1.5 py-0.5 text-[10px] font-medium text-primary">
+            <span className="shrink-0 rounded-full bg-primary/15 px-1.5 py-0.5 text-2xs font-medium text-primary">
               +{selectedModels.length - 1}
             </span>
           </span>
@@ -675,7 +675,7 @@ function PickerPanel({
           <Check
             className={cn(
               'size-4 shrink-0',
-              (chosenForSwitch || isMultiSelected) && 'text-sky-500',
+              (chosenForSwitch || isMultiSelected) && 'text-info',
             )}
             aria-hidden
           />
@@ -687,7 +687,7 @@ function PickerPanel({
           </span>
         )}
         {r.tag && (
-          <span className="shrink-0 rounded bg-muted px-1 text-[10px] text-muted-foreground uppercase">
+          <span className="shrink-0 rounded-sm bg-muted px-1 text-2xs text-muted-foreground uppercase">
             {r.tag}
           </span>
         )}
@@ -715,7 +715,7 @@ function PickerPanel({
             className={cn(
               '-mr-1 shrink-0 rounded-md p-1 text-muted-foreground opacity-0 group-hover:opacity-100 hover:text-foreground focus-visible:opacity-100 focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none pointer-coarse:opacity-100',
               i === index && 'opacity-100',
-              starredRow && 'text-amber-500 opacity-100 hover:text-amber-500',
+              starredRow && 'text-warning opacity-100 hover:text-warning',
             )}
           >
             <Star
@@ -743,7 +743,7 @@ function PickerPanel({
           ` Its models show once ${harnessSwitch.agentName} has run on ${viewed.name}.`}
       </span>
       {loginProblem(viewed) && (
-        <span className="flex items-start gap-1.5 text-amber-600 dark:text-amber-400">
+        <span className="flex items-start gap-1.5 text-warning">
           <TriangleAlert className="mt-0.5 size-3 shrink-0" aria-hidden />
           {loginProblem(viewed)}
         </span>
@@ -821,7 +821,7 @@ function PickerPanel({
         } as CSSProperties
       }
       className={cn(
-        'absolute z-40 flex w-[min(42rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-xl border bg-card text-sm text-foreground shadow-xl shadow-black/30',
+        'absolute z-40 flex w-[min(42rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-xl border border-border bg-popover text-sm text-popover-foreground shadow-raised',
         side === 'top' ? 'bottom-full mb-2' : 'top-full mt-1',
       )}
     >
@@ -848,7 +848,7 @@ function PickerPanel({
               <Star
                 className={cn(
                   'size-4',
-                  starred.length > 0 && 'fill-current text-amber-500',
+                  starred.length > 0 && 'fill-current text-warning',
                 )}
                 aria-hidden
               />
@@ -910,7 +910,7 @@ function PickerPanel({
                     {s.label && (
                       <li
                         role="presentation"
-                        className="flex items-center gap-1.5 px-2.5 pt-2.5 pb-1 text-[11px] font-medium tracking-wide text-muted-foreground uppercase"
+                        className="flex items-center gap-1.5 px-2.5 pt-2.5 pb-1 text-2xs font-medium text-subtle-foreground"
                       >
                         {s.harness && (
                           <HarnessIcon
@@ -1068,7 +1068,7 @@ function RailTab({
         {warning && (
           <span
             aria-hidden
-            className="absolute top-1 right-1 size-1.5 rounded-full bg-amber-500"
+            className="absolute top-1 right-1 size-1.5 rounded-full bg-warning"
           />
         )}
       </span>
@@ -1131,14 +1131,14 @@ function SwitchConfirm({
         your conversation forward via automatic context handoff.
       </p>
       {sw.busy && (
-        <p role="alert" className="text-xs text-amber-600 dark:text-amber-400">
+        <p role="alert" className="text-xs text-warning">
           {sw.scope === 'thread'
             ? 'This thread is still running. Switch once it has finished (or stop it).'
             : 'A thread is still running. Switch once it has finished (or stop it): the harness restarts.'}
         </p>
       )}
       {problem && (
-        <p className="flex items-start gap-1.5 text-xs text-amber-600 dark:text-amber-400">
+        <p className="flex items-start gap-1.5 text-xs text-warning">
           <TriangleAlert className="mt-0.5 size-3 shrink-0" aria-hidden />
           <span>
             {problem} {sw.loginLink} Or sign in inside the sandbox after
@@ -1186,9 +1186,7 @@ function Reasoning({
   return (
     <div className="grid gap-2 p-3">
       <div className="flex items-baseline justify-between gap-2">
-        <p className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
-          Reasoning
-        </p>
+        <p className="text-2xs font-medium text-subtle-foreground">Reasoning</p>
         <span className="min-w-0 truncate text-xs text-muted-foreground">
           {modelLabel}
         </span>
@@ -1424,7 +1422,7 @@ function InfoTip({ text, label }: { text: string; label: string }) {
             top: pos.top,
             width: TIP_WIDTH,
           }}
-          className="z-50 rounded-lg border bg-card p-2 text-xs leading-snug text-foreground shadow-lg shadow-black/30"
+          className="z-50 rounded-lg border border-border bg-popover p-2 text-xs leading-snug text-popover-foreground shadow-raised"
         >
           {text}
         </span>

@@ -57,7 +57,7 @@ export function ProfilePage() {
           <div
             role="radiogroup"
             aria-label="Theme"
-            className="flex rounded-lg border p-0.5"
+            className="flex rounded-md border border-border bg-muted/40 p-0.5"
           >
             {(
               [
@@ -72,9 +72,9 @@ export function ProfilePage() {
                 aria-checked={theme === t}
                 onClick={() => pick(t)}
                 className={cn(
-                  'flex items-center gap-1.5 rounded-md px-2.5 py-1 text-sm',
+                  'flex cursor-pointer items-center gap-1.5 rounded-sm px-2.5 py-1 text-xs font-medium transition-colors',
                   theme === t
-                    ? 'bg-accent text-foreground'
+                    ? 'bg-card text-foreground shadow-xs'
                     : 'text-muted-foreground hover:text-foreground',
                 )}
               >

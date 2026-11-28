@@ -20,7 +20,7 @@ export function TopBar({
   return (
     <div
       className={cn(
-        'flex h-13 shrink-0 items-center gap-2 px-3 md:px-4',
+        'flex h-12 shrink-0 items-center gap-2 border-b border-divider px-3 md:px-4',
         className,
       )}
     >
@@ -49,7 +49,7 @@ export function TopBar({
         {children}
       </div>
       {actions && (
-        <div className="flex shrink-0 items-center gap-0.5">{actions}</div>
+        <div className="flex shrink-0 items-center gap-1">{actions}</div>
       )}
     </div>
   );
@@ -79,7 +79,7 @@ export function Crumb({
 
 export function CrumbSep({ className }: { className?: string }) {
   return (
-    <span aria-hidden className={cn('text-muted-foreground/60', className)}>
+    <span aria-hidden className={cn('text-subtle-foreground', className)}>
       /
     </span>
   );

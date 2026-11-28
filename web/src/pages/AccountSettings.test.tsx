@@ -33,6 +33,21 @@ it('avoids duplicating the commit hash when the version already contains it', as
   expect(badge).toHaveTextContent('sha-9c481de');
 });
 
+it('shortens a full 40-char sha build version while preserving the full value in title', async () => {
+  const full = 'sha-a858b85d113f744338099a22a25c904360a2935f';
+  mockApi({
+    'GET /me': me,
+    'GET /version': { version: full, commit: '' },
+    'GET /agents': [],
+    'GET /apps': [],
+    'GET /me/settings': { threadAutoSettleDays: 0 },
+  });
+  renderApp('/settings/threads');
+  const badge = await screen.findByTestId('app-version');
+  expect(badge).toHaveTextContent('sha-a858b85');
+  expect(badge).toHaveAttribute('title', full);
+});
+
 it('groups accounts, tools and git under one Integrations entry', async () => {
   mockApi({
     'GET /me': me,

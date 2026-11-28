@@ -119,7 +119,7 @@ export function AppShell() {
               className="absolute inset-0 bg-black/60"
               onClick={() => setDrawerAt(null)}
             />
-            <aside className="absolute inset-y-0 left-0 w-[min(320px,88vw)] border-r shadow-2xl">
+            <aside className="absolute inset-y-0 left-0 w-[min(320px,88vw)] border-r border-border shadow-raised">
               <Sidebar />
             </aside>
           </div>

@@ -71,9 +71,7 @@ function ChipIcon({ kind }: { kind: ComposerContextChip['kind'] }) {
     case 'model':
       return <Bot className="size-3 shrink-0" aria-hidden />;
     case 'skill':
-      return (
-        <Sparkles className="size-3 shrink-0 text-amber-500" aria-hidden />
-      );
+      return <Sparkles className="size-3 shrink-0 text-warning" aria-hidden />;
   }
 }
 
@@ -356,8 +354,8 @@ export function Composer({
   return (
     <form
       className={cn(
-        'relative rounded-2xl border bg-card shadow-lg shadow-black/10 transition-colors focus-within:border-foreground/20',
-        dragging && 'border-primary/60 ring-2 ring-primary/30',
+        'relative rounded-xl border border-input bg-card transition-colors focus-within:border-border-strong',
+        dragging && 'border-primary/60 ring-2 ring-ring',
         className,
       )}
       onDragOver={handleDragOver}
@@ -404,17 +402,17 @@ export function Composer({
                       ? chip.path
                       : undefined
               }
-              className="inline-flex max-w-64 items-center gap-1.5 rounded-lg border bg-muted/60 px-2 py-1 text-xs text-foreground"
+              className="inline-flex max-w-64 items-center gap-1.5 rounded-md border border-border bg-muted px-2 py-1 text-xs text-foreground"
             >
               <ChipIcon kind={chip.kind} />
               <span className="min-w-0 truncate">{chipLabel(chip)}</span>
               {chip.kind === 'review_comment' && (
-                <span className="max-w-28 truncate text-[11px] text-muted-foreground">
+                <span className="max-w-28 truncate text-2xs text-muted-foreground">
                   · {chip.comment}
                 </span>
               )}
               {chip.kind === 'quote' && chip.comment && (
-                <span className="max-w-24 truncate text-[11px] text-muted-foreground">
+                <span className="max-w-24 truncate text-2xs text-muted-foreground">
                   · {chip.comment}
                 </span>
               )}
@@ -423,7 +421,7 @@ export function Composer({
                   type="button"
                   aria-label={`Remove ${chipLabel(chip)}`}
                   onClick={() => onRemoveContextChip(chip.id)}
-                  className="ml-0.5 flex size-4 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"
+                  className="ml-0.5 flex size-4 shrink-0 cursor-pointer items-center justify-center rounded-sm text-muted-foreground hover:bg-hover hover:text-foreground"
                 >
                   <X className="size-3" />
                 </button>
@@ -434,23 +432,23 @@ export function Composer({
             <li
               key={f.id}
               data-testid="composer-file-chip"
-              className="inline-flex max-w-72 items-center gap-1.5 rounded-lg border bg-muted/60 px-2 py-1 text-xs text-foreground"
+              className="inline-flex max-w-72 items-center gap-1.5 rounded-md border border-border bg-muted px-2 py-1 text-xs text-foreground"
             >
               <FileText
                 className="size-3 shrink-0 text-muted-foreground"
                 aria-hidden
               />
-              <span className="min-w-0 truncate font-mono text-[11px]">
+              <span className="min-w-0 truncate font-mono text-2xs">
                 {f.name}
               </span>
-              <span className="shrink-0 text-[10px] text-muted-foreground">
+              <span className="shrink-0 text-2xs text-subtle-foreground tabular-nums">
                 {formatSize(f.size)}
               </span>
               {f.fromLargePaste && onInlineLargePaste && (
                 <button
                   type="button"
                   onClick={() => onInlineLargePaste(f)}
-                  className="shrink-0 rounded px-1 text-[10px] text-muted-foreground hover:bg-accent hover:text-foreground"
+                  className="shrink-0 cursor-pointer rounded-sm px-1 text-2xs text-muted-foreground hover:bg-hover hover:text-foreground"
                 >
                   Inline
                 </button>
@@ -460,7 +458,7 @@ export function Composer({
                   type="button"
                   aria-label={`Remove ${f.name}`}
                   onClick={() => onRemoveFileAttachment(f.id)}
-                  className="ml-0.5 flex size-4 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"
+                  className="ml-0.5 flex size-4 shrink-0 cursor-pointer items-center justify-center rounded-sm text-muted-foreground hover:bg-hover hover:text-foreground"
                 >
                   <X className="size-3" />
                 </button>
@@ -509,25 +507,25 @@ export function Composer({
               title="Stashed prompts (Cmd/Ctrl+S)"
               disabled={disabled}
               onClick={() => setStashOpen((o) => !o)}
-              className="flex h-8 items-center gap-1 rounded-full px-2 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50"
+              className="flex h-7 cursor-pointer items-center gap-1 rounded-md px-2 text-xs text-muted-foreground transition-colors hover:bg-hover hover:text-foreground disabled:opacity-50"
             >
               <Archive className="size-3.5" aria-hidden />
-              <span className="tabular-nums text-[11px]">{stashes.length}</span>
+              <span className="text-2xs tabular-nums">{stashes.length}</span>
             </button>
             {stashOpen && (
               <div
                 role="dialog"
                 aria-label="Stashed prompts"
-                className="absolute right-0 bottom-full z-40 mb-2 w-72 max-w-[85vw] rounded-xl border bg-card p-1.5 text-xs shadow-xl shadow-black/25"
+                className="absolute right-0 bottom-full z-40 mb-2 w-72 max-w-[85vw] rounded-lg border border-border bg-popover p-1.5 text-xs text-popover-foreground shadow-raised"
               >
-                <p className="px-2 py-1 text-[11px] font-medium text-muted-foreground">
+                <p className="px-2 py-1 text-2xs font-medium text-subtle-foreground">
                   Stashed drafts ({stashes.length})
                 </p>
                 <ul className="max-h-56 overflow-y-auto">
                   {stashes.map((s) => (
                     <li
                       key={s.id}
-                      className="flex items-start gap-1 rounded-lg p-1 hover:bg-accent/60"
+                      className="flex items-start gap-1 rounded-md p-1 transition-colors hover:bg-hover"
                     >
                       <button
                         type="button"
@@ -537,7 +535,7 @@ export function Composer({
                           setStashOpen(false);
                           box.current?.focus();
                         }}
-                        className="min-w-0 flex-1 px-1 py-0.5 text-left"
+                        className="min-w-0 flex-1 cursor-pointer px-1 py-0.5 text-left"
                       >
                         <span className="line-clamp-2 whitespace-pre-wrap text-foreground">
                           {s.text}
@@ -547,7 +545,7 @@ export function Composer({
                         type="button"
                         aria-label="Delete stash"
                         onClick={() => removeStash(s.id)}
-                        className="flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground hover:text-destructive"
+                        className="flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-hover hover:text-destructive"
                       >
                         <Trash2 className="size-3" />
                       </button>
@@ -577,7 +575,7 @@ export function Composer({
               title="Attach files or images"
               disabled={disabled}
               onClick={() => picker.current?.click()}
-              className="flex size-8 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50"
+              className="flex size-7 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-hover hover:text-foreground disabled:opacity-50"
             >
               <Paperclip className="size-4" />
             </button>
@@ -727,8 +725,8 @@ export function Composer({
           }
         }}
         className={cn(
-          'block max-h-60 min-h-[3.25rem] w-full resize-none bg-transparent pl-4 pt-3.5 pb-1 text-[15px] leading-6 placeholder:text-muted-foreground focus:outline-none',
-          stashes.length > 0 ? 'pr-24' : 'pr-12',
+          'block max-h-60 min-h-[3.25rem] w-full resize-none bg-transparent pl-3.5 pt-3 pb-1 text-prose placeholder:text-subtle-foreground focus:outline-none',
+          stashes.length > 0 ? 'pr-24' : 'pr-11',
         )}
       />
 
@@ -742,83 +740,85 @@ export function Composer({
       />
 
       {attachError && (
-        <p role="alert" className="px-4 pb-1 text-xs text-destructive">
+        <p role="alert" className="px-3.5 pb-1 text-xs text-destructive">
           {attachError}
         </p>
       )}
       {stashNotice && (
-        <p role="status" className="px-4 pb-1 text-xs text-muted-foreground">
+        <p role="status" className="px-3.5 pb-1 text-xs text-muted-foreground">
           {stashNotice}
         </p>
       )}
 
-      <div className="flex items-center gap-2 px-2.5 pb-2.5">
-        <div className="flex min-w-0 flex-1 items-center gap-1 text-xs text-muted-foreground">
+      <div className="flex flex-wrap items-center gap-1.5 px-2.5 pt-1 pb-2.5">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1 text-xs text-muted-foreground">
           {meta}
         </div>
-        {running && (
-          <button
-            type="button"
-            aria-label={`Follow-up mode: ${followUpMode === 'steer' ? 'Steer' : 'Queue'}`}
-            title={
-              followUpMode === 'steer'
-                ? 'Enter steers the running turn · Cmd/Ctrl+Enter queues instead. Click to switch.'
-                : 'Enter queues for after this turn · Cmd/Ctrl+Enter steers now. Click to switch.'
-            }
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() =>
-              setFollowUpMode(followUpMode === 'queue' ? 'steer' : 'queue')
-            }
-            className={cn(
-              'inline-flex h-7 shrink-0 items-center gap-1 rounded-full border px-2 text-[11px] font-medium transition-colors hover:bg-accent',
-              followUpMode === 'steer'
-                ? 'border-amber-500/40 bg-amber-500/10 text-amber-600 dark:text-amber-400'
-                : 'text-muted-foreground hover:text-foreground',
-            )}
-          >
-            {followUpMode === 'steer' ? (
-              <Zap className="size-3" aria-hidden />
-            ) : (
-              <ListPlus className="size-3" aria-hidden />
-            )}
-            <span>{followUpMode === 'steer' ? 'Steer' : 'Queue'}</span>
-          </button>
-        )}
-        {running && onStop && (
-          <button
-            type="button"
-            aria-label="Stop"
-            title="Stop"
-            disabled={busy || disabled}
-            onClick={onStop}
-            className="flex size-8 shrink-0 items-center justify-center rounded-full border bg-background text-foreground transition-colors hover:bg-accent disabled:opacity-50"
-          >
-            <Square className="size-3 fill-current" />
-          </button>
-        )}
-        <button
-          type="submit"
-          aria-label={
-            running ? (followUpMode === 'steer' ? 'Steer' : 'Queue') : 'Send'
-          }
-          title={
-            running
-              ? followUpMode === 'steer'
-                ? 'Steer now (Enter) · Queue (Cmd/Ctrl+Enter)'
-                : 'Queue message (Enter) · Steer now (Cmd/Ctrl+Enter)'
-              : onBackgroundSubmit
-                ? 'Send (Enter) · Start in background (Cmd/Ctrl+Enter)'
-                : 'Send (Enter)'
-          }
-          disabled={!canSend}
-          className="flex size-8 shrink-0 items-center justify-center rounded-full bg-foreground text-background transition-opacity hover:opacity-90 disabled:bg-muted disabled:text-muted-foreground"
-        >
-          {running && followUpMode === 'steer' ? (
-            <Zap className="size-3.5" />
-          ) : (
-            <ArrowUp className="size-4" />
+        <div className="ml-auto flex shrink-0 items-center gap-1.5">
+          {running && (
+            <button
+              type="button"
+              aria-label={`Follow-up mode: ${followUpMode === 'steer' ? 'Steer' : 'Queue'}`}
+              title={
+                followUpMode === 'steer'
+                  ? 'Enter steers the running turn · Cmd/Ctrl+Enter queues instead. Click to switch.'
+                  : 'Enter queues for after this turn · Cmd/Ctrl+Enter steers now. Click to switch.'
+              }
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() =>
+                setFollowUpMode(followUpMode === 'queue' ? 'steer' : 'queue')
+              }
+              className={cn(
+                'inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-md border px-2 text-2xs font-medium transition-colors hover:bg-hover',
+                followUpMode === 'steer'
+                  ? 'border-warning/30 bg-warning-soft text-warning'
+                  : 'border-input text-muted-foreground hover:text-foreground',
+              )}
+            >
+              {followUpMode === 'steer' ? (
+                <Zap className="size-3" aria-hidden />
+              ) : (
+                <ListPlus className="size-3" aria-hidden />
+              )}
+              <span>{followUpMode === 'steer' ? 'Steer' : 'Queue'}</span>
+            </button>
           )}
-        </button>
+          {running && onStop && (
+            <button
+              type="button"
+              aria-label="Stop"
+              title="Stop"
+              disabled={busy || disabled}
+              onClick={onStop}
+              className="flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md border border-input bg-transparent text-foreground transition-colors hover:bg-hover disabled:opacity-50"
+            >
+              <Square className="size-3 fill-current" />
+            </button>
+          )}
+          <button
+            type="submit"
+            aria-label={
+              running ? (followUpMode === 'steer' ? 'Steer' : 'Queue') : 'Send'
+            }
+            title={
+              running
+                ? followUpMode === 'steer'
+                  ? 'Steer now (Enter) · Queue (Cmd/Ctrl+Enter)'
+                  : 'Queue message (Enter) · Steer now (Cmd/Ctrl+Enter)'
+                : onBackgroundSubmit
+                  ? 'Send (Enter) · Start in background (Cmd/Ctrl+Enter)'
+                  : 'Send (Enter)'
+            }
+            disabled={!canSend}
+            className="flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md bg-primary text-primary-foreground transition-opacity hover:opacity-90 disabled:cursor-default disabled:bg-muted disabled:text-subtle-foreground"
+          >
+            {running && followUpMode === 'steer' ? (
+              <Zap className="size-3.5" />
+            ) : (
+              <ArrowUp className="size-4" />
+            )}
+          </button>
+        </div>
       </div>
     </form>
   );

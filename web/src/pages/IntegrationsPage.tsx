@@ -18,8 +18,11 @@ import { parsePairs, LibraryToolsPanel } from '@/components/ToolsPanel';
 import { SettingsHeader } from '@/components/layout/SettingsLayout';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
+import { SectionHeader } from '@/components/ui/section-header';
 import { Select } from '@/components/ui/select';
+import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
 import { ExecutorAccountsSection } from '@/pages/ExecutorAccountsPage';
 import { GitSettingsSection } from '@/pages/GitSettingsPage';
@@ -57,7 +60,7 @@ export function IntegrationsPage({ tab }: { tab: IntegrationsTab }) {
       <SettingsHeader title="Integrations" description={DESCRIPTIONS[tab]} />
       <nav
         aria-label="Integrations sections"
-        className="mb-6 flex gap-1 overflow-x-auto border-b"
+        className="mb-6 flex gap-1 overflow-x-auto border-b border-divider"
       >
         {INTEGRATIONS_TABS.map((t) => (
           <Link
@@ -188,15 +191,19 @@ function OrgToolRow({
   return (
     <li
       aria-label={tool.name}
-      className="flex flex-col gap-3 rounded-lg border p-4"
+      className="flex flex-col gap-3 rounded-lg border border-border bg-card p-4"
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="grid min-w-0 gap-1">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="font-medium">{tool.name}</span>
+            <span className="font-medium text-foreground">{tool.name}</span>
             <Badge variant="outline">{KIND_LABEL[tool.kind]}</Badge>
             {!needsConnect && (
-              <Badge className="gap-1 bg-sky-500/15 text-sky-700 dark:text-sky-400">
+              <Badge
+                variant="soft"
+                tone="info"
+                className="border border-info/25"
+              >
                 <Building2 className="size-3" aria-hidden />
                 Provided by organization
               </Badge>
@@ -401,10 +408,10 @@ function OrgToolForm({ tool, onDone }: { tool?: OrgTool; onDone: () => void }) {
             />
           </Field>
           <Field label="Headers (one Name: value per line)">
-            <textarea
+            <Textarea
               value={headers}
               onChange={(e) => setHeaders(e.target.value)}
-              className="min-h-16 rounded-md border border-input bg-transparent px-3 py-2 font-mono text-xs"
+              className="min-h-16 font-mono text-xs"
             />
           </Field>
         </>
@@ -431,10 +438,10 @@ function OrgToolForm({ tool, onDone }: { tool?: OrgTool; onDone: () => void }) {
             </Field>
           </div>
           <Field label="Environment (one KEY=value per line)">
-            <textarea
+            <Textarea
               value={env}
               onChange={(e) => setEnv(e.target.value)}
-              className="min-h-16 rounded-md border border-input bg-transparent px-3 py-2 font-mono text-xs"
+              className="min-h-16 font-mono text-xs"
             />
           </Field>
         </>
@@ -473,8 +480,7 @@ function OrgToolForm({ tool, onDone }: { tool?: OrgTool; onDone: () => void }) {
           </Field>
           {tool?.hasSecret && (
             <label className="flex items-center gap-2 sm:col-span-2">
-              <input
-                type="checkbox"
+              <Checkbox
                 checked={clearSecret}
                 onChange={(e) => setClearSecret(e.target.checked)}
               />
@@ -491,8 +497,7 @@ function OrgToolForm({ tool, onDone }: { tool?: OrgTool; onDone: () => void }) {
         />
       </Field>
       <label className="flex items-center gap-2">
-        <input
-          type="checkbox"
+        <Checkbox
           checked={enabledByDefault}
           onChange={(e) => setEnabledByDefault(e.target.checked)}
         />
@@ -548,7 +553,7 @@ function OrgSkillsSection({ admin }: { admin: boolean }) {
       {skills.data && (
         <ul
           aria-label="Organization skill list"
-          className="divide-y rounded-lg border"
+          className="divide-y divide-divider overflow-hidden rounded-lg border border-border bg-card"
         >
           {skills.data.length === 0 && (
             <li className="p-4 text-sm text-muted-foreground">
@@ -673,16 +678,15 @@ function OrgSkillForm({
         />
       </Field>
       <Field label="Instructions (SKILL.md body)">
-        <textarea
+        <Textarea
           value={content}
           onChange={(e) => setContent(e.target.value)}
-          className="min-h-32 rounded-md border border-input bg-transparent px-3 py-2 font-mono text-xs"
+          className="min-h-32 font-mono text-xs"
           required
         />
       </Field>
       <label className="flex items-center gap-2">
-        <input
-          type="checkbox"
+        <Checkbox
           checked={enabledByDefault}
           onChange={(e) => setEnabledByDefault(e.target.checked)}
         />
@@ -713,13 +717,7 @@ function SectionTitle({
   action?: ReactNode;
 }) {
   return (
-    <div className="flex flex-wrap items-end justify-between gap-2">
-      <div>
-        <h2 className="text-base font-semibold">{title}</h2>
-        <p className="text-sm text-muted-foreground">{description}</p>
-      </div>
-      {action}
-    </div>
+    <SectionHeader title={title} description={description} action={action} />
   );
 }
 

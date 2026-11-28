@@ -168,7 +168,7 @@ export function ExecutorAccountsSection() {
             <p
               role="status"
               aria-label="Integrations unavailable"
-              className="flex items-start gap-2 rounded-lg border border-amber-500/40 bg-amber-500/5 px-3 py-2 text-sm text-amber-800 dark:text-amber-300"
+              className="flex items-start gap-2 rounded-lg border border-warning/30 bg-warning-soft px-3 py-2 text-sm text-warning"
             >
               <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
               <span>
@@ -208,7 +208,7 @@ export function ExecutorAccountsSection() {
                   >
                     <div className="flex items-center justify-between">
                       <div>
-                        <h2 className="text-base font-semibold">
+                        <h2 className="text-sm font-semibold">
                           Connected accounts
                         </h2>
                         <p className="text-sm text-muted-foreground">
@@ -325,7 +325,7 @@ export function ExecutorAccountsSection() {
                   >
                     <div className="flex items-center justify-between gap-2">
                       <div>
-                        <h2 className="text-base font-semibold">
+                        <h2 className="text-sm font-semibold">
                           Installed integrations
                         </h2>
                         <p className="text-sm text-muted-foreground">

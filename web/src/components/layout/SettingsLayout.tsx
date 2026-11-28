@@ -30,14 +30,16 @@ export function SettingsLayout({
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto md:flex-row md:overflow-hidden">
         <nav
           aria-label={navLabel}
-          className="shrink-0 overflow-x-auto border-b px-3 pb-2 md:w-56 md:overflow-y-auto md:border-b-0 md:px-3 md:pt-4"
+          className="shrink-0 overflow-x-auto border-b border-divider px-3 py-2 md:w-48 md:overflow-y-auto md:border-r md:border-b-0 md:px-3 md:py-4"
         >
-          <ul className="flex gap-0.5 md:flex-col">{nav}</ul>
+          <ul className="flex items-center gap-0.5 md:flex-col md:items-stretch">
+            {nav}
+          </ul>
         </nav>
         <div className="min-w-0 flex-1 md:overflow-y-auto">
           <div
             className={cn(
-              'w-full px-4 py-6 md:px-10 md:py-8',
+              'w-full px-4 py-6 md:px-8 md:py-7',
               !wide && 'max-w-3xl',
             )}
           >
@@ -46,6 +48,27 @@ export function SettingsLayout({
         </div>
       </div>
     </>
+  );
+}
+
+/** Optional section label in a grouped settings nav (desktop rail). */
+export function SettingsNavGroupLabel({
+  label,
+  first,
+}: {
+  label: string;
+  first?: boolean;
+}) {
+  return (
+    <li
+      aria-hidden
+      className={cn(
+        'hidden px-2.5 pb-1 text-2xs font-medium text-subtle-foreground md:block',
+        first ? 'pt-0.5' : 'mt-3 border-t border-divider pt-3',
+      )}
+    >
+      {label}
+    </li>
   );
 }
 
@@ -62,10 +85,10 @@ export function SettingsNavItem({
       <Slot
         aria-current={active ? 'page' : undefined}
         className={cn(
-          'flex items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-sm whitespace-nowrap',
+          'flex h-8 items-center gap-2.5 rounded-md px-2.5 text-sm whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
           active
-            ? 'bg-accent font-medium text-foreground'
-            : 'text-muted-foreground hover:bg-accent/50 hover:text-foreground',
+            ? 'bg-selected font-medium text-foreground'
+            : 'text-muted-foreground hover:bg-hover hover:text-foreground',
         )}
       >
         {children}
@@ -78,20 +101,33 @@ export function SettingsHeader({
   title,
   description,
   children,
+  className,
 }: {
   title: ReactNode;
   description?: ReactNode;
   children?: ReactNode;
+  className?: string;
 }) {
   return (
-    <header className="mb-6 flex flex-wrap items-start gap-3">
+    <header
+      className={cn(
+        'mb-6 flex flex-wrap items-start justify-between gap-3 border-b border-divider pb-4',
+        className,
+      )}
+    >
       <div className="min-w-0 flex-1">
-        <h1 className="text-xl font-semibold tracking-tight">{title}</h1>
+        <h1 className="text-lg font-semibold tracking-tight text-foreground">
+          {title}
+        </h1>
         {description && (
           <p className="mt-1 text-sm text-muted-foreground">{description}</p>
         )}
       </div>
-      {children}
+      {children && (
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
+          {children}
+        </div>
+      )}
     </header>
   );
 }

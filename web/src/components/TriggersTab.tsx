@@ -315,7 +315,7 @@ export function TriggersTab({
       </p>
       <section className="flex flex-col gap-3">
         <div className="flex items-center justify-between">
-          <h2 className="text-base font-semibold">Schedules</h2>
+          <h2 className="text-sm font-semibold">Schedules</h2>
           {isOwner && (
             <Button
               size="sm"
@@ -416,7 +416,7 @@ export function TriggersTab({
       {isOwner && (
         <section className="flex flex-col gap-3">
           <div className="flex items-center justify-between">
-            <h2 className="text-base font-semibold">Webhooks</h2>
+            <h2 className="text-sm font-semibold">Webhooks</h2>
             <Button
               size="sm"
               variant="outline"
@@ -427,7 +427,7 @@ export function TriggersTab({
           </div>
           {hookUrl && (
             <div
-              className="rounded-lg border border-amber-500/50 bg-amber-500/10 p-3 text-sm"
+              className="rounded-lg border border-warning/30 bg-warning-soft p-3 text-sm"
               role="status"
             >
               Copy the delivery URL now; it is not shown again:

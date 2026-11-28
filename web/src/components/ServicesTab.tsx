@@ -11,11 +11,9 @@ import { appendLog, serviceLogsUrl, streamError } from '@/lib/services';
 import { cn } from '@/lib/utils';
 
 const stateColor: Record<string, string> = {
-  running:
-    'border-transparent bg-emerald-500/15 text-emerald-700 dark:text-emerald-400',
-  backoff:
-    'border-transparent bg-amber-500/15 text-amber-700 dark:text-amber-400',
-  failed: 'border-transparent bg-red-500/15 text-red-700 dark:text-red-400',
+  running: 'border-success/25 bg-success-soft text-success',
+  backoff: 'border-warning/25 bg-warning-soft text-warning',
+  failed: 'border-destructive/25 bg-destructive-soft text-destructive',
 };
 
 /** One-line description of a service's live status. */
@@ -232,7 +230,7 @@ export function ServiceLogs({
       <pre
         ref={box}
         aria-label={`Log of ${name}`}
-        className="max-h-80 overflow-auto rounded-md bg-[#0b0b0c] p-3 font-mono text-xs whitespace-pre-wrap text-zinc-200"
+        className="max-h-80 overflow-auto rounded-lg border border-border bg-terminal p-3 font-mono text-xs whitespace-pre-wrap text-zinc-200"
       >
         {text || 'Waiting for output…'}
       </pre>

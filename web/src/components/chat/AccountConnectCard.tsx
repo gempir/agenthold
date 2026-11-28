@@ -32,7 +32,7 @@ export function AccountConnectCard({
       >
         {connected ? (
           <CheckCircle2
-            className="size-3.5 shrink-0 text-emerald-500"
+            className="size-3.5 shrink-0 text-success"
             aria-hidden
           />
         ) : (
@@ -59,10 +59,10 @@ export function AccountConnectCard({
     <div
       role="group"
       aria-label={`Connect ${item.name}`}
-      className="grid gap-3 rounded-xl border border-sky-500/40 bg-sky-500/5 p-3 text-sm"
+      className="grid gap-3 rounded-xl border border-info/30 bg-info-soft p-3 text-sm"
     >
       <div className="flex items-start gap-2">
-        <Plug className="mt-0.5 size-4 shrink-0 text-sky-500" aria-hidden />
+        <Plug className="mt-0.5 size-4 shrink-0 text-info" aria-hidden />
         <div className="grid min-w-0 gap-1">
           <p>
             The agent wants to use <strong>{item.name}</strong>

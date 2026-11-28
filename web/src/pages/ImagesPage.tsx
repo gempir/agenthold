@@ -28,6 +28,7 @@ import { ErrorText, Loading } from '@/components/Spinner';
 import { SettingsHeader } from '@/components/layout/SettingsLayout';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import {
   Dialog,
   DialogContent,
@@ -37,6 +38,8 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { SectionHeader } from '@/components/ui/section-header';
+import { Textarea } from '@/components/ui/textarea';
 
 function formatBytes(n: number) {
   if (!n) return '—';
@@ -141,14 +144,14 @@ export function ImagesPage() {
       />
 
       {base && (
-        <section className="mb-6 grid gap-2" aria-label="Base image">
-          <h2 className="text-sm font-medium text-muted-foreground">
-            Base image
-          </h2>
-          <div className="rounded-xl border p-4">
+        <section className="mb-8 grid gap-3" aria-label="Base image">
+          <SectionHeader title="Base image" />
+          <div className="rounded-lg border border-border bg-card p-4">
             <div className="flex flex-wrap items-center gap-2">
               <Layers className="size-4 text-muted-foreground" aria-hidden />
-              <strong>{base.name}</strong>
+              <strong className="font-medium text-foreground">
+                {base.name}
+              </strong>
               <Badge variant="outline">Built-in</Badge>
               {base.isDefault && <Badge>Default</Badge>}
             </div>
@@ -160,20 +163,20 @@ export function ImagesPage() {
       )}
 
       <section className="grid gap-3" aria-label="Custom images">
-        <div className="flex items-center justify-between gap-2">
-          <h2 className="text-sm font-medium text-muted-foreground">
-            Custom images
-          </h2>
-          {isAdmin && (
-            <Button size="sm" onClick={() => setEditing('new')}>
-              <Plus className="size-4" />
-              New image
-            </Button>
-          )}
-        </div>
+        <SectionHeader
+          title="Custom images"
+          action={
+            isAdmin && (
+              <Button size="sm" onClick={() => setEditing('new')}>
+                <Plus className="size-3.5" />
+                New image
+              </Button>
+            )
+          }
+        />
 
         {images.length === 0 ? (
-          <p className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">
+          <p className="rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
             {isAdmin
               ? 'No custom images yet. Create one to bake APT packages, toolchains, scripts, and environment variables into a reusable VM layer.'
               : 'No custom images have been configured by an admin yet.'}
@@ -181,11 +184,16 @@ export function ImagesPage() {
         ) : (
           <ul aria-label="Custom images list" className="grid gap-3">
             {images.map((img) => (
-              <li key={img.id} className="rounded-xl border p-4">
+              <li
+                key={img.id}
+                className="rounded-lg border border-border bg-card p-4"
+              >
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <strong>{img.name}</strong>
+                      <strong className="font-medium text-foreground">
+                        {img.name}
+                      </strong>
                       {img.isDefault && <Badge>Default</Badge>}
                       {img.latestRevision > 0 ? (
                         <Badge variant="secondary">
@@ -195,25 +203,23 @@ export function ImagesPage() {
                         <Badge variant="outline">Not built</Badge>
                       )}
                       {img.building && (
-                        <Badge
-                          variant="outline"
-                          className="gap-1 border-amber-500/50 text-amber-600 dark:text-amber-400"
-                        >
+                        <Badge variant="outline" tone="info">
                           <Loader2 className="size-3 animate-spin" />
                           Building
                         </Badge>
                       )}
                       {!img.building && img.latestBuildStatus === 'failed' && (
-                        <Badge
-                          variant="outline"
-                          className="gap-1 border-destructive/50 text-destructive"
-                        >
+                        <Badge variant="outline" tone="danger">
                           <CircleAlert className="size-3" />
                           Last build failed
                         </Badge>
                       )}
                       {img.readyArches.map((arch) => (
-                        <Badge key={arch} variant="outline">
+                        <Badge
+                          key={arch}
+                          variant="outline"
+                          className="font-mono"
+                        >
                           {arch}
                         </Badge>
                       ))}
@@ -468,9 +474,9 @@ function ImageEditorDialog({
           </label>
           <label className="grid gap-1 text-sm">
             Setup script (bash, runs as root)
-            <textarea
+            <Textarea
               rows={7}
-              className="w-full rounded-md border border-input bg-background px-3 py-2 font-mono text-xs ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="font-mono text-xs"
               placeholder={
                 '# Example:\ncurl -LsSf https://astral.sh/uv/install.sh | env UV_INSTALL_DIR=/usr/local/bin sh'
               }
@@ -560,11 +566,10 @@ function ImageEditorDialog({
                 Injected on the wire by the egress proxy only during builds,
                 never written into the resulting image.
               </span>
-              <div className="mt-1 grid gap-1.5 rounded-lg border p-2.5">
+              <div className="mt-1 grid gap-1.5 rounded-lg border border-border p-2.5">
                 {secrets.map((s) => (
                   <label key={s.id} className="flex items-center gap-2 text-sm">
-                    <input
-                      type="checkbox"
+                    <Checkbox
                       checked={secretIds.includes(s.id)}
                       onChange={() => toggleSecret(s.id)}
                     />
@@ -576,8 +581,7 @@ function ImageEditorDialog({
           )}
 
           <label className="flex items-center gap-2 text-sm">
-            <input
-              type="checkbox"
+            <Checkbox
               checked={isDefault}
               onChange={(e) => setIsDefault(e.target.checked)}
             />
@@ -695,14 +699,14 @@ function ImageBuildsDialog({
                 {activeBuild.data.error && (
                   <p
                     role="alert"
-                    className="rounded-lg border border-destructive/30 bg-destructive/5 p-2.5 text-sm text-destructive"
+                    className="rounded-lg border border-destructive/30 bg-destructive-soft p-2.5 text-sm text-destructive"
                   >
                     {activeBuild.data.error}
                   </p>
                 )}
                 <pre
                   aria-label="Build log"
-                  className="max-h-96 overflow-auto rounded-lg border bg-zinc-950 p-3 font-mono text-xs text-zinc-100 whitespace-pre-wrap"
+                  className="max-h-96 overflow-auto rounded-lg border border-border bg-terminal p-3 font-mono text-xs text-zinc-100 whitespace-pre-wrap"
                 >
                   {activeBuild.data.log ||
                     (activeBuild.data.status === 'queued'
@@ -739,20 +743,20 @@ function BuildPill({
       role="tab"
       aria-selected={selected}
       onClick={onSelect}
-      className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors ${
+      className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors ${
         selected
-          ? 'border-primary bg-primary/10 text-foreground'
-          : 'border-border text-muted-foreground hover:bg-accent'
+          ? 'border-border-strong bg-selected text-foreground'
+          : 'border-border text-muted-foreground hover:bg-hover hover:text-foreground'
       }`}
     >
       {build.status === 'ready' && (
-        <CheckCircle2 className="size-3.5 text-emerald-600 dark:text-emerald-400" />
+        <CheckCircle2 className="size-3.5 text-success" />
       )}
       {build.status === 'failed' && (
         <CircleAlert className="size-3.5 text-destructive" />
       )}
       {(build.status === 'queued' || build.status === 'building') && (
-        <Loader2 className="size-3.5 animate-spin text-amber-600 dark:text-amber-400" />
+        <Loader2 className="size-3.5 animate-spin text-info" />
       )}
       <span>
         rev {build.revision} · {build.arch}

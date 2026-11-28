@@ -82,7 +82,7 @@ export function nextSelection(
 /** A short confirmation that a comment went to the composer. */
 export function AttachedNote({ rich }: { rich: boolean }) {
   return (
-    <p role="status" className="text-xs text-emerald-600 dark:text-emerald-400">
+    <p role="status" className="text-xs text-success">
       {rich ? 'Added to the composer.' : 'Added to your message draft.'}
     </p>
   );

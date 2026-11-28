@@ -25,10 +25,16 @@ export function TerminalTab({
     const el = host.current;
     if (!el) return;
     setStatus({ kind: 'connecting' });
+    const bg = getComputedStyle(el).backgroundColor;
     const term = new Terminal({
       cursorBlink: true,
       fontFamily: 'ui-monospace, Menlo, Consolas, monospace',
-      theme: { background: '#0b0b0c' },
+      theme: {
+        background:
+          bg && bg !== 'transparent' && bg !== 'rgba(0, 0, 0, 0)'
+            ? bg
+            : '#080808',
+      },
     });
     const fit = new FitAddon();
     term.loadAddon(fit);
@@ -95,7 +101,7 @@ export function TerminalTab({
       <div
         ref={host}
         data-testid="terminal"
-        className="h-[60vh] min-h-[300px] overflow-hidden rounded-md bg-[#0b0b0c] p-2"
+        className="h-[60vh] min-h-[300px] overflow-hidden rounded-lg border border-border bg-terminal p-2"
       />
       <div className="flex items-center gap-3 text-sm text-muted-foreground">
         {status.kind === 'connecting' && <span>Connecting...</span>}

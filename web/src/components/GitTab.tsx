@@ -149,7 +149,11 @@ function RepoCard({
         </Badge>
         {repo.isWorktree && <Badge>worktree</Badge>}
         {repo.dirty && (
-          <Badge className="bg-amber-500/15 text-amber-700 dark:text-amber-400">
+          <Badge
+            variant="soft"
+            tone="warning"
+            className="border border-warning/25"
+          >
             dirty
           </Badge>
         )}

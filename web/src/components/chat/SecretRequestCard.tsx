@@ -51,10 +51,7 @@ export function SecretRequestCard({
         className="flex items-center gap-2 py-1 text-sm text-muted-foreground"
       >
         {resolved.status === 'submitted' ? (
-          <ShieldCheck
-            className="size-3.5 shrink-0 text-emerald-500"
-            aria-hidden
-          />
+          <ShieldCheck className="size-3.5 shrink-0 text-success" aria-hidden />
         ) : (
           <ShieldX className="size-3.5 shrink-0" aria-hidden />
         )}
@@ -84,13 +81,10 @@ export function SecretRequestCard({
     <div
       role="group"
       aria-label="Secret request"
-      className="grid gap-3 rounded-xl border border-amber-500/40 bg-amber-500/5 p-3 text-sm"
+      className="grid gap-3 rounded-xl border border-warning/30 bg-warning-soft p-3 text-sm"
     >
       <div className="flex items-start gap-2">
-        <KeyRound
-          className="mt-0.5 size-4 shrink-0 text-amber-500"
-          aria-hidden
-        />
+        <KeyRound className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden />
         <div className="grid min-w-0 gap-1">
           <p>
             The agent needs a secret:{' '}

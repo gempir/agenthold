@@ -35,15 +35,15 @@ export function ProjectsPage({ create }: { create?: boolean }) {
         description="A project groups the repositories and folders your agents work on. Each thread works in its own workspace so agents stay out of each other's way."
       >
         {!creating && (
-          <Button onClick={() => setCreating(true)}>
-            <Plus className="size-4" />
+          <Button size="sm" onClick={() => setCreating(true)}>
+            <Plus className="size-3.5" />
             New project
           </Button>
         )}
       </SettingsHeader>
       {creating && (
-        <section className="mb-6 rounded-xl border p-4">
-          <h2 className="mb-4 text-base font-medium">New project</h2>
+        <section className="mb-6 rounded-lg border border-border bg-card p-4">
+          <h2 className="mb-4 text-sm font-semibold">New project</h2>
           <ProjectForm
             submitLabel="Create project"
             pending={add.isPending}
@@ -61,27 +61,29 @@ export function ProjectsPage({ create }: { create?: boolean }) {
       {!!projects.data?.length && (
         <ul
           aria-label="Projects"
-          className="flex flex-col divide-y overflow-hidden rounded-xl border"
+          className="flex flex-col divide-y divide-divider overflow-hidden rounded-lg border border-border bg-card"
         >
           {projects.data.map((p) => (
             <li key={p.id}>
               <Link
                 to="/projects/$projectId"
                 params={{ projectId: p.id }}
-                className="flex items-start gap-3 px-4 py-3 text-sm hover:bg-accent/60"
+                className="flex items-start gap-3 px-4 py-3 text-sm transition-colors hover:bg-hover"
               >
                 <FolderKanban
                   className="mt-0.5 size-4 shrink-0 text-muted-foreground"
                   aria-hidden
                 />
                 <span className="min-w-0 flex-1">
-                  <span className="block font-medium">{p.name}</span>
+                  <span className="block font-medium text-foreground">
+                    {p.name}
+                  </span>
                   {p.description && (
                     <span className="block truncate text-muted-foreground">
                       {p.description}
                     </span>
                   )}
-                  <span className="mt-0.5 block truncate text-xs text-muted-foreground">
+                  <span className="mt-0.5 block truncate text-xs text-subtle-foreground">
                     {p.sources.length === 0
                       ? 'No sources'
                       : p.sources.map((s) => s.name).join(' · ')}

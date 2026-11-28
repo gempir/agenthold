@@ -532,7 +532,7 @@ function AppFrame({
         </div>
       </div>
       {size && (
-        <p className="shrink-0 border-t px-2 py-1 text-[11px] text-muted-foreground tabular-nums">
+        <p className="shrink-0 border-t border-divider px-2 py-1 text-2xs text-muted-foreground tabular-nums">
           {size.width}×{size.height} · {Math.round(scale * 100)}%
         </p>
       )}
@@ -841,7 +841,7 @@ function SandboxBrowser({
             onClick={() =>
               mutate({ kind: 'navigate', url: `http://localhost:${p}/` })
             }
-            className="rounded-full border px-2 py-0.5 font-mono text-[11px] text-muted-foreground hover:text-foreground"
+            className="rounded-md border border-border px-2 py-0.5 font-mono text-2xs text-muted-foreground hover:text-foreground"
           >
             localhost:{p}
           </button>
@@ -871,7 +871,7 @@ function SandboxBrowser({
         >
           <Camera className="size-3.5" />
         </Button>
-        <label className="flex items-center gap-1 text-[11px] text-muted-foreground">
+        <label className="flex items-center gap-1 text-2xs text-muted-foreground">
           <input
             type="checkbox"
             checked={auto}
@@ -909,7 +909,7 @@ function SandboxBrowser({
         </Button>
       </div>
       {page && (
-        <div className="flex shrink-0 items-center gap-2 px-2 py-1 text-[11px] text-muted-foreground">
+        <div className="flex shrink-0 items-center gap-2 px-2 py-1 text-2xs text-muted-foreground">
           <span className="min-w-0 flex-1 truncate" title={page.title}>
             {page.title || page.url}
           </span>
@@ -1095,7 +1095,7 @@ function SandboxBrowser({
               type="button"
               size="sm"
               variant="ghost"
-              className="h-7 px-1.5 text-[11px]"
+              className="h-7 px-1.5 text-2xs"
               aria-label={`Press ${k}`}
               disabled={busy}
               onClick={() => interact({ action: 'press', key: k })}

@@ -215,7 +215,7 @@ export function OrgToolConnectButton({
 
   if ((connected || done) && !session) {
     return (
-      <Badge className="gap-1 bg-emerald-500/15 text-emerald-700 dark:text-emerald-400">
+      <Badge variant="soft" tone="success" className="gap-1">
         <CheckCircle2 className="size-3" aria-hidden />
         Connected
       </Badge>

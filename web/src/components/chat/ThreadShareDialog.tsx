@@ -332,7 +332,7 @@ export function ThreadShareDialog({
               {createdGuest && (
                 <div
                   data-testid="guest-link-created"
-                  className="grid gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/5 p-2.5 text-xs"
+                  className="grid gap-1.5 rounded-lg border border-success/30 bg-success-soft p-2.5 text-xs"
                 >
                   <p className="font-medium text-foreground">
                     Copy this link now — the raw token is shown only once:
@@ -435,10 +435,7 @@ export function ThreadShareDialog({
               </form>
               <ErrorText error={sendHandoff.error} />
               {handoffDone && (
-                <p
-                  role="status"
-                  className="text-xs text-emerald-600 dark:text-emerald-400"
-                >
+                <p role="status" className="text-xs text-success">
                   {handoffDone}
                 </p>
               )}

@@ -49,9 +49,9 @@ export function useActivity(agentId: string, live: boolean) {
 }
 
 const levelClass: Record<ActivityEntry['level'], string> = {
-  debug: 'text-muted-foreground/70',
+  debug: 'text-subtle-foreground',
   info: 'text-foreground/90',
-  warn: 'text-amber-500',
+  warn: 'text-warning',
   error: 'text-destructive',
 };
 
@@ -118,7 +118,7 @@ export function LiveLog({
           stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
         }}
         className={cn(
-          'overflow-auto rounded-lg border bg-muted/40 p-2 font-mono text-[11px] leading-relaxed',
+          'overflow-auto rounded-lg border border-border bg-muted/40 p-2 font-mono text-2xs leading-relaxed',
           fill ? 'min-h-0' : 'max-h-80',
         )}
       >
@@ -134,8 +134,8 @@ export function LiveLog({
               levelClass[e.level],
             )}
           >
-            <span className="text-muted-foreground/70">{clock(e.at)}</span>{' '}
-            <span className="text-sky-500">{e.source}</span> {e.message}
+            <span className="text-subtle-foreground">{clock(e.at)}</span>{' '}
+            <span className="text-info">{e.source}</span> {e.message}
           </div>
         ))}
       </div>

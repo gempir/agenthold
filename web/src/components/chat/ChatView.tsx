@@ -175,7 +175,7 @@ function WorkGroup({
       label={
         <>
           {live ? 'Working' : 'Worked'}
-          <span className="text-muted-foreground/70">
+          <span className="text-subtle-foreground">
             {' '}
             · {workSummary(items)}
           </span>
@@ -184,7 +184,7 @@ function WorkGroup({
       }
       icon={
         live ? (
-          <Loader2 className="size-3.5 animate-spin text-sky-400" aria-hidden />
+          <Loader2 className="size-3.5 animate-spin text-info" aria-hidden />
         ) : undefined
       }
       open={open}
@@ -224,12 +224,12 @@ function Plan({ entries }: { entries: PlanEntry[] }) {
           <li key={i} className="flex items-start gap-2">
             {e.status === 'completed' ? (
               <Check
-                className="mt-0.5 size-4 shrink-0 text-emerald-500"
+                className="mt-0.5 size-4 shrink-0 text-success"
                 aria-hidden
               />
             ) : e.status === 'in_progress' ? (
               <Loader2
-                className="mt-0.5 size-4 shrink-0 animate-spin text-sky-400"
+                className="mt-0.5 size-4 shrink-0 animate-spin text-info"
                 aria-hidden
               />
             ) : (
@@ -291,11 +291,11 @@ function Permission({
     <div
       role="group"
       aria-label="Permission request"
-      className="grid gap-3 rounded-xl border border-amber-500/40 bg-amber-500/5 p-3 text-sm"
+      className="grid gap-3 rounded-lg border border-warning/30 bg-warning-soft p-3 text-sm"
     >
       <p className="flex items-start gap-2">
         <ShieldQuestion
-          className="mt-0.5 size-4 shrink-0 text-amber-500"
+          className="mt-0.5 size-4 shrink-0 text-warning"
           aria-hidden
         />
         <span>
@@ -399,7 +399,7 @@ function SubthreadCard({
   return (
     <div
       data-testid="subthread-card"
-      className="rounded-xl border bg-card/60 p-3 transition-colors hover:border-foreground/20"
+      className="rounded-lg border border-border bg-card p-3 transition-colors hover:border-border-strong"
     >
       <div className="flex flex-wrap items-center gap-2">
         <HarnessIcon
@@ -411,17 +411,17 @@ function SubthreadCard({
           {title}
         </span>
         {status === 'running' ? (
-          <span className="flex shrink-0 items-center gap-1 rounded-full bg-sky-500/15 px-2 py-0.5 text-xs font-medium text-sky-600 dark:text-sky-400">
+          <span className="flex shrink-0 items-center gap-1 rounded-md border border-info/25 bg-info-soft px-2 py-0.5 text-2xs font-medium text-info">
             <Loader2 className="size-3 animate-spin" aria-hidden />
             Working
           </span>
         ) : status === 'failed' ? (
-          <span className="flex shrink-0 items-center gap-1 rounded-full bg-destructive/15 px-2 py-0.5 text-xs font-medium text-destructive">
+          <span className="flex shrink-0 items-center gap-1 rounded-md border border-destructive/25 bg-destructive-soft px-2 py-0.5 text-2xs font-medium text-destructive">
             <CircleAlert className="size-3" aria-hidden />
             Failed
           </span>
         ) : status === 'completed' ? (
-          <span className="flex shrink-0 items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-xs font-medium text-emerald-600 dark:text-emerald-400">
+          <span className="flex shrink-0 items-center gap-1 rounded-md border border-success/25 bg-success-soft px-2 py-0.5 text-2xs font-medium text-success">
             <Check className="size-3" aria-hidden />
             Done
           </span>
@@ -440,7 +440,7 @@ function SubthreadCard({
             onOpenSubthread,
             onOpenSubthreadInMain,
           )}
-          className="inline-flex shrink-0 items-center gap-1 rounded-lg border bg-background px-2.5 py-1 text-xs font-medium text-foreground shadow-xs transition-colors hover:bg-accent"
+          className="inline-flex shrink-0 items-center gap-1 rounded-md border border-input bg-transparent px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:border-border-strong hover:bg-hover"
         >
           {status === 'running' ? 'Watch live' : 'Jump in'}
           <ArrowUpRight className="size-3.5" aria-hidden />
@@ -508,7 +508,7 @@ function Item({
           )}
           {item.images?.length ? <MessageImages images={item.images} /> : null}
           {item.text && (
-            <p className="rounded-2xl rounded-br-md bg-secondary px-4 py-2.5 text-[15px] leading-6 whitespace-pre-wrap text-secondary-foreground">
+            <p className="rounded-xl rounded-br-sm border border-border bg-secondary px-3.5 py-2 text-prose whitespace-pre-wrap text-secondary-foreground">
               {item.text}
             </p>
           )}
@@ -525,7 +525,7 @@ function Item({
       );
     case 'agent':
       return (
-        <div data-assistant-message="true" className="text-[15px] leading-7">
+        <div data-assistant-message="true" className="text-prose">
           <Suspense
             fallback={<p className="whitespace-pre-wrap">{item.text}</p>}
           >
@@ -573,7 +573,7 @@ function Item({
       return (
         <p
           role="alert"
-          className="flex items-start gap-2 rounded-xl border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive"
+          className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive-soft px-3 py-2 text-sm text-destructive"
         >
           <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
           {item.message}
@@ -581,7 +581,7 @@ function Item({
       );
     case 'notice':
       return (
-        <p className="flex items-center gap-3 text-xs text-muted-foreground before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border">
+        <p className="flex items-center gap-3 text-2xs text-subtle-foreground before:h-px before:flex-1 before:bg-divider after:h-px after:flex-1 after:bg-divider">
           {item.message}
         </p>
       );
@@ -681,11 +681,11 @@ function GuestRequestCards({
           key={r.id}
           role="group"
           aria-label={`Guest request from ${r.guestName}`}
-          className="grid gap-2 rounded-xl border border-amber-500/40 bg-amber-500/5 p-3 text-sm"
+          className="grid gap-2 rounded-lg border border-warning/30 bg-warning-soft p-3 text-sm"
         >
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
-              <p className="text-xs font-medium text-amber-700 dark:text-amber-400">
+              <p className="text-xs font-medium text-warning">
                 Guest request · {r.guestName}
               </p>
               <p className="mt-1 whitespace-pre-wrap text-foreground">
@@ -734,9 +734,9 @@ function WorkingStatus({ label }: { label: string }) {
       role="status"
       className="flex items-center gap-2 text-sm text-muted-foreground"
     >
-      <Loader2 className="size-3.5 animate-spin text-sky-400" aria-hidden />
+      <Loader2 className="size-3.5 animate-spin text-info" aria-hidden />
       {label}
-      <span className="tabular-nums text-muted-foreground/70">
+      <span className="text-subtle-foreground tabular-nums">
         {elapsed(now - start)}
       </span>
     </p>
@@ -1105,7 +1105,7 @@ function SessionComposer({
         >
           <span className="flex min-w-0 items-center gap-1.5 text-foreground">
             <MessageSquare
-              className="size-3.5 shrink-0 text-sky-500"
+              className="size-3.5 shrink-0 text-info"
               aria-hidden
             />
             <span className="truncate">
@@ -1367,7 +1367,7 @@ export default function ChatView({
       />
       <div
         className={cn(
-          'pointer-events-none absolute top-2 right-4 z-10 hidden md:block',
+          'pointer-events-none absolute inset-x-0 top-2 z-10 mx-auto hidden w-full max-w-3xl justify-end px-4 md:flex md:px-8',
           compact && 'md:hidden',
         )}
       >
@@ -1455,7 +1455,7 @@ export default function ChatView({
             type="button"
             onClick={toBottom}
             aria-label="Scroll to latest"
-            className="absolute -top-12 left-1/2 flex size-8 -translate-x-1/2 items-center justify-center rounded-full border bg-card text-muted-foreground shadow-md hover:text-foreground"
+            className="absolute -top-11 left-1/2 flex size-8 -translate-x-1/2 cursor-pointer items-center justify-center rounded-full border border-border bg-popover text-muted-foreground shadow-raised transition-colors hover:text-foreground"
           >
             <ArrowDown className="size-4" />
           </button>
@@ -1494,7 +1494,7 @@ export default function ChatView({
             }
           />
         ) : (
-          <p className="rounded-2xl border border-dashed px-4 py-3 text-center text-sm text-muted-foreground">
+          <p className="rounded-xl border border-dashed border-border px-4 py-3 text-center text-sm text-muted-foreground">
             You have read-only access to this session.
           </p>
         )}

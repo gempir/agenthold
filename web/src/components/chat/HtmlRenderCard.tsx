@@ -137,7 +137,7 @@ export function HtmlRenderCard({
       >
         <div className="flex items-center justify-between gap-2 border-b bg-muted/30 px-3 py-2">
           <div className="flex min-w-0 items-center gap-2">
-            <Sparkles className="size-3.5 shrink-0 text-sky-500" aria-hidden />
+            <Sparkles className="size-3.5 shrink-0 text-info" aria-hidden />
             <span className="truncate text-xs font-medium text-foreground">
               {title}
             </span>
@@ -193,7 +193,7 @@ export function HtmlRenderCard({
             >
               {copied ? (
                 <>
-                  <Check className="size-3 text-emerald-500" aria-hidden />
+                  <Check className="size-3 text-success" aria-hidden />
                   <span>Copied</span>
                 </>
               ) : (
@@ -228,7 +228,7 @@ export function HtmlRenderCard({
           <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/80 backdrop-blur-xs" />
           <DialogPrimitive.Content
             aria-describedby={undefined}
-            className="fixed inset-4 z-50 flex flex-col overflow-hidden rounded-xl border bg-background shadow-2xl focus:outline-none md:inset-8"
+            className="fixed inset-4 z-50 flex flex-col overflow-hidden rounded-xl border border-border bg-background shadow-raised focus:outline-none md:inset-8"
           >
             <div className="flex items-center justify-between gap-2 border-b bg-card px-4 py-2.5">
               <DialogPrimitive.Title className="truncate text-sm font-medium text-foreground">

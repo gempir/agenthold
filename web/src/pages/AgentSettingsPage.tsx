@@ -125,7 +125,10 @@ function Section({
       return (
         <div className="grid gap-6">
           <AgentControls agent={a} canUse={canUse} />
-          <AgentDetails agent={a} className="rounded-xl border p-4" />
+          <AgentDetails
+            agent={a}
+            className="rounded-lg border border-border bg-card p-4"
+          />
           {isOwner && (
             <AgentSettingsForm key={a.updatedAt} agent={a} onSaved={setAgent} />
           )}

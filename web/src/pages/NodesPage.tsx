@@ -5,8 +5,11 @@ import { meQuery, nodesQuery } from '@/api/queries';
 import type { components } from '@/api/schema';
 import { ErrorText, Loading } from '@/components/Spinner';
 import { SettingsHeader } from '@/components/layout/SettingsLayout';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Notice } from '@/components/ui/notice';
+import { SectionHeader } from '@/components/ui/section-header';
 
 type NodeInfo = components['schemas']['NodeInfo'];
 type JoinToken = components['schemas']['NodeJoinToken'];
@@ -66,8 +69,8 @@ function NodesAdmin() {
         title="Nodes"
         description="Machines that run agent sandboxes. New agents go to the connected node with the most free memory and stay there."
       />
-      <section className="mb-6 grid gap-3" aria-label="Add a node">
-        <h2 className="text-sm font-medium">Add an edge node</h2>
+      <section className="mb-8 grid gap-3" aria-label="Add a node">
+        <SectionHeader title="Add an edge node" />
         <form
           className="flex flex-wrap items-end gap-2"
           onSubmit={(e) => {
@@ -88,15 +91,14 @@ function NodesAdmin() {
           </Button>
         </form>
         {created && (
-          <div
-            className="rounded-lg border border-amber-500/50 bg-amber-500/10 p-3 text-sm"
-            role="status"
-          >
-            Run this as root on a Linux host with KVM, with the same agenthold
-            version. The token works once, until{' '}
-            {new Date(created.expiresAt).toLocaleString()}, and is not shown
-            again:
-            <code className="mt-2 block break-all rounded bg-background p-2 font-mono text-xs">
+          <Notice tone="warning" role="status" className="block">
+            <p>
+              Run this as root on a Linux host with KVM, with the same agenthold
+              version. The token works once, until{' '}
+              {new Date(created.expiresAt).toLocaleString()}, and is not shown
+              again:
+            </p>
+            <code className="mt-2 block break-all rounded-md border border-border bg-background p-2 font-mono text-xs">
               {created.command}
             </code>
             <Button
@@ -109,7 +111,7 @@ function NodesAdmin() {
             >
               Copy
             </Button>
-          </div>
+          </Notice>
         )}
       </section>
       <ErrorText error={create.error ?? remove.error ?? nodes.error} />
@@ -150,26 +152,28 @@ function NodeItem({
     node.freeDiskBytes !== undefined;
   const forget = node.agents > 0 && !node.online;
   return (
-    <li className="rounded-xl border p-4">
+    <li className="rounded-lg border border-border bg-card p-4">
       <div className="flex flex-wrap items-center gap-2">
-        <strong>{node.name}</strong>
+        <strong className="font-medium text-foreground">{node.name}</strong>
         {node.arch && (
-          <span className="rounded border px-1.5 py-0.5 font-mono text-xs text-muted-foreground">
+          <Badge variant="outline" className="font-mono">
             {node.arch}
-          </span>
+          </Badge>
         )}
-        <span className="text-xs text-muted-foreground">
+        <span className="font-mono text-xs text-subtle-foreground">
           {node.local ? 'built-in' : node.id}
         </span>
-        <span
+        <Badge
+          variant="soft"
+          tone={node.online ? 'success' : 'danger'}
           className={
             node.online
-              ? 'text-sm text-emerald-700 dark:text-emerald-400'
-              : 'text-sm text-destructive'
+              ? 'border border-success/25'
+              : 'border border-destructive/25'
           }
         >
           {node.online ? 'Online' : 'Offline'}
-        </span>
+        </Badge>
         {!node.local && (
           <Button
             className="ml-auto"

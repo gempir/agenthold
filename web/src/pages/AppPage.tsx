@@ -32,7 +32,9 @@ import { ServicesTab } from '@/components/ServicesTab';
 import { SharingTab } from '@/components/SharingTab';
 import { ErrorText, Loading } from '@/components/Spinner';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
+import { Notice } from '@/components/ui/notice';
 import { Select } from '@/components/ui/select';
 import { AgentLoadError } from '@/components/agent/AgentLoadError';
 import {
@@ -219,13 +221,13 @@ function Section({ app, section }: { app: App; section: AppSection }) {
             </div>
             {app.createdByAgent && <ManagedBy app={app} owner={owner} />}
             {app.state === 'error' && app.stateError && (
-              <p
+              <Notice
                 role="alert"
-                className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/5 p-2.5 text-sm text-destructive"
+                tone="danger"
+                icon={<CircleAlert className="size-4" aria-hidden />}
               >
-                <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
                 {app.stateError}
-              </p>
+              </Notice>
             )}
             <div className="flex flex-wrap gap-2">
               {(app.state === 'sleeping' || app.state === 'error') && (
@@ -381,8 +383,7 @@ function AppSettingsForm({ app }: { app: App }) {
         </label>
       </div>
       <label className="flex items-center gap-2 text-sm">
-        <input
-          type="checkbox"
+        <Checkbox
           checked={alwaysOn}
           onChange={(e) => setAlwaysOn(e.target.checked)}
         />
@@ -448,7 +449,7 @@ function ManagedBy({ app, owner }: { app: App; owner: boolean }) {
   return (
     <div
       role="note"
-      className="grid gap-2 rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-sm"
+      className="grid gap-2 rounded-lg border border-warning/30 bg-warning-soft p-3 text-sm"
     >
       <p className="flex items-start gap-2">
         <Bot className="mt-0.5 size-4 shrink-0" aria-hidden />

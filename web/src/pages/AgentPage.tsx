@@ -234,6 +234,9 @@ export function AgentPage({
                   <span className="max-sm:sr-only">Share</span>
                 </Button>
               )}
+              {selected && (
+                <span aria-hidden className="mx-0.5 h-4 w-px bg-divider" />
+              )}
               <ThreadDetailsCard
                 agent={a}
                 session={selected}
@@ -244,7 +247,9 @@ export function AgentPage({
                 variant="ghost"
                 size="icon-sm"
                 className={
-                  panel ? 'bg-accent text-foreground' : 'text-muted-foreground'
+                  panel
+                    ? 'bg-selected text-foreground'
+                    : 'text-muted-foreground'
                 }
                 aria-label="Agent panel"
                 aria-pressed={!!panel}
@@ -304,7 +309,7 @@ export function AgentPage({
                   {selected.title || 'New thread'}
                 </span>
                 {selected.settledAt && (
-                  <span className="shrink-0 rounded-full border px-1.5 text-[11px] font-normal text-muted-foreground">
+                  <span className="shrink-0 rounded-md border border-border bg-muted px-1.5 py-0.5 text-2xs leading-none font-normal text-muted-foreground">
                     Settled
                   </span>
                 )}
@@ -448,11 +453,11 @@ export function AgentPage({
                   {sub.running ? (
                     <Loader2
                       aria-label="running"
-                      className="size-3 shrink-0 animate-spin text-sky-500 dark:text-sky-400"
+                      className="size-3 shrink-0 animate-spin text-info"
                     />
                   ) : (
                     <Check
-                      className="size-3 shrink-0 text-emerald-600 dark:text-emerald-400"
+                      className="size-3 shrink-0 text-success"
                       aria-hidden
                     />
                   )}

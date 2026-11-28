@@ -45,9 +45,7 @@ const SCRIPT_ICON: Record<ProjectScript['icon'], LucideIcon> = {
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="grid gap-1.5 border-t px-3 py-2.5 first:border-t-0">
-      <h3 className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
-        {title}
-      </h3>
+      <h3 className="text-2xs font-medium text-subtle-foreground">{title}</h3>
       {children}
     </section>
   );
@@ -104,7 +102,7 @@ export function ThreadDetailsCard({
         <div
           role="dialog"
           aria-label="Thread details"
-          className="absolute top-full right-0 z-40 mt-2 w-[min(22rem,calc(100vw-1.5rem))] overflow-hidden rounded-xl border bg-card text-sm shadow-xl shadow-black/20"
+          className="absolute top-full right-0 z-40 mt-2 w-[min(22rem,calc(100vw-1.5rem))] overflow-hidden rounded-xl border border-border bg-popover text-sm text-popover-foreground shadow-raised"
         >
           <ThreadDetails
             agent={agent}
@@ -273,10 +271,7 @@ export function ThreadDetails({
                 key={s.name}
                 className="flex items-center gap-2 px-1 py-0.5 text-muted-foreground"
               >
-                <Radio
-                  className="size-3.5 shrink-0 text-emerald-500"
-                  aria-hidden
-                />
+                <Radio className="size-3.5 shrink-0 text-success" aria-hidden />
                 <span className="truncate text-foreground">{s.name}</span>
                 <span className="ml-auto min-w-0 truncate font-mono">
                   {s.command}
@@ -342,7 +337,7 @@ function Scripts({
                 {s.name}
               </span>
               {running && (
-                <span className="flex shrink-0 items-center gap-1 text-emerald-600 dark:text-emerald-400">
+                <span className="flex shrink-0 items-center gap-1 text-success">
                   <Radio className="size-3" aria-hidden />
                   running
                 </span>
@@ -415,7 +410,7 @@ function Scripts({
             )}
           </span>
           {last.output && (
-            <pre className="max-h-40 overflow-auto font-mono text-[11px] whitespace-pre-wrap text-muted-foreground">
+            <pre className="max-h-40 overflow-auto font-mono text-2xs whitespace-pre-wrap text-muted-foreground">
               {last.output}
             </pre>
           )}

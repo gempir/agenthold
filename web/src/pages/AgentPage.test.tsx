@@ -59,13 +59,13 @@ it('renders agent list with state badges', async () => {
   renderApp('/settings/agents');
   const main = await screen.findByRole('main');
   const one = (await within(main).findByText('one')).closest('a')!;
-  expect(within(one).getByText('running')).toHaveAttribute(
+  expect(within(one).getByText('Running')).toHaveAttribute(
     'data-state',
     'running',
   );
   const two = within(main).getByText('two').closest('a')!;
-  expect(within(two).getByText('error')).toBeInTheDocument();
-  expect(within(two).getByText('reset pending')).toBeInTheDocument();
+  expect(within(two).getByText('Error')).toBeInTheDocument();
+  expect(within(two).getByText('Reset pending')).toBeInTheDocument();
 });
 
 it('shows Start for a sleeping agent and hides owner controls from a shared user', async () => {

@@ -63,10 +63,10 @@ const SOURCES: { id: DiffSource; label: string }[] = [
 ];
 
 const STATUS: Record<GitDiffFile['status'], { label: string; cls: string }> = {
-  A: { label: 'Added', cls: 'text-emerald-600 dark:text-emerald-400' },
-  M: { label: 'Modified', cls: 'text-amber-600 dark:text-amber-400' },
-  D: { label: 'Deleted', cls: 'text-red-600 dark:text-red-400' },
-  R: { label: 'Renamed', cls: 'text-sky-600 dark:text-sky-400' },
+  A: { label: 'Added', cls: 'text-success' },
+  M: { label: 'Modified', cls: 'text-warning' },
+  D: { label: 'Deleted', cls: 'text-destructive' },
+  R: { label: 'Renamed', cls: 'text-info' },
   '?': { label: 'Untracked', cls: 'text-muted-foreground' },
 };
 
@@ -82,10 +82,8 @@ export function DiffStat({
 }) {
   return (
     <span className={cn('shrink-0 font-mono tabular-nums', className)}>
-      <span className="text-emerald-600 dark:text-emerald-400">
-        +{additions}
-      </span>{' '}
-      <span className="text-red-600 dark:text-red-400">−{deletions}</span>
+      <span className="text-success">+{additions}</span>{' '}
+      <span className="text-destructive">−{deletions}</span>
     </span>
   );
 }
@@ -645,7 +643,7 @@ function SharedReviewCommentsBar({
             className="flex items-start justify-between gap-2 rounded-md border bg-background px-2 py-1.5"
           >
             <div className="min-w-0 flex-1">
-              <p className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+              <p className="flex flex-wrap items-center gap-1.5 text-2xs text-muted-foreground">
                 <span className="font-medium text-foreground">
                   {c.userName || 'Teammate'}
                 </span>
@@ -752,8 +750,8 @@ function rangeComment(
 }
 
 const ROW_BG = {
-  add: 'bg-emerald-500/10',
-  del: 'bg-red-500/10',
+  add: 'bg-success-soft',
+  del: 'bg-destructive-soft',
   context: '',
 } as const;
 

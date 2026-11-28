@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
+import { Search } from 'lucide-react';
 import { api, unwrap } from '@/api/client';
 import { ACCOUNT_SETTINGS_NAV } from '@/pages/AccountSettings';
 import { projectsQuery } from '@/api/queries';
 import { useChatIndex } from '@/hooks/useChatIndex';
 import { useShell } from './shell';
 import { getTheme, setTheme } from '@/lib/theme';
+import { cn } from '@/lib/utils';
 
 export function CommandPalette() {
   const [open, setOpen] = useState(false);
@@ -170,14 +172,14 @@ export function CommandPalette() {
   const current = Math.min(selected, Math.max(0, items.length - 1));
   return (
     <div
-      className="fixed inset-0 z-50 flex justify-center bg-black/50 pt-[15vh]"
+      className="fixed inset-0 z-50 flex justify-center bg-black/60 px-4 pt-[15vh]"
       onClick={close}
     >
       <div
         role="dialog"
         aria-modal="true"
         aria-label="Command palette"
-        className="h-fit w-full max-w-xl rounded-xl border bg-background p-3 shadow-xl"
+        className="h-fit w-full max-w-xl overflow-hidden rounded-xl border border-border bg-popover text-popover-foreground shadow-raised"
         onClick={(e) => e.stopPropagation()}
         onKeyDown={(e) => {
           if (e.key === 'Escape') {
@@ -202,38 +204,45 @@ export function CommandPalette() {
           }
         }}
       >
-        <input
-          ref={input}
-          role="combobox"
-          aria-label="Search commands and threads"
-          aria-expanded
-          aria-controls="command-results"
-          aria-activedescendant={
-            items[current] ? 'command-' + current : undefined
-          }
-          value={query}
-          onChange={(e) => {
-            setQuery(e.target.value);
-            setSelected(0);
-          }}
-          className="w-full rounded border p-3"
-          placeholder="Search threads, projects, environments and actions…"
-        />
+        <div className="flex items-center gap-2.5 border-b border-divider px-3.5">
+          <Search
+            className="size-4 shrink-0 text-subtle-foreground"
+            aria-hidden
+          />
+          <input
+            ref={input}
+            role="combobox"
+            aria-label="Search commands and threads"
+            aria-expanded
+            aria-controls="command-results"
+            aria-activedescendant={
+              items[current] ? 'command-' + current : undefined
+            }
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setSelected(0);
+            }}
+            className="h-11 w-full bg-transparent text-sm text-foreground placeholder:text-subtle-foreground focus:outline-none"
+            placeholder="Search threads, projects, environments and actions…"
+          />
+        </div>
         <div
           id="command-results"
           role="listbox"
-          className="max-h-[55vh] overflow-auto"
+          className="max-h-[55vh] overflow-auto p-1.5"
         >
           {items.map((item, i) => (
             <button
+              type="button"
               role="option"
               aria-selected={i === current}
               id={'command-' + i}
               key={item.id}
-              className={
-                'block w-full rounded p-2 text-left ' +
-                (i === current ? 'bg-accent' : '')
-              }
+              className={cn(
+                'block w-full cursor-pointer rounded-md px-2.5 py-2 text-left text-sm transition-colors hover:bg-hover',
+                i === current && 'bg-selected font-medium',
+              )}
               onClick={() => {
                 item.run();
                 close();
@@ -241,13 +250,17 @@ export function CommandPalette() {
             >
               <span>{item.label}</span>
               {item.snippet && (
-                <p className="truncate text-xs text-muted-foreground">
+                <p className="mt-0.5 truncate text-xs font-normal text-muted-foreground">
                   {item.snippet}
                 </p>
               )}
             </button>
           ))}
-          {items.length === 0 && <p className="p-3">No results.</p>}
+          {items.length === 0 && (
+            <p className="px-3 py-6 text-center text-sm text-muted-foreground">
+              No results.
+            </p>
+          )}
         </div>
       </div>
     </div>

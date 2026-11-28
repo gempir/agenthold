@@ -575,7 +575,7 @@ function ComposerMenuList({
             ? 'Skill suggestions'
             : 'Slash commands'
       }
-      className="absolute right-0 bottom-full left-0 z-30 mb-2 max-h-72 overflow-y-auto rounded-xl border bg-card p-1.5 text-sm shadow-xl shadow-black/25"
+      className="absolute right-0 bottom-full left-0 z-30 mb-2 max-h-72 overflow-y-auto rounded-xl border border-border bg-popover p-1.5 text-sm text-popover-foreground shadow-raised"
     >
       {loading ? (
         <p className="px-2.5 py-2 text-xs text-muted-foreground">Searching…</p>
@@ -584,7 +584,7 @@ function ComposerMenuList({
       ) : (
         groups.map((g) => (
           <div key={g.name} className="mb-1 last:mb-0">
-            <p className="px-2.5 pt-1.5 pb-1 text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
+            <p className="px-2.5 pt-1.5 pb-1 text-2xs font-medium text-subtle-foreground">
               {g.name}
             </p>
             {g.rows.map(({ item, idx }) => {
@@ -632,7 +632,7 @@ function ComposerMenuList({
                         {item.title}
                       </span>
                       {item.detail && (
-                        <span className="max-w-32 shrink-0 truncate font-mono text-[11px] text-muted-foreground">
+                        <span className="max-w-32 shrink-0 truncate font-mono text-2xs text-muted-foreground">
                           {item.detail}
                         </span>
                       )}
@@ -647,7 +647,7 @@ function ComposerMenuList({
                         {item.label}
                       </span>
                       {item.detail && (
-                        <span className="shrink-0 font-mono text-[11px] text-muted-foreground">
+                        <span className="shrink-0 font-mono text-2xs text-muted-foreground">
                           {item.detail}
                         </span>
                       )}
@@ -655,7 +655,7 @@ function ComposerMenuList({
                   ) : item.kind === 'skill' ? (
                     <>
                       <Sparkles
-                        className="size-3.5 shrink-0 text-amber-500"
+                        className="size-3.5 shrink-0 text-warning"
                         aria-hidden
                       />
                       <span className="shrink-0 font-mono text-xs font-medium">

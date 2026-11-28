@@ -24,7 +24,7 @@ export function AgentBadge({
     <span
       aria-hidden
       className={cn(
-        'flex size-4.5 shrink-0 items-center justify-center rounded-[5px] border bg-muted text-[9px] leading-none font-semibold tracking-tight text-foreground/80',
+        'flex size-4.5 shrink-0 items-center justify-center rounded-sm border border-border bg-muted text-2xs leading-none font-semibold tracking-tight text-muted-foreground',
         className,
       )}
     >

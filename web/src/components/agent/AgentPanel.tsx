@@ -132,8 +132,8 @@ export function AgentPanel({
           wide && 'w-[min(720px,100vw)] xl:w-[min(720px,50vw)]',
         )}
       >
-        <div className="flex min-h-0 w-full flex-col overflow-hidden rounded-2xl border bg-card shadow-2xl shadow-black/30 xl:shadow-none">
-          <div className="flex shrink-0 items-center gap-1 border-b px-2 py-2">
+        <div className="flex min-h-0 w-full flex-col overflow-hidden rounded-xl border border-border bg-card shadow-raised xl:shadow-none">
+          <div className="flex shrink-0 items-center gap-1 border-b border-divider px-2 py-2">
             <div
               role="tablist"
               aria-label="Workspace"
@@ -147,10 +147,10 @@ export function AgentPanel({
                   aria-selected={tab === t.id}
                   onClick={() => onTab(t.id)}
                   className={cn(
-                    'shrink-0 rounded-lg px-2.5 py-1 text-sm',
+                    'shrink-0 cursor-pointer rounded-md px-2.5 py-1 text-sm transition-colors',
                     tab === t.id
-                      ? 'bg-accent font-medium text-foreground'
-                      : 'text-muted-foreground hover:text-foreground',
+                      ? 'bg-selected font-medium text-foreground'
+                      : 'text-muted-foreground hover:bg-hover hover:text-foreground',
                   )}
                 >
                   {t.label}
@@ -367,7 +367,7 @@ function ThreadTab({
           <Loader2
             role="img"
             aria-label="running"
-            className="size-3.5 shrink-0 animate-spin text-sky-400"
+            className="size-3.5 shrink-0 animate-spin text-info"
           />
         ) : (
           <MessagesSquare
@@ -381,7 +381,6 @@ function ThreadTab({
         <Button
           variant="outline"
           size="sm"
-          className="h-7 px-2 text-xs"
           onClick={() => actions.onOpenInMain(sessionId)}
         >
           <ArrowUpLeft className="size-3.5" aria-hidden />
@@ -536,7 +535,7 @@ function Overview({
           <dd>{a.model || 'default'}</dd>
         </dl>
         {a.credentialsInSandbox && (
-          <p className="flex items-center gap-1.5 text-xs text-amber-600 dark:text-amber-400">
+          <p className="flex items-center gap-1.5 text-xs text-warning">
             <TriangleAlert className="size-3" aria-hidden />
             credentials inside sandbox
           </p>
@@ -584,7 +583,7 @@ function Overview({
                       title={[s.git.project, s.git.branch]
                         .filter(Boolean)
                         .join(' · ')}
-                      className="flex min-w-0 items-center gap-2 truncate text-[11px] text-muted-foreground"
+                      className="flex min-w-0 items-center gap-2 truncate text-2xs text-subtle-foreground"
                     >
                       {s.git.project && (
                         <span className="flex min-w-0 items-center gap-1">
@@ -605,10 +604,10 @@ function Overview({
                   <Loader2
                     role="img"
                     aria-label="running"
-                    className="size-3.5 shrink-0 animate-spin text-sky-400"
+                    className="size-3.5 shrink-0 animate-spin text-info"
                   />
                 ) : (
-                  <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+                  <span className="shrink-0 text-2xs text-subtle-foreground tabular-nums">
                     {relTime(s.updatedAt, now)}
                   </span>
                 )}

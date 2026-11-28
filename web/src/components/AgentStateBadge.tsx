@@ -4,19 +4,24 @@ import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 import { useNow } from '@/lib/time';
 
-const colors: Partial<Record<SandboxState, string>> = {
-  running:
-    'border-transparent bg-emerald-500/15 text-emerald-700 dark:text-emerald-400',
-  sleeping: 'border-transparent bg-muted text-muted-foreground',
-  error: 'border-transparent bg-red-500/15 text-red-700 dark:text-red-400',
-  unreachable:
-    'border-transparent bg-red-500/15 text-red-700 dark:text-red-400',
+const tones: Partial<
+  Record<SandboxState, 'success' | 'neutral' | 'danger' | 'warning' | 'info'>
+> = {
+  running: 'success',
+  sleeping: 'neutral',
+  error: 'danger',
+  unreachable: 'danger',
 };
 
 const labels: Partial<Record<SandboxState, string>> = {
+  running: 'Running',
   sleeping: 'Asleep',
+  creating: 'Creating…',
   starting: 'Waking…',
+  stopping: 'Stopping…',
   rebuilding: 'Resetting system…',
+  destroying: 'Deleting…',
+  error: 'Error',
   unreachable: 'Node offline',
 };
 
@@ -36,7 +41,7 @@ export function AgentStateDot({
       <Loader2
         role="img"
         aria-label={label}
-        className={cn('size-3 shrink-0 animate-spin text-amber-500', className)}
+        className={cn('size-3 shrink-0 animate-spin text-info', className)}
       />
     );
   if (state === 'sleeping')
@@ -44,7 +49,7 @@ export function AgentStateDot({
       <Moon
         role="img"
         aria-label={label}
-        className={cn('size-3 shrink-0 text-muted-foreground', className)}
+        className={cn('size-3 shrink-0 text-subtle-foreground', className)}
       />
     );
   return (
@@ -60,10 +65,10 @@ export function AgentStateDot({
         className={cn(
           'size-2 rounded-full',
           state === 'running'
-            ? 'bg-emerald-400'
+            ? 'bg-success'
             : state === 'error' || state === 'unreachable'
-              ? 'bg-red-400'
-              : 'bg-muted-foreground',
+              ? 'bg-destructive'
+              : 'bg-subtle-foreground',
         )}
       />
     </span>
@@ -85,22 +90,36 @@ export function AgentStateBadge({
 }) {
   const transient = isTransient(state);
   const now = useNow(30_000);
+  const tone = transient ? 'info' : (tones[state] ?? 'warning');
   return (
     <>
       <Badge
         data-state={state}
-        className={cn(
-          'gap-1 rounded-full',
-          colors[state] ??
-            'border-transparent bg-amber-500/15 text-amber-700 dark:text-amber-400',
-        )}
+        variant="soft"
+        tone={tone}
+        className="gap-1.5 px-2 py-1"
       >
-        {transient && <Loader2 className="size-3 animate-spin" aria-hidden />}
-        {state === 'sleeping' && <Moon className="size-3" aria-hidden />}
+        {transient ? (
+          <Loader2 className="size-3 animate-spin" aria-hidden />
+        ) : state === 'sleeping' ? (
+          <Moon className="size-3" aria-hidden />
+        ) : (
+          <span
+            aria-hidden
+            className={cn(
+              'size-1.5 rounded-full',
+              state === 'running'
+                ? 'bg-success'
+                : state === 'error' || state === 'unreachable'
+                  ? 'bg-destructive'
+                  : 'bg-warning',
+            )}
+          />
+        )}
         {labels[state] ?? state}
       </Badge>
       {state === 'running' && sleepsAt && (
-        <span className="text-xs text-muted-foreground">
+        <span className="text-xs whitespace-nowrap text-subtle-foreground tabular-nums">
           {sleepsInText(sleepsAt, now)}
         </span>
       )}

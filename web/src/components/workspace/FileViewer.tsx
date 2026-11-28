@@ -180,7 +180,7 @@ export function FileViewer({
             role="img"
             aria-label="Unsaved changes"
             title="Unsaved changes"
-            className="ml-1.5 inline-block size-2 rounded-full bg-amber-500 align-middle"
+            className="ml-1.5 inline-block size-2 rounded-full bg-warning align-middle"
           />
         )}
       </span>

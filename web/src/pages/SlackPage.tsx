@@ -6,6 +6,7 @@ import { ErrorText, Loading } from '@/components/Spinner';
 import { SettingsHeader } from '@/components/layout/SettingsLayout';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { SectionHeader } from '@/components/ui/section-header';
 
 const linksKey = ['me', 'slack'];
 const settingsKey = ['admin', 'slack'];
@@ -53,9 +54,7 @@ export function SlackLinks() {
   });
   return (
     <section className="grid gap-3" aria-labelledby="slack-links">
-      <h2 id="slack-links" className="text-sm font-medium">
-        Your Slack users
-      </h2>
+      <SectionHeader id="slack-links" title="Your Slack users" />
       <ErrorText error={links.error ?? unlink.error} />
       {links.isPending && <Loading />}
       {links.data?.length === 0 && (
@@ -68,12 +67,12 @@ export function SlackLinks() {
       {links.data && links.data.length > 0 && (
         <ul
           aria-label="Linked Slack users"
-          className="divide-y rounded-lg border"
+          className="divide-y divide-divider overflow-hidden rounded-lg border border-border bg-card"
         >
           {links.data.map((l) => (
             <li
               key={`${l.teamId}/${l.slackUserId}`}
-              className="flex flex-wrap items-center gap-x-3 gap-y-1 p-3 text-sm"
+              className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 text-sm transition-colors hover:bg-hover"
             >
               <span className="font-medium">@{l.slackUserName}</span>
               <span className="text-muted-foreground">in {l.teamName}</span>
@@ -143,14 +142,12 @@ export function SlackAdmin() {
 
   return (
     <section className="grid gap-4" aria-labelledby="slack-admin">
-      <h2 id="slack-admin" className="text-sm font-medium">
-        Workspace connection
-      </h2>
+      <SectionHeader id="slack-admin" title="Workspace connection" />
       <ErrorText error={settings.error ?? manifest.error ?? disconnect.error} />
       {settings.isPending && <Loading />}
       {s && (
         <div
-          className="rounded-xl border p-4 text-sm"
+          className="rounded-lg border border-border bg-card p-4 text-sm"
           aria-label="Slack status"
         >
           <div className="flex flex-wrap items-center gap-2">
@@ -164,7 +161,7 @@ export function SlackAdmin() {
             <span
               className={
                 s.connected
-                  ? 'text-emerald-700 dark:text-emerald-400'
+                  ? 'text-success'
                   : s.configured
                     ? 'text-destructive'
                     : 'text-muted-foreground'

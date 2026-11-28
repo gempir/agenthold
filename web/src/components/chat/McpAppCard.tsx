@@ -313,11 +313,11 @@ export function McpAppCard({
       role="alertdialog"
       aria-label={`Confirm MCP App action: ${pending.request.label}`}
       data-testid="mcp-app-confirm"
-      className="grid gap-2.5 border-b border-amber-500/40 bg-amber-500/10 px-3.5 py-3 text-xs"
+      className="grid gap-2.5 border-b border-warning/30 bg-warning-soft px-3.5 py-3 text-xs"
     >
       <div className="flex items-start gap-2">
         <ShieldAlert
-          className="mt-0.5 size-4 shrink-0 text-amber-500"
+          className="mt-0.5 size-4 shrink-0 text-warning"
           aria-hidden
         />
         <div className="min-w-0 flex-1 space-y-1">
@@ -337,12 +337,12 @@ export function McpAppCard({
           )}
           {pending.request.params &&
             Object.keys(pending.request.params).length > 0 && (
-              <pre className="max-h-28 overflow-auto rounded-md border bg-background/70 p-2 font-mono text-[11px] text-muted-foreground">
+              <pre className="max-h-28 overflow-auto rounded-md border border-border bg-background/70 p-2 font-mono text-2xs text-muted-foreground">
                 {JSON.stringify(pending.request.params, null, 2)}
               </pre>
             )}
           {allowBlocked && (
-            <p className="text-amber-600 dark:text-amber-400">
+            <p className="text-warning">
               You have read-only access to this session and cannot run this
               action.
             </p>
@@ -382,15 +382,12 @@ export function McpAppCard({
       >
         <div className="flex items-center justify-between gap-2 border-b bg-muted/30 px-3 py-2">
           <div className="flex min-w-0 items-center gap-2">
-            <AppWindow
-              className="size-3.5 shrink-0 text-violet-500"
-              aria-hidden
-            />
+            <AppWindow className="size-3.5 shrink-0 text-violet" aria-hidden />
             <span className="truncate text-xs font-medium text-foreground">
               {app.title}
             </span>
             {app.server && (
-              <span className="shrink-0 rounded-full border bg-background/80 px-2 py-0.5 font-mono text-[11px] text-muted-foreground">
+              <span className="shrink-0 rounded-md border border-border bg-background/80 px-2 py-0.5 font-mono text-2xs text-muted-foreground">
                 {app.server}
               </span>
             )}
@@ -399,9 +396,9 @@ export function McpAppCard({
             {statusMessage && (
               <span
                 role="status"
-                className="inline-flex items-center gap-1 text-[11px] text-muted-foreground"
+                className="inline-flex items-center gap-1 text-2xs text-muted-foreground"
               >
-                <Check className="size-3 text-emerald-500" aria-hidden />
+                <Check className="size-3 text-success" aria-hidden />
                 {statusMessage}
               </span>
             )}
@@ -444,12 +441,12 @@ export function McpAppCard({
           <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/80 backdrop-blur-xs" />
           <DialogPrimitive.Content
             aria-describedby={undefined}
-            className="fixed inset-4 z-50 flex flex-col overflow-hidden rounded-xl border bg-background shadow-2xl focus:outline-none md:inset-8"
+            className="fixed inset-4 z-50 flex flex-col overflow-hidden rounded-xl border border-border bg-background shadow-raised focus:outline-none md:inset-8"
           >
             <div className="flex items-center justify-between gap-2 border-b bg-card px-4 py-2.5">
               <div className="flex min-w-0 items-center gap-2">
                 <AppWindow
-                  className="size-4 shrink-0 text-violet-500"
+                  className="size-4 shrink-0 text-violet"
                   aria-hidden
                 />
                 <DialogPrimitive.Title className="truncate text-sm font-medium text-foreground">

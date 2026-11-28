@@ -1,3 +1,4 @@
+import { Fragment } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, Outlet, useRouterState } from '@tanstack/react-router';
 import {
@@ -17,11 +18,15 @@ import {
 } from 'lucide-react';
 import {
   SettingsLayout,
+  SettingsNavGroupLabel,
   SettingsNavItem,
 } from '@/components/layout/SettingsLayout';
 import { Crumb } from '@/components/layout/TopBar';
-import { meQuery, versionQuery, type Version } from '@/api/queries';
+import { meQuery, versionQuery } from '@/api/queries';
+import { formatVersion } from '@/lib/version';
 import { INTEGRATIONS_PATHS } from '@/pages/IntegrationsPage';
+
+type NavGroup = 'Account' | 'Workspace' | 'Administration';
 
 /**
  * Account-level settings pages, each a child route of /settings. Add a page
@@ -31,44 +36,89 @@ export const ACCOUNT_SETTINGS_NAV: {
   to: string;
   label: string;
   icon: LucideIcon;
+  group: NavGroup;
   /** Only shown to admins (the local admin or auth.admins). */
   admin?: boolean;
 }[] = [
-  { to: '/settings/profile', label: 'Profile', icon: UserRound },
-  { to: '/settings/threads', label: 'Threads', icon: MessagesSquare },
-  { to: '/settings/agents', label: 'Agents', icon: Bot },
-  { to: '/settings/projects', label: 'Projects', icon: FolderKanban },
-  { to: '/settings/integrations', label: 'Integrations', icon: Blocks },
-  { to: '/settings/secrets', label: 'Secrets', icon: LockKeyhole },
-  { to: '/settings/providers', label: 'Provider logins', icon: Plug },
-  { to: '/settings/tokens', label: 'API tokens', icon: KeyRound },
-  { to: '/settings/slack', label: 'Slack', icon: MessageSquare },
+  {
+    to: '/settings/profile',
+    label: 'Profile',
+    icon: UserRound,
+    group: 'Account',
+  },
+  {
+    to: '/settings/threads',
+    label: 'Threads',
+    icon: MessagesSquare,
+    group: 'Account',
+  },
+  { to: '/settings/agents', label: 'Agents', icon: Bot, group: 'Workspace' },
+  {
+    to: '/settings/projects',
+    label: 'Projects',
+    icon: FolderKanban,
+    group: 'Workspace',
+  },
+  {
+    to: '/settings/integrations',
+    label: 'Integrations',
+    icon: Blocks,
+    group: 'Workspace',
+  },
+  {
+    to: '/settings/secrets',
+    label: 'Secrets',
+    icon: LockKeyhole,
+    group: 'Workspace',
+  },
+  {
+    to: '/settings/providers',
+    label: 'Provider logins',
+    icon: Plug,
+    group: 'Workspace',
+  },
+  {
+    to: '/settings/tokens',
+    label: 'API tokens',
+    icon: KeyRound,
+    group: 'Workspace',
+  },
+  {
+    to: '/settings/slack',
+    label: 'Slack',
+    icon: MessageSquare,
+    group: 'Workspace',
+  },
   {
     to: '/settings/overview',
     label: 'Overview',
     icon: LayoutDashboard,
+    group: 'Administration',
     admin: true,
   },
-  { to: '/settings/images', label: 'Images', icon: Layers, admin: true },
-  { to: '/settings/nodes', label: 'Nodes', icon: Server, admin: true },
+  {
+    to: '/settings/images',
+    label: 'Images',
+    icon: Layers,
+    group: 'Administration',
+    admin: true,
+  },
+  {
+    to: '/settings/nodes',
+    label: 'Nodes',
+    icon: Server,
+    group: 'Administration',
+    admin: true,
+  },
 ];
+
+const NAV_GROUPS: NavGroup[] = ['Account', 'Workspace', 'Administration'];
 
 /** Integrations owns the older /settings/accounts, /git and /tools tabs. */
 function isActive(to: string, path: string): boolean {
   if (to === '/settings/integrations')
     return INTEGRATIONS_PATHS.some((p) => path.startsWith(p));
   return path.startsWith(to);
-}
-
-function formatVersion(v?: Version): string {
-  if (!v) return '';
-  const ver = v.version?.trim() ?? '';
-  const commit = v.commit?.trim() ?? '';
-  const shortCommit = commit && commit !== 'unknown' ? commit.slice(0, 7) : '';
-  if (ver && shortCommit && !ver.includes(shortCommit)) {
-    return `${ver} · ${shortCommit}`;
-  }
-  return ver || shortCommit;
 }
 
 export function AccountSettings() {
@@ -81,6 +131,12 @@ export function AccountSettings() {
         .filter((s) => s && s !== 'unknown')
         .join(' · ')
     : undefined;
+  const visible = ACCOUNT_SETTINGS_NAV.filter((n) => !n.admin || admin);
+  const groups = NAV_GROUPS.map((group) => ({
+    group,
+    items: visible.filter((n) => n.group === group),
+  })).filter((g) => g.items.length > 0);
+
   return (
     <SettingsLayout
       navLabel="Account settings"
@@ -92,20 +148,25 @@ export function AccountSettings() {
             <span
               data-testid="app-version"
               title={versionTitle}
-              className="truncate font-mono text-xs font-normal text-muted-foreground/70"
+              className="truncate rounded-sm border border-border bg-muted px-1.5 py-0.5 font-mono text-2xs font-normal text-subtle-foreground"
             >
               {versionLabel}
             </span>
           )}
         </Crumb>
       }
-      nav={ACCOUNT_SETTINGS_NAV.filter((n) => !n.admin || admin).map((n) => (
-        <SettingsNavItem key={n.to} active={isActive(n.to, path)}>
-          <Link to={n.to}>
-            <n.icon className="size-4 shrink-0" aria-hidden />
-            {n.label}
-          </Link>
-        </SettingsNavItem>
+      nav={groups.map(({ group, items }, gi) => (
+        <Fragment key={group}>
+          <SettingsNavGroupLabel label={group} first={gi === 0} />
+          {items.map((n) => (
+            <SettingsNavItem key={n.to} active={isActive(n.to, path)}>
+              <Link to={n.to}>
+                <n.icon className="size-4 shrink-0" aria-hidden />
+                {n.label}
+              </Link>
+            </SettingsNavItem>
+          ))}
+        </Fragment>
       ))}
     >
       <Outlet />

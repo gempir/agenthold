@@ -333,10 +333,7 @@ function ThreadRow({
                 return (
                   <li
                     key={k}
-                    className={cn(
-                      overlapping.has(k) &&
-                        'text-amber-600 dark:text-amber-400',
-                    )}
+                    className={cn(overlapping.has(k) && 'text-warning')}
                     title={
                       overlapping.has(k)
                         ? 'Another thread changed this file too'
@@ -413,7 +410,7 @@ function Threads({ project }: { project: Project }) {
       {!!status.data?.overlaps.length && (
         <div
           role="alert"
-          className="mb-4 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-sm"
+          className="mb-4 rounded-xl border border-warning/30 bg-warning-soft p-3 text-sm"
         >
           <p className="flex items-center gap-2 font-medium">
             <CircleAlert className="size-4" aria-hidden />

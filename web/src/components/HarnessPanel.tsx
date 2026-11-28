@@ -48,7 +48,7 @@ export function HarnessPanel({
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="text-sm font-semibold">Harness</h2>
         {agent.credentialsInSandbox && (
-          <span className="inline-flex items-center gap-1 rounded bg-amber-500/15 px-2 py-0.5 text-xs text-amber-700">
+          <span className="inline-flex items-center gap-1 rounded-md border border-warning/25 bg-warning-soft px-2 py-0.5 text-xs text-warning">
             <TriangleAlert className="size-3" aria-hidden />
             credentials inside sandbox
           </span>
@@ -124,7 +124,7 @@ function AccountLogin({
       <>
         Signs in with {whose} {name} login
         {l.status === 'error' && (
-          <span className="text-amber-700">
+          <span className="text-warning">
             {' '}
             (it needs to be connected again{l.mine && <>: {settings}</>})
           </span>
@@ -457,7 +457,7 @@ function AntigravitySignIn({ agent }: { agent: Agent }) {
 
             {flow.status === 'completed' && (
               <div className="grid gap-4">
-                <p className="flex items-center gap-2 text-sm text-emerald-600 dark:text-emerald-400">
+                <p className="flex items-center gap-2 text-sm text-success">
                   <CheckCircle2 className="size-4 shrink-0" aria-hidden />
                   {flow.message ?? 'Signed in to Antigravity.'}
                 </p>

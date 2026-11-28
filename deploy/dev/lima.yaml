@@ -105,5 +105,5 @@ message: |
     shell:   make dev-vm-shell
     setup:   make runtime guest-kernel guest-base
     server:  make dev
-    tests:   make test-kvm
+    tests:   make test
     repo:    mounted writable at the same path as on the Mac

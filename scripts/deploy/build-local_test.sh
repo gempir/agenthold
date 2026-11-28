@@ -39,14 +39,12 @@ git -C "$src" config user.email test@example.com
 
 mkdir -p "$src/scripts/deploy" "$src/scripts/guest" "$src/scripts/release" "$src/docs"
 cat > "$src/Makefile" <<'EOF'
-.PHONY: test-go web test-kvm
+.PHONY: test-go web
 test-go:
 	@echo "mock test-go ok"
 web:
 	@mkdir -p web/dist && echo ok > web/dist/index.html
-test-kvm:
-	@test -x "$$AGENTHOLD_KVM_SANDBOXD" || { echo "missing sandboxd" >&2; exit 1; }
-	@echo "mock test-kvm ok ($$AGENTHOLD_KVM_SANDBOXD)"
+
 EOF
 printf '#!/usr/bin/env bash\nexit 0\n' > "$src/scripts/deploy/pull_test.sh"
 printf '#!/usr/bin/env bash\nexit 0\n' > "$src/scripts/deploy/bootstrap_test.sh"

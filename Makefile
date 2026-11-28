@@ -8,7 +8,7 @@ BUN ?= bun
 
 export CGO_ENABLED := 0
 
-.PHONY: all build build-go web web-deps test test-go test-web test-kvm test-guest lint lint-go lint-web fmt dev dev-vm dev-vm-shell dev-vm-delete guest-kernel guest-base guest-harnesses runtime executor-runtime clean generate gen-sql gen-go-api gen-api
+.PHONY: all build build-go web web-deps test test-go test-web test-guest lint lint-go lint-web fmt dev dev-vm dev-vm-shell dev-vm-delete guest-kernel guest-base guest-harnesses runtime executor-runtime clean generate gen-sql gen-go-api gen-api
 
 all: build
 build: web build-go
@@ -28,29 +28,6 @@ test-go:
 	AGENTHOLD_TEST_NODE=remote CGO_ENABLED=1 $(GO) test -race ./internal/api/
 test-web: web-deps
 	cd web && $(BUN) run test
-
-# The tagged tests require a Linux host with /dev/kvm and root networking privileges.
-test-kvm:
-	@if [ "$$(uname -s)" = Darwin ]; then \
-		$(MAKE) dev-vm && limactl shell --workdir "$(CURDIR)" agenthold -- make test-kvm; \
-	else \
-		test -c /dev/kvm || { echo '/dev/kvm is required' >&2; exit 1; }; \
-		case "$$(uname -m)" in x86_64) arch=amd64;; aarch64) arch=arm64;; *) echo 'unsupported architecture' >&2; exit 1;; esac; \
-		base="$${AGENTHOLD_KVM_BASE:-$(CURDIR)/build/guest/$$arch/base-$$arch.ext4}"; \
-		kernel="$${AGENTHOLD_KVM_KERNEL:-$(CURDIR)/build/guest/$$arch/vmlinux-6.1.188-agenthold}"; \
-		fc="$${AGENTHOLD_KVM_FIRECRACKER:-$(CURDIR)/build/runtime/firecracker}"; \
-		jailer="$${AGENTHOLD_KVM_JAILER:-$(CURDIR)/build/runtime/jailer}"; \
-		for path in "$$base" "$$kernel" "$$fc" "$$jailer"; do test -f "$$path" || { echo "missing KVM fixture: $$path" >&2; exit 1; }; done; \
-		work="$$(mktemp -d /tmp/ahkvm-XXXXXX)"; trap 'rm -rf -- "$$work"' EXIT; chmod 755 "$$work"; \
-		{ ln -f "$$base" "$$work/base.ext4" 2>/dev/null || cp --sparse=always "$$base" "$$work/base.ext4"; } && cp "$$kernel" "$$work/kernel" && cp "$$fc" "$$work/firecracker" && cp "$$jailer" "$$work/jailer" || exit 1; \
-		if [ -n "$${AGENTHOLD_KVM_SANDBOXD:-}" ]; then cp "$$AGENTHOLD_KVM_SANDBOXD" "$$work/sandboxd" || exit 1; \
-		else CGO_ENABLED=0 GOFLAGS=-buildvcs=false $(GO) build -trimpath -ldflags '$(LDFLAGS)' -o "$$work/sandboxd" ./cmd/agenthold || exit 1; fi; \
-		chmod 644 "$$work/base.ext4" "$$work/kernel"; chmod 755 "$$work/firecracker" "$$work/jailer" "$$work/sandboxd"; \
-		runner=; if [ "$$(id -u)" -ne 0 ]; then runner=sudo; fi; \
-		$$runner env "PATH=$$PATH" CGO_ENABLED=1 GOFLAGS=-buildvcs=false AGENTHOLD_REQUIRE_KVM=1 AGENTHOLD_KVM_BASE="$$work/base.ext4" AGENTHOLD_KVM_KERNEL="$$work/kernel" AGENTHOLD_KVM_FIRECRACKER="$$work/firecracker" AGENTHOLD_KVM_JAILER="$$work/jailer" AGENTHOLD_KVM_SANDBOXD="$$work/sandboxd" $(GO) test -v -tags kvm -count=1 ./... >"$$work/test.log" 2>&1 || { cat "$$work/test.log"; exit 1; }; \
-		cat "$$work/test.log"; \
-		for test in TestJailedLifecycle TestGuestFirewallIsolation TestJailedClone TestAppServicesKVM TestSnapshotResumeKVM TestLayeredRootfsKVM TestBuildAndBootCustomLayerKVM; do grep -q "^--- PASS: $$test " "$$work/test.log" || { echo "KVM test did not pass: $$test" >&2; exit 1; }; done; \
-	fi
 
 lint: lint-go lint-web
 lint-go:

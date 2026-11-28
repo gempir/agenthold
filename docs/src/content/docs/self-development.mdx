@@ -64,7 +64,7 @@ Remind the agent to pass flags to `gh`: prompts are disabled in sandboxes (`GH_P
 
 ## What does not run in an agent
 
-- **KVM tests.** `make test-kvm`, `make test-guest` and `scripts/e2e/edge.sh` boot Firecracker microVMs and need
+- **KVM tests.** `make test-guest` and `scripts/e2e/edge.sh` boot Firecracker microVMs and need
   `/dev/kvm`, which a microVM does not have. Run them on a KVM host or in the Lima VM described in
   [Development](/development/).
 - **Guest artifacts.** Building the kernel and the base image (`make guest-kernel guest-base`) needs root on a
@@ -73,4 +73,4 @@ Remind the agent to pass flags to `gh`: prompts are disabled in sandboxes (`GH_P
   browser tests in [Development](/development/) run without KVM.
 
 CI on GitHub runs the same `make test-go`, `make lint` and web checks on every pull request, and the demo host
-runs the KVM tests for each new `main` commit.
+builds and publishes each new non-docs `main` commit after the Go tests pass.

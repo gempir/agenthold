@@ -1,5 +1,5 @@
 [Unit]
-Description=Build, KVM-test and publish the agenthold main head on this host
+Description=Build, test and publish the agenthold main head on this host
 After=network-online.target
 Wants=network-online.target
 

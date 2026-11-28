@@ -22,7 +22,6 @@ make dev-vm                         # create and start the Lima VM
 make runtime guest-kernel guest-base # prepare the node and guest artifacts
 make dev                            # native server with Go live reload, http://localhost:8080
 make test                           # Go and web tests, no KVM required
-make test-kvm                       # Linux KVM tests in the dev VM
 make test-guest                     # boot the guest and check its disks and tunnel
 make lint
 make build

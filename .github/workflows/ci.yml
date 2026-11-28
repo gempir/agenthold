@@ -16,7 +16,7 @@ concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
-# KVM tests, release builds and publication run on the demo host itself
+# Release builds and publication run on the demo host itself
 # (scripts/deploy/build-local.sh): GitHub keeps only what needs neither KVM nor hosting.
 jobs:
   go:

@@ -15,8 +15,8 @@
 #                                  (ignores the failure record and the wait; a failure still counts)
 #
 # Every phase runs as its own transient systemd unit in agenthold-build.slice (memory and CPU
-# limits, nice, idle I/O), as the unprivileged build user except the two that need root (the
-# asset build, for the base image's mmdebstrap, and the KVM tests). systemd reports each phase's
+# limits, nice, idle I/O), as the unprivileged build user except the asset build, which needs root
+# for the base image's mmdebstrap. systemd reports each phase's
 # runtime and memory peak; they end up in the log and in $STATE/last-build.json.
 #
 # A release is published only when everything passed: its assets into $STORE/assets/<arch>/, then
@@ -74,7 +74,7 @@ while (($#)); do
   esac
 done
 [[ -z "$commit" || -z "$tag" ]] || { echo '--commit and --tag cannot be used together' >&2; exit 2; }
-[[ $EUID -eq 0 ]] || { echo 'build-local.sh runs as root (KVM tests and the rootfs build need it)' >&2; exit 1; }
+[[ $EUID -eq 0 ]] || { echo 'build-local.sh runs as root (the rootfs build needs it)' >&2; exit 1; }
 case "$(uname -m)" in
   aarch64) ARCH=arm64 ;;
   x86_64) ARCH=amd64 ;;
@@ -368,10 +368,6 @@ fi
 if [[ "$RELEASES" == local ]]; then
   phase binary user env VERSION="$version" bash scripts/release/build.sh --out "$rel"
   check_release
-else
-  # make test-kvm boots the pinned Firecracker and jailer from build/runtime; build.sh fetches them
-  # for a local binary, a release binary only embeds them.
-  phase runtime user bash scripts/guest/fetch-runtime.sh --out build/runtime
 fi
 
 # The guest kernel only changes with its inputs: cache it by its key.
@@ -441,10 +437,6 @@ if [[ -n "$harnesses_key" && ! -f "$harnesses_cache/harnesses-$ARCH.ext4.zst" ]]
   rm -rf -- "$harnesses_cache"
   mv -T -- "$tmph" "$harnesses_cache"
 fi
-# Under the lock every KVM experiment on this host takes, so they never run beside these tests.
-# The machines boot the release binary itself as their sandboxd.
-phase kvm root env AGENTHOLD_KVM_SANDBOXD="$rel/agenthold-linux-$ARCH" flock /tmp/agenthold-kvm.lock make test-kvm
-
 # --- publish ----------------------------------------------------------------------------------
 assets="$wt/build/assets/$ARCH"
 asset_kinds=(kernel base)

@@ -32,7 +32,6 @@ The template installs Go, nftables and build tools and fails its startup probe i
 
 ```sh
 make test             # Go and web tests without KVM
-make test-kvm         # KVM-tagged tests (root in the Linux VM)
 make test-guest       # boot guest, exercise tunnel and persistent disks
 scripts/e2e/edge.sh   # controller without a local node + Firecracker edge node (in the VM)
 make lint

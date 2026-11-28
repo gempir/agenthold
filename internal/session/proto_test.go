@@ -212,7 +212,7 @@ func TestCodexProtoClientLifecycleAndNativeHandoff(t *testing.T) {
 
 func TestClaudeProtoClientLifecycle(t *testing.T) {
 	var permMode string
-	var canUseToolBehavior string
+	canUseToolBehavior := make(chan string, 1)
 	mockPeer := func() io.ReadWriteCloser {
 		cli, srv := net.Pipe()
 		go func() {
@@ -248,7 +248,7 @@ func TestClaudeProtoClientLifecycle(t *testing.T) {
 				switch msg.Type {
 				case "control_response":
 					if msg.Response.RequestID == "tool_req_1" {
-						canUseToolBehavior = msg.Response.Response.Behavior
+						canUseToolBehavior <- msg.Response.Response.Behavior
 					}
 				case "control_request":
 					switch msg.Request.Subtype {
@@ -367,8 +367,13 @@ func TestClaudeProtoClientLifecycle(t *testing.T) {
 	if permMode != "bypassPermissions" {
 		t.Fatalf("set_permission_mode = %q, want bypassPermissions", permMode)
 	}
-	if canUseToolBehavior != "allow" {
-		t.Fatalf("can_use_tool behavior = %q, want allow", canUseToolBehavior)
+	select {
+	case behavior := <-canUseToolBehavior:
+		if behavior != "allow" {
+			t.Fatalf("can_use_tool behavior = %q, want allow", behavior)
+		}
+	case <-ctx.Done():
+		t.Fatalf("waiting for can_use_tool response: %v", ctx.Err())
 	}
 }
 

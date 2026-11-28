@@ -251,14 +251,6 @@ type McpServer struct {
 	UpdatedAt int64
 }
 
-type ModelPrice struct {
-	Model         string
-	InputPerM     float64
-	OutputPerM    float64
-	CacheReadPerM float64
-	UpdatedAt     int64
-}
-
 type Node struct {
 	ID                 string
 	Name               string
@@ -600,21 +592,6 @@ type SlackUser struct {
 	SlackName   string
 	TeamName    string
 	CreatedAt   int64
-}
-
-type UsageRecord struct {
-	ID               string
-	UserID           string
-	AgentID          string
-	SessionID        string
-	Harness          string
-	Model            string
-	InputTokens      int64
-	OutputTokens     int64
-	CacheReadTokens  int64
-	CacheWriteTokens int64
-	CostUsd          float64
-	CreatedAt        int64
 }
 
 type User struct {

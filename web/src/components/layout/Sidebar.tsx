@@ -38,7 +38,6 @@ import {
 import { api, unwrap } from '@/api/client';
 import { appsQuery, meQuery, type SessionGit } from '@/api/queries';
 import { ROLE_LABEL } from '@/lib/roles';
-import type { PanelTab } from '@/components/agent/AgentPanel';
 import { AgentStateDot } from '@/components/AgentStateBadge';
 import { AgentBadge } from '@/components/AgentBadge';
 import { Avatar } from '@/components/Avatar';
@@ -1300,25 +1299,15 @@ function Footer({
   );
 }
 
-/** New thread: with the agent in view, else the new-thread page. */
+/** New thread: opens the new-thread page, where agent, model and project are picked. */
 function NewThreadLink() {
-  const { agentId } = useParams({ strict: false }) as { agentId?: string };
-  const { panel } = useSearch({ strict: false }) as { panel?: PanelTab };
-  const cls =
-    'inline-flex size-8 shrink-0 items-center justify-center rounded-md border border-border bg-card text-muted-foreground transition-colors hover:border-border-strong hover:bg-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none';
-  return agentId ? (
+  return (
     <Link
-      to="/a/$agentId"
-      params={{ agentId }}
-      search={{ panel }}
+      to="/new"
       aria-label="New thread"
       title="New thread"
-      className={cls}
+      className="inline-flex size-8 shrink-0 items-center justify-center rounded-md border border-border bg-card text-muted-foreground transition-colors hover:border-border-strong hover:bg-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
     >
-      <SquarePen className="size-4" />
-    </Link>
-  ) : (
-    <Link to="/new" aria-label="New thread" title="New thread" className={cls}>
       <SquarePen className="size-4" />
     </Link>
   );

@@ -262,8 +262,8 @@ it('switches the sidebar between threads, agents and apps from the footer bar', 
   renderApp('/settings/threads');
   const nav = await screen.findByRole('navigation', { name: 'Sidebar' });
 
-  // No Projects section in the sidebar; Settings button lives in the footer.
-  expect(within(nav).queryByRole('button', { name: /Projects/ })).toBeNull();
+  expect(within(nav).queryByRole('link', { name: 'Projects' })).toBeNull();
+  expect(within(nav).queryByRole('link', { name: 'Pull requests' })).toBeNull();
   expect(within(nav).getByRole('link', { name: 'Settings' })).toHaveAttribute(
     'href',
     '/settings',
@@ -301,7 +301,6 @@ it('switches the sidebar between threads, agents and apps from the footer bar', 
 });
 
 it('nests active sub-threads under their parent thread in the sidebar', async () => {
-  localStorage.setItem('agenthold.sidebar.working', '');
   setup([
     session({ id: 's1', title: 'Parent task' }),
     session({
@@ -326,32 +325,47 @@ it('nests active sub-threads under their parent thread in the sidebar', async ()
   expect(within(link).getByRole('img', { name: 'running' })).toBeVisible();
 });
 
-it('separates pinned, working and snoozed threads and groups active projects', async () => {
+it('puts pinned threads first and shows Snoozed above Settled', async () => {
   setup([
+    session({ id: 'run', title: 'Running work', running: true }),
+    session({ id: 'idle', title: 'Scratch work' }),
     session({
       id: 'pin',
       title: 'Pinned work',
       pinnedAt: '2030-01-01T00:00:00Z',
+      updatedAt: '2029-01-01T00:00:00Z',
     }),
-    session({ id: 'run', title: 'Running work', running: true }),
     session({ id: 'sleep', title: 'Sleeping work', snoozed: true }),
-    session({ id: 'idle', title: 'Scratch work' }),
+    settled(0),
   ]);
   renderApp('/settings/threads');
-  await screen.findByText('Pinned work');
-  expect(
-    screen.getByRole('list', { name: 'Pinned threads' }),
-  ).toHaveTextContent('Pinned work');
-  expect(
-    screen.getByRole('list', { name: 'Working threads', hidden: true }),
-  ).toHaveTextContent('Running work');
-  expect(
-    screen.getByRole('list', { name: 'Snoozed threads', hidden: true }),
-  ).toHaveTextContent('Sleeping work');
-  await userEvent.click(
-    screen.getByRole('checkbox', { name: 'Group by project' }),
+  const nav = await screen.findByRole('navigation', { name: 'Sidebar' });
+  const threads = within(nav).getByRole('list', { name: 'Threads' });
+  await within(threads).findByText('Pinned work');
+  const rows = within(threads).getAllByRole('link');
+  expect(rows.map((row) => row.textContent)).toEqual([
+    expect.stringContaining('Pinned work'),
+    expect.stringContaining('Running work'),
+    expect.stringContaining('Scratch work'),
+  ]);
+  expect(within(rows[0]).getByRole('img', { name: 'Pinned' })).toBeVisible();
+  expect(within(nav).queryByRole('heading', { name: 'Pinned' })).toBeNull();
+  expect(within(nav).queryByRole('checkbox')).toBeNull();
+
+  const snoozed = within(nav).getByRole('button', { name: /^Snoozed/ });
+  const settledHeader = within(nav).getByRole('button', { name: /^Settled/ });
+  expect(snoozed.compareDocumentPosition(settledHeader)).toBe(
+    Node.DOCUMENT_POSITION_FOLLOWING,
   );
-  expect(screen.getByText('No project')).toBeInTheDocument();
+  expect(snoozed).toHaveAttribute('aria-expanded', 'true');
+  expect(
+    within(nav).getByRole('list', { name: 'Snoozed threads' }),
+  ).toHaveTextContent('Sleeping work');
+  await userEvent.click(snoozed);
+  expect(snoozed).toHaveAttribute('aria-expanded', 'false');
+  expect(
+    within(nav).queryByRole('list', { name: 'Snoozed threads' }),
+  ).toBeNull();
 });
 
 it('opens the command palette and navigates quick actions by keyboard', async () => {
@@ -376,11 +390,9 @@ it('pins a thread and restores it with Undo', async () => {
   await screen.findByText('Fix the build');
   const active = screen.getByRole('list', { name: 'Threads' });
   await userEvent.click(within(active).getByRole('button', { name: 'Pin' }));
-  await waitFor(() =>
-    expect(
-      screen.getByRole('list', { name: 'Pinned threads' }),
-    ).toHaveTextContent('Fix the build'),
-  );
+  expect(
+    await within(active).findByRole('img', { name: 'Pinned' }),
+  ).toBeVisible();
   await userEvent.click(screen.getByRole('button', { name: 'Undo' }));
   await waitFor(() =>
     expect(calls.some((c) => c.key === 'POST /sessions/s1/unpin')).toBe(true),
@@ -397,14 +409,10 @@ it('snoozes from the actions menu and wakes a thread', async () => {
   await userEvent.click(screen.getByRole('menuitem', { name: '1 hour' }));
   await waitFor(() =>
     expect(
-      screen.getByRole('list', { name: 'Snoozed threads', hidden: true }),
+      screen.getByRole('list', { name: 'Snoozed threads' }),
     ).toHaveTextContent('Fix the build'),
   );
-  const list = screen.getByRole('list', {
-    name: 'Snoozed threads',
-    hidden: true,
-  });
-  list.closest('details')!.open = true;
+  const list = screen.getByRole('list', { name: 'Snoozed threads' });
   await userEvent.click(within(list).getByRole('button', { name: 'Wake' }));
   await waitFor(() =>
     expect(calls.some((c) => c.key === 'POST /sessions/s1/unsnooze')).toBe(

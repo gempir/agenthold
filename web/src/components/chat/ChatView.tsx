@@ -588,12 +588,12 @@ function Item({
   }
 }
 
-function Presence({ viewers }: { viewers: Viewer[] }) {
-  const me = useQuery(meQuery);
-  const myId = me.data?.user.id;
-  if (viewers.length === 0) return null;
-  const activeNotes = viewers
-    .filter((v) => v.id !== myId && v.activity && v.activity !== 'idle')
+function Presence({ viewers, myId }: { viewers: Viewer[]; myId?: string }) {
+  if (!myId) return null;
+  const others = viewers.filter((v) => v.id !== myId);
+  if (others.length === 0) return null;
+  const activeNotes = others
+    .filter((v) => v.activity && v.activity !== 'idle')
     .map((v) =>
       v.activity === 'typing'
         ? `${v.name} is typing…`
@@ -610,15 +610,14 @@ function Presence({ viewers }: { viewers: Viewer[] }) {
         </span>
       )}
       <ul aria-label="Viewers" className="flex items-center -space-x-1.5">
-        {viewers.map((v) => {
+        {others.map((v) => {
           const activityText =
             v.activity === 'typing'
               ? ' · typing'
               : v.activity === 'viewing_diff'
                 ? ' · viewing diff'
                 : '';
-          const label =
-            (v.id === myId ? `${v.name} (you)` : v.name) + activityText;
+          const label = v.name + activityText;
           return (
             <li
               key={v.id}
@@ -1373,7 +1372,7 @@ export default function ChatView({
         )}
       >
         <div className="pointer-events-auto">
-          <Presence viewers={viewers} />
+          <Presence viewers={viewers} myId={me.data?.user.id} />
         </div>
       </div>
       <div

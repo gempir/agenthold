@@ -102,7 +102,7 @@ export function ProjectPage({
           </Crumb>
           <CrumbSep />
           <Crumb>
-            <Link to="/projects" className="hover:text-foreground">
+            <Link to="/settings/projects" className="hover:text-foreground">
               Projects
             </Link>
           </Crumb>
@@ -480,7 +480,7 @@ function ProjectSettings({ project }: { project: Project }) {
       ),
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: ['projects'] });
-      void navigate({ to: '/projects' });
+      void navigate({ to: '/settings/projects' });
     },
   });
   return (

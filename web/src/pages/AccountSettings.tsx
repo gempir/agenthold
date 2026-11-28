@@ -3,6 +3,7 @@ import { Link, Outlet, useRouterState } from '@tanstack/react-router';
 import {
   Blocks,
   Bot,
+  FolderKanban,
   KeyRound,
   LayoutDashboard,
   Layers,
@@ -36,6 +37,7 @@ export const ACCOUNT_SETTINGS_NAV: {
   { to: '/settings/profile', label: 'Profile', icon: UserRound },
   { to: '/settings/threads', label: 'Threads', icon: MessagesSquare },
   { to: '/settings/agents', label: 'Agents', icon: Bot },
+  { to: '/settings/projects', label: 'Projects', icon: FolderKanban },
   { to: '/settings/integrations', label: 'Integrations', icon: Blocks },
   { to: '/settings/secrets', label: 'Secrets', icon: LockKeyhole },
   { to: '/settings/providers', label: 'Provider logins', icon: Plug },

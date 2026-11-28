@@ -263,7 +263,6 @@ class FakeSocket {
 }
 
 it('lands in the most recent thread across agents', async () => {
-  localStorage.setItem('agenthold.sidebar.working', '');
   stubGlobal('WebSocket', FakeSocket);
   mockApi({
     'GET /me': me,

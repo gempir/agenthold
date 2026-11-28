@@ -150,10 +150,6 @@ export function CommandPalette() {
     ['Toggle sidebar', () => shell.setCollapsed(!shell.collapsed)],
     ['Toggle theme', () => setTheme(getTheme() === 'dark' ? 'light' : 'dark')],
     [
-      'Toggle Group by project',
-      () => window.dispatchEvent(new Event('agenthold:group-projects')),
-    ],
-    [
       'Open Settings',
       () => {
         void navigate({ to: '/settings' });

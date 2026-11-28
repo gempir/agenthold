@@ -300,7 +300,7 @@ it('composer invites waking a sleeping agent', () => {
   ).toBeEnabled();
 });
 
-it('shows presence avatars and marks you', async () => {
+it('shows presence avatars for other viewers', async () => {
   mockApi({
     'GET /me': {
       user: { id: 'u1', email: 'a@x.io', name: 'Alice', avatarUrl: '' },
@@ -318,7 +318,11 @@ it('shows presence avatars and marks you', async () => {
     }),
   );
   expect(await screen.findByTitle('Bob')).toBeInTheDocument();
-  expect(await screen.findByTitle('Alice (you)')).toBeInTheDocument();
+  expect(
+    within(screen.getByRole('list', { name: 'Viewers' })).getAllByRole(
+      'listitem',
+    ),
+  ).toHaveLength(1);
 });
 
 it('keeps the activity link out of the chat while a turn runs', async () => {

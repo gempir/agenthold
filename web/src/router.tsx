@@ -34,7 +34,6 @@ import {
 } from '@/pages/ProjectPage';
 import { ProjectsPage } from '@/pages/ProjectsPage';
 import { ProvidersPage } from '@/pages/ProvidersPage';
-import { PullRequestsPage } from '@/pages/PullRequestsPage';
 import { SlackLinkPage } from '@/pages/SlackLinkPage';
 import { SlackPage } from '@/pages/SlackPage';
 import { ThreadsSettingsPage } from '@/pages/ThreadsSettingsPage';
@@ -157,16 +156,19 @@ const appPageRoute = createRoute({
   },
 });
 
-// Projects moved into settings; old /projects links still land there.
+const parseProjectsSearch = (
+  s: Record<string, unknown>,
+): { new?: boolean } => ({
+  ...((s.new === true || s.new === 'true') && { new: true }),
+});
+
 const projectsRedirectRoute = createRoute({
   getParentRoute: () => appRoute,
   path: '/projects',
-  component: () => (
-    <ProjectsPage create={projectsRedirectRoute.useSearch().new} />
-  ),
-  validateSearch: (s: Record<string, unknown>): { new?: boolean } => ({
-    ...((s.new === true || s.new === 'true') && { new: true }),
-  }),
+  validateSearch: parseProjectsSearch,
+  beforeLoad: ({ search }) => {
+    throw redirect({ to: '/settings/projects', search, replace: true });
+  },
 });
 
 const projectRoute = createRoute({
@@ -182,24 +184,11 @@ const projectRoute = createRoute({
   },
 });
 
-// The pull request hub; ?pr=host/owner/repo#number opens one.
-const pullsRoute = createRoute({
+const pullsRedirectRoute = createRoute({
   getParentRoute: () => appRoute,
   path: '/pulls',
-  validateSearch: (s: Record<string, unknown>): { pr?: string } => ({
-    ...(str(s.pr) && { pr: str(s.pr) }),
-  }),
-  component: function Pulls() {
-    const { pr } = pullsRoute.useSearch();
-    const navigate = useNavigate();
-    return (
-      <PullRequestsPage
-        selected={pr}
-        onSelect={(key) =>
-          void navigate({ to: '/pulls', search: key ? { pr: key } : {} })
-        }
-      />
-    );
+  beforeLoad: () => {
+    throw redirect({ to: '/', replace: true });
   },
 });
 
@@ -308,12 +297,10 @@ const threadsSettingsRoute = createRoute({
 const projectsSettingsRoute = createRoute({
   getParentRoute: () => settingsRoute,
   path: '/projects',
-  validateSearch: (s: Record<string, unknown>): { new?: boolean } => ({
-    ...((s.new === true || s.new === 'true') && { new: true }),
-  }),
-  beforeLoad: ({ search }) => {
-    throw redirect({ to: '/projects', search, replace: true });
-  },
+  validateSearch: parseProjectsSearch,
+  component: () => (
+    <ProjectsPage create={projectsSettingsRoute.useSearch().new} />
+  ),
 });
 
 const gitRoute = createRoute({
@@ -351,7 +338,7 @@ const routeTree = rootRoute.addChildren([
     appPageRoute,
     projectsRedirectRoute,
     projectRoute,
-    pullsRoute,
+    pullsRedirectRoute,
     usageRoute,
     workflowsRoute,
     overviewRedirectRoute,

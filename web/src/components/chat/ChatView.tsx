@@ -65,6 +65,7 @@ import { ActivityLink } from '@/components/chat/LiveLog';
 import {
   harnessesQuery,
   meQuery,
+  modelsQuery,
   sessionGuestRequestsQuery,
   sessionQueueQuery,
   sessionReviewCommentsQuery,
@@ -1271,6 +1272,13 @@ export default function ChatView({
   );
   const { state, running, connected, viewers, reload, sendPresence } =
     useSessionStream(sessionId, initialRunning, handleQueueUpdated, {
+      onTurnEnd: () => {
+        if (agentId) {
+          void qc.invalidateQueries({
+            queryKey: modelsQuery(agentId).queryKey,
+          });
+        }
+      },
       onGuestRequest: handleGuestRequest,
       onReviewCommentsUpdated: handleReviewCommentsUpdated,
     });

@@ -337,19 +337,37 @@ func (m *Manager) observeOptions(conn *harnessConn, acpID string, opts []ConfigO
 	m.catMu.Lock()
 	defer m.catMu.Unlock()
 	ctx := context.WithoutCancel(m.ctx)
-	// Sub-threads running on another harness must not overwrite the agent's
-	// primary harness catalog.
-	if ag, err := m.store.GetAgent(ctx, conn.agentID); err == nil && ag.Harness != conn.adapter.ID {
-		return
+	// A pinned thread can teach us its harness's catalog without replacing
+	// the agent's primary catalog.
+	primary := true
+	if ag, err := m.store.GetAgent(ctx, conn.agentID); err == nil {
+		primary = ag.Harness == conn.adapter.ID
 	}
-	row, err := m.store.GetModelCatalog(ctx, conn.agentID)
+	var (
+		data   string
+		seenAt int64
+		err    error
+	)
+	if primary {
+		row, readErr := m.store.GetModelCatalog(ctx, conn.agentID)
+		err = readErr
+		if row.Harness == conn.adapter.ID {
+			data, seenAt = row.Data, row.SeenAt
+		}
+	} else {
+		if _, ok := modelOption(view); !ok {
+			return
+		}
+		row, readErr := m.store.GetHarnessModelCatalog(ctx, conn.adapter.ID)
+		data, seenAt, err = row.Data, row.SeenAt, readErr
+	}
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		m.lg.Warn("read model catalog", "agent", conn.agentID, "err", err)
 		return
 	}
 	var c Catalog
-	if err == nil && row.Harness == conn.adapter.ID {
-		_ = json.Unmarshal([]byte(row.Data), &c)
+	if data != "" {
+		_ = json.Unmarshal([]byte(data), &c)
 	}
 	if c.ByModel == nil {
 		c.ByModel = map[string][]ConfigOption{}
@@ -412,14 +430,16 @@ func (m *Manager) observeOptions(conn *harnessConn, acpID string, opts []ConfigO
 	b, _ := json.Marshal(c)
 	now := time.Now()
 	// Unchanged: written again only to refresh "seen at" now and then.
-	if err == nil && row.Harness == conn.adapter.ID && row.Data == string(b) && now.Sub(time.Unix(row.SeenAt, 0)) < catalogRefresh {
+	if data == string(b) && now.Sub(time.Unix(seenAt, 0)) < catalogRefresh {
 		return
 	}
-	if err := m.store.UpsertModelCatalog(ctx, db.UpsertModelCatalogParams{
-		AgentID: conn.agentID, Harness: conn.adapter.ID, Data: string(b), SeenAt: now.Unix(),
-	}); err != nil {
-		m.lg.Warn("store model catalog", "agent", conn.agentID, "err", err)
-		return
+	if primary {
+		if err := m.store.UpsertModelCatalog(ctx, db.UpsertModelCatalogParams{
+			AgentID: conn.agentID, Harness: conn.adapter.ID, Data: string(b), SeenAt: now.Unix(),
+		}); err != nil {
+			m.lg.Warn("store model catalog", "agent", conn.agentID, "err", err)
+			return
+		}
 	}
 	// Remembered for the harness as such, for agents that have not run it.
 	if len(c.Options) > 0 {

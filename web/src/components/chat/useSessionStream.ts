@@ -12,6 +12,7 @@ import {
 } from '@/lib/session';
 
 export type SessionStreamCallbacks = {
+  onTurnEnd?: () => void;
   onGuestRequest?: (req: GuestRequest) => void;
   onReviewCommentsUpdated?: (comments: SessionReviewComment[]) => void;
 };
@@ -31,14 +32,17 @@ export function useSessionStream(
   const [reloadNonce, setReloadNonce] = useState(0);
   const wsRef = useRef<WebSocket | null>(null);
   const queueHandler = useRef(onQueueUpdated);
+  const turnEndHandler = useRef(callbacks?.onTurnEnd);
   const guestHandler = useRef(callbacks?.onGuestRequest);
   const reviewHandler = useRef(callbacks?.onReviewCommentsUpdated);
   useEffect(() => {
     queueHandler.current = onQueueUpdated;
+    turnEndHandler.current = callbacks?.onTurnEnd;
     guestHandler.current = callbacks?.onGuestRequest;
     reviewHandler.current = callbacks?.onReviewCommentsUpdated;
   }, [
     onQueueUpdated,
+    callbacks?.onTurnEnd,
     callbacks?.onGuestRequest,
     callbacks?.onReviewCommentsUpdated,
   ]);
@@ -92,6 +96,7 @@ export function useSessionStream(
         else {
           if (m.event.seq > lastSeq) lastSeq = m.event.seq;
           dispatch({ type: 'event', event: m.event });
+          if (m.event.type === 'turn_end') turnEndHandler.current?.();
         }
       };
       sock.onclose = () => {

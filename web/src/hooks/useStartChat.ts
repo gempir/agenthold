@@ -114,7 +114,7 @@ async function launchOne(
 export function useStartChat() {
   const qc = useQueryClient();
   const navigate = useNavigate();
-  return useMutation({
+  const mutation = useMutation({
     mutationFn: async (v: StartChatInput): Promise<StartChatResult> => {
       if (v.models && v.models.length > 1) {
         const sessions = await Promise.all(
@@ -163,4 +163,13 @@ export function useStartChat() {
       }
     },
   });
+
+  const input = mutation.variables;
+  const createsWorktree = input?.projectId
+    ? !input.direct || (input.models?.length ?? 0) > 1
+    : input?.createWorktree;
+  return {
+    ...mutation,
+    pendingLabel: createsWorktree ? 'Creating worktree…' : undefined,
+  };
 }

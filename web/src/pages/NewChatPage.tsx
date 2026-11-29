@@ -99,11 +99,7 @@ export function NewChatPage() {
         placeholder={DEFAULT_COMPOSER_PLACEHOLDER}
         disabled={resolvingProject || resolvingModel}
         pending={start.isPending}
-        pendingLabel={
-          gitDraft.projectId && !gitDraft.direct
-            ? 'Creating worktree…'
-            : undefined
-        }
+        pendingLabel={start.pendingLabel}
         error={start.error}
         backgroundSessions={backgroundSessions}
         onDismissBackground={() => setBackgroundSessions([])}

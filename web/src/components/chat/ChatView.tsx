@@ -41,7 +41,8 @@ import {
   RewindAction,
 } from '@/components/chat/MessageActions';
 import { QueuedMessages } from '@/components/chat/QueuedMessages';
-import { Lightbox } from '@/components/chat/Lightbox';
+import { ChatNotice, WorkingStatus } from '@/components/chat/ChatStatus';
+import { UserMessage } from '@/components/chat/UserMessage';
 import {
   toImagePayload,
   uploadFileAttachments,
@@ -87,7 +88,6 @@ import {
 } from '@/lib/session';
 import { threadLinkHandlers } from '@/components/agent/panelTabs';
 import type { OpenFile } from '@/components/chat/Markdown';
-import { elapsed, useNow } from '@/lib/time';
 import { cn } from '@/lib/utils';
 
 const Markdown = lazy(() => import('@/components/chat/Markdown'));
@@ -328,46 +328,6 @@ function Permission({
   );
 }
 
-/** The images sent with a message; a click opens them in the lightbox. */
-function MessageImages({
-  images,
-}: {
-  images: { mimeType: string; data: string }[];
-}) {
-  const [viewing, setViewing] = useState<number | null>(null);
-  const shown = images.map((im, i) => ({
-    src: `data:${im.mimeType};base64,${im.data}`,
-    alt: images.length > 1 ? `Attached image ${i + 1}` : 'Attached image',
-  }));
-  return (
-    <>
-      <div className="flex flex-wrap justify-end gap-2">
-        {shown.map((im, i) => (
-          <button
-            key={i}
-            type="button"
-            aria-label={`View ${im.alt.toLowerCase()}`}
-            onClick={() => setViewing(i)}
-            className="block cursor-zoom-in rounded-xl focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-          >
-            <img
-              src={im.src}
-              alt={im.alt}
-              className="max-h-64 max-w-full rounded-xl border object-contain"
-            />
-          </button>
-        ))}
-      </div>
-      <Lightbox
-        images={shown}
-        index={viewing}
-        onIndexChange={setViewing}
-        onClose={() => setViewing(null)}
-      />
-    </>
-  );
-}
-
 /** Opening threads from the chat: beside it, or in the main view. */
 type ThreadOpeners = {
   onOpenSubthread?: (sessionId: string) => void;
@@ -502,18 +462,11 @@ function Item({
       );
     case 'user':
       return (
-        <div className="group/user-msg ml-auto flex max-w-[85%] flex-col items-end gap-1">
-          {item.user && item.user !== myName && (
-            <span className="px-1 text-xs text-muted-foreground">
-              {item.user}
-            </span>
-          )}
-          {item.images?.length ? <MessageImages images={item.images} /> : null}
-          {item.text && (
-            <p className="rounded-xl rounded-br-sm border border-border bg-secondary px-3.5 py-2 text-prose whitespace-pre-wrap text-secondary-foreground">
-              {item.text}
-            </p>
-          )}
+        <UserMessage
+          text={item.text}
+          images={item.images}
+          author={item.user !== myName ? item.user : undefined}
+        >
           {canUse && !running && item.seq > 0 && (
             <RewindAction
               sessionId={sessionId}
@@ -523,7 +476,7 @@ function Item({
               onRewound={onRewound}
             />
           )}
-        </div>
+        </UserMessage>
       );
     case 'agent':
       return (
@@ -582,11 +535,7 @@ function Item({
         </p>
       );
     case 'notice':
-      return (
-        <p className="flex items-center gap-3 text-2xs text-subtle-foreground before:h-px before:flex-1 before:bg-divider after:h-px after:flex-1 after:bg-divider">
-          {item.message}
-        </p>
-      );
+      return <ChatNotice>{item.message}</ChatNotice>;
   }
 }
 
@@ -724,24 +673,6 @@ function GuestRequestCards({
         </div>
       ))}
     </div>
-  );
-}
-
-/** "Working 12s", counted from when this component mounted. */
-function WorkingStatus({ label }: { label: string }) {
-  const [start] = useState(() => Date.now());
-  const now = useNow(1000);
-  return (
-    <p
-      role="status"
-      className="flex items-center gap-2 text-sm text-muted-foreground"
-    >
-      <Loader2 className="size-3.5 animate-spin text-info" aria-hidden />
-      {label}
-      <span className="text-subtle-foreground tabular-nums">
-        {elapsed(now - start)}
-      </span>
-    </p>
   );
 }
 

@@ -1362,10 +1362,9 @@ func (m *Manager) WaitTurn(ctx context.Context, sessionID string) (string, error
 		}
 		return "", false, nil
 	}
-	if ans, ok, err := done(); ok || !m.Running(sessionID) {
-		if !ok && lastErr != "" {
-			return strings.TrimSpace(answer.String()), errors.New(lastErr)
-		}
+	// The turn releases its running slot before publishing turn_end. An
+	// incomplete backlog still needs the live event even if the slot is free.
+	if ans, ok, err := done(); ok {
 		return ans, err
 	}
 	for {

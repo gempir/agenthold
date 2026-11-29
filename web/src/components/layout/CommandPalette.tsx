@@ -186,14 +186,14 @@ export function CommandPalette() {
   const current = Math.min(selected, Math.max(0, items.length - 1));
   return (
     <div
-      className="fixed inset-0 z-50 flex justify-center bg-black/60 px-4 pt-[15vh]"
+      className="fixed inset-0 z-50 flex justify-center bg-black/45 px-4 pt-[15vh] transition-opacity duration-150 starting:opacity-0"
       onClick={close}
     >
       <div
         role="dialog"
         aria-modal="true"
         aria-label="Command palette"
-        className="h-fit w-full max-w-xl overflow-hidden rounded-xl border border-border bg-popover text-popover-foreground shadow-raised"
+        className="material materialize h-fit w-full max-w-xl origin-top overflow-hidden rounded-2xl border border-border text-popover-foreground"
         onClick={(e) => e.stopPropagation()}
         onKeyDown={(e) => {
           if (e.key === 'Escape') {
@@ -237,7 +237,7 @@ export function CommandPalette() {
               setQuery(e.target.value);
               setSelected(0);
             }}
-            className="h-11 w-full bg-transparent text-sm text-foreground placeholder:text-subtle-foreground focus:outline-none"
+            className="h-12 w-full bg-transparent text-sm text-foreground placeholder:text-subtle-foreground focus:outline-none"
             placeholder="Search threads, projects, environments and actions…"
           />
         </div>
@@ -254,7 +254,7 @@ export function CommandPalette() {
               id={'command-' + i}
               key={item.id}
               className={cn(
-                'block w-full cursor-pointer rounded-md px-2.5 py-2 text-left text-sm transition-colors hover:bg-hover',
+                'block w-full cursor-pointer rounded-lg px-2.5 py-1.5 text-left text-sm hover:bg-hover',
                 i === current && 'bg-selected font-medium',
               )}
               onClick={() => {

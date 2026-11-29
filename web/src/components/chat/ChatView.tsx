@@ -113,19 +113,23 @@ function Disclosure({
         type="button"
         aria-expanded={open}
         onClick={onToggle}
-        className="group flex items-center gap-2 rounded-md py-1 text-left text-muted-foreground hover:text-foreground"
+        className="group -ml-1.5 flex items-center gap-1.5 rounded-lg px-1.5 py-0.5 text-left text-muted-foreground transition-colors hover:bg-hover hover:text-foreground"
       >
         {icon}
         <span>{label}</span>
         <ChevronRight
           className={cn(
-            'size-3.5 opacity-60 transition-transform group-hover:opacity-100',
+            'size-3.5 opacity-60 transition-[rotate,opacity] duration-300 ease-(--ease-spring) group-hover:opacity-100',
             open && 'rotate-90',
           )}
           aria-hidden
         />
       </button>
-      {open && <div className="mt-1 ml-1.5 border-l pl-4">{children}</div>}
+      {open && (
+        <div className="relative mt-1 ml-1.5 pl-3 before:absolute before:inset-y-1 before:left-0 before:w-px before:bg-border">
+          {children}
+        </div>
+      )}
     </div>
   );
 }
@@ -177,7 +181,7 @@ function WorkGroup({
     <Disclosure
       label={
         <>
-          {live ? 'Working' : 'Worked'}
+          {live ? <span className="shimmer">Working</span> : 'Worked'}
           <span className="text-subtle-foreground">
             {' '}
             · {workSummary(items)}
@@ -185,15 +189,10 @@ function WorkGroup({
           {failed && <span className="text-destructive"> · failed</span>}
         </>
       }
-      icon={
-        live ? (
-          <Loader2 className="size-3.5 animate-spin text-info" aria-hidden />
-        ) : undefined
-      }
       open={open}
       onToggle={() => setChoice(!open)}
     >
-      <div className="grid gap-0.5 py-0.5">
+      <div className="grid gap-px py-0.5">
         {items.map((it, i) =>
           it.kind === 'tool' ? (
             <ToolCard
@@ -294,7 +293,7 @@ function Permission({
     <div
       role="group"
       aria-label="Permission request"
-      className="grid gap-3 rounded-lg border border-warning/30 bg-warning-soft p-3 text-sm"
+      className="grid gap-3 rounded-xl border border-warning/25 bg-warning-soft p-3 text-sm"
     >
       <p className="flex items-start gap-2">
         <ShieldQuestion
@@ -362,7 +361,7 @@ function SubthreadCard({
   return (
     <div
       data-testid="subthread-card"
-      className="rounded-lg border border-border bg-card p-3 transition-colors hover:border-border-strong"
+      className="rounded-xl border border-border bg-card p-3 transition-colors hover:border-border-strong"
     >
       <div className="flex flex-wrap items-center gap-2">
         <HarnessIcon
@@ -1329,7 +1328,7 @@ export default function ChatView({
       >
         <div
           className={cn(
-            'mx-auto flex w-full max-w-3xl flex-col gap-5 px-4 pt-8 pb-10 md:px-8',
+            'mx-auto flex w-full max-w-3xl flex-col gap-4 px-4 pt-6 pb-10 md:px-8',
             compact && 'px-3 pt-4 pb-6 md:px-4',
           )}
         >
@@ -1387,7 +1386,7 @@ export default function ChatView({
 
       <div
         className={cn(
-          'relative mx-auto w-full max-w-3xl shrink-0 px-3 pb-3 md:px-8 md:pb-5',
+          'scroll-edge-b relative z-10 mx-auto w-full max-w-3xl shrink-0 px-3 pb-3 md:px-8',
           compact && 'md:px-3 md:pb-3',
         )}
       >
@@ -1396,7 +1395,7 @@ export default function ChatView({
             type="button"
             onClick={toBottom}
             aria-label="Scroll to latest"
-            className="absolute -top-11 left-1/2 flex size-8 -translate-x-1/2 cursor-pointer items-center justify-center rounded-full border border-border bg-popover text-muted-foreground shadow-raised transition-colors hover:text-foreground"
+            className="material materialize absolute -top-11 left-1/2 flex size-8 -translate-x-1/2 items-center justify-center rounded-full border border-border text-muted-foreground hover:text-foreground active:scale-95 starting:translate-y-2"
           >
             <ArrowDown className="size-4" />
           </button>

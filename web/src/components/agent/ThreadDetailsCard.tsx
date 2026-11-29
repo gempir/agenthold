@@ -102,7 +102,7 @@ export function ThreadDetailsCard({
         <div
           role="dialog"
           aria-label="Thread details"
-          className="absolute top-full right-0 z-40 mt-2 w-[min(22rem,calc(100vw-1.5rem))] overflow-hidden rounded-xl border border-border bg-popover text-sm text-popover-foreground shadow-raised"
+          className="material materialize absolute top-full right-0 z-40 mt-2 w-[min(22rem,calc(100vw-1.5rem))] origin-top-right overflow-hidden rounded-2xl border border-border text-sm text-popover-foreground"
         >
           <ThreadDetails
             agent={agent}

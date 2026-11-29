@@ -30,7 +30,7 @@ export function SettingsLayout({
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto md:flex-row md:overflow-hidden">
         <nav
           aria-label={navLabel}
-          className="shrink-0 overflow-x-auto border-b border-divider px-3 py-2 md:w-48 md:overflow-y-auto md:border-r md:border-b-0 md:px-3 md:py-4"
+          className="shrink-0 overflow-x-auto px-3 py-2 md:w-52 md:overflow-y-auto md:px-3 md:pt-4 md:pb-4"
         >
           <ul className="flex items-center gap-0.5 md:flex-col md:items-stretch">
             {nav}
@@ -39,7 +39,7 @@ export function SettingsLayout({
         <div className="min-w-0 flex-1 md:overflow-y-auto">
           <div
             className={cn(
-              'w-full px-4 py-6 md:px-8 md:py-7',
+              'w-full px-4 py-5 md:pt-4 md:pr-8 md:pb-10 md:pl-6',
               !wide && 'max-w-3xl',
             )}
           >
@@ -64,7 +64,7 @@ export function SettingsNavGroupLabel({
       aria-hidden
       className={cn(
         'hidden px-2.5 pb-1 text-2xs font-medium text-subtle-foreground md:block',
-        first ? 'pt-0.5' : 'mt-3 border-t border-divider pt-3',
+        first ? 'pt-0.5' : 'mt-2 pt-3',
       )}
     >
       {label}
@@ -85,7 +85,7 @@ export function SettingsNavItem({
       <Slot
         aria-current={active ? 'page' : undefined}
         className={cn(
-          'flex h-8 items-center gap-2.5 rounded-md px-2.5 text-sm whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+          'flex h-8 items-center gap-2.5 rounded-lg px-2.5 text-sm whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
           active
             ? 'bg-selected font-medium text-foreground'
             : 'text-muted-foreground hover:bg-hover hover:text-foreground',
@@ -111,16 +111,16 @@ export function SettingsHeader({
   return (
     <header
       className={cn(
-        'mb-6 flex flex-wrap items-start justify-between gap-3 border-b border-divider pb-4',
+        'mb-5 flex flex-wrap items-start justify-between gap-3',
         className,
       )}
     >
       <div className="min-w-0 flex-1">
-        <h1 className="text-lg font-semibold tracking-tight text-foreground">
+        <h1 className="text-xl leading-7 font-semibold tracking-[-0.018em] text-foreground">
           {title}
         </h1>
         {description && (
-          <p className="mt-1 text-sm text-muted-foreground">{description}</p>
+          <p className="mt-0.5 text-sm text-muted-foreground">{description}</p>
         )}
       </div>
       {children && (

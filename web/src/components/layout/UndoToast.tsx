@@ -39,12 +39,12 @@ export function UndoToast({
   return (
     <div
       role="status"
-      className="fixed bottom-5 left-5 z-50 flex items-center gap-3 rounded-lg border border-border bg-popover px-3.5 py-2.5 text-sm text-popover-foreground shadow-raised"
+      className="material materialize fixed bottom-16 left-3 z-50 flex origin-bottom-left items-center gap-3 rounded-xl border border-border py-1.5 pr-1.5 pl-3 text-sm text-popover-foreground starting:translate-y-2"
     >
       <span>{action.label}</span>
       <button
         type="button"
-        className="cursor-pointer rounded-md px-2 py-0.5 text-xs font-medium text-foreground underline underline-offset-2 transition-colors hover:bg-hover"
+        className="cursor-pointer pressable rounded-lg bg-selected px-2.5 py-1 text-xs font-medium text-foreground hover:bg-hover"
         onClick={() => {
           action.undo();
           onClose();

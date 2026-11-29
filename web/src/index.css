@@ -4,26 +4,27 @@
 @custom-variant dark (&:where(:root:not([data-theme='light']), :root:not([data-theme='light']) *));
 
 :root {
-  /* Surfaces (calm neutral elevation ladder) */
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.95 0 0);
-  --sidebar: oklch(0.16 0 0);
-  --card: oklch(0.178 0 0);
-  --card-foreground: oklch(0.95 0 0);
-  --popover: oklch(0.208 0 0);
-  --popover-foreground: oklch(0.95 0 0);
-  --terminal: oklch(0.115 0 0);
+  /* Surfaces: a graphite ladder, lighter means nearer. --sidebar is the window
+     everything rests on; --background is the content sheet laid on top of it. */
+  --sidebar: oklch(0.158 0.005 275);
+  --background: oklch(0.196 0.005 275);
+  --foreground: oklch(0.95 0.003 275);
+  --card: oklch(0.228 0.006 275);
+  --card-foreground: oklch(0.95 0.003 275);
+  --popover: oklch(0.256 0.007 275);
+  --popover-foreground: oklch(0.95 0.003 275);
+  --terminal: oklch(0.135 0.004 275);
 
   /* Interactive & controls */
-  --primary: oklch(0.91 0 0);
-  --primary-foreground: oklch(0.16 0 0);
-  --secondary: oklch(0.235 0 0);
-  --secondary-foreground: oklch(0.95 0 0);
-  --muted: oklch(0.215 0 0);
-  --muted-foreground: oklch(0.71 0 0);
-  --subtle-foreground: oklch(0.65 0 0);
+  --primary: oklch(0.93 0.003 275);
+  --primary-foreground: oklch(0.19 0.006 275);
+  --secondary: oklch(0.27 0.007 275);
+  --secondary-foreground: oklch(0.95 0.003 275);
+  --muted: oklch(0.262 0.006 275);
+  --muted-foreground: oklch(0.735 0.008 275);
+  --subtle-foreground: oklch(0.675 0.009 275);
   --hover: oklch(1 0 0 / 5%);
-  --selected: oklch(1 0 0 / 8.5%);
+  --selected: oklch(1 0 0 / 9%);
   --accent: var(--selected);
   --accent-foreground: oklch(0.96 0 0);
 
@@ -41,22 +42,64 @@
   --violet-soft: oklch(0.75 0.14 295 / 14%);
 
   /* Borders & focus */
-  --border: oklch(1 0 0 / 10%);
+  --border: oklch(1 0 0 / 9%);
   --divider: oklch(1 0 0 / 6%);
-  --input: oklch(1 0 0 / 15%);
+  --input: oklch(1 0 0 / 14%);
   --border-strong: oklch(1 0 0 / 22%);
   --ring: oklch(0.65 0.13 250);
 
   /* Radii & elevation */
   --radius: 0.5rem;
-  --shadow-raised: 0 8px 24px -6px oklch(0 0 0 / 50%);
+  /* Bigger surfaces cast deeper shadows; the inset line is light on the top edge. */
+  --edge: oklch(1 0 0 / 6%);
+  --shadow-sheet: 0 0 0 0.5px oklch(1 0 0 / 7%), 0 1px 3px oklch(0 0 0 / 30%);
+  --shadow-control:
+    inset 0 1px 0 var(--edge), 0 1px 2px oklch(0 0 0 / 22%),
+    0 8px 24px -12px oklch(0 0 0 / 45%);
+  --shadow-raised:
+    inset 0 1px 0 var(--edge), 0 2px 6px oklch(0 0 0 / 24%),
+    0 16px 40px -8px oklch(0 0 0 / 55%);
+
+  /* Lightness and chroma of the per-agent tints (the hue comes from the name). */
+  --tint-l: 0.8;
+  --tint-c: 0.1;
+  --tint-soft: 17%;
+
+  /* A critically damped spring (no overshoot), sampled: 1 - (1 + wt)e^-wt. */
+  --ease-spring: linear(
+    0,
+    0.045,
+    0.144,
+    0.264,
+    0.385,
+    0.496,
+    0.594,
+    0.677,
+    0.745,
+    0.801,
+    0.845,
+    0.881,
+    0.908,
+    0.93,
+    0.947,
+    0.96,
+    0.969,
+    0.977,
+    0.983,
+    0.987,
+    0.99,
+    0.993,
+    0.995,
+    0.996,
+    1
+  );
   color-scheme: dark;
 }
 
 :root[data-theme='light'] {
-  --background: oklch(0.988 0 0);
-  --foreground: oklch(0.17 0 0);
-  --sidebar: oklch(0.968 0 0);
+  --sidebar: oklch(0.955 0.003 275);
+  --background: oklch(0.996 0.001 275);
+  --foreground: oklch(0.21 0.008 275);
   --card: oklch(1 0 0);
   --card-foreground: oklch(0.17 0 0);
   --popover: oklch(1 0 0);
@@ -65,11 +108,11 @@
 
   --primary: oklch(0.205 0 0);
   --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.945 0 0);
+  --secondary: oklch(0.95 0.004 275);
   --secondary-foreground: oklch(0.19 0 0);
-  --muted: oklch(0.95 0 0);
-  --muted-foreground: oklch(0.45 0 0);
-  --subtle-foreground: oklch(0.50 0 0);
+  --muted: oklch(0.955 0.003 275);
+  --muted-foreground: oklch(0.45 0.01 275);
+  --subtle-foreground: oklch(0.51 0.01 275);
   --hover: oklch(0 0 0 / 4%);
   --selected: oklch(0 0 0 / 7%);
   --accent: var(--selected);
@@ -87,25 +130,39 @@
   --violet: oklch(0.50 0.16 295);
   --violet-soft: oklch(0.50 0.16 295 / 10%);
 
-  --border: oklch(0 0 0 / 10%);
+  --border: oklch(0 0 0 / 9%);
   --divider: oklch(0 0 0 / 6%);
   --input: oklch(0 0 0 / 16%);
   --border-strong: oklch(0 0 0 / 24%);
   --ring: oklch(0.55 0.15 250);
 
-  --shadow-raised: 0 8px 24px -6px oklch(0 0 0 / 12%);
+  --edge: oklch(1 0 0 / 60%);
+  --shadow-sheet: 0 0 0 0.5px oklch(0 0 0 / 9%), 0 1px 3px oklch(0 0 0 / 5%);
+  --shadow-control:
+    0 1px 2px oklch(0 0 0 / 5%), 0 8px 24px -12px oklch(0 0 0 / 12%);
+  --shadow-raised:
+    0 2px 6px oklch(0 0 0 / 6%), 0 16px 40px -8px oklch(0 0 0 / 18%);
+  --tint-l: 0.47;
+  --tint-c: 0.12;
+  --tint-soft: 13%;
   color-scheme: light;
 }
 
 @theme inline {
+  /* The platform's own face first: it ships optical sizes and tracking. */
   --font-sans:
-    'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+    -apple-system, BlinkMacSystemFont, 'Segoe UI Variable Text', 'Segoe UI',
+    'Inter', ui-sans-serif, system-ui, sans-serif;
+  --font-mono:
+    ui-monospace, 'SF Mono', 'SFMono-Regular', 'JetBrains Mono', Menlo,
+    Consolas, monospace;
 
   /* Typography tokens */
   --text-2xs: 0.6875rem;
   --text-2xs--line-height: 1rem;
+  --text-2xs--letter-spacing: 0.005em;
   --text-prose: 0.9375rem;
-  --text-prose--line-height: 1.625rem;
+  --text-prose--line-height: 1.55rem;
 
   /* Surface & chrome colors */
   --color-background: var(--background);
@@ -155,8 +212,11 @@
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
+  --radius-2xl: calc(var(--radius) + 8px);
 
   /* Elevation */
+  --shadow-sheet: var(--shadow-sheet);
+  --shadow-control: var(--shadow-control);
   --shadow-raised: var(--shadow-raised);
 }
 
@@ -184,13 +244,165 @@
     height: 100%;
   }
   body {
-    @apply bg-background text-foreground antialiased;
+    @apply bg-sidebar text-foreground antialiased;
+    font-optical-sizing: auto;
   }
   ::selection {
-    background: oklch(0.6 0.12 250 / 35%);
+    background: oklch(0.6 0.12 255 / 35%);
   }
   * {
     scrollbar-width: thin;
     scrollbar-color: oklch(0.5 0 0 / 35%) transparent;
+  }
+}
+
+/* A floating material: popovers, menus and dialogs. Content shows through, so
+   the surface reads as a layer above it. */
+@utility material {
+  background: color-mix(in oklab, var(--popover) 88%, transparent);
+  backdrop-filter: blur(24px) saturate(170%);
+  box-shadow: var(--shadow-raised);
+  @media (prefers-reduced-transparency: reduce) {
+    background: var(--popover);
+    backdrop-filter: none;
+  }
+  @media (prefers-contrast: more) {
+    background: var(--popover);
+    backdrop-filter: none;
+    border-color: var(--border-strong);
+  }
+}
+
+/* A floating surface materializes out of its trigger: set transform-origin
+   (origin-*) to the side the trigger is on. Interruptible, and a plain
+   cross-fade with reduced motion. */
+@utility materialize {
+  transition:
+    opacity 140ms ease-out,
+    scale 260ms var(--ease-spring),
+    translate 260ms var(--ease-spring);
+  @starting-style {
+    opacity: 0;
+    scale: 0.96;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    transition: opacity 140ms ease-out;
+    @starting-style {
+      scale: 1;
+    }
+  }
+}
+
+/* Pressed controls give way at once, and spring back. */
+@utility pressable {
+  transition:
+    color 120ms ease-out,
+    background-color 120ms ease-out,
+    border-color 120ms ease-out,
+    opacity 120ms ease-out,
+    scale 240ms var(--ease-spring);
+  &:active:not(:disabled) {
+    scale: 0.96;
+    transition-duration: 60ms;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    &:active:not(:disabled) {
+      scale: 1;
+      opacity: 0.8;
+    }
+  }
+}
+
+/* Scroll edges: content dissolves under the chrome above (t) or below (b) it
+   instead of being cut off by a line. Put on the positioned chrome. An overlay,
+   not a mask: a mask would cut popovers inside off from what is behind them. */
+@utility scroll-edge-t {
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 100% 0 auto;
+    height: var(--edge-size, 1.25rem);
+    pointer-events: none;
+    background: linear-gradient(
+      to bottom,
+      var(--edge-color, var(--background)),
+      transparent
+    );
+  }
+}
+@utility scroll-edge-b {
+  &::before {
+    content: '';
+    position: absolute;
+    inset: auto 0 100%;
+    height: var(--edge-size, 2rem);
+    pointer-events: none;
+    background: linear-gradient(
+      to top,
+      var(--edge-color, var(--background)),
+      transparent
+    );
+  }
+}
+
+/* Light running over a label while its work is in progress. */
+@utility shimmer {
+  color: transparent;
+  background: linear-gradient(
+      100deg,
+      var(--muted-foreground) 40%,
+      var(--foreground) 50%,
+      var(--muted-foreground) 60%
+    )
+    0 0 / 250% 100%;
+  background-clip: text;
+  animation: shimmer 1.8s linear infinite;
+  @media (prefers-reduced-motion: reduce), (prefers-contrast: more) {
+    color: var(--muted-foreground);
+    background: none;
+    animation: none;
+  }
+}
+@keyframes shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -50% 0;
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes fade-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+    scale: 0.96;
+  }
+}
+@keyframes dialog-out {
+  to {
+    opacity: 0;
+    scale: 0.98;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  @keyframes dialog-in {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes dialog-out {
+    to {
+      opacity: 0;
+    }
   }
 }

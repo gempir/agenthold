@@ -13,7 +13,7 @@ const tone = (pct: number) =>
     ? 'var(--color-destructive)'
     : pct >= 70
       ? 'var(--color-warning)'
-      : 'var(--color-primary)';
+      : 'var(--color-muted-foreground)';
 
 /**
  * A tiny CPU history sparkline and memory bar for the thread bar: how full the
@@ -52,56 +52,56 @@ export function UsageMeter({
   ]
     .filter(Boolean)
     .join(' · ');
-  const label = 'text-[9px] leading-none font-medium text-muted-foreground';
+  const label = 'text-[10px] leading-none font-medium text-subtle-foreground';
   return (
     <div
       data-testid="usage-meter"
       title={title}
       aria-label={title}
       role="img"
-      className="mr-1 hidden shrink-0 items-center gap-1.5 sm:flex"
+      className="mr-1 hidden shrink-0 items-center gap-2.5 @3xl/topbar:flex"
     >
       {cpu !== undefined && (
-        <>
+        <span className="flex items-center gap-1.5" aria-hidden>
           <span className={label}>CPU</span>
-          <svg
-            width={W}
-            height={H}
-            className="rounded-sm border border-border bg-muted/40"
-            aria-hidden
-          >
+          <svg width={W} height={H} className="overflow-visible">
+            <line
+              x1={0}
+              x2={W}
+              y1={H - 0.5}
+              y2={H - 0.5}
+              stroke="var(--color-border)"
+            />
             {hist.map((v, i) => {
-              const h = Math.max(1, (v / 100) * (H - 2));
+              const h = Math.max(1, (v / 100) * H);
               return (
                 <rect
                   key={i}
                   x={(POINTS - hist.length + i) * bw}
-                  y={H - 1 - h}
+                  y={H - h}
                   width={Math.max(1, bw - 0.5)}
                   height={h}
+                  rx={0.5}
                   fill={tone(v)}
                 />
               );
             })}
           </svg>
-        </>
+        </span>
       )}
       {mem !== undefined && (
-        <>
+        <span className="flex items-center gap-1.5" aria-hidden>
           <span className={label}>MEM</span>
-          <span
-            className="relative block h-3.5 w-1.5 overflow-hidden rounded-sm border border-border bg-muted/40"
-            aria-hidden
-          >
+          <span className="block h-1 w-7 overflow-hidden rounded-full bg-selected">
             <span
-              className="absolute inset-x-0 bottom-0"
+              className="block h-full rounded-full transition-[width] duration-500 ease-(--ease-spring)"
               style={{
-                height: `${Math.min(100, mem)}%`,
+                width: `${Math.max(6, Math.min(100, mem))}%`,
                 background: tone(mem),
               }}
             />
           </span>
-        </>
+        </span>
       )}
     </div>
   );

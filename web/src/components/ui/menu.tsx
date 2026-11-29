@@ -41,6 +41,8 @@ export function Menu({
         : (root.current?.querySelector<HTMLElement>(
             'button, [href], [tabindex]:not([tabindex="-1"])',
           ) ?? null);
+    // In a scrolling list the menu may open past its end.
+    panel.current?.scrollIntoView?.({ block: 'nearest' });
     if (focusFirstOnOpen.current) {
       focusFirstOnOpen.current = false;
       const first = panel.current?.querySelector<HTMLElement>(
@@ -129,9 +131,17 @@ export function Menu({
           ref={panel}
           role="menu"
           className={cn(
-            'absolute z-40 grid min-w-48 gap-0.5 rounded-lg border border-border bg-popover p-1 text-popover-foreground shadow-raised',
-            side === 'top' ? 'bottom-full mb-1' : 'top-full mt-1',
+            'material materialize absolute z-40 grid min-w-48 rounded-xl border border-border p-1 text-popover-foreground',
+            side === 'top' ? 'bottom-full mb-1.5' : 'top-full mt-1.5',
             align === 'end' ? 'right-0' : 'left-0',
+            // Grows out of the trigger.
+            side === 'top'
+              ? align === 'end'
+                ? 'origin-bottom-right'
+                : 'origin-bottom-left'
+              : align === 'end'
+                ? 'origin-top-right'
+                : 'origin-top-left',
             className,
           )}
         >
@@ -152,7 +162,7 @@ export function MenuItem({
       type="button"
       role="menuitem"
       className={cn(
-        'flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm transition-colors hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
+        'flex w-full cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm hover:bg-selected active:bg-selected focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
         active && 'bg-selected font-medium',
         className,
       )}

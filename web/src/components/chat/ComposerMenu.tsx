@@ -575,7 +575,7 @@ function ComposerMenuList({
             ? 'Skill suggestions'
             : 'Slash commands'
       }
-      className="absolute right-0 bottom-full left-0 z-30 mb-2 max-h-72 overflow-y-auto rounded-xl border border-border bg-popover p-1.5 text-sm text-popover-foreground shadow-raised"
+      className="absolute right-0 bottom-full left-0 z-30 mb-2 max-h-72 overflow-y-auto material rounded-xl border border-border p-1.5 text-sm text-popover-foreground "
     >
       {loading ? (
         <p className="px-2.5 py-2 text-xs text-muted-foreground">Searching…</p>

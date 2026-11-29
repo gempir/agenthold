@@ -5,7 +5,7 @@ const KEY = 'agenthold.theme';
 function syncThemeColor(theme: Theme) {
   const meta = document.querySelector?.('meta[name="theme-color"]');
   if (meta)
-    meta.setAttribute('content', theme === 'light' ? '#fafafa' : '#0a0a0a');
+    meta.setAttribute('content', theme === 'light' ? '#f0f0f2' : '#0c0d0f');
 }
 
 /** Restore the saved theme before rendering the app, without an inline script. */

@@ -34,9 +34,9 @@ export function CodeBlock({ code, lang }: { code: string; lang?: string }) {
   return (
     <div
       data-testid="code-block"
-      className="group/code my-3 overflow-hidden rounded-xl border bg-card"
+      className="group/code my-3 overflow-hidden rounded-xl border bg-card/70"
     >
-      <div className="flex items-center justify-between gap-2 border-b bg-muted/30 px-3 py-1">
+      <div className="flex items-center justify-between gap-2 border-b border-divider py-0.5 pr-1.5 pl-3">
         <span className="font-mono text-2xs text-muted-foreground">
           {lang || 'text'}
         </span>
@@ -125,7 +125,7 @@ export default function Markdown({
     [onOpenFile],
   );
   return (
-    <div className="max-w-none break-words [&_a]:underline [&_a]:underline-offset-2 [&_a[data-file-link]]:text-info [&_a[data-file-link]]:decoration-info/40 [&_blockquote]:border-l-2 [&_blockquote]:pl-3 [&_blockquote]:text-muted-foreground [&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-[0.85em] [&_h1]:mt-5 [&_h1]:mb-2 [&_h1]:text-lg [&_h1]:font-semibold [&_h2]:mt-5 [&_h2]:mb-2 [&_h2]:text-base [&_h2]:font-semibold [&_h3]:mt-4 [&_h3]:mb-1 [&_h3]:font-semibold [&_hr]:my-4 [&_li]:my-1 [&_ol]:my-2 [&_ol]:list-decimal [&_ol]:pl-6 [&_p]:my-2.5 [&_pre_code]:bg-transparent [&_pre_code]:p-0 [&_pre_code]:text-[13px] [&_table]:my-3 [&_table]:border-collapse [&_td]:border [&_td]:px-2 [&_td]:py-1 [&_th]:border [&_th]:px-2 [&_th]:py-1 [&_th]:text-left [&_ul]:my-2 [&_ul]:list-disc [&_ul]:pl-6 [&>*:first-child]:mt-0 [&>*:last-child]:mb-0">
+    <div className="max-w-none break-words [&_a]:underline [&_a]:decoration-border-strong [&_a]:underline-offset-3 [&_a:hover]:decoration-current [&_a[data-file-link]]:text-info [&_a[data-file-link]]:decoration-info/40 [&_blockquote]:border-l-2 [&_blockquote]:pl-3 [&_blockquote]:text-muted-foreground [&_code]:rounded-[5px] [&_code]:bg-muted [&_code]:px-1 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-[0.85em] [&_h1]:mt-5 [&_h1]:mb-2 [&_h1]:text-xl [&_h1]:leading-7 [&_h1]:font-semibold [&_h1]:tracking-[-0.015em] [&_h2]:mt-5 [&_h2]:mb-2 [&_h2]:text-[1.0625rem] [&_h2]:leading-6 [&_h2]:font-semibold [&_h2]:tracking-[-0.01em] [&_h3]:mt-4 [&_h3]:mb-1 [&_h3]:font-semibold [&_hr]:my-4 [&_li]:my-1 [&_ol]:my-2 [&_ol]:list-decimal [&_ol]:pl-6 [&_p]:my-2.5 [&_pre_code]:bg-transparent [&_pre_code]:p-0 [&_pre_code]:text-[13px] [&_table]:my-3 [&_table]:border-collapse [&_table]:text-sm [&_td]:border-b [&_td]:border-divider [&_td]:py-1.5 [&_td]:pr-5 [&_th]:border-b [&_th]:py-1.5 [&_th]:pr-5 [&_th]:text-left [&_th]:text-xs [&_th]:font-medium [&_th]:text-muted-foreground [&_ul]:my-2 [&_ul]:list-disc [&_ul]:pl-6 [&>*:first-child]:mt-0 [&>*:last-child]:mb-0">
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
         urlTransform={urlTransform}

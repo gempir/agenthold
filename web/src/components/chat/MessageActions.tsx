@@ -116,7 +116,7 @@ export function QuoteSelectionPopover({
       role="dialog"
       aria-label="Cite selection"
       style={{ top: selection.top, left: selection.left }}
-      className="absolute z-30 flex flex-col gap-1.5 rounded-xl border border-border bg-popover p-1.5 text-popover-foreground shadow-raised"
+      className="absolute z-30 flex flex-col gap-1.5 material rounded-xl border border-border p-1.5 text-popover-foreground "
     >
       {addingNote ? (
         <form
@@ -239,7 +239,7 @@ export function RewindAction({
         <div
           role="dialog"
           aria-label="Rewind conversation"
-          className="mt-1 grid w-72 gap-2 rounded-xl border border-border bg-popover p-3 text-left text-xs text-popover-foreground shadow-raised"
+          className="mt-1 grid w-72 gap-2 material rounded-xl border border-border p-3 text-left text-xs text-popover-foreground "
         >
           <p className="font-medium text-foreground">Edit from this message?</p>
           <p className="leading-snug text-muted-foreground">

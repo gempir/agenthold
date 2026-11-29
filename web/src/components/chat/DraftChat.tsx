@@ -208,11 +208,11 @@ export function DraftChat({
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
       <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col justify-center px-3 py-10 md:px-8">
-        <div className="mb-8 px-1 text-center">
-          <h1 className="text-2xl font-medium tracking-tight md:text-3xl">
+        <div className="mb-7 px-1 text-center">
+          <h1 className="text-2xl leading-tight font-semibold tracking-[-0.018em] md:text-[1.75rem]">
             {heading}
           </h1>
-          {sub && <p className="mt-2 text-sm text-muted-foreground">{sub}</p>}
+          {sub && <p className="mt-1.5 text-sm text-muted-foreground">{sub}</p>}
         </div>
         {children}
         {notice}

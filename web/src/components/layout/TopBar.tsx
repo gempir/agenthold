@@ -20,7 +20,7 @@ export function TopBar({
   return (
     <div
       className={cn(
-        'flex h-12 shrink-0 items-center gap-2 border-b border-divider px-3 md:px-4',
+        '@container/topbar scroll-edge-t relative z-20 flex has-[+[data-subbar]]:after:hidden h-12 shrink-0 items-center gap-2 px-3 md:h-11 md:px-4',
         className,
       )}
     >
@@ -49,7 +49,7 @@ export function TopBar({
         {children}
       </div>
       {actions && (
-        <div className="flex shrink-0 items-center gap-1">{actions}</div>
+        <div className="flex shrink-0 items-center gap-0.5">{actions}</div>
       )}
     </div>
   );

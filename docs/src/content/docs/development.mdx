@@ -50,5 +50,18 @@ next to each other (the server's directory is where the fake harness is looked f
 `cd web && bun run e2e`; `E2E_USER`, `E2E_PASSWORD` and `BASE_URL` override the local defaults. Never use the
 fake driver to isolate untrusted agents.
 
+## UI without a server
+
+```sh
+cd web
+bun run dev:mock              # the UI with live reload on a mock backend, http://localhost:5173
+bun run shot '/a/a1?s=s1'     # screenshots of it in both themes, to web/test-results/shots
+bun run shot /new --size 390x844 --theme light
+```
+
+`dev:mock` needs no VM, server or login. `web/mock/fixtures.ts` holds what it serves, typed against the API
+schema: agents in every state, threads, and a conversation with most of what a thread can show (`/a/a1?s=s1`).
+Prompts are answered with an echo; nothing is saved.
+
 See [guest artifacts](/guest-artifacts/) for kernel and rootfs build details. The historical KVM spike is
 `scripts/spike/firecracker.sh`.

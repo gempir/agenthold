@@ -65,6 +65,7 @@ import { readPref, writePref } from '@/components/layout/shell';
 import { useSettle } from '@/hooks/useSettle';
 import { useStartChat } from '@/hooks/useStartChat';
 import { useDraftModel } from '@/hooks/useDraftModel';
+import { cn } from '@/lib/utils';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 
 const ChatView = lazy(() => import('@/components/chat/ChatView'));
@@ -222,7 +223,7 @@ export function AgentPage({
                   ) : (
                     <Check className="size-3.5" aria-hidden />
                   )}
-                  <span className="max-sm:sr-only">
+                  <span className="sr-only @lg/topbar:not-sr-only">
                     {selected.settledAt ? 'Unsettle' : 'Settle'}
                   </span>
                 </Button>
@@ -236,11 +237,11 @@ export function AgentPage({
                   onClick={() => setShareOpen(true)}
                 >
                   <Share2 className="size-3.5" aria-hidden />
-                  <span className="max-sm:sr-only">Share</span>
+                  <span className="sr-only @lg/topbar:not-sr-only">Share</span>
                 </Button>
               )}
               {selected && (
-                <span aria-hidden className="mx-0.5 h-4 w-px bg-divider" />
+                <span aria-hidden className="mx-1 h-4 w-px bg-border" />
               )}
               <ThreadDetailsCard
                 agent={a}
@@ -286,7 +287,11 @@ export function AgentPage({
             <Link
               to="/a/$agentId"
               params={{ agentId }}
-              className="truncate hover:underline"
+              className={cn(
+                'truncate hover:text-foreground',
+                // A narrow bar is for the title; the dot still says its state.
+                selected && '@max-lg/topbar:sr-only',
+              )}
             >
               {a.name}
             </Link>
@@ -308,11 +313,11 @@ export function AgentPage({
                   </Crumb>
                 </>
               )}
-              <CrumbSep />
+              <CrumbSep className="@max-lg/topbar:hidden" />
               <Crumb current className="min-w-0">
                 <EditableTitle session={selected} canRename={access.canUse} />
                 {selected.settledAt && (
-                  <span className="shrink-0 rounded-md border border-border bg-muted px-1.5 py-0.5 text-2xs leading-none font-normal text-muted-foreground">
+                  <span className="shrink-0 rounded-md bg-selected px-1.5 py-1 text-2xs leading-none font-normal text-muted-foreground">
                     Settled
                   </span>
                 )}
@@ -329,7 +334,7 @@ export function AgentPage({
                   ]
                     .filter(Boolean)
                     .join(' · ')}
-                  className="ml-2 hidden min-w-0 shrink items-center gap-1 rounded-md border px-1.5 py-0.5 text-xs text-muted-foreground hover:text-foreground md:flex"
+                  className="ml-1 hidden h-6 min-w-0 shrink-[4] items-center gap-1.5 rounded-lg px-1.5 text-xs text-subtle-foreground transition-colors hover:bg-hover hover:text-foreground @5xl/topbar:flex"
                 >
                   <FolderKanban className="size-3 shrink-0" aria-hidden />
                   <span className="max-w-28 truncate">
@@ -338,7 +343,7 @@ export function AgentPage({
                   {selected.project.branch && (
                     <>
                       <GitBranch className="size-3 shrink-0" aria-hidden />
-                      <span className="max-w-28 truncate font-mono">
+                      <span className="max-w-28 truncate font-mono text-2xs">
                         {selected.project.branch}
                       </span>
                     </>
@@ -351,7 +356,7 @@ export function AgentPage({
                     title={[selected.git.project, selected.git.branch]
                       .filter(Boolean)
                       .join(' · ')}
-                    className="ml-2 hidden min-w-0 shrink items-center gap-1 rounded-md border px-1.5 py-0.5 text-xs text-muted-foreground md:flex"
+                    className="ml-1 hidden h-6 min-w-0 shrink-[4] items-center gap-1.5 px-1.5 text-xs text-subtle-foreground @5xl/topbar:flex"
                   >
                     <FolderGit2 className="size-3 shrink-0" aria-hidden />
                     <span className="max-w-28 truncate">
@@ -360,7 +365,7 @@ export function AgentPage({
                     {selected.git.branch && (
                       <>
                         <GitBranch className="size-3 shrink-0" aria-hidden />
-                        <span className="max-w-28 truncate font-mono">
+                        <span className="max-w-28 truncate font-mono text-2xs">
                           {selected.git.branch}
                         </span>
                       </>
@@ -377,13 +382,14 @@ export function AgentPage({
           <div
             role="note"
             data-testid="subthread-banner"
-            className="flex flex-wrap items-center gap-2 border-b bg-card/40 px-3 py-1.5 text-xs md:px-4"
+            data-subbar=""
+            className="scroll-edge-t relative z-10 flex flex-wrap items-center gap-2 px-3 pb-2 text-xs md:px-4"
           >
             <Link
               to="/a/$agentId"
               params={{ agentId }}
               search={{ s: selected.origin.sessionId }}
-              className="inline-flex items-center gap-1.5 rounded-md border bg-background px-2 py-1 font-medium text-foreground shadow-xs transition-colors hover:bg-accent"
+              className="pressable inline-flex items-center gap-1.5 rounded-lg bg-hover px-2 py-1 font-medium text-foreground hover:bg-selected"
             >
               <ArrowLeft className="size-3.5" aria-hidden />
               <span className="max-w-52 truncate">Back to {parentTitle}</span>
@@ -429,49 +435,56 @@ export function AgentPage({
         {!isSubthread && childSessions.length > 0 && (
           <div
             data-testid="subthreads-bar"
-            className="flex flex-wrap items-center gap-1.5 border-b bg-card/30 px-3 py-1.5 text-xs md:px-4"
+            data-subbar=""
+            className="scroll-edge-t relative z-10 text-xs"
           >
-            <span className="text-muted-foreground">Sub-threads</span>
-            {childSessions.map((sub) => {
-              const h = sub.harness || a.harness;
-              return (
-                <Link
-                  key={sub.id}
-                  to="/a/$agentId"
-                  params={{ agentId }}
-                  search={{ s: sub.id }}
-                  title="Open beside this thread (⌘-click: open in the main view)"
-                  {...threadLinkHandlers(
-                    sub.id,
-                    actions.onOpenThread,
-                    actions.onOpenInMain,
-                  )}
-                  className="inline-flex max-w-60 items-center gap-1.5 rounded-full border bg-background px-2.5 py-0.5 text-foreground transition-colors hover:bg-accent"
-                >
-                  <HarnessIcon
-                    harness={h}
-                    iconUrl={harnessIconOf(h)}
-                    className="size-3 shrink-0"
-                  />
-                  {sub.running ? (
-                    <Loader2
-                      aria-label="running"
-                      className="size-3 shrink-0 animate-spin text-info"
+            <div className="flex items-center gap-1 overflow-x-auto px-3 pb-2 [scrollbar-width:none] md:flex-wrap md:px-4">
+              <span className="mr-1 shrink-0 text-2xs font-medium text-subtle-foreground">
+                Sub-threads
+              </span>
+              {childSessions.map((sub) => {
+                const h = sub.harness || a.harness;
+                return (
+                  <Link
+                    key={sub.id}
+                    to="/a/$agentId"
+                    params={{ agentId }}
+                    search={{ s: sub.id }}
+                    title="Open beside this thread (⌘-click: open in the main view)"
+                    {...threadLinkHandlers(
+                      sub.id,
+                      actions.onOpenThread,
+                      actions.onOpenInMain,
+                    )}
+                    className="pressable group inline-flex h-6 max-w-60 shrink-0 items-center gap-1.5 rounded-lg bg-hover px-2 text-foreground hover:bg-selected"
+                  >
+                    <HarnessIcon
+                      harness={h}
+                      iconUrl={harnessIconOf(h)}
+                      className="size-3 shrink-0"
                     />
-                  ) : (
-                    <Check
-                      className="size-3 shrink-0 text-success"
+                    {sub.running ? (
+                      <Loader2
+                        aria-label="running"
+                        className="size-3 shrink-0 animate-spin text-info"
+                      />
+                    ) : (
+                      <Check
+                        className="size-3 shrink-0 text-success"
+                        aria-hidden
+                      />
+                    )}
+                    <span className="truncate">
+                      {sub.title || 'Sub-thread'}
+                    </span>
+                    <ArrowUpRight
+                      className="size-3 shrink-0 text-subtle-foreground group-hover:text-foreground"
                       aria-hidden
                     />
-                  )}
-                  <span className="truncate">{sub.title || 'Sub-thread'}</span>
-                  <ArrowUpRight
-                    className="size-3 shrink-0 text-muted-foreground"
-                    aria-hidden
-                  />
-                </Link>
-              );
-            })}
+                  </Link>
+                );
+              })}
+            </div>
           </div>
         )}
 

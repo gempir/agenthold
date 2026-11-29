@@ -285,6 +285,56 @@ it('folds consecutive tool calls into one expandable work row', async () => {
   expect(screen.getByText('Run make')).toBeVisible();
 });
 
+it('shows a work row failure only while its latest tool call is failed', () => {
+  mockApi({});
+  renderChat(true);
+  const sock = FakeSocket.all[0];
+  act(() => {
+    sock.emit(ev(1, 'prompt', { text: 'go' }));
+    sock.emit(
+      ev(2, 'update', {
+        sessionUpdate: 'tool_call',
+        toolCallId: 'first',
+        title: 'Run make',
+        status: 'failed',
+      }),
+    );
+    sock.emit(
+      ev(3, 'update', {
+        sessionUpdate: 'agent_thought_chunk',
+        content: { type: 'text', text: 'Try again' },
+      }),
+    );
+  });
+  const row = screen.getByRole('button', { name: /Worked/ });
+  expect(row).toHaveTextContent('· failed');
+
+  act(() => {
+    sock.emit(
+      ev(4, 'update', {
+        sessionUpdate: 'tool_call',
+        toolCallId: 'retry',
+        title: 'Retry make',
+        status: 'in_progress',
+      }),
+    );
+  });
+  expect(row).not.toHaveTextContent('· failed');
+
+  act(() => {
+    sock.emit(
+      ev(5, 'update', {
+        sessionUpdate: 'tool_call_update',
+        toolCallId: 'retry',
+        status: 'completed',
+      }),
+    );
+  });
+  expect(row).not.toHaveTextContent('· failed');
+  fireEvent.click(row);
+  expect(screen.getByRole('img', { name: 'failed' })).toBeVisible();
+});
+
 it('hides the composer for viewers', () => {
   mockApi({});
   renderChat(false);

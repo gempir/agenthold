@@ -5,14 +5,15 @@ import { ErrorText, Loading } from '@/components/Spinner';
 import { GuideEditor } from '@/components/GuideEditor';
 import { SettingsHeader } from '@/components/layout/SettingsLayout';
 import { Select } from '@/components/ui/select';
+import { useFollowUpMode } from '@/lib/followUpPref';
 
 const PRESETS = [1, 2, 3, 7, 14, 30, 90];
 
 const daysLabel = (d: number) =>
   d === 0 ? 'Never' : d === 1 ? 'After 1 day' : `After ${d} days`;
 
-/** Account settings for threads: when idle threads settle themselves. */
 export function ThreadsSettingsPage() {
+  const [followUpMode, setFollowUpMode] = useFollowUpMode();
   const qc = useQueryClient();
   const settings = useQuery(mySettingsQuery);
   const save = useMutation({
@@ -32,6 +33,30 @@ export function ThreadsSettingsPage() {
         description="A settled thread is done: it moves out of the active list into Settled, and a new message makes it active again. You, people you share an agent with, and the agent itself can settle threads."
       />
       <div className="grid gap-6">
+        <section className="grid gap-2">
+          <label className="grid max-w-xs gap-1.5 text-sm font-medium">
+            Default follow-up action
+            <Select
+              value={followUpMode}
+              onChange={(e) =>
+                setFollowUpMode(e.target.value === 'steer' ? 'steer' : 'queue')
+              }
+              aria-describedby="follow-up-action-description"
+            >
+              <option value="queue">Queue</option>
+              <option value="steer">Steer</option>
+            </Select>
+          </label>
+          <p
+            id="follow-up-action-description"
+            className="text-xs text-muted-foreground"
+          >
+            While a turn is running, Queue sends your message after the turn
+            finishes and Steer interrupts the turn to send it now.
+            Cmd/Ctrl+Enter uses the other action. This preference is saved in
+            this browser.
+          </p>
+        </section>
         {settings.isPending ? (
           <Loading />
         ) : (

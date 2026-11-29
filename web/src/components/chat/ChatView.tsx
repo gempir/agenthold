@@ -170,7 +170,8 @@ function WorkGroup({
   // null follows the default: open while the agent is still on this step.
   const [choice, setChoice] = useState<boolean | null>(null);
   const open = choice ?? live;
-  const failed = items.some((i) => i.kind === 'tool' && i.status === 'failed');
+  const lastTool = items.filter((item) => item.kind === 'tool').at(-1);
+  const failed = lastTool?.status === 'failed';
   return (
     <Disclosure
       label={

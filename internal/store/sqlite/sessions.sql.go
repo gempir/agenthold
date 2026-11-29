@@ -217,6 +217,17 @@ func (q *Queries) GetAgentSession(ctx context.Context, id string) (AgentSession,
 	return i, err
 }
 
+const getHarnessModelCatalog = `-- name: GetHarnessModelCatalog :one
+SELECT harness, data, seen_at FROM harness_model_catalogs WHERE harness = ?
+`
+
+func (q *Queries) GetHarnessModelCatalog(ctx context.Context, harness string) (HarnessModelCatalog, error) {
+	row := q.db.QueryRowContext(ctx, getHarnessModelCatalog, harness)
+	var i HarnessModelCatalog
+	err := row.Scan(&i.Harness, &i.Data, &i.SeenAt)
+	return i, err
+}
+
 const getModelCatalog = `-- name: GetModelCatalog :one
 SELECT agent_id, harness, data, seen_at FROM agent_model_catalogs WHERE agent_id = ?
 `
@@ -1265,6 +1276,22 @@ func (q *Queries) UpdateSessionQueuedMessage(ctx context.Context, arg UpdateSess
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const upsertHarnessModelCatalog = `-- name: UpsertHarnessModelCatalog :exec
+INSERT INTO harness_model_catalogs (harness, data, seen_at) VALUES (?, ?, ?)
+ON CONFLICT (harness) DO UPDATE SET data = excluded.data, seen_at = excluded.seen_at
+`
+
+type UpsertHarnessModelCatalogParams struct {
+	Harness string
+	Data    string
+	SeenAt  int64
+}
+
+func (q *Queries) UpsertHarnessModelCatalog(ctx context.Context, arg UpsertHarnessModelCatalogParams) error {
+	_, err := q.db.ExecContext(ctx, upsertHarnessModelCatalog, arg.Harness, arg.Data, arg.SeenAt)
+	return err
 }
 
 const upsertModelCatalog = `-- name: UpsertModelCatalog :exec

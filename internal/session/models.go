@@ -419,7 +419,33 @@ func (m *Manager) observeOptions(conn *harnessConn, acpID string, opts []ConfigO
 		AgentID: conn.agentID, Harness: conn.adapter.ID, Data: string(b), SeenAt: now.Unix(),
 	}); err != nil {
 		m.lg.Warn("store model catalog", "agent", conn.agentID, "err", err)
+		return
 	}
+	// Remembered for the harness as such, for agents that have not run it.
+	if len(c.Options) > 0 {
+		if err := m.store.UpsertHarnessModelCatalog(ctx, db.UpsertHarnessModelCatalogParams{
+			Harness: conn.adapter.ID, Data: string(b), SeenAt: now.Unix(),
+		}); err != nil {
+			m.lg.Warn("store harness model catalog", "harness", conn.adapter.ID, "err", err)
+		}
+	}
+}
+
+// SharedCatalog is the last catalog any agent's harness reported for the
+// harness: a better list than the built-in one for an agent that has not
+// run it yet (the account may differ, the harness's own list wins once it
+// reports).
+func (m *Manager) SharedCatalog(ctx context.Context, harness string) (Catalog, bool) {
+	row, err := m.store.GetHarnessModelCatalog(ctx, harness)
+	if err != nil {
+		return Catalog{}, false
+	}
+	var c Catalog
+	if json.Unmarshal([]byte(row.Data), &c) != nil {
+		return Catalog{}, false
+	}
+	c.Harness, c.SeenAt = harness, time.Unix(row.SeenAt, 0)
+	return c, true
 }
 
 // catalogRefresh is how stale "seen at" of an unchanged catalog may get.

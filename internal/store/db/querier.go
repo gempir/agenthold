@@ -129,6 +129,7 @@ type Querier interface {
 	GetExposureByPort(ctx context.Context, arg GetExposureByPortParams) (Exposure, error)
 	GetGitCredential(ctx context.Context, id string) (GitCredential, error)
 	GetGitCredentialByHost(ctx context.Context, arg GetGitCredentialByHostParams) (GitCredential, error)
+	GetHarnessModelCatalog(ctx context.Context, harness string) (HarnessModelCatalog, error)
 	GetIdentity(ctx context.Context, arg GetIdentityParams) (Identity, error)
 	GetImage(ctx context.Context, id string) (Image, error)
 	GetImageBuild(ctx context.Context, id string) (ImageBuild, error)
@@ -363,6 +364,7 @@ type Querier interface {
 	UpdateWorkflow(ctx context.Context, arg UpdateWorkflowParams) error
 	UpdateWorkflowRunState(ctx context.Context, arg UpdateWorkflowRunStateParams) error
 	UpdateWorkflowStep(ctx context.Context, arg UpdateWorkflowStepParams) error
+	UpsertHarnessModelCatalog(ctx context.Context, arg UpsertHarnessModelCatalogParams) error
 	UpsertLocalNode(ctx context.Context, arg UpsertLocalNodeParams) error
 	UpsertModelCatalog(ctx context.Context, arg UpsertModelCatalogParams) error
 	UpsertOrgProviderLogin(ctx context.Context, arg UpsertOrgProviderLoginParams) error

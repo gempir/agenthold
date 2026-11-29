@@ -47,6 +47,12 @@ func (a *API) catalog(ctx context.Context, agent db.Agent) (catalog, error) {
 	if err != nil {
 		return catalog{}, err
 	}
+	if !ok || rep.Harness != agent.Harness {
+		// Never reported by this agent: what other agents' harness reported.
+		if shared, found := a.Sessions.SharedCatalog(ctx, agent.Harness); found {
+			rep, ok = shared, true
+		}
+	}
 	mo, hasModel := rep.ModelOption()
 	if ok && rep.Harness == agent.Harness && hasModel {
 		c.reported, c.options = true, rep.ByModel

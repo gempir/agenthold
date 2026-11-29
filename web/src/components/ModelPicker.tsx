@@ -861,7 +861,7 @@ function PickerPanel({
         } as CSSProperties
       }
       className={cn(
-        'absolute z-40 flex w-[min(36rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-xl border border-border bg-popover text-sm text-popover-foreground shadow-raised',
+        'absolute z-40 flex w-[min(36rem,calc(100vw-2rem))] flex-col overflow-hidden material rounded-xl border border-border text-sm text-popover-foreground ',
         side === 'top' ? 'bottom-full mb-2' : 'top-full mt-1',
       )}
     >
@@ -1552,7 +1552,7 @@ function InfoTip({ text, label }: { text: string; label: string }) {
             top: pos.top,
             width: TIP_WIDTH,
           }}
-          className="z-50 rounded-lg border border-border bg-popover p-2 text-xs leading-snug text-popover-foreground shadow-raised"
+          className="z-50 material rounded-xl border border-border p-2 text-xs leading-snug text-popover-foreground "
         >
           {text}
         </span>

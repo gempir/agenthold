@@ -13,7 +13,8 @@ import {
   writePref,
   type ShellState,
 } from '@/components/layout/shell';
-import { useSwipeDrawer } from '@/components/layout/swipe';
+import { useDrawer } from '@/components/layout/swipe';
+import { cn } from '@/lib/utils';
 
 const DEFAULT_WIDTH = 288;
 const clampWidth = (w: number) => Math.min(560, Math.max(220, Math.round(w)));
@@ -29,7 +30,11 @@ export function AppShell() {
   // navigation closes it.
   const [drawerAt, setDrawerAt] = useState<string | null>(null);
   const drawerOpen = drawerAt === href;
-  useSwipeDrawer(drawerOpen, (o) => setDrawerAt(o ? href : null));
+  const {
+    present: drawerPresent,
+    panel: drawerPanel,
+    scrim: drawerScrim,
+  } = useDrawer(drawerOpen, (o) => setDrawerAt(o ? href : null));
   const [collapsed, setCollapsedState] = useState(
     () => readPref('sidebar', 'open') === 'collapsed',
   );
@@ -89,11 +94,11 @@ export function AppShell() {
 
   return (
     <ShellContext.Provider value={shell}>
-      <div className="flex h-dvh overflow-hidden">
+      <div className="flex h-dvh overflow-hidden bg-sidebar">
         {!collapsed && (
           <aside
             style={{ width }}
-            className="relative hidden shrink-0 border-r md:block"
+            className="relative hidden shrink-0 md:block"
           >
             <Sidebar />
             <div
@@ -108,23 +113,37 @@ export function AppShell() {
                 else return;
                 e.preventDefault();
               }}
-              className="absolute inset-y-0 -right-1 z-10 w-2 cursor-col-resize hover:bg-accent focus-visible:bg-accent focus-visible:outline-none"
-            />
+              className="group absolute inset-y-0 -right-1 z-30 flex w-2.5 cursor-col-resize justify-center focus-visible:outline-none"
+            >
+              <span
+                aria-hidden
+                className="my-5 w-0.5 rounded-full bg-border-strong opacity-0 transition-opacity delay-75 group-hover:opacity-100 group-focus-visible:opacity-100 group-active:opacity-100"
+              />
+            </div>
           </aside>
         )}
-        {drawerOpen && (
+        {drawerPresent && (
           <div className="fixed inset-0 z-40 md:hidden">
             <div
+              ref={drawerScrim}
               aria-hidden
-              className="absolute inset-0 bg-black/60"
+              className="absolute inset-0 bg-black/50 motion-reduce:transition-opacity motion-reduce:duration-200 motion-reduce:starting:opacity-0"
               onClick={() => setDrawerAt(null)}
             />
-            <aside className="absolute inset-y-0 left-0 w-[min(320px,88vw)] border-r border-border shadow-raised">
+            <aside
+              ref={drawerPanel}
+              className="absolute inset-y-0 left-0 w-[min(320px,86vw)] overflow-hidden rounded-r-2xl shadow-raised will-change-transform motion-reduce:transition-opacity motion-reduce:duration-200 motion-reduce:starting:opacity-0"
+            >
               <Sidebar />
             </aside>
           </div>
         )}
-        <main className="flex min-w-0 flex-1 flex-col">
+        <main
+          className={cn(
+            'flex min-w-0 flex-1 flex-col overflow-clip bg-background md:my-2 md:mr-2 md:rounded-xl md:shadow-sheet',
+            collapsed && 'md:ml-2',
+          )}
+        >
           <Outlet />
         </main>
       </div>

@@ -1,0 +1,494 @@
+/**
+ * The world the mock backend serves: agents, threads and one conversation that
+ * shows most of what a thread can hold. Typed against the API schema, so a
+ * change of the API that breaks it fails `bun check`.
+ */
+import type { components } from '../src/api/schema';
+
+type S = components['schemas'];
+
+const GIB = 1024 ** 3;
+const started = Date.now();
+export const ago = (minutes: number) =>
+  new Date(started - minutes * 60_000).toISOString();
+
+export const user: S['User'] = {
+  id: 'u1',
+  email: 'dana@example.com',
+  name: 'Dana',
+  avatarUrl: '',
+};
+
+export const me: S['Me'] = {
+  user,
+  role: 'admin',
+  admin: true,
+  agents: { used: 5, max: 10 },
+};
+
+const agent = (
+  id: string,
+  name: string,
+  over: Partial<S['Agent']> = {},
+): S['Agent'] => ({
+  id,
+  name,
+  owner: user,
+  nodeId: 'local',
+  nodeName: 'main',
+  diskBytes: 3.1 * GIB,
+  harness: 'claude-code',
+  harnesses: ['claude-code', 'codex'],
+  cpus: 4,
+  memoryMb: 8192,
+  idleMinutes: 15,
+  state: 'running',
+  stateError: '',
+  stateChangedAt: ago(60),
+  needsRebuild: false,
+  model: '',
+  modelOptions: {},
+  permissionPolicy: 'ask',
+  executorEnabled: true,
+  executorApprovalMode: 'model',
+  credentialsInSandbox: false,
+  isTemplate: false,
+  login: { source: 'account', connected: true, mine: true },
+  sleepsAt: ago(-12),
+  role: 'owner',
+  createdAt: ago(9000),
+  updatedAt: ago(5),
+  ...over,
+});
+
+export const agents: S['Agent'][] = [
+  agent('a1', 'creator', { nodeName: 'edge' }),
+  agent('a2', 'web-dev', { state: 'sleeping' }),
+  agent('a3', 'reviewer', { harness: 'codex' }),
+  agent('a4', 'infra', { state: 'starting' }),
+  agent('a5', 'home-bot', { state: 'error', stateError: 'boot failed' }),
+];
+
+const session = (
+  id: string,
+  agentId: string,
+  title: string,
+  minutes: number,
+  over: Partial<S['Session']> = {},
+): S['Session'] => ({
+  id,
+  agentId,
+  title,
+  createdBy: user,
+  createdAt: ago(minutes + 30),
+  updatedAt: ago(minutes),
+  running: false,
+  harness: 'claude-code',
+  model: { model: 'opus', options: { effort: 'high' } },
+  permissionMode: 'full-access',
+  ...over,
+});
+
+const project = (name: string, branch: string): S['SessionProject'] => ({
+  id: `p-${name}`,
+  name,
+  branch,
+  direct: branch === '',
+});
+
+const childOf = (parent: string): Partial<S['Session']> => ({
+  origin: { agentId: 'a1', agentName: 'creator', sessionId: parent },
+});
+
+export const sessions: S['Session'][] = [
+  session('s1', 'a1', 'Project order jumps when picking the second one', 1, {
+    running: true,
+    project: project('agenthold', 'agenthold/4hhq5rrynn'),
+  }),
+  session('s1a', 'a1', 'Review cursor audit', 1, {
+    ...childOf('s1'),
+    running: true,
+    harness: 'codex',
+  }),
+  session('s1b', 'a1', 'Check mobile layout', 2, childOf('s1')),
+  session('s2', 'a1', 'Improve pasting of big text blobs', 5, {
+    project: project('agenthold', 'agenthold/rj9m1605bf'),
+  }),
+  session('s3', 'a3', 'What is this project?', 10, {
+    project: project('pullrequest.review', ''),
+    lastTurnFailed: true,
+  }),
+  session('s4', 'a1', 'Polish how tool calls are shown', 17, {
+    pinnedAt: ago(100),
+    project: project('agenthold', 'agenthold/c5xg2ef97e'),
+  }),
+  session('s5', 'a2', 'Migrate the docs and fix their sidebar', 64, {
+    git: { project: 'docs', branch: 'new-sidebar' },
+  }),
+  session('s6', 'a4', 'Rotate TLS certs on the edge nodes', 180),
+  session('s7', 'a5', 'Why does the boiler restart at night?', 700, {
+    snoozed: true,
+    snoozedUntil: ago(-60),
+  }),
+  session('s8', 'a1', 'Sketch the delegate flow', 900, {
+    git: { project: 'agenthold', branch: 'delegates' },
+  }),
+  ...Array.from({ length: 24 }, (_, i) =>
+    session(
+      `z${i}`,
+      i % 3 ? 'a1' : 'a3',
+      [
+        'Fix Slack socket reconfigure test',
+        'Compact model picker',
+        'Rename threads from the top bar title',
+        'Remember each harness’s model list',
+        'Speed up the test suite and CI',
+        'Push notifications on iOS',
+      ][i % 6],
+      1500 + i * 400,
+      {
+        settledAt: ago(1400 + i * 400),
+        settledBy: 'user',
+        git: { project: 'agenthold', branch: `fix/${i}` },
+      },
+    ),
+  ),
+];
+
+const effort: S['ModelOption'] = {
+  id: 'effort',
+  name: 'Effort',
+  kind: 'effort',
+  defaultValue: 'high',
+  values: ['low', 'medium', 'high', 'max'].map((value) => ({
+    value,
+    name: value[0].toUpperCase() + value.slice(1),
+  })),
+};
+
+export const catalog = (harness: string): S['ModelCatalog'] => ({
+  harness,
+  source: 'harness',
+  seenAt: ago(10),
+  switchable: true,
+  customModels: false,
+  defaultModel: harness === 'codex' ? 'gpt' : 'opus',
+  models:
+    harness === 'codex'
+      ? [{ id: 'gpt', name: 'GPT-5.5 Codex', options: [effort] }]
+      : [
+          {
+            id: 'opus',
+            name: 'Opus 5.5',
+            description: 'Most capable, for complex work',
+            options: [effort],
+          },
+          {
+            id: 'sonnet',
+            name: 'Sonnet 5.5',
+            description: 'Everyday work',
+            options: [effort],
+          },
+          { id: 'haiku', name: 'Haiku 5.5', description: 'Fastest' },
+        ],
+});
+
+export const harnesses: S['HarnessType'][] = [
+  {
+    id: 'claude-code',
+    name: 'Claude Code',
+    accountLogins: true,
+    default: true,
+    source: 'builtin',
+    protocol: 'claude',
+    secretPresets: [],
+  },
+  {
+    id: 'codex',
+    name: 'Codex',
+    accountLogins: true,
+    default: false,
+    source: 'builtin',
+    protocol: 'codex',
+    secretPresets: [],
+  },
+];
+
+export const projects: S['Project'][] = [
+  'agenthold',
+  'pullrequest.review',
+  'docs',
+  'homelab',
+].map((name) => ({
+  id: `p-${name}`,
+  name,
+  slug: name,
+  description: '',
+  instructions: '',
+  sources: [],
+  createdAt: ago(9999),
+  updatedAt: ago(99),
+}));
+
+const app = (id: string, name: string, state: S['SandboxState']): S['App'] => ({
+  id,
+  name,
+  owner: user,
+  cpus: 1,
+  memoryMb: 1024,
+  idleMinutes: 15,
+  state,
+  stateError: '',
+  stateChangedAt: ago(60),
+  needsRebuild: false,
+  isTemplate: false,
+  role: 'owner',
+  url: `https://${name}.example.dev/`,
+  links: {
+    services: '',
+    exposures: '',
+    files: '',
+    terminal: '',
+    shares: '',
+    secrets: '',
+    audit: '',
+  },
+  createdAt: ago(9000),
+  updatedAt: ago(9),
+});
+
+export const apps = [
+  app('x1', 'status-page', 'running'),
+  app('x2', 'notes', 'sleeping'),
+];
+
+export const nodes: S['NodeInfo'][] = [
+  {
+    id: 'local',
+    name: 'main',
+    online: true,
+    local: true,
+    arch: 'arm64',
+    agents: 3,
+    cpus: 8,
+    availableMemoryBytes: 9 * GIB,
+    freeDiskBytes: 100 * GIB,
+  },
+  {
+    id: 'n2',
+    name: 'edge',
+    online: true,
+    local: false,
+    arch: 'amd64',
+    agents: 2,
+    cpus: 16,
+    availableMemoryBytes: 42 * GIB,
+    freeDiskBytes: 800 * GIB,
+    lastSeen: ago(0),
+  },
+];
+
+export const images: S['ImageList'] = {
+  base: { id: 'base', name: 'Base', description: '', isDefault: true },
+  images: [],
+};
+
+/** A machine's load; changes with every request, so meters move. */
+export const usage = (): S['OverviewUsage'] => ({
+  sampledAt: new Date().toISOString(),
+  cpuPercent: 10 + Math.random() * 75,
+  memUsedBytes: 3.2 * GIB,
+  memTotalBytes: 8 * GIB,
+  homeUsedBytes: 2 * GIB,
+  homeTotalBytes: 10 * GIB,
+});
+
+const size = (machines: number, cpus: number, gib: number) => ({
+  machines,
+  cpus,
+  memoryMb: gib * 1024,
+});
+
+export const overview = (): S['AdminOverview'] => ({
+  generatedAt: new Date().toISOString(),
+  nodes: [
+    {
+      id: 'local',
+      name: 'main',
+      online: true,
+      local: true,
+      version: 'v0.0.0-mock',
+      cpus: 8,
+      memoryTotalBytes: 16 * GIB,
+      diskAllocatedBytes: 3 * GIB,
+      freeDiskBytes: 100 * GIB,
+      allocated: size(3, 5, 10),
+      running: size(2, 3, 6),
+    },
+    {
+      id: 'n2',
+      name: 'edge',
+      online: true,
+      local: false,
+      version: 'v0.0.0-mock',
+      cpus: 16,
+      memoryTotalBytes: 60 * GIB,
+      diskAllocatedBytes: 40 * GIB,
+      freeDiskBytes: 800 * GIB,
+      allocated: size(2, 8, 16),
+      running: size(2, 8, 16),
+    },
+  ],
+  machines: agents.map((a) => ({
+    id: a.id,
+    name: a.name,
+    kind: 'agent',
+    isTemplate: false,
+    owner: user,
+    nodeId: a.nodeId,
+    nodeName: a.nodeName,
+    state: a.state,
+    stateError: a.stateError,
+    stateChangedAt: a.stateChangedAt,
+    harness: a.harness,
+    cpus: a.cpus,
+    memoryMb: a.memoryMb,
+    createdAt: a.createdAt,
+    ...(a.state === 'running' && { usage: usage() }),
+  })),
+  totals: {
+    machines: 5,
+    byState: { running: 2, sleeping: 1, starting: 1, error: 1 },
+    allocated: size(5, 13, 26),
+    running: size(4, 11, 22),
+  },
+});
+
+export const adminUsers: S['AdminUser'][] = [
+  {
+    user,
+    role: 'admin',
+    configRole: 'admin',
+    provider: 'local',
+    username: 'dana',
+    agents: 5,
+    local: true,
+    createdAt: ago(99_999),
+    lastLoginAt: ago(60),
+  },
+];
+
+/* ---- The conversation of the open thread ---- */
+
+export type Event = { type: string; data: Record<string, unknown> };
+
+const update = (data: Record<string, unknown>): Event => ({
+  type: 'update',
+  data,
+});
+export const prompt = (text: string): Event => ({
+  type: 'prompt',
+  data: { user, text },
+});
+export const say = (text: string): Event =>
+  update({
+    sessionUpdate: 'agent_message_chunk',
+    content: { type: 'text', text },
+  });
+const think = (text: string): Event =>
+  update({
+    sessionUpdate: 'agent_thought_chunk',
+    content: { type: 'text', text },
+  });
+export const turnEnd: Event = {
+  type: 'turn_end',
+  data: { stopReason: 'end_turn' },
+};
+
+let calls = 0;
+const tool = (
+  title: string,
+  kind: string,
+  status: string,
+  rawInput: Record<string, unknown>,
+  content: unknown[] = [],
+): Event =>
+  update({
+    sessionUpdate: 'tool_call',
+    toolCallId: `t${++calls}`,
+    title,
+    kind,
+    status,
+    rawInput,
+    content,
+    locations: [],
+  });
+const bash = (command: string, status = 'completed', output = ''): Event =>
+  tool(
+    'Bash',
+    'execute',
+    status,
+    { command },
+    output
+      ? [{ type: 'content', content: { type: 'text', text: output } }]
+      : [],
+  );
+
+export const conversation: Event[] = [
+  prompt('What is the state of the sidebar right now?'),
+  think('Let me look at the code.'),
+  tool('Read', 'read', 'completed', { file_path: 'src/Sidebar.tsx' }),
+  tool('Grep', 'search', 'completed', { pattern: 'cursor-pointer' }),
+  say(
+    [
+      'The sidebar renders **three groups**: active threads, snoozed and settled. Rows use `ThreadCard`, which is where the alignment is off:',
+      '1. The badge sits on the text baseline rather than the cap height.\n2. The git line adds `mt-0.5` on top of the grid gap.',
+      '```tsx\n<span className="flex min-w-0 items-center gap-1.5">\n  <AgentBadge name={agent.name} />\n  <span className="truncate">{title}</span>\n</span>\n```',
+      '> The row height is fixed by its content, so a thread without git is shorter.',
+      '| Row | Height | Lines |\n| --- | --- | --- |\n| Thread | 52px | 2 |\n| Settled | 28px | 1 |',
+      'See [Sidebar.tsx:612](src/Sidebar.tsx:612).',
+    ].join('\n\n'),
+  ),
+  turnEnd,
+  prompt(
+    'When selecting the second project it jumps straight to the second spot. It should only move once we actually started a thread with it.\n\nAlso check that everything clickable has cursor: pointer.',
+  ),
+  ...[
+    'grep -rn rememberProject src',
+    'sed -n 1,80p src/GitMeta.tsx',
+    'git log --oneline -5',
+    'bun test GitMeta',
+    'git status',
+  ].map((c) => bash(c, 'completed', 'ok')),
+  say(
+    'Moving the "recent project" update from selection to thread start, then fixing alignment and the cursor.',
+  ),
+  tool(
+    'Edit src/GitMeta.tsx',
+    'edit',
+    'completed',
+    { file_path: 'src/GitMeta.tsx' },
+    [
+      {
+        type: 'diff',
+        path: 'src/GitMeta.tsx',
+        oldText:
+          'const pick = (id) => {\n  remember(id);\n  onDraft(id);\n};\n',
+        newText: 'const pick = (id) => {\n  onDraft(id);\n};\n',
+      },
+    ],
+  ),
+  bash('bun test', 'failed', '1 failed: reorders on click'),
+  bash('bun test GitMeta', 'completed', '12 pass'),
+  say(
+    'Fixing the one failing test, which asserted the old reorder-on-click behavior, and making "No project" be remembered when a thread starts.',
+  ),
+  update({ sessionUpdate: 'usage_update', used: 84_210, size: 200_000 }),
+  bash("python3 - <<'E'\np='src/GitMeta.tsx'\ns=open(p).read()\nE"),
+  bash('sed -i "20i import { remember } from \'./GitMeta\';" src/NewChat.tsx'),
+  bash('cd /home/agent/projects/agenthold && git status --short && git diff'),
+  bash(
+    'git commit -qm "Remember projects when a thread starts"',
+    'in_progress',
+  ),
+];

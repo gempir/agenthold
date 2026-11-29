@@ -57,7 +57,7 @@ export function UserMessage({
       )}
       {images?.length ? <MessageImages images={images} /> : null}
       {text && (
-        <p className="rounded-xl rounded-br-sm border border-border bg-secondary px-3.5 py-2 text-prose wrap-anywhere whitespace-pre-wrap text-secondary-foreground">
+        <p className="rounded-2xl rounded-br-md bg-secondary px-3.5 py-2 text-prose wrap-anywhere whitespace-pre-wrap text-secondary-foreground">
           {text}
         </p>
       )}

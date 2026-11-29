@@ -362,8 +362,8 @@ export function Composer({
   return (
     <form
       className={cn(
-        'relative rounded-xl border border-input bg-card transition-colors focus-within:border-border-strong',
-        dragging && 'border-primary/60 ring-2 ring-ring',
+        'relative rounded-2xl border border-border bg-card shadow-control transition-[border-color,box-shadow] duration-150 focus-within:border-border-strong',
+        dragging && 'border-ring ring-3 ring-ring/30',
         className,
       )}
       onDragOver={handleDragOver}
@@ -393,7 +393,7 @@ export function Composer({
       {hasChipsRow && (
         <ul
           aria-label="Attached context"
-          className="flex flex-wrap gap-1.5 px-3 pt-3 pr-16"
+          className="flex flex-wrap gap-1.5 px-3 pt-3"
         >
           {contextChips.map((chip) => (
             <li
@@ -529,95 +529,10 @@ export function Composer({
         </ul>
       )}
 
-      <div className="absolute top-2 right-2 flex items-center gap-0.5">
-        {stashes.length > 0 && (
-          <div ref={stashMenuRef} className="relative">
-            <button
-              type="button"
-              aria-label={`Stashed prompts (${stashes.length})`}
-              title="Stashed prompts (Cmd/Ctrl+S)"
-              disabled={disabled}
-              onClick={() => setStashOpen((o) => !o)}
-              className="flex h-7 cursor-pointer items-center gap-1 rounded-md px-2 text-xs text-muted-foreground transition-colors hover:bg-hover hover:text-foreground disabled:opacity-50"
-            >
-              <Archive className="size-3.5" aria-hidden />
-              <span className="text-2xs tabular-nums">{stashes.length}</span>
-            </button>
-            {stashOpen && (
-              <div
-                role="dialog"
-                aria-label="Stashed prompts"
-                className="absolute right-0 bottom-full z-40 mb-2 w-72 max-w-[85vw] rounded-lg border border-border bg-popover p-1.5 text-xs text-popover-foreground shadow-raised"
-              >
-                <p className="px-2 py-1 text-2xs font-medium text-subtle-foreground">
-                  Stashed drafts ({stashes.length})
-                </p>
-                <ul className="max-h-56 overflow-y-auto">
-                  {stashes.map((s) => (
-                    <li
-                      key={s.id}
-                      className="flex items-start gap-1 rounded-md p-1 transition-colors hover:bg-hover"
-                    >
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onChange(s.text);
-                          removeStash(s.id);
-                          setStashOpen(false);
-                          box.current?.focus();
-                        }}
-                        className="min-w-0 flex-1 cursor-pointer px-1 py-0.5 text-left"
-                      >
-                        <span className="line-clamp-2 whitespace-pre-wrap text-foreground">
-                          {s.text}
-                        </span>
-                      </button>
-                      <button
-                        type="button"
-                        aria-label="Delete stash"
-                        onClick={() => removeStash(s.id)}
-                        className="flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-hover hover:text-destructive"
-                      >
-                        <Trash2 className="size-3" />
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-          </div>
-        )}
-        {onAttach && (
-          <>
-            <input
-              ref={picker}
-              type="file"
-              multiple
-              hidden
-              aria-label="Choose files to attach"
-              onChange={(e) => {
-                onAttach(Array.from(e.target.files ?? []));
-                e.target.value = '';
-              }}
-            />
-            <button
-              type="button"
-              aria-label="Attach files"
-              title="Attach files or images"
-              disabled={disabled}
-              onClick={() => picker.current?.click()}
-              className="flex size-7 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-hover hover:text-foreground disabled:opacity-50"
-            >
-              <Paperclip className="size-4" />
-            </button>
-          </>
-        )}
-      </div>
-
       <textarea
         ref={box}
         aria-label="Message"
-        rows={2}
+        rows={1}
         value={value}
         autoFocus={autoFocus}
         disabled={disabled}
@@ -755,10 +670,7 @@ export function Composer({
             else submitPrimary();
           }
         }}
-        className={cn(
-          'block max-h-60 min-h-[3.25rem] w-full resize-none bg-transparent pl-3.5 pt-3 pb-1 text-prose placeholder:text-subtle-foreground focus:outline-none',
-          stashes.length > 0 ? 'pr-24' : 'pr-11',
-        )}
+        className="block max-h-60 min-h-12 w-full resize-none bg-transparent px-4 pt-3 pb-1 text-prose placeholder:text-subtle-foreground focus:outline-none"
       />
 
       <FilePreview file={previewFile} onClose={() => setPreviewFile(null)} />
@@ -773,21 +685,107 @@ export function Composer({
       />
 
       {attachError && (
-        <p role="alert" className="px-3.5 pb-1 text-xs text-destructive">
+        <p role="alert" className="px-4 pb-1 text-xs text-destructive">
           {attachError}
         </p>
       )}
       {stashNotice && (
-        <p role="status" className="px-3.5 pb-1 text-xs text-muted-foreground">
+        <p role="status" className="px-4 pb-1 text-xs text-muted-foreground">
           {stashNotice}
         </p>
       )}
 
-      <div className="flex flex-wrap items-center gap-1.5 px-2.5 pt-1 pb-2.5">
-        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1 text-xs text-muted-foreground">
+      <div className="flex flex-wrap items-center gap-1.5 px-2 pb-2">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-0.5 pl-0.5 text-xs text-muted-foreground">
           {meta}
         </div>
         <div className="ml-auto flex shrink-0 items-center gap-1.5">
+          <div className="flex items-center gap-0.5">
+            {stashes.length > 0 && (
+              <div ref={stashMenuRef} className="relative">
+                <button
+                  type="button"
+                  aria-label={`Stashed prompts (${stashes.length})`}
+                  title="Stashed prompts (Cmd/Ctrl+S)"
+                  disabled={disabled}
+                  onClick={() => setStashOpen((o) => !o)}
+                  className="pressable flex h-8 items-center gap-1 rounded-full px-2.5 text-xs text-muted-foreground hover:bg-hover hover:text-foreground disabled:opacity-50"
+                >
+                  <Archive className="size-3.5" aria-hidden />
+                  <span className="text-2xs tabular-nums">
+                    {stashes.length}
+                  </span>
+                </button>
+                {stashOpen && (
+                  <div
+                    role="dialog"
+                    aria-label="Stashed prompts"
+                    className="absolute right-0 bottom-full z-40 mb-2 w-72 max-w-[85vw] material materialize origin-bottom-right rounded-xl border border-border p-1.5 text-xs text-popover-foreground"
+                  >
+                    <p className="px-2 py-1 text-2xs font-medium text-subtle-foreground">
+                      Stashed drafts ({stashes.length})
+                    </p>
+                    <ul className="max-h-56 overflow-y-auto">
+                      {stashes.map((s) => (
+                        <li
+                          key={s.id}
+                          className="flex items-start gap-1 rounded-md p-1 transition-colors hover:bg-hover"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onChange(s.text);
+                              removeStash(s.id);
+                              setStashOpen(false);
+                              box.current?.focus();
+                            }}
+                            className="min-w-0 flex-1 cursor-pointer px-1 py-0.5 text-left"
+                          >
+                            <span className="line-clamp-2 whitespace-pre-wrap text-foreground">
+                              {s.text}
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            aria-label="Delete stash"
+                            onClick={() => removeStash(s.id)}
+                            className="flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-hover hover:text-destructive"
+                          >
+                            <Trash2 className="size-3" />
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </div>
+            )}
+            {onAttach && (
+              <>
+                <input
+                  ref={picker}
+                  type="file"
+                  multiple
+                  hidden
+                  aria-label="Choose files to attach"
+                  onChange={(e) => {
+                    onAttach(Array.from(e.target.files ?? []));
+                    e.target.value = '';
+                  }}
+                />
+                <button
+                  type="button"
+                  aria-label="Attach files"
+                  title="Attach files or images"
+                  disabled={disabled}
+                  onClick={() => picker.current?.click()}
+                  className="pressable flex size-8 items-center justify-center rounded-full text-muted-foreground hover:bg-hover hover:text-foreground disabled:opacity-50"
+                >
+                  <Paperclip className="size-4" />
+                </button>
+              </>
+            )}
+          </div>
           {running && onStop && (
             <button
               type="button"
@@ -795,7 +793,7 @@ export function Composer({
               title="Stop"
               disabled={busy || disabled}
               onClick={onStop}
-              className="flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md border border-input bg-transparent text-foreground transition-colors hover:bg-hover disabled:opacity-50"
+              className="pressable flex size-8 shrink-0 items-center justify-center rounded-full bg-selected text-foreground hover:bg-input disabled:opacity-50"
             >
               <Square className="size-3 fill-current" />
             </button>
@@ -815,7 +813,7 @@ export function Composer({
                   : 'Send (Enter)'
             }
             disabled={!canSend}
-            className="flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md bg-primary text-primary-foreground transition-opacity hover:opacity-90 disabled:cursor-default disabled:bg-muted disabled:text-subtle-foreground"
+            className="pressable flex size-8 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground hover:bg-primary/90 disabled:cursor-default disabled:bg-selected disabled:text-subtle-foreground"
           >
             {running && followUpMode === 'steer' ? (
               <Zap className="size-3.5" />

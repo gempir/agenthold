@@ -123,21 +123,21 @@ export function AgentPanel({
       <div
         aria-hidden
         onClick={onClose}
-        className="fixed inset-0 z-30 bg-black/50 xl:hidden"
+        className="fixed inset-0 z-30 bg-black/45 transition-opacity duration-200 xl:hidden starting:opacity-0"
       />
       <aside
         aria-label="Agent panel"
         className={cn(
-          'fixed inset-y-0 right-0 z-30 flex w-[min(440px,100vw)] p-2 xl:static xl:z-auto xl:shrink-0 xl:pl-0',
+          'fixed inset-y-0 right-0 z-30 flex w-[min(460px,100vw)] p-2 transition-[translate,opacity] duration-300 ease-(--ease-spring) xl:static xl:z-auto xl:shrink-0 xl:p-0 motion-safe:starting:translate-x-8 starting:opacity-0',
           wide && 'w-[min(720px,100vw)] xl:w-[min(720px,50vw)]',
         )}
       >
-        <div className="flex min-h-0 w-full flex-col overflow-hidden rounded-xl border border-border bg-card shadow-raised xl:shadow-none">
-          <div className="flex shrink-0 items-center gap-1 border-b border-divider px-2 py-2">
+        <div className="flex min-h-0 w-full flex-col overflow-hidden rounded-xl border border-border bg-background shadow-raised xl:rounded-none xl:border-y-0 xl:border-r-0 xl:border-divider xl:shadow-none">
+          <div className="flex h-11 shrink-0 items-center gap-1 px-2">
             <div
               role="tablist"
               aria-label="Workspace"
-              className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto"
+              className="flex min-w-0 flex-1 items-center overflow-x-auto [scrollbar-width:none]"
             >
               {tabs.map((t) => (
                 <button
@@ -147,10 +147,10 @@ export function AgentPanel({
                   aria-selected={tab === t.id}
                   onClick={() => onTab(t.id)}
                   className={cn(
-                    'shrink-0 cursor-pointer rounded-md px-2.5 py-1 text-sm transition-colors',
+                    'pressable shrink-0 rounded-lg px-[7px] py-1 text-xs',
                     tab === t.id
                       ? 'bg-selected font-medium text-foreground'
-                      : 'text-muted-foreground hover:bg-hover hover:text-foreground',
+                      : 'font-medium text-muted-foreground hover:bg-hover hover:text-foreground',
                   )}
                 >
                   {t.label}

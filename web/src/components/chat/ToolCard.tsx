@@ -91,9 +91,9 @@ export function DiffView({
   return (
     <div
       data-testid="diff"
-      className="overflow-x-auto rounded-lg border bg-background/40 text-xs"
+      className="overflow-x-auto rounded-lg border bg-card/60 text-xs"
     >
-      <div className="border-b px-3 py-1.5 font-mono text-muted-foreground">
+      <div className="border-b border-divider px-3 py-1.5 font-mono text-2xs text-muted-foreground">
         {path}
       </div>
       {patch.hunks.length === 0 && (
@@ -135,7 +135,7 @@ function Content({ c }: { c: ToolContent }) {
     );
   if (c.content?.text)
     return (
-      <pre className="max-h-64 overflow-auto rounded-lg border bg-background/40 p-3 font-mono text-xs whitespace-pre-wrap text-muted-foreground">
+      <pre className="max-h-64 overflow-auto rounded-lg bg-terminal/60 p-2.5 font-mono text-2xs leading-relaxed whitespace-pre-wrap text-muted-foreground [[data-theme=light]_&]:bg-muted">
         {c.content.text}
       </pre>
     );
@@ -229,13 +229,13 @@ export function ToolCard({
   const command = isCommand ? rawCommand(tool) || detail || tool.title : '';
   return (
     <div className="min-w-0 text-sm" data-testid="tool-call">
-      <div className="group/row flex min-w-0 items-center">
+      <div className="group/row -mx-1.5 flex min-w-0 items-center rounded-md px-1.5 transition-colors hover:bg-hover">
         <button
           type="button"
           aria-expanded={hasBody ? open : undefined}
           disabled={!hasBody}
           onClick={() => setOpen((o) => !o)}
-          className="group flex w-full min-w-0 flex-1 items-center gap-2 overflow-hidden rounded-md py-0.5 text-left text-xs text-subtle-foreground enabled:hover:text-foreground"
+          className="group flex h-6 w-full min-w-0 flex-1 items-center gap-2 overflow-hidden rounded-md text-left text-xs text-subtle-foreground enabled:hover:text-foreground"
         >
           {isCommand ? (
             <Icon
@@ -253,9 +253,11 @@ export function ToolCard({
             title={detail ? `${tool.title}: ${detail}` : tool.title}
             className="min-w-0 truncate"
           >
-            {tool.title.replace(/\s+/g, ' ')}
+            <span className="text-muted-foreground group-enabled:group-hover:text-foreground">
+              {tool.title.replace(/\s+/g, ' ')}
+            </span>
             {detail && (
-              <span className="ml-2 font-mono text-subtle-foreground">
+              <span className="ml-2 font-mono text-2xs text-subtle-foreground">
                 {detail}
               </span>
             )}
@@ -263,7 +265,7 @@ export function ToolCard({
           {!isCommand && <StatusGlyph status={tool.status} />}
           {hasBody && (
             <ChevronRight
-              className={`size-3.5 shrink-0 opacity-60 transition-transform group-hover:opacity-100 ${open ? 'rotate-90' : ''}`}
+              className={`size-3.5 shrink-0 opacity-50 transition-[rotate,opacity] duration-300 ease-(--ease-spring) group-hover:opacity-100 ${open ? 'rotate-90' : ''}`}
               aria-hidden
             />
           )}
@@ -271,7 +273,7 @@ export function ToolCard({
         {command && <CopyCommandButton text={command} />}
       </div>
       {open && hasBody && (
-        <div className="mt-1 mb-2 ml-1.5 grid gap-2 border-l pl-4">
+        <div className="mt-1 mb-2 ml-5 grid gap-2">
           {locations.length > 0 && (
             <ul className="font-mono text-xs text-muted-foreground">
               {locations.map((l, i) => (

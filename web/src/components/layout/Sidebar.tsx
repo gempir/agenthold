@@ -65,6 +65,13 @@ const SETTLED_PAGE = 50;
 /** localStorage key (agenthold.<key>) of the Settled section's fold. */
 export const SETTLED_OPEN_PREF = 'sidebar.settledOpen';
 
+/** The command palette's shortcut, as shown in the search field. */
+const SEARCH_KEYS = /mac|iphone|ipad/i.test(
+  globalThis.navigator?.platform ?? '',
+)
+  ? '⌘K'
+  : 'Ctrl K';
+
 type SidebarView = 'threads' | 'agents' | 'apps';
 
 /** Who may settle: whoever may send prompts to the agent. */
@@ -261,24 +268,24 @@ export function Sidebar() {
   return (
     <nav
       aria-label="Sidebar"
-      className="flex h-full w-full flex-col bg-sidebar text-sm"
+      className="flex h-full w-full flex-col bg-sidebar text-sm [--edge-color:var(--sidebar)] [--edge-size:0.5rem]"
     >
-      <div className="flex h-12 shrink-0 items-center gap-2 border-b border-divider px-3">
+      <div className="scroll-edge-t relative z-10 flex h-14 shrink-0 items-center gap-1 px-2.5">
         <Link
           to="/"
           aria-label="agenthold"
           title="agenthold"
           onClick={() => setView('threads')}
-          className="shrink-0 rounded-md focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+          className="pressable shrink-0 rounded-lg focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
         >
           <span
             aria-hidden
-            className="flex size-8 items-center justify-center rounded-md border border-border bg-card text-foreground"
+            className="flex size-8 items-center justify-center rounded-lg text-foreground hover:bg-hover"
           >
-            <Layers className="size-4" />
+            <Layers className="size-4.5" />
           </span>
         </Link>
-        <div className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md border border-transparent bg-hover px-2 text-muted-foreground transition-colors focus-within:border-input focus-within:bg-background hover:border-border">
+        <div className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-lg bg-hover px-2 text-muted-foreground transition-[background-color,box-shadow] focus-within:bg-selected focus-within:ring-3 focus-within:ring-ring/30 hover:bg-selected">
           <button
             type="button"
             aria-label="Open command palette"
@@ -293,8 +300,14 @@ export function Sidebar() {
             placeholder="Search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            className="min-w-0 flex-1 bg-transparent text-sm text-foreground placeholder:text-subtle-foreground focus:outline-none"
+            className="peer min-w-0 flex-1 bg-transparent text-sm text-foreground placeholder:text-subtle-foreground focus:outline-none"
           />
+          <kbd
+            aria-hidden
+            className="shrink-0 font-sans text-2xs text-subtle-foreground peer-focus:hidden max-md:hidden"
+          >
+            {SEARCH_KEYS}
+          </kbd>
         </div>
         <NewThreadLink />
       </div>
@@ -304,7 +317,7 @@ export function Sidebar() {
           <div className="min-h-0 flex-1 overflow-y-auto px-2 py-2">
             <ErrorText error={index.error ?? settle.error} />
             <ErrorText error={actionError} />
-            <ul aria-label="Threads" className="grid gap-0.5">
+            <ul aria-label="Threads" className="grid gap-px">
               {index.agents.map(({ agent }) =>
                 agent.role === 'owner' || agent.role === 'shared' ? (
                   <DraftRow key={agent.id} agent={agent} query={q} />
@@ -318,7 +331,7 @@ export function Sidebar() {
           </div>
 
           {(allSnoozed.length > 0 || index.settled.length > 0) && (
-            <div className="flex max-h-[55%] shrink-0 flex-col border-t border-divider px-2 py-1">
+            <div className="scroll-edge-b relative flex max-h-[55%] shrink-0 flex-col px-2 pb-1">
               {allSnoozed.length > 0 && (
                 <ThreadSection
                   label="Snoozed"
@@ -424,7 +437,7 @@ function DraftRow({ agent, query }: { agent: Agent; query: string }) {
         activeOptions={{ exact: true }}
         activeProps={{ className: 'bg-selected' }}
         title={`Draft · ${agent.name}`}
-        className="flex min-w-0 items-center gap-2 rounded-md px-2 py-1.5 hover:bg-hover"
+        className="flex min-w-0 items-center gap-2 rounded-lg px-2.5 py-1.5 hover:bg-hover"
       >
         <PenLine
           className="size-3.5 shrink-0 text-muted-foreground"
@@ -458,16 +471,14 @@ function ThreadSection({
         aria-expanded={open}
         aria-controls={listId}
         onClick={onToggle}
-        className="flex h-8 w-full shrink-0 cursor-pointer items-center gap-2 rounded-md px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-hover hover:text-foreground"
+        className="group flex h-7 w-full shrink-0 cursor-pointer items-center gap-1.5 rounded-lg px-2.5 text-2xs font-medium text-subtle-foreground transition-colors hover:bg-hover hover:text-foreground"
       >
-        <span className="flex-1 text-left">{label}</span>
-        <span className="text-2xs text-subtle-foreground tabular-nums">
-          {count}
-        </span>
+        <span>{label}</span>
+        <span className="font-normal tabular-nums opacity-80">{count}</span>
         <ChevronRight
           aria-hidden
           className={cn(
-            'size-3.5 text-subtle-foreground transition-transform',
+            'ml-auto size-3.5 transition-[rotate] duration-300 ease-(--ease-spring)',
             open && 'rotate-90',
           )}
         />
@@ -476,7 +487,7 @@ function ThreadSection({
         id={listId}
         aria-label={label + ' threads'}
         hidden={!open}
-        className="max-h-[40vh] space-y-0.5 overflow-y-auto pb-1"
+        className="max-h-[40vh] space-y-px overflow-y-auto pb-1"
       >
         {open && children}
       </ul>
@@ -502,12 +513,12 @@ function AgentsSidebarView({
   const shell = useShell();
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex h-10 shrink-0 items-center gap-1 border-b border-divider px-2.5">
+      <div className="flex h-8 shrink-0 items-center gap-1 px-2">
         <button
           type="button"
           onClick={onBack}
           aria-label="Back to threads"
-          className="flex cursor-pointer items-center gap-1 rounded-md px-1.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-hover hover:text-foreground"
+          className="pressable flex h-7 items-center gap-1 rounded-lg pr-2 pl-1 text-xs font-medium text-muted-foreground hover:bg-hover hover:text-foreground"
         >
           <ChevronLeft className="size-3.5" aria-hidden />
           <span>Agents</span>
@@ -517,14 +528,14 @@ function AgentsSidebarView({
           onClick={shell.openNewAgent}
           aria-label="New agent"
           title="New agent"
-          className="ml-auto flex size-7 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-hover hover:text-foreground"
+          className="pressable ml-auto flex size-7 items-center justify-center rounded-lg text-muted-foreground hover:bg-hover hover:text-foreground"
         >
           <Plus className="size-4" />
         </button>
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto px-2 py-2">
+      <div className="min-h-0 flex-1 overflow-y-auto px-2 py-1">
         <ErrorText error={error} />
-        <ul aria-label="Agents" className="grid grid-cols-1 gap-0.5">
+        <ul aria-label="Agents" className="grid grid-cols-1 gap-px">
           {loading && agents.length === 0 && <SkeletonRows n={3} />}
           {!loading && agents.length === 0 && (
             <li className="px-2.5 py-2 text-xs text-subtle-foreground">
@@ -548,17 +559,14 @@ function AgentsSidebarView({
                   params={{ agentId: agent.id }}
                   aria-current={current ? 'page' : undefined}
                   className={cn(
-                    'flex flex-col gap-0.5 rounded-md py-2 pr-8 pl-2.5 transition-colors hover:bg-hover',
+                    'flex flex-col rounded-lg py-1.5 pr-8 pl-2.5 transition-colors hover:bg-hover',
                     current && 'bg-selected',
                   )}
                 >
                   <span className="flex min-w-0 items-center gap-2">
                     <AgentStateDot state={agent.state} />
                     <span
-                      className={cn(
-                        'min-w-0 flex-1 truncate',
-                        current && 'font-medium',
-                      )}
+                      className={cn('min-w-0 flex-1 truncate', 'font-medium')}
                     >
                       {agent.name}
                     </span>
@@ -569,11 +577,11 @@ function AgentsSidebarView({
                       />
                     )}
                   </span>
-                  <span className="truncate pl-4 text-xs text-subtle-foreground">
+                  <span className="truncate pl-5 text-2xs text-subtle-foreground">
                     {agentMeta(agent)}
                   </span>
                   {move && (
-                    <span className="grid gap-1 pl-4">
+                    <span className="grid gap-1 pl-5">
                       <span className="truncate text-xs text-muted-foreground">
                         Moving to {move.toNodeName}
                         {move.state === 'copying' && ` · ${pct}%`}
@@ -651,12 +659,12 @@ function AppsSidebarView({
   };
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex h-10 shrink-0 items-center gap-1 border-b border-divider px-2.5">
+      <div className="flex h-8 shrink-0 items-center gap-1 px-2">
         <button
           type="button"
           onClick={onBack}
           aria-label="Back to threads"
-          className="flex cursor-pointer items-center gap-1 rounded-md px-1.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-hover hover:text-foreground"
+          className="pressable flex h-7 items-center gap-1 rounded-lg pr-2 pl-1 text-xs font-medium text-muted-foreground hover:bg-hover hover:text-foreground"
         >
           <ChevronLeft className="size-3.5" aria-hidden />
           <span>Apps</span>
@@ -667,12 +675,12 @@ function AppsSidebarView({
           onClick={promptNewApp}
           aria-label="New app"
           title="New app"
-          className="ml-auto flex size-7 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-hover hover:text-foreground disabled:opacity-50"
+          className="pressable ml-auto flex size-7 items-center justify-center rounded-lg text-muted-foreground hover:bg-hover hover:text-foreground disabled:opacity-50"
         >
           <Plus className="size-4" />
         </button>
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto px-2 py-2">
+      <div className="min-h-0 flex-1 overflow-y-auto px-2 py-1">
         <ErrorText error={apps.error ?? create.error} />
         <ul aria-label="Apps" className="grid grid-cols-1 gap-0.5">
           {apps.isPending && <SkeletonRows n={3} />}
@@ -691,7 +699,7 @@ function AppsSidebarView({
                 aria-current={params.appId === a.id ? 'page' : undefined}
                 title={a.url || a.name}
                 className={cn(
-                  'grid grid-cols-1 rounded-md px-2.5 py-1.5 transition-colors hover:bg-hover',
+                  'grid grid-cols-1 rounded-lg px-2.5 py-1.5 transition-colors hover:bg-hover',
                   params.appId === a.id && 'bg-selected',
                 )}
               >
@@ -702,7 +710,7 @@ function AppsSidebarView({
                   </span>
                 </span>
                 {a.url && (
-                  <span className="truncate pl-5 text-xs text-subtle-foreground">
+                  <span className="truncate pl-5 text-2xs text-subtle-foreground">
                     {a.url.replace(/^https?:\/\//, '').replace(/\/$/, '')}
                   </span>
                 )}
@@ -812,7 +820,7 @@ function ThreadCard({
   };
 
   const actionBtn =
-    'flex size-6 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-selected hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50';
+    'pressable flex size-6 items-center justify-center rounded-[7px] text-muted-foreground hover:bg-selected hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50';
 
   return (
     <div>
@@ -823,7 +831,7 @@ function ThreadCard({
           search={{ s: session.id }}
           aria-current={active ? 'page' : undefined}
           className={cn(
-            'grid grid-cols-1 gap-0.5 rounded-lg px-2.5 py-2 transition-colors hover:bg-hover',
+            'grid grid-cols-1 gap-0.5 rounded-lg px-2.5 py-1.5 transition-colors hover:bg-hover',
             active && 'bg-selected',
             menuOpen && 'bg-hover',
           )}
@@ -874,32 +882,27 @@ function ThreadCard({
               {status}
             </span>
           </span>
-          <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+          <span className="flex h-4 min-w-0 items-center gap-1.5 text-2xs text-subtle-foreground">
             <AgentBadge name={agent.name} />
-            <span className="min-w-0 truncate">
+            <span className="max-w-[45%] min-w-0 shrink-0 truncate text-muted-foreground">
               {[agent.name, by].filter(Boolean).join(' · ')}
             </span>
-            {session.origin && (
-              <Bot
-                className="size-3 shrink-0 text-subtle-foreground"
-                aria-hidden
-              />
-            )}
+            {session.origin && <Bot className="size-3 shrink-0" aria-hidden />}
             {agent.role === 'shared' && (
               <Users
-                className="size-3 shrink-0 text-subtle-foreground"
+                className="size-3 shrink-0"
                 aria-label={`shared by ${agent.owner.name}`}
               />
             )}
+            {hasGit(gitOf(session)) && <GitLine git={gitOf(session)!} />}
           </span>
-          {hasGit(gitOf(session)) && <GitLine git={gitOf(session)!} />}
         </Link>
 
         {canManage && (
           <div
             className={cn(
-              'absolute top-1.5 right-1.5 flex items-center gap-0.5 rounded-md border border-border bg-popover p-0.5 shadow-raised opacity-0 transition-opacity group-focus-within/thread:opacity-100 group-hover/thread:opacity-100 [@media(hover:none)]:opacity-100',
-              menuOpen && 'opacity-100',
+              'absolute top-1 right-1 flex items-center rounded-lg bg-popover p-px opacity-0 shadow-control transition-opacity duration-100 [@media(hover:none)]:bg-transparent [@media(hover:none)]:shadow-none group-focus-within/thread:opacity-100 group-hover/thread:opacity-100 [@media(hover:none)]:opacity-100',
+              menuOpen && 'z-10 opacity-100',
             )}
           >
             {onTogglePin && (
@@ -928,7 +931,7 @@ function ThreadCard({
                   aria-label="Wake"
                   title="Wake thread"
                   onClick={onWake}
-                  className="inline-flex h-6 cursor-pointer items-center gap-1 rounded-md px-1.5 text-2xs font-medium text-muted-foreground transition-colors hover:bg-selected hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                  className="pressable inline-flex h-6 items-center gap-1 rounded-[7px] px-1.5 text-2xs font-medium text-muted-foreground hover:bg-selected hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                 >
                   <Bell className="size-3" aria-hidden />
                   Wake
@@ -1049,7 +1052,7 @@ function ThreadCard({
                     disabled={settling}
                     aria-label={`Settle thread ${title}`}
                     title="Settle thread"
-                    className="inline-flex h-6 cursor-pointer items-center rounded-md px-1.5 text-2xs font-medium text-muted-foreground transition-colors hover:bg-selected hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50 [@media(hover:none)]:hidden"
+                    className="pressable inline-flex h-6 items-center rounded-[7px] px-1.5 text-2xs font-medium text-muted-foreground hover:bg-selected hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50 [@media(hover:none)]:hidden"
                   >
                     Settle
                   </button>
@@ -1063,7 +1066,7 @@ function ThreadCard({
       {subthreads && subthreads.length > 0 && (
         <ul
           aria-label={`Sub-threads of ${title}`}
-          className="mt-0.5 ml-3 grid grid-cols-1 gap-0.5 border-l border-divider pl-2"
+          className="relative mb-1 ml-4 grid grid-cols-1 pl-2.5 before:absolute before:inset-y-1 before:left-0 before:w-px before:bg-border"
         >
           {subthreads.map(({ session: sub, agent: subAgent }) => {
             const subActive = activeSessionId === sub.id;
@@ -1078,7 +1081,7 @@ function ThreadCard({
                   aria-current={subActive ? 'page' : undefined}
                   title={subTitle}
                   className={cn(
-                    'flex h-7 items-center gap-1.5 rounded-md px-2 text-xs text-muted-foreground transition-colors hover:bg-hover hover:text-foreground',
+                    'flex h-6.5 items-center gap-1.5 rounded-lg pr-2.5 pl-2 text-xs text-muted-foreground transition-colors hover:bg-hover hover:text-foreground',
                     subActive && 'bg-selected text-foreground',
                   )}
                 >
@@ -1144,7 +1147,7 @@ function SettledRow({
           .filter(Boolean)
           .join(' · ')}
         className={cn(
-          'flex h-8 items-center gap-2 rounded-md px-2 transition-colors hover:bg-hover',
+          'flex h-7 items-center gap-2 rounded-lg px-2.5 transition-colors hover:bg-hover',
           active && 'bg-selected',
         )}
       >
@@ -1184,7 +1187,7 @@ function SettledRow({
           onClick={onUnsettle}
           aria-label={`Unsettle thread ${title}`}
           title="Unsettle thread"
-          className="absolute top-1 right-1 flex size-6 cursor-pointer items-center justify-center rounded-md text-muted-foreground opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 hover:bg-selected hover:text-foreground focus-visible:opacity-100 [@media(hover:none)]:opacity-100"
+          className="absolute top-0.5 right-1 flex size-6 cursor-pointer items-center justify-center rounded-lg text-muted-foreground opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 hover:bg-selected hover:text-foreground focus-visible:opacity-100 [@media(hover:none)]:opacity-100"
         >
           <Undo2 className="size-3.5" />
         </button>
@@ -1202,29 +1205,42 @@ const gitOf = (s: ChatEntry['session']): SessionGit | undefined =>
   s.git ??
   (s.project && { project: s.project.name, branch: s.project.branch ?? '' });
 
-/** The project and branch a thread is on, one compact truncating line. */
+/** The project and branch a thread is on, sharing the agent's line. */
 function GitLine({ git }: { git: SessionGit }) {
   return (
     <span
       data-testid="chat-git"
       title={[git.project, git.branch].filter(Boolean).join(' · ')}
-      className="mt-0.5 flex min-w-0 items-center gap-2 truncate text-2xs text-subtle-foreground"
+      className="flex min-w-0 flex-1 items-center gap-1.5"
     >
       {git.project && (
-        <span className="flex max-w-[50%] min-w-0 items-center gap-1">
-          <FolderGit2 className="size-3 shrink-0" aria-hidden />
+        <span
+          className={cn(
+            'flex min-w-0 items-center gap-1',
+            git.branch && 'max-w-[60%] shrink-0',
+          )}
+        >
+          <FolderGit2 className="size-3 shrink-0 opacity-80" aria-hidden />
           <span className="truncate">{git.project}</span>
         </span>
       )}
       {git.branch && (
-        <span className="flex min-w-0 items-center gap-1 font-mono">
-          <GitBranch className="size-3 shrink-0" aria-hidden />
-          <span className="truncate">{git.branch}</span>
+        <span className="flex min-w-0 items-center gap-1">
+          <GitBranch className="size-3 shrink-0 opacity-80" aria-hidden />
+          <span className="truncate font-mono text-[10px] leading-4">
+            {shortBranch(git)}
+          </span>
         </span>
       )}
     </span>
   );
 }
+
+/** A thread's own branch is "<project>/<id>": next to the project, the id says it. */
+export const shortBranch = (git: SessionGit) =>
+  git.project && git.branch.startsWith(`${git.project}/`)
+    ? git.branch.slice(git.project.length + 1)
+    : git.branch;
 
 function SkeletonRows({ n, tall }: { n: number; tall?: boolean }) {
   return (
@@ -1234,7 +1250,7 @@ function SkeletonRows({ n, tall }: { n: number; tall?: boolean }) {
           key={i}
           aria-hidden
           className={cn(
-            'mx-2 my-1 animate-pulse rounded-md bg-muted',
+            'mx-2 my-1 animate-pulse rounded-lg bg-hover',
             tall ? 'h-9' : 'h-6',
           )}
         />
@@ -1267,7 +1283,7 @@ function Footer({
 
   const iconNavCls = (active: boolean) =>
     cn(
-      'flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+      'pressable flex size-8 shrink-0 items-center justify-center rounded-lg focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
       active
         ? 'bg-selected text-foreground'
         : 'text-muted-foreground hover:bg-hover hover:text-foreground',
@@ -1275,14 +1291,14 @@ function Footer({
 
   const countNavCls = (active: boolean) =>
     cn(
-      'flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-2 text-xs font-medium transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+      'pressable flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2 text-xs font-medium focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
       active
         ? 'bg-selected text-foreground'
         : 'text-muted-foreground hover:bg-hover hover:text-foreground',
     );
 
   return (
-    <div className="@container shrink-0 border-t border-divider px-2.5 py-2">
+    <div className="@container relative z-10 shrink-0 px-2 pt-1 pb-2">
       <div className="flex items-center gap-1">
         <Menu
           side="top"
@@ -1404,16 +1420,7 @@ function Footer({
             className={countNavCls(view === 'agents')}
           >
             <Bot className="size-4 shrink-0" aria-hidden />
-            <span
-              className={cn(
-                'rounded-sm px-1.5 py-0.5 text-2xs leading-none tabular-nums',
-                view === 'agents'
-                  ? 'bg-background text-foreground'
-                  : 'bg-muted text-muted-foreground',
-              )}
-            >
-              {agentsCount}
-            </span>
+            <span className="text-2xs tabular-nums">{agentsCount}</span>
           </button>
 
           {appsCount > 0 && (
@@ -1426,16 +1433,7 @@ function Footer({
               className={countNavCls(view === 'apps')}
             >
               <AppWindow className="size-4 shrink-0" aria-hidden />
-              <span
-                className={cn(
-                  'rounded-sm px-1.5 py-0.5 text-2xs leading-none tabular-nums',
-                  view === 'apps'
-                    ? 'bg-background text-foreground'
-                    : 'bg-muted text-muted-foreground',
-                )}
-              >
-                {appsCount}
-              </span>
+              <span className="text-2xs tabular-nums">{appsCount}</span>
             </button>
           )}
         </div>
@@ -1452,7 +1450,7 @@ function NewThreadLink() {
       aria-label="New thread"
       aria-keyshortcuts="Alt+N"
       title="New thread (Option + N)"
-      className="inline-flex size-8 shrink-0 items-center justify-center rounded-md border border-border bg-card text-muted-foreground transition-colors hover:border-border-strong hover:bg-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+      className="pressable inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
     >
       <SquarePen className="size-4" />
     </Link>

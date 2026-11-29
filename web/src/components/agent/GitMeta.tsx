@@ -137,7 +137,7 @@ export function SessionGitLine({
   return (
     <div
       data-testid="session-git"
-      className="flex min-w-0 items-center gap-1 px-3 text-xs text-muted-foreground/80"
+      className="flex min-w-0 items-center gap-1 px-3 text-2xs text-subtle-foreground"
     >
       {proj ? (
         <Link
@@ -237,16 +237,16 @@ export function DraftProjectPicker({
         title={name}
         onClick={() => pickProject(id)}
         className={cn(
-          'inline-flex min-h-11 shrink-0 items-center gap-2 rounded-xl border px-4 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+          'pressable inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
           selected
-            ? 'border-primary/50 bg-primary/10 text-foreground'
-            : 'border-border bg-card text-muted-foreground hover:bg-accent hover:text-foreground',
+            ? 'bg-selected text-foreground'
+            : 'text-muted-foreground hover:bg-hover hover:text-foreground',
         )}
       >
         {id ? (
-          <FolderKanban className="size-4 shrink-0" aria-hidden />
+          <FolderKanban className="size-3.5 shrink-0" aria-hidden />
         ) : (
-          <FolderGit2 className="size-4 shrink-0" aria-hidden />
+          <FolderGit2 className="size-3.5 shrink-0" aria-hidden />
         )}
         <span className="max-w-52 truncate">{name}</span>
       </button>
@@ -254,18 +254,18 @@ export function DraftProjectPicker({
   };
 
   return (
-    <div className="mb-3 min-w-0 space-y-2">
+    <div className="mb-2 min-w-0 space-y-1.5">
       <div className="flex min-w-0 items-center gap-2">
         <div
           role="group"
           aria-label="Project"
-          className="-ml-1 flex min-w-0 flex-1 gap-2 overflow-x-auto p-1"
+          className="flex min-w-0 flex-1 gap-0.5 overflow-x-auto py-0.5 [scrollbar-width:none]"
         >
           {option('', 'No project')}
           {list.map((p) => option(p.id, p.name))}
           {draft.cwd && (
-            <span className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-xl border border-primary/50 bg-primary/10 px-4 text-sm font-medium">
-              <FolderGit2 className="size-4 shrink-0" aria-hidden />
+            <span className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg bg-selected px-2.5 text-xs font-medium">
+              <FolderGit2 className="size-3.5 shrink-0" aria-hidden />
               <span title={`~/${draft.cwd}`}>{basename(draft.cwd)}</span>
             </span>
           )}
@@ -274,7 +274,7 @@ export function DraftProjectPicker({
           to="/settings/projects"
           aria-label="Manage projects"
           title="Manage projects"
-          className="grid size-9 shrink-0 place-items-center rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+          className="pressable grid size-8 shrink-0 place-items-center rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
         >
           <Settings className="size-4" aria-hidden />
         </Link>

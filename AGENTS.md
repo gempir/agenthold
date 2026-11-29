@@ -45,3 +45,12 @@ cannot:
   after changing `scripts/deploy`, install them on the host (`pull.sh`, units) and in the container
   (`build-local.sh`, build units) by hand.
 - KVM experiments on korriban: in the container, under `flock /tmp/agenthold-kvm.lock` (the builder's KVM lock).
+
+# UI work
+
+`cd web && bun run dev:mock` runs the UI on a mock backend (`web/mock`: no VM, server or login), and
+`bun run shot <path>` saves screenshots of it in both themes; check both, and a phone (`--size 390x844`). Add
+fixtures there when a new feature needs data. The look is defined in `web/src/index.css`: a graphite window
+(`sidebar`) with one content sheet (`background`) on it, depth from lightness and shadow rather than borders
+(`shadow-*`, `material` for anything floating), scroll edges instead of divider lines (`scroll-edge-t/b`), and
+spring motion (`pressable`, `materialize`, `--ease-spring`) that respects reduced motion.

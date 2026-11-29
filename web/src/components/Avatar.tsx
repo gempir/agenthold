@@ -20,7 +20,7 @@ export function Avatar({
   return (
     <span
       aria-hidden
-      className={`${dim} flex shrink-0 items-center justify-center rounded-full bg-muted text-xs font-medium`}
+      className={`${dim} flex shrink-0 items-center justify-center rounded-full bg-selected text-xs font-medium`}
     >
       {name.slice(0, 1).toUpperCase()}
     </span>

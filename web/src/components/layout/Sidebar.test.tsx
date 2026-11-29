@@ -201,7 +201,9 @@ it('settles and unsettles from the thread view header', async () => {
   ).toHaveAttribute('title', 'Unsettle thread');
   // The title in the header says it is settled.
   const crumb = screen.getByText('Fix the build', { ignore: 'nav *' });
-  expect(crumb.parentElement).toHaveTextContent('Fix the buildSettled');
+  expect(crumb.closest('button')?.parentElement).toHaveTextContent(
+    'Fix the buildSettled',
+  );
 });
 
 it('makes initials from agent names', () => {

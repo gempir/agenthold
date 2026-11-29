@@ -576,7 +576,7 @@ func TestProbeRemembersEveryModelItTried(t *testing.T) {
 }
 
 func TestProbeOnlyForAdaptersThatAllowIt(t *testing.T) {
-	t.Parallel()
+	// This test temporarily changes the shared adapter.
 	e := newEnv(t)
 	e.ok("hello")
 	e.m.mu.Lock()

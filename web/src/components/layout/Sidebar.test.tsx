@@ -1,5 +1,5 @@
 import { stubGlobal } from '@/test-setup';
-import { waitFor, screen, within } from '@testing-library/react';
+import { fireEvent, waitFor, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, it } from 'bun:test';
 import type { Agent, Session } from '@/api/queries';
@@ -131,6 +131,34 @@ it('shows an unsent new chat in the sidebar and reopens its composer', async () 
   expect(reopened).toHaveValue('   Finish the write-up');
   await userEvent.clear(reopened);
   expect(within(threads).queryByRole('link', { name: /Draft/ })).toBeNull();
+});
+
+it('lists an image-only draft and restores the image after switching chats', async () => {
+  const { calls } = setup([session()]);
+  renderApp('/new');
+  const threads = await screen.findByRole('list', { name: 'Threads' });
+  const picker = await screen.findByLabelText('Choose files to attach');
+  fireEvent.change(picker, {
+    target: {
+      files: [new File(['image'], 'draft.png', { type: 'image/png' })],
+    },
+  });
+  const draft = await within(threads).findByRole('link', {
+    name: 'draft.png Draft',
+  });
+
+  await userEvent.click(
+    within(threads).getByRole('link', { name: /Fix the build/ }),
+  );
+  await waitFor(() => expect(screen.queryByAltText('draft.png')).toBeNull());
+  await userEvent.click(draft);
+  expect(await screen.findByAltText('draft.png')).toBeVisible();
+  expect(calls.some((call) => call.key.startsWith('POST '))).toBe(false);
+
+  await userEvent.click(screen.getByLabelText('Remove draft.png'));
+  expect(
+    within(threads).queryByRole('link', { name: 'draft.png Draft' }),
+  ).toBeNull();
 });
 
 it('shows active threads as cards and settles one from its hover button', async () => {

@@ -54,6 +54,7 @@ import { UndoToast, type UndoAction } from '@/components/layout/UndoToast';
 import { useSettle } from '@/hooks/useSettle';
 import { getTheme, setTheme, type Theme } from '@/lib/theme';
 import { agentDraftKey, useDraft, useHasDraft } from '@/lib/drafts';
+import { useDraftImages } from '@/lib/attachments';
 import { relTime, useNow } from '@/lib/time';
 import { cn } from '@/lib/utils';
 
@@ -401,8 +402,10 @@ export function Sidebar() {
 }
 
 function DraftRow({ agent, query }: { agent: Agent; query: string }) {
-  const [text] = useDraft(agentDraftKey(agent.id));
-  const preview = text.trim().replace(/\s+/g, ' ');
+  const draftKey = agentDraftKey(agent.id);
+  const [text] = useDraft(draftKey);
+  const images = useDraftImages(draftKey);
+  const preview = text.trim().replace(/\s+/g, ' ') || images[0]?.name;
   if (
     !preview ||
     ![preview, agent.name, 'Draft'].some((value) =>

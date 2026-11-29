@@ -4,10 +4,15 @@
 package fake
 
 import (
+	"archive/tar"
 	"context"
+	"errors"
 	"fmt"
+	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 
 	"github.com/gempir/agenthold/internal/sandbox"
@@ -43,6 +48,9 @@ type Driver struct {
 	// OnClone is called while a clone copies, before it is registered. It may
 	// block (to hold a clone in flight) and fail the clone.
 	OnClone func(ctx context.Context, src sandbox.ID) error
+	// OnExport is called before every read of a home export. It may block
+	// (to hold a move in flight) and fail the export.
+	OnExport func(ctx context.Context, src sandbox.ID) error
 	// browser is the headless browser of the in-process sandboxd (see SetBrowser).
 	browser sandboxd.BrowserDriver
 }
@@ -275,4 +283,184 @@ func (d *Driver) Clone(ctx context.Context, src sandbox.ID, spec sandbox.Spec) (
 	}
 	d.sandboxes[id] = &Sandbox{Spec: spec, State: sandbox.StateCreated, HomeDir: home, ClonedFrom: src}
 	return id, nil
+}
+
+var (
+	_ sandbox.HomeMover     = (*Driver)(nil)
+	_ sandbox.DiskAccounter = (*Driver)(nil)
+)
+
+// ExportHome implements sandbox.HomeMover: the stream is a tar of the home
+// directory. OnExport, if set, runs before each chunk is sent.
+func (d *Driver) ExportHome(ctx context.Context, id sandbox.ID) (sandbox.HomeExport, io.ReadCloser, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if err := d.fail("export"); err != nil {
+		return sandbox.HomeExport{}, nil, err
+	}
+	sb, ok := d.sandboxes[id]
+	if !ok {
+		return sandbox.HomeExport{}, nil, sandbox.ErrNotFound
+	}
+	if sb.State == sandbox.StateRunning {
+		return sandbox.HomeExport{}, nil, fmt.Errorf("%w: %s", sandbox.ErrRunning, id)
+	}
+	size, err := dirSize(sb.HomeDir)
+	if err != nil {
+		return sandbox.HomeExport{}, nil, err
+	}
+	pr, pw := io.Pipe()
+	go func() {
+		tw := tar.NewWriter(pw)
+		err := tw.AddFS(os.DirFS(sb.HomeDir))
+		pw.CloseWithError(errors.Join(err, tw.Close()))
+	}()
+	hook := d.OnExport
+	var r io.Reader = pr
+	if hook != nil {
+		r = &hookReader{r: pr, hook: func() error { return hook(ctx, id) }}
+	}
+	return sandbox.HomeExport{Size: size, DataBytes: size}, readCloser{r, pr}, nil
+}
+
+// ImportHome implements sandbox.HomeMover.
+func (d *Driver) ImportHome(ctx context.Context, spec sandbox.Spec, _ sandbox.HomeExport, r io.Reader, progress func(int64)) (sandbox.ID, error) {
+	d.mu.Lock()
+	err := d.fail("import")
+	d.mu.Unlock()
+	if err != nil {
+		return "", err
+	}
+	id := sandbox.ID("fake-" + spec.AgentID)
+	if err := d.Destroy(ctx, id, sandbox.DestroyOpts{}); err != nil {
+		return "", err
+	}
+	root := filepath.Join(d.dir, spec.AgentID)
+	home := filepath.Join(root, "home")
+	if err := os.RemoveAll(root); err != nil {
+		return "", err
+	}
+	if err := untar(ctx, r, home, progress); err != nil {
+		_ = os.RemoveAll(root)
+		return "", err
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.sandboxes[id] = &Sandbox{Spec: spec, State: sandbox.StateCreated, HomeDir: home}
+	return id, nil
+}
+
+// AllocatedDiskBytes implements sandbox.DiskAccounter.
+func (d *Driver) AllocatedDiskBytes(ctx context.Context) (uint64, error) {
+	per, err := d.SandboxDiskBytes(ctx)
+	var total uint64
+	for _, n := range per {
+		total += n
+	}
+	return total, err
+}
+
+// SandboxDiskBytes implements sandbox.DiskAccounter: the size of each home's files.
+func (d *Driver) SandboxDiskBytes(ctx context.Context) (map[sandbox.ID]uint64, error) {
+	d.mu.Lock()
+	homes := map[sandbox.ID]string{}
+	for id, sb := range d.sandboxes {
+		homes[id] = sb.HomeDir
+	}
+	d.mu.Unlock()
+	out := map[sandbox.ID]uint64{}
+	for id, home := range homes {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		n, err := dirSize(home)
+		if err != nil {
+			continue
+		}
+		out[id] = uint64(n)
+	}
+	return out, nil
+}
+
+func dirSize(dir string) (int64, error) {
+	var n int64
+	err := filepath.WalkDir(dir, func(_ string, e fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if e.Type().IsRegular() {
+			info, err := e.Info()
+			if err != nil {
+				return err
+			}
+			n += info.Size()
+		}
+		return nil
+	})
+	return n, err
+}
+
+func untar(ctx context.Context, r io.Reader, dir string, progress func(int64)) error {
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	tr := tar.NewReader(r)
+	var done int64
+	for {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		h, err := tr.Next()
+		if errors.Is(err, io.EOF) {
+			return nil
+		} else if err != nil {
+			return err
+		}
+		path := filepath.Join(dir, filepath.FromSlash(h.Name))
+		if !strings.HasPrefix(path, dir+string(filepath.Separator)) {
+			return fmt.Errorf("tar entry %q escapes the home", h.Name)
+		}
+		switch h.Typeflag {
+		case tar.TypeDir:
+			if err := os.MkdirAll(path, 0o755); err != nil {
+				return err
+			}
+		case tar.TypeReg:
+			if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+				return err
+			}
+			f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
+			if err != nil {
+				return err
+			}
+			n, err := io.Copy(f, tr)
+			err = errors.Join(err, f.Close())
+			if err != nil {
+				return err
+			}
+			done += n
+			if progress != nil {
+				progress(done)
+			}
+		}
+	}
+}
+
+type readCloser struct {
+	io.Reader
+	c io.Closer
+}
+
+func (r readCloser) Close() error { return r.c.Close() }
+
+type hookReader struct {
+	r    io.Reader
+	hook func() error
+}
+
+func (h *hookReader) Read(p []byte) (int, error) {
+	if err := h.hook(); err != nil {
+		return 0, err
+	}
+	return h.r.Read(p)
 }

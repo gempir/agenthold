@@ -59,6 +59,11 @@ UPDATE sandboxes SET state = $1, error = $2, state_changed_at = $3 WHERE agent_i
 -- name: SetSandboxBuilt :exec
 UPDATE sandboxes SET driver_id = $1, applied_spec = $2 WHERE agent_id = $3;
 
+-- name: SetSandboxPlacement :exec
+-- A move to another node: the sandbox there is new, its network is assigned at boot.
+UPDATE sandboxes SET node_id = $1, driver = $2, driver_id = $3, applied_spec = $4, subnet = '', boot_token_hash = ''
+WHERE agent_id = $5;
+
 -- name: SetBootToken :exec
 UPDATE sandboxes SET boot_token_hash = $1 WHERE agent_id = $2;
 

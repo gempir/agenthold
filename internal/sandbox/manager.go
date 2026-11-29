@@ -141,6 +141,8 @@ type Manager struct {
 	listeners []func(agentID string, phase Phase)
 	pending   map[string]bool // "op/agent" -> queued or running (backgroundOnce)
 	busy      func(agentID string) bool
+
+	moves moveTable
 }
 
 // SetBusy sets how the manager asks whether an agent is working on a prompt.
@@ -716,6 +718,9 @@ func (m *Manager) Reachable(ctx context.Context, agentID string) error {
 
 // Start wakes a sleeping sandbox (or retries one in error).
 func (m *Manager) Start(ctx context.Context, agentID string) error {
+	if m.Moving(agentID) {
+		return ErrMoving
+	}
 	sb, err := m.store.GetSandbox(ctx, agentID)
 	if err != nil {
 		return notFound(err)
@@ -756,6 +761,9 @@ func (m *Manager) Start(ctx context.Context, agentID string) error {
 
 // Stop puts a sandbox to sleep; its disk is kept.
 func (m *Manager) Stop(ctx context.Context, agentID string) error {
+	if m.Moving(agentID) {
+		return ErrMoving
+	}
 	if err := m.Reachable(ctx, agentID); err != nil {
 		return err
 	}
@@ -780,6 +788,9 @@ func (m *Manager) Stop(ctx context.Context, agentID string) error {
 // Rebuild recreates the sandbox from the agent's current settings, keeping the
 // home volume. A running sandbox is started again afterwards.
 func (m *Manager) Rebuild(ctx context.Context, agentID string) error {
+	if m.Moving(agentID) {
+		return ErrMoving
+	}
 	sb, err := m.store.GetSandbox(ctx, agentID)
 	if err != nil {
 		return notFound(err)
@@ -920,6 +931,9 @@ func (m *Manager) reconcile(ctx context.Context, sbs []db.Sandbox) error {
 		}
 		if held[sb.AgentID] {
 			continue // the clone job started below releases its source
+		}
+		if m.Moving(sb.AgentID) {
+			continue // the move job resolves its hold
 		}
 		phase := Phase(sb.State)
 		// The intent to boot again belongs to one stopped-for-clone episode:

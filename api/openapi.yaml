@@ -654,6 +654,60 @@ paths:
         "409": { $ref: "#/components/responses/Error" }
         "503": { $ref: "#/components/responses/Error" }
 
+  /agents/{agentId}/move:
+    parameters:
+      - $ref: "#/components/parameters/AgentId"
+    get:
+      operationId: getAgentMove
+      tags: [agents]
+      description: |
+        The progress of the machine's move to another node: the move in progress, or the latest one that
+        finished since the server started (404 when there is none). Admins only.
+      responses:
+        "200":
+          description: The move.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AgentMove" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+    post:
+      operationId: moveAgent
+      tags: [agents]
+      description: |
+        Move the machine to another node. Its home disk is copied to the node (through the controller) and
+        its system disk is provisioned anew there from the node's base image and the machine's image, as a
+        system reset does: changes outside the home are not kept. A running machine is stopped for the copy
+        and started again on its new node (409 while it works on a prompt); a sleeping one stays asleep. The
+        machine stays on its node when the move fails or is cancelled. Admins only. 400 if the node does not
+        exist; 409 if it is the machine's node, offline, has too little memory or no build of the machine's
+        image for its architecture, or the machine is busy.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/MoveAgentInput" }
+      responses:
+        "202":
+          description: The move has begun; follow it with GET.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AgentMove" }
+        "400": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
+    delete:
+      operationId: cancelAgentMove
+      tags: [agents]
+      description: Cancel the move in progress; the machine stays on its node. 409 once the move is finishing. Admins only.
+      responses:
+        "204": { description: Cancelled. }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+
   /apps:
     get:
       operationId: listApps
@@ -5491,6 +5545,12 @@ components:
         owner: { $ref: "#/components/schemas/User" }
         nodeId: { type: string, description: Assigned node ID; absent before placement. }
         nodeName: { type: string, description: Assigned node name when known. }
+        nodeArch: { type: string, description: CPU architecture of the assigned node when known. }
+        diskBytes:
+          type: integer
+          format: int64
+          description: Disk the machine's files occupy on its node (allocated, not nominal size), when the node reports it.
+        move: { $ref: "#/components/schemas/AgentMove" }
         imageId: { type: string, description: "Custom image ID, or empty string for the built-in agenthold Base image." }
         imageName: { type: string, description: "Display name of the machine's image." }
         imageRevision: { type: integer, format: int64, description: "Pinned custom image revision (0 for built-in base)." }
@@ -5570,8 +5630,42 @@ components:
           description: >-
             Place the agent on this node (an `id` from `GET /nodes`). Omit it for automatic placement.
             Admins only (403 otherwise). 400 if the node does not exist; 409 if it is offline, cannot
-            report its capacity or has less available memory than `memoryMb`. The agent stays on the
-            node for its whole life.
+            report its capacity or has less available memory than `memoryMb`. Admins can move it to
+            another node later (`POST /agents/{agentId}/move`).
+
+    MoveAgentInput:
+      type: object
+      required: [nodeId]
+      properties:
+        nodeId: { type: string, description: The node to move the machine to (an `id` from `GET /nodes`). }
+
+    AgentMove:
+      type: object
+      required: [id, agentId, fromNodeId, fromNodeName, toNodeId, toNodeName, state, doneBytes, totalBytes, wasRunning, startedAt]
+      properties:
+        id: { type: string }
+        agentId: { type: string }
+        fromNodeId: { type: string }
+        fromNodeName: { type: string }
+        toNodeId: { type: string }
+        toNodeName: { type: string }
+        state:
+          type: string
+          enum: [stopping, preparing, copying, finishing, done, failed, canceled]
+          description: >-
+            stopping: the machine is stopped. preparing: its image is delivered to the new node. copying: the
+            home disk is copied. finishing: the new placement is recorded and the old copy removed. The others are final.
+        doneBytes: { type: integer, format: int64, description: Home disk data copied so far. }
+        totalBytes:
+          type: integer
+          format: int64
+          description: About how much data the copy carries (the home disk's allocated space; 0 until the copy begins).
+        bytesPerSecond: { type: number, description: Average copy rate since the copy began. }
+        error: { type: string, description: Why the move failed. }
+        warning: { type: string, description: A problem of a move that succeeded (for example the old copy was not removed). }
+        wasRunning: { type: boolean, description: The machine was running and is started again afterwards. }
+        startedAt: { type: string, format: date-time }
+        finishedAt: { type: string, format: date-time }
 
     CloneInput:
       type: object

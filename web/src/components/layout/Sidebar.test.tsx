@@ -1,58 +1,58 @@
-import { stubGlobal } from "@/test-setup";
-import { waitFor, screen, within } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
-import { beforeEach, expect, it } from "bun:test";
-import type { Agent, Session } from "@/api/queries";
-import { initials } from "@/components/AgentBadge";
-import { SETTLED_OPEN_PREF } from "@/components/layout/Sidebar";
-import { mockApi, renderApp } from "@/test-utils";
+import { stubGlobal } from '@/test-setup';
+import { waitFor, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { beforeEach, expect, it } from 'bun:test';
+import type { Agent, Session } from '@/api/queries';
+import { initials } from '@/components/AgentBadge';
+import { SETTLED_OPEN_PREF } from '@/components/layout/Sidebar';
+import { mockApi, renderApp } from '@/test-utils';
 
 const me = {
-  user: { id: "u1", email: "a@x.io", name: "Alice", avatarUrl: "" },
+  user: { id: 'u1', email: 'a@x.io', name: 'Alice', avatarUrl: '' },
 };
 const agent = (over: Partial<Agent> = {}): Agent => ({
-  id: "a1",
-  name: "web-dev",
+  id: 'a1',
+  name: 'web-dev',
   owner: me.user,
-  harness: "claude-code",
-  harnesses: ["claude-code"],
-  model: "",
+  harness: 'claude-code',
+  harnesses: ['claude-code'],
+  model: '',
   modelOptions: {},
-  permissionPolicy: "ask",
+  permissionPolicy: 'ask',
   executorEnabled: true,
-  executorApprovalMode: "model",
+  executorApprovalMode: 'model',
   credentialsInSandbox: false,
-  login: { source: "sandbox", connected: false, mine: false },
+  login: { source: 'sandbox', connected: false, mine: false },
   cpus: 2,
   memoryMb: 2048,
   idleMinutes: 15,
-  state: "running",
-  stateError: "",
-  stateChangedAt: "2030-01-01T00:00:00Z",
+  state: 'running',
+  stateError: '',
+  stateChangedAt: '2030-01-01T00:00:00Z',
   needsRebuild: false,
   isTemplate: false,
-  role: "owner",
-  createdAt: "2030-01-01T00:00:00Z",
-  updatedAt: "2030-01-01T00:00:00Z",
+  role: 'owner',
+  createdAt: '2030-01-01T00:00:00Z',
+  updatedAt: '2030-01-01T00:00:00Z',
   ...over,
 });
 const session = (over: Partial<Session> = {}): Session => ({
-  id: "s1",
-  agentId: "a1",
-  title: "Fix the build",
+  id: 's1',
+  agentId: 'a1',
+  title: 'Fix the build',
   running: false,
   createdBy: me.user,
-  createdAt: "2030-01-01T00:00:00Z",
-  updatedAt: "2030-01-01T00:00:00Z",
+  createdAt: '2030-01-01T00:00:00Z',
+  updatedAt: '2030-01-01T00:00:00Z',
   ...over,
 });
 const settled = (i: number) =>
   session({
     id: `old${i}`,
     title: `Old thread ${i}`,
-    updatedAt: `2029-12-${String(30 - i).padStart(2, "0")}T00:00:00Z`,
-    settledAt: "2030-01-01T00:00:00Z",
-    settledBy: "auto",
+    updatedAt: `2029-12-${String(30 - i).padStart(2, '0')}T00:00:00Z`,
+    settledAt: '2030-01-01T00:00:00Z',
+    settledBy: 'auto',
   });
 
 class FakeSocket {
@@ -65,7 +65,7 @@ class FakeSocket {
 
 beforeEach(() => {
   localStorage.clear();
-  stubGlobal("WebSocket", FakeSocket);
+  stubGlobal('WebSocket', FakeSocket);
 });
 
 function setup(sessions: Session[]) {
@@ -75,360 +75,399 @@ function setup(sessions: Session[]) {
     return list.find((s) => s.id === id);
   };
   const { calls } = mockApi({
-    "GET /me": me,
-    "GET /harnesses": [],
-    "GET /apps": [],
-    "GET /agents": [agent()],
-    "GET /agents/a1": agent(),
-    "GET /agents/a1/sessions": () => ({ body: list }),
-    "POST /sessions/s1/pin": () => ({
-      body: replace("s1", { pinnedAt: "2030-01-01T00:00:00Z" }),
+    'GET /me': me,
+    'GET /harnesses': [],
+    'GET /apps': [],
+    'GET /agents': [agent()],
+    'GET /agents/a1': agent(),
+    'GET /agents/a1/sessions': () => ({ body: list }),
+    'POST /sessions/s1/pin': () => ({
+      body: replace('s1', { pinnedAt: '2030-01-01T00:00:00Z' }),
     }),
-    "POST /sessions/s1/unpin": () => ({
-      body: replace("s1", { pinnedAt: undefined }),
+    'POST /sessions/s1/unpin': () => ({
+      body: replace('s1', { pinnedAt: undefined }),
     }),
-    "POST /sessions/s1/snooze": () => ({
-      body: replace("s1", { snoozed: true }),
+    'POST /sessions/s1/snooze': () => ({
+      body: replace('s1', { snoozed: true }),
     }),
-    "POST /sessions/s1/unsnooze": () => ({
-      body: replace("s1", { snoozed: false }),
+    'POST /sessions/s1/unsnooze': () => ({
+      body: replace('s1', { snoozed: false }),
     }),
-    "POST /sessions/s1/settle": () => ({
-      body: replace("s1", {
-        settledAt: "2030-01-02T00:00:00Z",
-        settledBy: "user",
+    'POST /sessions/s1/settle': () => ({
+      body: replace('s1', {
+        settledAt: '2030-01-02T00:00:00Z',
+        settledBy: 'user',
       }),
     }),
-    "POST /sessions/old0/unsettle": () => ({
-      body: replace("old0", { settledAt: undefined, settledBy: undefined }),
+    'POST /sessions/old0/unsettle': () => ({
+      body: replace('old0', { settledAt: undefined, settledBy: undefined }),
     }),
   });
   return { calls };
 }
 
-it("shows active threads as cards and settles one from its hover button", async () => {
+it('shows active threads as cards and settles one from its hover button', async () => {
   const { calls } = setup([session(), settled(0)]);
-  renderApp("/settings/threads");
-  const threads = await screen.findByRole("list", { name: "Threads" });
-  const card = (await within(threads).findByText("Fix the build")).closest(
-    "li",
+  renderApp('/settings/threads');
+  const threads = await screen.findByRole('list', { name: 'Threads' });
+  const card = (await within(threads).findByText('Fix the build')).closest(
+    'li',
   )!;
-  expect(within(card).getByText("web-dev")).toBeVisible();
-  expect(within(card).getByText("WD")).toBeInTheDocument();
-  const settle = within(card).getByRole("button", {
-    name: "Settle thread Fix the build",
+  expect(within(card).getByText('web-dev')).toBeVisible();
+  expect(within(card).getByText('WD')).toBeInTheDocument();
+  const settle = within(card).getByRole('button', {
+    name: 'Settle thread Fix the build',
   });
-  expect(settle).toHaveAttribute("title", "Settle thread");
+  expect(settle).toHaveAttribute('title', 'Settle thread');
   await userEvent.click(settle);
   await waitFor(() =>
-    expect(calls.some((c) => c.key === "POST /sessions/s1/settle")).toBe(true),
+    expect(calls.some((c) => c.key === 'POST /sessions/s1/settle')).toBe(true),
   );
   await waitFor(() =>
-    expect(within(threads).queryByText("Fix the build")).toBeNull(),
+    expect(within(threads).queryByText('Fix the build')).toBeNull(),
   );
   expect(within(threads).getByText(/No active threads/)).toBeVisible();
   // It moved into the folded Settled section.
-  const header = screen.getByRole("button", { name: /Settled/ });
-  expect(header).toHaveTextContent("2");
+  const header = screen.getByRole('button', { name: /Settled/ });
+  expect(header).toHaveTextContent('2');
 });
 
-it("folds and unfolds the Settled section, remembering it, with Show more", async () => {
+it('folds and unfolds the Settled section, remembering it, with Show more', async () => {
   setup([session(), ...Array.from({ length: 13 }, (_, i) => settled(i))]);
-  renderApp("/settings/threads");
-  const header = await screen.findByRole("button", { name: /Settled/ });
-  await waitFor(() => expect(header).toHaveTextContent("13"));
-  expect(header).toHaveAttribute("aria-expanded", "false");
-  expect(screen.queryByRole("list", { name: "Settled threads" })).toBeNull();
+  renderApp('/settings/threads');
+  const header = await screen.findByRole('button', { name: /Settled/ });
+  await waitFor(() => expect(header).toHaveTextContent('13'));
+  expect(header).toHaveAttribute('aria-expanded', 'false');
+  expect(screen.queryByRole('list', { name: 'Settled threads' })).toBeNull();
 
   await userEvent.click(header);
-  expect(header).toHaveAttribute("aria-expanded", "true");
-  expect(localStorage.getItem(`agenthold.${SETTLED_OPEN_PREF}`)).toBe("1");
-  const list = screen.getByRole("list", { name: "Settled threads" });
-  expect(within(list).getAllByRole("link")).toHaveLength(10);
+  expect(header).toHaveAttribute('aria-expanded', 'true');
+  expect(localStorage.getItem(`agenthold.${SETTLED_OPEN_PREF}`)).toBe('1');
+  const list = screen.getByRole('list', { name: 'Settled threads' });
+  expect(within(list).getAllByRole('link')).toHaveLength(10);
   await userEvent.click(
-    within(list).getByRole("button", { name: "Show 3 more" }),
+    within(list).getByRole('button', { name: 'Show 3 more' }),
   );
-  expect(within(list).getAllByRole("link")).toHaveLength(13);
+  expect(within(list).getAllByRole('link')).toHaveLength(13);
   // Relative time of the last activity, right-aligned in the row.
-  const row = within(list).getByText("Old thread 0").closest("a")!;
-  expect(row).toHaveAttribute("href", "/a/a1?s=old0");
+  const row = within(list).getByText('Old thread 0').closest('a')!;
+  expect(row).toHaveAttribute('href', '/a/a1?s=old0');
 
   await userEvent.click(header);
-  expect(header).toHaveAttribute("aria-expanded", "false");
-  expect(localStorage.getItem(`agenthold.${SETTLED_OPEN_PREF}`)).toBe("");
+  expect(header).toHaveAttribute('aria-expanded', 'false');
+  expect(localStorage.getItem(`agenthold.${SETTLED_OPEN_PREF}`)).toBe('');
 });
 
-it("unsettles a settled thread from its row", async () => {
-  localStorage.setItem(`agenthold.${SETTLED_OPEN_PREF}`, "1");
+it('unsettles a settled thread from its row', async () => {
+  localStorage.setItem(`agenthold.${SETTLED_OPEN_PREF}`, '1');
   const { calls } = setup([settled(0)]);
-  renderApp("/settings/threads");
-  const list = await screen.findByRole("list", { name: "Settled threads" });
+  renderApp('/settings/threads');
+  const list = await screen.findByRole('list', { name: 'Settled threads' });
   await userEvent.click(
-    await within(list).findByRole("button", {
-      name: "Unsettle thread Old thread 0",
+    await within(list).findByRole('button', {
+      name: 'Unsettle thread Old thread 0',
     }),
   );
   await waitFor(() =>
-    expect(calls.some((c) => c.key === "POST /sessions/old0/unsettle")).toBe(
+    expect(calls.some((c) => c.key === 'POST /sessions/old0/unsettle')).toBe(
       true,
     ),
   );
-  const threads = screen.getByRole("list", { name: "Threads" });
-  expect(await within(threads).findByText("Old thread 0")).toBeVisible();
+  const threads = screen.getByRole('list', { name: 'Threads' });
+  expect(await within(threads).findByText('Old thread 0')).toBeVisible();
 });
 
-it("the search looks into settled threads too", async () => {
+it('the search looks into settled threads too', async () => {
   setup([session(), settled(0), settled(1)]);
-  renderApp("/settings/threads");
-  await screen.findByRole("button", { name: /Settled/ });
+  renderApp('/settings/threads');
+  await screen.findByRole('button', { name: /Settled/ });
   await userEvent.type(
-    screen.getByRole("searchbox", { name: "Search threads, agents and apps" }),
-    "thread 1",
+    screen.getByRole('searchbox', { name: 'Search threads, agents and apps' }),
+    'thread 1',
   );
-  const list = screen.getByRole("list", { name: "Settled threads" });
-  expect(within(list).getAllByRole("link")).toHaveLength(1);
+  const list = screen.getByRole('list', { name: 'Settled threads' });
+  expect(within(list).getAllByRole('link')).toHaveLength(1);
 });
 
-it("settles and unsettles from the thread view header", async () => {
+it('settles and unsettles from the thread view header', async () => {
   const { calls } = setup([session()]);
-  renderApp("/a/a1?s=s1");
-  await userEvent.click(await screen.findByRole("button", { name: "Settle" }));
+  renderApp('/a/a1?s=s1');
+  await userEvent.click(await screen.findByRole('button', { name: 'Settle' }));
   await waitFor(() =>
-    expect(calls.some((c) => c.key === "POST /sessions/s1/settle")).toBe(true),
+    expect(calls.some((c) => c.key === 'POST /sessions/s1/settle')).toBe(true),
   );
   expect(
-    await screen.findByRole("button", { name: "Unsettle" }),
-  ).toHaveAttribute("title", "Unsettle thread");
+    await screen.findByRole('button', { name: 'Unsettle' }),
+  ).toHaveAttribute('title', 'Unsettle thread');
   // The title in the header says it is settled.
-  const crumb = screen.getByText("Fix the build", { ignore: "nav *" });
-  expect(crumb.parentElement).toHaveTextContent("Fix the buildSettled");
+  const crumb = screen.getByText('Fix the build', { ignore: 'nav *' });
+  expect(crumb.parentElement).toHaveTextContent('Fix the buildSettled');
 });
 
-it("makes initials from agent names", () => {
-  expect(initials("web-dev")).toBe("WD");
-  expect(initials("builder")).toBe("BU");
-  expect(initials("my cool agent")).toBe("MC");
-  expect(initials("x")).toBe("X");
-  expect(initials("--")).toBe("?");
+it('makes initials from agent names', () => {
+  expect(initials('web-dev')).toBe('WD');
+  expect(initials('builder')).toBe('BU');
+  expect(initials('my cool agent')).toBe('MC');
+  expect(initials('x')).toBe('X');
+  expect(initials('--')).toBe('?');
 });
 
-it("shows the branch of active and settled threads", async () => {
+it('shows the branch of active and settled threads', async () => {
   setup([
-    session({ git: { project: "web", branch: "feat/login" } }),
-    { ...settled(0), git: { project: "web", branch: "fix/old-bug" } },
+    session({ git: { project: 'web', branch: 'feat/login' } }),
+    { ...settled(0), git: { project: 'web', branch: 'fix/old-bug' } },
   ]);
-  renderApp("/settings/threads");
-  const threads = await screen.findByRole("list", { name: "Threads" });
-  expect(await within(threads).findByTestId("chat-git")).toHaveTextContent(
-    "feat/login",
+  renderApp('/settings/threads');
+  const threads = await screen.findByRole('list', { name: 'Threads' });
+  expect(await within(threads).findByTestId('chat-git')).toHaveTextContent(
+    'feat/login',
   );
-  await userEvent.click(screen.getByRole("button", { name: /Settled/ }));
-  const list = screen.getByRole("list", { name: "Settled threads" });
-  expect(within(list).getByTestId("chat-branch")).toHaveTextContent(
-    "fix/old-bug",
+  await userEvent.click(screen.getByRole('button', { name: /Settled/ }));
+  const list = screen.getByRole('list', { name: 'Settled threads' });
+  expect(within(list).getByTestId('chat-branch')).toHaveTextContent(
+    'fix/old-bug',
   );
 });
 
-it("switches the sidebar between threads, agents and apps from the footer bar", async () => {
+it('switches the sidebar between threads, agents and apps from the footer bar', async () => {
   mockApi({
-    "GET /me": me,
-    "GET /harnesses": [],
-    "GET /agents": [
-      agent({ id: "a1", name: "web-dev", state: "running" }),
-      agent({ id: "a2", name: "worker", state: "sleeping" }),
+    'GET /me': me,
+    'GET /harnesses': [],
+    'GET /agents': [
+      agent({
+        id: 'a1',
+        name: 'web-dev',
+        state: 'running',
+        nodeName: 'korriban',
+        diskBytes: 3.5 * 1024 ** 3,
+      }),
+      agent({
+        id: 'a2',
+        name: 'worker',
+        state: 'stopping',
+        move: {
+          id: 'mv1',
+          agentId: 'a2',
+          fromNodeId: 'local',
+          fromNodeName: 'scarif',
+          toNodeId: 'node_k',
+          toNodeName: 'korriban',
+          state: 'copying',
+          doneBytes: 1,
+          totalBytes: 4,
+          wasRunning: false,
+          startedAt: '2030-01-01T00:00:00Z',
+        },
+      }),
     ],
-    "GET /agents/a1/sessions": [session()],
-    "GET /agents/a2/sessions": [],
-    "GET /apps": [
+    'GET /agents/a1/sessions': [session()],
+    'GET /agents/a2/sessions': [],
+    'GET /apps': [
       {
-        id: "ap1",
-        name: "demo-app",
+        id: 'ap1',
+        name: 'demo-app',
         owner: me.user,
         cpus: 1,
         memoryMb: 1024,
         idleMinutes: 0,
-        state: "running",
-        stateError: "",
-        stateChangedAt: "2030-01-01T00:00:00Z",
+        state: 'running',
+        stateError: '',
+        stateChangedAt: '2030-01-01T00:00:00Z',
         needsRebuild: false,
         isTemplate: false,
-        role: "owner",
-        url: "https://demo.apps.example.com/",
+        role: 'owner',
+        url: 'https://demo.apps.example.com/',
         links: {},
-        createdAt: "2030-01-01T00:00:00Z",
-        updatedAt: "2030-01-01T00:00:00Z",
+        createdAt: '2030-01-01T00:00:00Z',
+        updatedAt: '2030-01-01T00:00:00Z',
       },
     ],
   });
-  renderApp("/settings/threads");
-  const nav = await screen.findByRole("navigation", { name: "Sidebar" });
+  renderApp('/settings/threads');
+  const nav = await screen.findByRole('navigation', { name: 'Sidebar' });
 
-  expect(within(nav).queryByRole("link", { name: "Projects" })).toBeNull();
-  expect(within(nav).queryByRole("link", { name: "Pull requests" })).toBeNull();
-  expect(within(nav).getByRole("link", { name: "Settings" })).toHaveAttribute(
-    "href",
-    "/settings",
+  expect(within(nav).queryByRole('link', { name: 'Projects' })).toBeNull();
+  expect(within(nav).queryByRole('link', { name: 'Pull requests' })).toBeNull();
+  expect(within(nav).getByRole('link', { name: 'Settings' })).toHaveAttribute(
+    'href',
+    '/settings',
   );
   expect(
-    within(nav).getByRole("button", { name: "Account menu" }),
+    within(nav).getByRole('button', { name: 'Account menu' }),
   ).toBeVisible();
 
-  const agentsBtn = await within(nav).findByRole("button", {
-    name: "Agents (2)",
+  const agentsBtn = await within(nav).findByRole('button', {
+    name: 'Agents (2)',
   });
-  const appsBtn = within(nav).getByRole("button", { name: "Apps (1)" });
-  expect(within(nav).getByRole("list", { name: "Threads" })).toBeVisible();
+  const appsBtn = within(nav).getByRole('button', { name: 'Apps (1)' });
+  expect(within(nav).getByRole('list', { name: 'Threads' })).toBeVisible();
 
   // Clicking Agents switches the sidebar to list all agents.
   await userEvent.click(agentsBtn);
-  expect(agentsBtn).toHaveAttribute("aria-pressed", "true");
-  expect(within(nav).queryByRole("list", { name: "Threads" })).toBeNull();
-  const agentsList = within(nav).getByRole("list", { name: "Agents" });
-  expect(within(agentsList).getByText("web-dev")).toBeVisible();
-  expect(within(agentsList).getByText("worker")).toBeVisible();
+  expect(agentsBtn).toHaveAttribute('aria-pressed', 'true');
+  expect(within(nav).queryByRole('list', { name: 'Threads' })).toBeNull();
+  const agentsList = within(nav).getByRole('list', { name: 'Agents' });
+  expect(within(agentsList).getByText('web-dev')).toBeVisible();
+  expect(within(agentsList).getByText('worker')).toBeVisible();
+  // A row opens the agent's settings and shows its size and node; its
+  // hover button starts a new thread.
+  const row = within(agentsList).getByText('web-dev').closest('a')!;
+  expect(row).toHaveAttribute('href', '/a/a1/settings');
+  expect(
+    within(row).getByText('2 vCPU · 2.0 GiB · 3.5 GiB disk · korriban'),
+  ).toBeVisible();
+  expect(
+    within(agentsList).getByRole('link', { name: 'New thread with web-dev' }),
+  ).toHaveAttribute('href', '/a/a1');
+  const moving = within(agentsList).getByText('worker').closest('a')!;
+  expect(within(moving).getByText('Moving to korriban · 25%')).toBeVisible();
+  expect(within(moving).getByRole('progressbar')).toHaveAttribute(
+    'aria-valuenow',
+    '25',
+  );
 
   // Clicking Apps switches the sidebar to list apps.
   await userEvent.click(appsBtn);
-  expect(appsBtn).toHaveAttribute("aria-pressed", "true");
-  expect(agentsBtn).toHaveAttribute("aria-pressed", "false");
-  const appsList = within(nav).getByRole("list", { name: "Apps" });
-  expect(within(appsList).getByText("demo-app")).toBeVisible();
-  expect(within(appsList).getByText("demo.apps.example.com")).toBeVisible();
+  expect(appsBtn).toHaveAttribute('aria-pressed', 'true');
+  expect(agentsBtn).toHaveAttribute('aria-pressed', 'false');
+  const appsList = within(nav).getByRole('list', { name: 'Apps' });
+  expect(within(appsList).getByText('demo-app')).toBeVisible();
+  expect(within(appsList).getByText('demo.apps.example.com')).toBeVisible();
 
   // Clicking Apps again toggles back to Threads.
   await userEvent.click(appsBtn);
-  expect(appsBtn).toHaveAttribute("aria-pressed", "false");
-  expect(within(nav).getByRole("list", { name: "Threads" })).toBeVisible();
+  expect(appsBtn).toHaveAttribute('aria-pressed', 'false');
+  expect(within(nav).getByRole('list', { name: 'Threads' })).toBeVisible();
 });
 
-it("nests active sub-threads under their parent thread in the sidebar", async () => {
+it('nests active sub-threads under their parent thread in the sidebar', async () => {
   setup([
-    session({ id: "s1", title: "Parent task" }),
+    session({ id: 's1', title: 'Parent task' }),
     session({
-      id: "s2",
-      title: "Codex helper",
-      harness: "codex",
+      id: 's2',
+      title: 'Codex helper',
+      harness: 'codex',
       running: true,
       origin: {
-        agentId: "a1",
-        agentName: "web-dev",
-        sessionId: "s1",
-        sessionTitle: "Parent task",
+        agentId: 'a1',
+        agentName: 'web-dev',
+        sessionId: 's1',
+        sessionTitle: 'Parent task',
       },
     }),
   ]);
-  renderApp("/settings/threads");
-  const subList = await screen.findByRole("list", {
-    name: "Sub-threads of Parent task",
+  renderApp('/settings/threads');
+  const subList = await screen.findByRole('list', {
+    name: 'Sub-threads of Parent task',
   });
-  const link = within(subList).getByRole("link", { name: /Codex helper/ });
-  expect(link).toHaveAttribute("href", "/a/a1?s=s2");
-  expect(within(link).getByRole("img", { name: "running" })).toBeVisible();
+  const link = within(subList).getByRole('link', { name: /Codex helper/ });
+  expect(link).toHaveAttribute('href', '/a/a1?s=s2');
+  expect(within(link).getByRole('img', { name: 'running' })).toBeVisible();
 });
 
-it("puts pinned threads first and shows Snoozed above Settled", async () => {
+it('puts pinned threads first and shows Snoozed above Settled', async () => {
   setup([
-    session({ id: "run", title: "Running work", running: true }),
-    session({ id: "idle", title: "Scratch work" }),
+    session({ id: 'run', title: 'Running work', running: true }),
+    session({ id: 'idle', title: 'Scratch work' }),
     session({
-      id: "pin",
-      title: "Pinned work",
-      pinnedAt: "2030-01-01T00:00:00Z",
-      updatedAt: "2029-01-01T00:00:00Z",
+      id: 'pin',
+      title: 'Pinned work',
+      pinnedAt: '2030-01-01T00:00:00Z',
+      updatedAt: '2029-01-01T00:00:00Z',
     }),
-    session({ id: "sleep", title: "Sleeping work", snoozed: true }),
+    session({ id: 'sleep', title: 'Sleeping work', snoozed: true }),
     settled(0),
   ]);
-  renderApp("/settings/threads");
-  const nav = await screen.findByRole("navigation", { name: "Sidebar" });
-  const threads = within(nav).getByRole("list", { name: "Threads" });
-  await within(threads).findByText("Pinned work");
-  const rows = within(threads).getAllByRole("link");
+  renderApp('/settings/threads');
+  const nav = await screen.findByRole('navigation', { name: 'Sidebar' });
+  const threads = within(nav).getByRole('list', { name: 'Threads' });
+  await within(threads).findByText('Pinned work');
+  const rows = within(threads).getAllByRole('link');
   expect(rows.map((row) => row.textContent)).toEqual([
-    expect.stringContaining("Pinned work"),
-    expect.stringContaining("Running work"),
-    expect.stringContaining("Scratch work"),
+    expect.stringContaining('Pinned work'),
+    expect.stringContaining('Running work'),
+    expect.stringContaining('Scratch work'),
   ]);
-  expect(within(rows[0]).getByRole("img", { name: "Pinned" })).toBeVisible();
-  expect(within(nav).queryByRole("heading", { name: "Pinned" })).toBeNull();
-  expect(within(nav).queryByRole("checkbox")).toBeNull();
+  expect(within(rows[0]).getByRole('img', { name: 'Pinned' })).toBeVisible();
+  expect(within(nav).queryByRole('heading', { name: 'Pinned' })).toBeNull();
+  expect(within(nav).queryByRole('checkbox')).toBeNull();
 
-  const snoozed = within(nav).getByRole("button", { name: /^Snoozed/ });
-  const settledHeader = within(nav).getByRole("button", { name: /^Settled/ });
+  const snoozed = within(nav).getByRole('button', { name: /^Snoozed/ });
+  const settledHeader = within(nav).getByRole('button', { name: /^Settled/ });
   expect(snoozed.compareDocumentPosition(settledHeader)).toBe(
     Node.DOCUMENT_POSITION_FOLLOWING,
   );
-  expect(snoozed).toHaveAttribute("aria-expanded", "true");
+  expect(snoozed).toHaveAttribute('aria-expanded', 'true');
   expect(
-    within(nav).getByRole("list", { name: "Snoozed threads" }),
-  ).toHaveTextContent("Sleeping work");
+    within(nav).getByRole('list', { name: 'Snoozed threads' }),
+  ).toHaveTextContent('Sleeping work');
   await userEvent.click(snoozed);
-  expect(snoozed).toHaveAttribute("aria-expanded", "false");
+  expect(snoozed).toHaveAttribute('aria-expanded', 'false');
   expect(
-    within(nav).queryByRole("list", { name: "Snoozed threads" }),
+    within(nav).queryByRole('list', { name: 'Snoozed threads' }),
   ).toBeNull();
 });
 
-it("opens the command palette and navigates quick actions by keyboard", async () => {
+it('opens the command palette and navigates quick actions by keyboard', async () => {
   setup([session()]);
-  renderApp("/settings/threads");
-  await screen.findByRole("list", { name: "Threads" });
-  await userEvent.keyboard("{Control>}k{/Control}");
-  const input = await screen.findByRole("combobox", {
-    name: "Search commands and threads",
+  renderApp('/settings/threads');
+  await screen.findByRole('list', { name: 'Threads' });
+  await userEvent.keyboard('{Control>}k{/Control}');
+  const input = await screen.findByRole('combobox', {
+    name: 'Search commands and threads',
   });
-  await userEvent.type(input, "Toggle theme");
+  await userEvent.type(input, 'Toggle theme');
   expect(
-    screen.getByRole("option", { name: "Toggle theme" }),
+    screen.getByRole('option', { name: 'Toggle theme' }),
   ).toBeInTheDocument();
-  await userEvent.keyboard("{ArrowDown}{Enter}");
-  expect(screen.queryByRole("dialog", { name: "Command palette" })).toBeNull();
+  await userEvent.keyboard('{ArrowDown}{Enter}');
+  expect(screen.queryByRole('dialog', { name: 'Command palette' })).toBeNull();
 });
 
-it("pins a thread and restores it with Undo", async () => {
+it('pins a thread and restores it with Undo', async () => {
   const { calls } = setup([session()]);
-  renderApp("/settings/threads");
-  await screen.findByText("Fix the build");
-  const active = screen.getByRole("list", { name: "Threads" });
-  await userEvent.click(within(active).getByRole("button", { name: "Pin" }));
+  renderApp('/settings/threads');
+  await screen.findByText('Fix the build');
+  const active = screen.getByRole('list', { name: 'Threads' });
+  await userEvent.click(within(active).getByRole('button', { name: 'Pin' }));
   expect(
-    await within(active).findByRole("img", { name: "Pinned" }),
+    await within(active).findByRole('img', { name: 'Pinned' }),
   ).toBeVisible();
-  await userEvent.click(screen.getByRole("button", { name: "Undo" }));
+  await userEvent.click(screen.getByRole('button', { name: 'Undo' }));
   await waitFor(() =>
-    expect(calls.some((c) => c.key === "POST /sessions/s1/unpin")).toBe(true),
+    expect(calls.some((c) => c.key === 'POST /sessions/s1/unpin')).toBe(true),
   );
 });
 
-it("snoozes from the actions menu and wakes a thread", async () => {
+it('snoozes from the actions menu and wakes a thread', async () => {
   const { calls } = setup([session()]);
-  renderApp("/settings/threads");
-  await screen.findByText("Fix the build");
+  renderApp('/settings/threads');
+  await screen.findByText('Fix the build');
   await userEvent.click(
-    screen.getByRole("button", { name: "Actions for Fix the build" }),
+    screen.getByRole('button', { name: 'Actions for Fix the build' }),
   );
-  await userEvent.click(screen.getByRole("menuitem", { name: "1 hour" }));
+  await userEvent.click(screen.getByRole('menuitem', { name: '1 hour' }));
   await waitFor(() =>
     expect(
-      screen.getByRole("list", { name: "Snoozed threads" }),
-    ).toHaveTextContent("Fix the build"),
+      screen.getByRole('list', { name: 'Snoozed threads' }),
+    ).toHaveTextContent('Fix the build'),
   );
-  const list = screen.getByRole("list", { name: "Snoozed threads" });
-  await userEvent.click(within(list).getByRole("button", { name: "Wake" }));
+  const list = screen.getByRole('list', { name: 'Snoozed threads' });
+  await userEvent.click(within(list).getByRole('button', { name: 'Wake' }));
   await waitFor(() =>
-    expect(calls.some((c) => c.key === "POST /sessions/s1/unsnooze")).toBe(
+    expect(calls.some((c) => c.key === 'POST /sessions/s1/unsnooze')).toBe(
       true,
     ),
   );
 });
 
-it("marks a thread whose last turn errored as Failed, not Done", async () => {
+it('marks a thread whose last turn errored as Failed, not Done', async () => {
   setup([session({ lastTurnFailed: true })]);
-  renderApp("/settings/threads");
-  const threads = await screen.findByRole("list", { name: "Threads" });
-  const card = (await within(threads).findByText("Fix the build")).closest(
-    "li",
+  renderApp('/settings/threads');
+  const threads = await screen.findByRole('list', { name: 'Threads' });
+  const card = (await within(threads).findByText('Fix the build')).closest(
+    'li',
   )!;
-  expect(within(card).getByText("Failed")).toBeVisible();
-  expect(within(card).queryByText("Done")).toBeNull();
+  expect(within(card).getByText('Failed')).toBeVisible();
+  expect(within(card).queryByText('Done')).toBeNull();
 });

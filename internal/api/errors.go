@@ -9,6 +9,7 @@ import (
 
 	"github.com/gempir/agenthold/internal/apps"
 	"github.com/gempir/agenthold/internal/authz"
+	"github.com/gempir/agenthold/internal/node"
 	"github.com/gempir/agenthold/internal/project"
 	"github.com/gempir/agenthold/internal/sandbox"
 	"github.com/gempir/agenthold/internal/tunnel"
@@ -79,6 +80,9 @@ func toHTTP(err error) (int, string) {
 		return http.StatusForbidden, "forbidden"
 	case errors.Is(err, sandbox.ErrNotFound):
 		return http.StatusNotFound, "not found"
+	case errors.Is(err, sandbox.ErrMoving), errors.Is(err, sandbox.ErrBusyMove), errors.Is(err, sandbox.ErrSameNode),
+		errors.Is(err, sandbox.ErrMoveUnsupported), errors.Is(err, node.ErrMoveUnsupported):
+		return http.StatusConflict, err.Error()
 	case errors.Is(err, sandbox.ErrTemplate), errors.Is(err, sandbox.ErrCloneFailed), errors.Is(err, sandbox.ErrNeedsReset), errors.Is(err, sandbox.ErrBaseStale):
 		return http.StatusConflict, err.Error()
 	case errors.Is(err, sandbox.ErrConflict):

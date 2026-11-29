@@ -38,17 +38,19 @@ type wireRequest struct {
 	LayerSHA   string              `json:"layerSha,omitempty"`
 	Layer      *LayerArtifact      `json:"layer,omitempty"`
 	LayerBuild *LayerBuildRequest  `json:"layerBuild,omitempty"`
+	Home       *sandbox.HomeExport `json:"home,omitempty"`
 }
 type wireResponse struct {
-	Error       string         `json:"error,omitempty"`
-	Code        string         `json:"code,omitempty"`
-	Name        string         `json:"name,omitempty"`
-	ID          sandbox.ID     `json:"id,omitempty"`
-	Status      sandbox.Status `json:"status,omitempty"`
-	Connected   bool           `json:"connected,omitempty"`
-	Certificate []byte         `json:"certificate,omitempty"`
-	Capacity    Capacity       `json:"capacity,omitempty"`
-	HasLayer    bool           `json:"hasLayer,omitempty"`
+	Error       string              `json:"error,omitempty"`
+	Code        string              `json:"code,omitempty"`
+	Name        string              `json:"name,omitempty"`
+	ID          sandbox.ID          `json:"id,omitempty"`
+	Status      sandbox.Status      `json:"status,omitempty"`
+	Connected   bool                `json:"connected,omitempty"`
+	Certificate []byte              `json:"certificate,omitempty"`
+	Capacity    Capacity            `json:"capacity,omitempty"`
+	HasLayer    bool                `json:"hasLayer,omitempty"`
+	Home        *sandbox.HomeExport `json:"home,omitempty"`
 }
 type buildEvent struct {
 	Type   string            `json:"type"` // "log", "result", "error"
@@ -82,6 +84,7 @@ type Remote struct {
 var (
 	_ Node      = (*Remote)(nil)
 	_ LayerHost = (*Remote)(nil)
+	_ HomeMover = (*Remote)(nil)
 )
 
 func wireConfig() *yamux.Config {
@@ -367,8 +370,15 @@ func serveWire(parent context.Context, stream *yamux.Stream, backend Node, opts 
 		_ = writeWire(stream, encodeWireError(errors.New("unsupported node protocol version")))
 		return
 	}
-	if req.Method == "put_layer" {
+	switch req.Method {
+	case "put_layer":
 		servePutLayer(ctx, stream, backend, req)
+		return
+	case "export_home":
+		serveExportHome(ctx, stream, backend, req)
+		return
+	case "import_home":
+		serveImportHome(ctx, stream, backend, req)
 		return
 	}
 	ready := make(chan bool, 1)
@@ -857,6 +867,11 @@ func (c *chunkStreamReader) Read(p []byte) (int, error) {
 	for c.rem == 0 {
 		var hdr [4]byte
 		if _, err := io.ReadFull(c.rc, hdr[:]); err != nil {
+			if errors.Is(err, io.EOF) {
+				// Only the zero-length chunk ends a stream: one that just
+				// stops was cut short.
+				err = io.ErrUnexpectedEOF
+			}
 			return 0, err
 		}
 		n := binary.BigEndian.Uint32(hdr[:])
@@ -874,7 +889,153 @@ func (c *chunkStreamReader) Read(p []byte) (int, error) {
 	}
 	n, err := c.rc.Read(p)
 	c.rem -= uint32(n)
+	if errors.Is(err, io.EOF) && c.rem > 0 {
+		err = io.ErrUnexpectedEOF
+	}
 	return n, err
 }
 
 func (c *chunkStreamReader) Close() error { return c.rc.Close() }
+
+// openRaw opens a request stream for the calls that stream data themselves.
+func (r *Remote) openRaw(ctx context.Context) (*yamux.Stream, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if r.ctx.Err() != nil {
+		return nil, fmt.Errorf("node connection closed: %w", errors.Join(sandbox.ErrUnreachable, tunnel.ErrNotConnected))
+	}
+	stream, err := openWire(ctx, r.mux)
+	if err != nil {
+		return nil, wireContextError(ctx, err)
+	}
+	return stream, nil
+}
+
+// ExportHome implements HomeMover: the node streams the home disk back in
+// length-prefixed chunks after its reply.
+func (r *Remote) ExportHome(ctx context.Context, id sandbox.ID) (sandbox.HomeExport, io.ReadCloser, error) {
+	stream, err := r.openRaw(ctx)
+	if err != nil {
+		return sandbox.HomeExport{}, nil, err
+	}
+	stop := context.AfterFunc(ctx, func() { _ = stream.Close() })
+	ok := false
+	defer func() {
+		if !ok {
+			stop()
+			_ = stream.Close()
+		}
+	}()
+	if err := writeWire(stream, wireRequest{Version: 1, Method: "export_home", ID: id}); err != nil {
+		return sandbox.HomeExport{}, nil, wireContextError(ctx, err)
+	}
+	var reply wireResponse
+	if err := readWire(stream, &reply); err != nil {
+		return sandbox.HomeExport{}, nil, wireContextError(ctx, err)
+	}
+	if reply.Error != "" {
+		return sandbox.HomeExport{}, nil, decodeWireError(reply)
+	}
+	if reply.Home == nil {
+		return sandbox.HomeExport{}, nil, errors.New("node returned no home disk description")
+	}
+	ok = true
+	return *reply.Home, &chunkStreamReader{rc: &cancelStream{ReadWriteCloser: stream, stop: stop}}, nil
+}
+
+// ImportHome implements HomeMover: the stream r is sent to the node in
+// length-prefixed chunks, then the node replies. progress is not reported
+// over the wire; the caller counts what it sends.
+func (r *Remote) ImportHome(ctx context.Context, s sandbox.Spec, meta sandbox.HomeExport, data io.Reader, _ func(int64)) (sandbox.ID, error) {
+	stream, err := r.openRaw(ctx)
+	if err != nil {
+		return "", err
+	}
+	defer stream.Close()
+	stop := context.AfterFunc(ctx, func() { _ = stream.Close() })
+	defer stop()
+	if err := writeWire(stream, wireRequest{Version: 1, Method: "import_home", Spec: s, Home: &meta}); err != nil {
+		return "", wireContextError(ctx, err)
+	}
+	src := &errReader{r: data}
+	werr := writeChunks(stream, src)
+	if src.err != nil {
+		// The data source failed (not the node): the node sees the stream
+		// end early and discards what it received.
+		return "", src.err
+	}
+	var reply wireResponse
+	// A node that failed early replies and closes while chunks are still
+	// being sent: its reply says why, better than the broken write.
+	if rerr := readWire(stream, &reply); rerr != nil {
+		if werr != nil {
+			return "", wireContextError(ctx, werr)
+		}
+		return "", wireContextError(ctx, rerr)
+	}
+	if reply.Error != "" {
+		return "", decodeWireError(reply)
+	}
+	if werr != nil {
+		return "", wireContextError(ctx, werr)
+	}
+	return reply.ID, nil
+}
+
+// errReader remembers the error (other than EOF) its reader returned.
+type errReader struct {
+	r   io.Reader
+	err error
+}
+
+func (e *errReader) Read(p []byte) (int, error) {
+	n, err := e.r.Read(p)
+	if err != nil && !errors.Is(err, io.EOF) {
+		e.err = err
+	}
+	return n, err
+}
+
+func serveExportHome(ctx context.Context, stream *yamux.Stream, backend Node, req wireRequest) {
+	hm, ok := backend.(HomeMover)
+	if !ok {
+		_ = writeWire(stream, encodeWireError(ErrMoveUnsupported))
+		return
+	}
+	// The controller sends nothing after the request: EOF means it gave up.
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	go func() {
+		_, _ = io.Copy(io.Discard, stream)
+		cancel()
+	}()
+	meta, rc, err := hm.ExportHome(ctx, req.ID)
+	if err != nil {
+		_ = writeWire(stream, encodeWireError(err))
+		return
+	}
+	defer rc.Close()
+	if writeWire(stream, wireResponse{Home: &meta}) != nil {
+		return
+	}
+	_ = writeChunks(stream, rc)
+}
+
+func serveImportHome(ctx context.Context, stream *yamux.Stream, backend Node, req wireRequest) {
+	hm, ok := backend.(HomeMover)
+	if !ok {
+		_ = writeWire(stream, encodeWireError(ErrMoveUnsupported))
+		return
+	}
+	if req.Home == nil {
+		_ = writeWire(stream, encodeWireError(errors.New("missing home disk description")))
+		return
+	}
+	id, err := hm.ImportHome(ctx, req.Spec, *req.Home, &chunkStreamReader{rc: nopCloser{stream}}, nil)
+	if err != nil {
+		_ = writeWire(stream, encodeWireError(err))
+		return
+	}
+	_ = writeWire(stream, wireResponse{ID: id})
+}

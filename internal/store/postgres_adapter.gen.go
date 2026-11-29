@@ -1961,6 +1961,10 @@ func (p postgresQueries) SetSandboxBuilt(ctx context.Context, arg db.SetSandboxB
 	return p.q.SetSandboxBuilt(ctx, postgres.SetSandboxBuiltParams(arg))
 }
 
+func (p postgresQueries) SetSandboxPlacement(ctx context.Context, arg db.SetSandboxPlacementParams) error {
+	return p.q.SetSandboxPlacement(ctx, postgres.SetSandboxPlacementParams(arg))
+}
+
 func (p postgresQueries) SetSandboxResume(ctx context.Context, arg db.SetSandboxResumeParams) error {
 	return p.q.SetSandboxResume(ctx, postgres.SetSandboxResumeParams(arg))
 }

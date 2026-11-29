@@ -5,6 +5,7 @@ package sandbox
 import (
 	"context"
 	"errors"
+	"io"
 	"net/netip"
 )
 
@@ -128,6 +129,33 @@ type DiskAccounter interface {
 	// AllocatedDiskBytes is the space (st_blocks, not the apparent size of the
 	// sparse files) all sandboxes' disks occupy on the node.
 	AllocatedDiskBytes(ctx context.Context) (uint64, error)
+	// SandboxDiskBytes is the space each sandbox's disks occupy, by id.
+	SandboxDiskBytes(ctx context.Context) (map[ID]uint64, error)
+}
+
+// HomeExport describes the home disk a HomeMover exports.
+type HomeExport struct {
+	// Size is the disk's apparent size in bytes.
+	Size int64 `json:"size"`
+	// DataBytes is about how much data the export carries (the disk's
+	// allocated space); progress is measured against it.
+	DataBytes int64 `json:"dataBytes"`
+}
+
+// HomeMover is implemented by drivers that can move a sandbox to another
+// node: its home disk travels, the system disk is provisioned anew from the
+// receiving node's base image and the spec's layers (like Rebuild).
+type HomeMover interface {
+	// ExportHome streams the home disk of the stopped sandbox id (a
+	// diskcopy stream). While the stream is open the sandbox cannot be
+	// started, rebuilt or destroyed. Closing the reader ends the export.
+	ExportHome(ctx context.Context, id ID) (HomeExport, io.ReadCloser, error)
+	// ImportHome provisions a new, stopped sandbox for spec.AgentID whose home
+	// disk is read from r (an ExportHome stream). progress, if set, is called
+	// with the data bytes received so far. A failed or cancelled import
+	// leaves nothing behind. A sandbox of spec.AgentID that already exists
+	// on this node is a leftover of an earlier move and is replaced.
+	ImportHome(ctx context.Context, spec Spec, meta HomeExport, r io.Reader, progress func(int64)) (ID, error)
 }
 
 // ErrNotFound is returned by Start and Stop for unknown sandboxes.

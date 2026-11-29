@@ -309,6 +309,7 @@ type Querier interface {
 	SetPullRequestWatching(ctx context.Context, arg SetPullRequestWatchingParams) (int64, error)
 	SetRemoteNodesOffline(ctx context.Context) error
 	SetSandboxBuilt(ctx context.Context, arg SetSandboxBuiltParams) error
+	SetSandboxPlacement(ctx context.Context, arg SetSandboxPlacementParams) error
 	SetSandboxResume(ctx context.Context, arg SetSandboxResumeParams) error
 	SetSandboxState(ctx context.Context, arg SetSandboxStateParams) error
 	SetSandboxSubnet(ctx context.Context, arg SetSandboxSubnetParams) error

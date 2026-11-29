@@ -19,6 +19,7 @@ import {
   DeleteAgent,
 } from '@/components/agent/AgentControls';
 import { CloneAgent, TemplateToggle } from '@/components/agent/CloneAgent';
+import { MoveAgent } from '@/components/agent/MoveAgent';
 import { AgentLoadError } from '@/components/agent/AgentLoadError';
 import { AGENT_SECTIONS, type AgentSection } from '@/components/agent/sections';
 import {
@@ -134,6 +135,7 @@ function Section({
           )}
           {isOwner && <CloneAgent agent={a} />}
           {isOwner && <TemplateToggle agent={a} onSaved={setAgent} />}
+          <MoveAgent agent={a} />
           {isOwner && <DeleteAgent agent={a} />}
         </div>
       );

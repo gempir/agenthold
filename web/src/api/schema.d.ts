@@ -484,6 +484,39 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/agents/{agentId}/move": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * @description The progress of the machine's move to another node: the move in progress, or the latest one that
+         *     finished since the server started (404 when there is none). Admins only.
+         */
+        get: operations["getAgentMove"];
+        put?: never;
+        /**
+         * @description Move the machine to another node. Its home disk is copied to the node (through the controller) and
+         *     its system disk is provisioned anew there from the node's base image and the machine's image, as a
+         *     system reset does: changes outside the home are not kept. A running machine is stopped for the copy
+         *     and started again on its new node (409 while it works on a prompt); a sleeping one stays asleep. The
+         *     machine stays on its node when the move fails or is cancelled. Admins only. 400 if the node does not
+         *     exist; 409 if it is the machine's node, offline, has too little memory or no build of the machine's
+         *     image for its architecture, or the machine is busy.
+         */
+        post: operations["moveAgent"];
+        /** @description Cancel the move in progress; the machine stays on its node. 409 once the move is finishing. Admins only. */
+        delete: operations["cancelAgentMove"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/apps": {
         parameters: {
             query?: never;
@@ -4421,6 +4454,14 @@ export interface components {
             nodeId?: string;
             /** @description Assigned node name when known. */
             nodeName?: string;
+            /** @description CPU architecture of the assigned node when known. */
+            nodeArch?: string;
+            /**
+             * Format: int64
+             * @description Disk the machine's files occupy on its node (allocated, not nominal size), when the node reports it.
+             */
+            diskBytes?: number;
+            move?: components["schemas"]["AgentMove"];
             /** @description Custom image ID, or empty string for the built-in agenthold Base image. */
             imageId?: string;
             /** @description Display name of the machine's image. */
@@ -4498,8 +4539,47 @@ export interface components {
             executorApprovalMode?: components["schemas"]["ExecutorApprovalMode"];
             /** @description Custom image ID to build the machine from, "base" for the built-in base image, or omit to use the installation's default image. */
             imageId?: string;
-            /** @description Place the agent on this node (an `id` from `GET /nodes`). Omit it for automatic placement. Admins only (403 otherwise). 400 if the node does not exist; 409 if it is offline, cannot report its capacity or has less available memory than `memoryMb`. The agent stays on the node for its whole life. */
+            /** @description Place the agent on this node (an `id` from `GET /nodes`). Omit it for automatic placement. Admins only (403 otherwise). 400 if the node does not exist; 409 if it is offline, cannot report its capacity or has less available memory than `memoryMb`. Admins can move it to another node later (`POST /agents/{agentId}/move`). */
             nodeId?: string;
+        };
+        MoveAgentInput: {
+            /** @description The node to move the machine to (an `id` from `GET /nodes`). */
+            nodeId: string;
+        };
+        AgentMove: {
+            id: string;
+            agentId: string;
+            fromNodeId: string;
+            fromNodeName: string;
+            toNodeId: string;
+            toNodeName: string;
+            /**
+             * @description stopping: the machine is stopped. preparing: its image is delivered to the new node. copying: the home disk is copied. finishing: the new placement is recorded and the old copy removed. The others are final.
+             * @enum {string}
+             */
+            state: "stopping" | "preparing" | "copying" | "finishing" | "done" | "failed" | "canceled";
+            /**
+             * Format: int64
+             * @description Home disk data copied so far.
+             */
+            doneBytes: number;
+            /**
+             * Format: int64
+             * @description About how much data the copy carries (the home disk's allocated space; 0 until the copy begins).
+             */
+            totalBytes: number;
+            /** @description Average copy rate since the copy began. */
+            bytesPerSecond?: number;
+            /** @description Why the move failed. */
+            error?: string;
+            /** @description A problem of a move that succeeded (for example the old copy was not removed). */
+            warning?: string;
+            /** @description The machine was running and is started again afterwards. */
+            wasRunning: boolean;
+            /** Format: date-time */
+            startedAt: string;
+            /** Format: date-time */
+            finishedAt?: string;
         };
         CloneInput: {
             name: string;
@@ -7354,6 +7434,87 @@ export interface operations {
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
             503: components["responses"]["Error"];
+        };
+    };
+    getAgentMove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The move. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentMove"];
+                };
+            };
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    moveAgent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MoveAgentInput"];
+            };
+        };
+        responses: {
+            /** @description The move has begun; follow it with GET. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentMove"];
+                };
+            };
+            400: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    cancelAgentMove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cancelled. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
         };
     };
     listApps: {

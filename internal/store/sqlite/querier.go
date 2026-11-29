@@ -347,6 +347,8 @@ type Querier interface {
 	// At controller start no edge node is connected yet.
 	SetRemoteNodesOffline(ctx context.Context) error
 	SetSandboxBuilt(ctx context.Context, arg SetSandboxBuiltParams) error
+	// A move to another node: the sandbox there is new, its network is assigned at boot.
+	SetSandboxPlacement(ctx context.Context, arg SetSandboxPlacementParams) error
 	SetSandboxResume(ctx context.Context, arg SetSandboxResumeParams) error
 	SetSandboxState(ctx context.Context, arg SetSandboxStateParams) error
 	SetSandboxSubnet(ctx context.Context, arg SetSandboxSubnetParams) error

@@ -35,6 +35,12 @@ export const providersQuery = queryOptions({
 
 export type Agent = components['schemas']['Agent'];
 export type SandboxState = components['schemas']['SandboxState'];
+export type AgentMove = components['schemas']['AgentMove'];
+export type NodeInfo = components['schemas']['NodeInfo'];
+
+/** Move states in progress (the others are final). */
+export const isMoveActive = (m: { state: AgentMove['state'] } | undefined) =>
+  !!m && ['stopping', 'preparing', 'copying', 'finishing'].includes(m.state);
 
 const TRANSIENT: SandboxState[] = [
   'creating',
@@ -51,14 +57,16 @@ export const RUNNING_POLL_MS = 10_000;
 
 /** refetchInterval for a single agent: fast while transient, slow while
  * running (to refresh sleepsAt and notice it falling asleep). */
-export const agentPollInterval = (a: { state: SandboxState } | undefined) =>
-  a && isTransient(a.state) ? POLL_MS : a ? RUNNING_POLL_MS : false;
+export const agentPollInterval = (
+  a: { state: SandboxState; move?: unknown } | undefined,
+) =>
+  a && (isTransient(a.state) || a.move) ? POLL_MS : a ? RUNNING_POLL_MS : false;
 
 /** refetchInterval for an agent list: poll while any agent is transient. */
 export const agentsPollInterval = (
-  list: { state: SandboxState }[] | undefined,
+  list: { state: SandboxState; move?: unknown }[] | undefined,
 ) =>
-  list?.some((a) => isTransient(a.state))
+  list?.some((a) => isTransient(a.state) || a.move)
     ? POLL_MS
     : list?.length
       ? RUNNING_POLL_MS

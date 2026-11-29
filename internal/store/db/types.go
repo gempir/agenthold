@@ -214,6 +214,7 @@ type SetProjectSourceDefaultBranchParams = sqlite.SetProjectSourceDefaultBranchP
 type SetProviderLoginStatusParams = sqlite.SetProviderLoginStatusParams
 type SetPullRequestWatchingParams = sqlite.SetPullRequestWatchingParams
 type SetSandboxBuiltParams = sqlite.SetSandboxBuiltParams
+type SetSandboxPlacementParams = sqlite.SetSandboxPlacementParams
 type SetSandboxResumeParams = sqlite.SetSandboxResumeParams
 type SetSandboxStateParams = sqlite.SetSandboxStateParams
 type SetSandboxSubnetParams = sqlite.SetSandboxSubnetParams

@@ -46,6 +46,9 @@ type Info struct {
 	Version string
 	// Arch is the node's CPU architecture ("arm64", "amd64"), empty until reported.
 	Arch string
+	// SandboxDisk is the disk each machine's files occupy on the node, by
+	// sandbox (driver) id, as of the last capacity report while connected.
+	SandboxDisk map[string]uint64
 }
 
 // JoinToken is a newly created join token. Token is shown once.
@@ -88,6 +91,7 @@ type Cluster struct {
 
 	mu         sync.Mutex
 	remotes    map[string]*Remote
+	disk       map[string]map[string]uint64 // node id -> sandbox id -> bytes
 	onConnect  []func(ctx context.Context, nodeID string)
 	incoming   chan incomingItem
 	intercepts chan interceptItem
@@ -108,6 +112,7 @@ var (
 	_ sandbox.Placer       = (*Cluster)(nil)
 	_ sandbox.NodePlacer   = (*Cluster)(nil)
 	_ sandbox.Reachability = (*Cluster)(nil)
+	_ sandbox.Mover        = (*Cluster)(nil)
 	_ enrollment.Registry  = (*Cluster)(nil)
 )
 
@@ -307,6 +312,14 @@ func (c *Cluster) refresh(ctx context.Context, nodeID string, n Node) {
 	})
 	if capacity.Arch != "" {
 		_ = c.cfg.Store.SetNodeArch(ctx, db.SetNodeArchParams{Arch: capacity.Arch, ID: nodeID})
+	}
+	if capacity.SandboxDiskBytes != nil {
+		c.mu.Lock()
+		if c.disk == nil {
+			c.disk = map[string]map[string]uint64{}
+		}
+		c.disk[nodeID] = capacity.SandboxDiskBytes
+		c.mu.Unlock()
 	}
 }
 
@@ -569,6 +582,12 @@ func (c *Cluster) Nodes(ctx context.Context) ([]Info, error) {
 		agents[nodeID]++
 	}
 	live := c.connected()
+	c.mu.Lock()
+	disk := make(map[string]map[string]uint64, len(c.disk))
+	for id, m := range c.disk {
+		disk[id] = m // replaced, never mutated, by refresh
+	}
+	c.mu.Unlock()
 	out := make([]Info, 0, len(rows))
 	for _, r := range rows {
 		_, connected := live[r.ID]
@@ -578,8 +597,9 @@ func (c *Cluster) Nodes(ctx context.Context) ([]Info, error) {
 				CPUs: int(r.Cpus), MemoryBytes: uint64(max(r.MemoryBytes, 0)), DiskBytes: uint64(max(r.DiskBytes, 0)),
 				MemoryTotalBytes: uint64(max(r.MemoryTotalBytes, 0)), DiskAllocatedBytes: uint64(max(r.DiskAllocatedBytes, 0)),
 			},
-			Version: r.Version,
-			Arch:    r.Arch,
+			Version:     r.Version,
+			Arch:        r.Arch,
+			SandboxDisk: disk[r.ID],
 		}
 		if r.LastSeenAt > 0 {
 			info.LastSeen = time.Unix(r.LastSeenAt, 0).UTC()
@@ -915,4 +935,77 @@ func (c *Cluster) Capacity(ctx context.Context) (Capacity, error) {
 		total.DiskBytes += capacity.DiskBytes
 	}
 	return total, ctx.Err()
+}
+
+// moveCounter counts what passes through it and reports it.
+type moveCounter struct {
+	r        io.Reader
+	done     int64
+	total    int64
+	progress func(done, total int64)
+}
+
+func (m *moveCounter) Read(p []byte) (int, error) {
+	n, err := m.r.Read(p)
+	if n > 0 {
+		m.done += int64(n)
+		if m.progress != nil {
+			m.progress(m.done, m.total)
+		}
+	}
+	return n, err
+}
+
+// MoveHome copies the home disk of the stopped sandbox src, which lives on
+// fromNode, into a new sandbox for spec.AgentID on toNode, whose system disk is
+// provisioned fresh there. The data passes through the controller; progress
+// is called as it does. The source is left untouched: the caller records the
+// new placement and then removes it with DestroyOn.
+func (c *Cluster) MoveHome(ctx context.Context, src sandbox.ID, fromNode, toNode string, spec sandbox.Spec, progress func(done, total int64)) (sandbox.ID, error) {
+	fromNode, toNode = cmp.Or(fromNode, LocalID), cmp.Or(toNode, LocalID)
+	if fromNode == toNode {
+		return "", errors.New("the machine is already on that node")
+	}
+	from, err := c.byNode(ctx, fromNode)
+	if err != nil {
+		return "", err
+	}
+	to, err := c.byNode(ctx, toNode)
+	if err != nil {
+		return "", err
+	}
+	exp, ok := from.(HomeMover)
+	if !ok {
+		return "", ErrMoveUnsupported
+	}
+	imp, ok := to.(HomeMover)
+	if !ok {
+		return "", ErrMoveUnsupported
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	meta, rc, err := exp.ExportHome(ctx, src)
+	if err != nil {
+		return "", fmt.Errorf("export from the source node: %w", err)
+	}
+	defer rc.Close()
+	if progress != nil {
+		progress(0, meta.DataBytes)
+	}
+	counter := &moveCounter{r: rc, total: meta.DataBytes, progress: progress}
+	id, err := imp.ImportHome(ctx, spec, meta, counter, nil)
+	if err != nil {
+		return "", err
+	}
+	return id, nil
+}
+
+// DestroyOn destroys the sandbox id on nodeID, whatever the store says hosts
+// it: the source of a move, after the agent was placed on its new node.
+func (c *Cluster) DestroyOn(ctx context.Context, nodeID string, id sandbox.ID) error {
+	n, err := c.byNode(ctx, nodeID)
+	if err != nil {
+		return err
+	}
+	return n.Destroy(ctx, id, sandbox.DestroyOpts{})
 }

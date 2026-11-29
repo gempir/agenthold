@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"slices"
 	"strings"
@@ -74,6 +75,17 @@ func (a *API) apiAgent(ctx context.Context, ag db.Agent, sb db.Sandbox, role aut
 	}
 	info := nodeByID(infos, sb.NodeID)
 	result.NodeId, result.NodeName = &info.ID, &info.Name
+	if info.Arch != "" {
+		result.NodeArch = &info.Arch
+	}
+	if n, ok := info.SandboxDisk[sb.DriverID]; ok && sb.DriverID != "" {
+		b := int64(min(n, math.MaxInt64))
+		result.DiskBytes = &b
+	}
+	if mv, ok := a.Sandboxes.GetMove(ag.ID); ok && mv.State.Active() {
+		m := apiMove(mv, infos)
+		result.Move = &m
+	}
 	if !info.Connected {
 		result.State = gen.SandboxStateUnreachable
 		result.LastActivityAt = nil

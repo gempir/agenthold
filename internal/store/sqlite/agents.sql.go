@@ -563,6 +563,31 @@ func (q *Queries) SetSandboxBuilt(ctx context.Context, arg SetSandboxBuiltParams
 	return err
 }
 
+const setSandboxPlacement = `-- name: SetSandboxPlacement :exec
+UPDATE sandboxes SET node_id = ?, driver = ?, driver_id = ?, applied_spec = ?, subnet = '', boot_token_hash = ''
+WHERE agent_id = ?
+`
+
+type SetSandboxPlacementParams struct {
+	NodeID      string
+	Driver      string
+	DriverID    string
+	AppliedSpec string
+	AgentID     string
+}
+
+// A move to another node: the sandbox there is new, its network is assigned at boot.
+func (q *Queries) SetSandboxPlacement(ctx context.Context, arg SetSandboxPlacementParams) error {
+	_, err := q.db.ExecContext(ctx, setSandboxPlacement,
+		arg.NodeID,
+		arg.Driver,
+		arg.DriverID,
+		arg.AppliedSpec,
+		arg.AgentID,
+	)
+	return err
+}
+
 const setSandboxResume = `-- name: SetSandboxResume :exec
 UPDATE sandboxes SET resume = ? WHERE agent_id = ?
 `

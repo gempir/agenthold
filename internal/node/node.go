@@ -81,7 +81,10 @@ type Local struct {
 	layerBuilder LayerBuilder
 }
 
-var _ LayerHost = (*Local)(nil)
+var (
+	_ LayerHost = (*Local)(nil)
+	_ HomeMover = (*Local)(nil)
+)
 
 // NewLocal constructs a node around a driver and its tunnel endpoint.
 func NewLocal(driver sandbox.Driver, hub *tunnel.Hub) *Local {
@@ -309,6 +312,9 @@ type Capacity struct {
 	// DiskAllocatedBytes is the disk the machines' files on the node occupy
 	// (zero when the driver does not account for it).
 	DiskAllocatedBytes uint64 `json:",omitempty"`
+	// SandboxDiskBytes is the disk each sandbox's files occupy, by sandbox
+	// id (nil when the driver does not account for it).
+	SandboxDiskBytes map[string]uint64 `json:",omitempty"`
 }
 
 // SetTunnelPort sets the port of this node's tunnel endpoint, used in every
@@ -392,6 +398,40 @@ func (n *Local) Capacity(ctx context.Context) (Capacity, error) {
 	if a, ok := n.driver.(sandbox.DiskAccounter); ok {
 		// Best effort: a failure leaves the figure unreported.
 		c.DiskAllocatedBytes, _ = a.AllocatedDiskBytes(ctx)
+		if per, err := a.SandboxDiskBytes(ctx); err == nil {
+			c.SandboxDiskBytes = make(map[string]uint64, len(per))
+			for id, n := range per {
+				c.SandboxDiskBytes[string(id)] = n
+			}
+		}
 	}
 	return c, nil
+}
+
+// HomeMover is implemented by nodes (Local and Remote) whose driver can move
+// a sandbox's home disk to another node (see sandbox.HomeMover).
+type HomeMover interface {
+	ExportHome(ctx context.Context, id sandbox.ID) (sandbox.HomeExport, io.ReadCloser, error)
+	ImportHome(ctx context.Context, spec sandbox.Spec, meta sandbox.HomeExport, r io.Reader, progress func(int64)) (sandbox.ID, error)
+}
+
+// ErrMoveUnsupported is returned when a node's driver cannot move machines.
+var ErrMoveUnsupported = errors.New("this node's driver cannot move machines")
+
+// ExportHome implements HomeMover.
+func (n *Local) ExportHome(ctx context.Context, id sandbox.ID) (sandbox.HomeExport, io.ReadCloser, error) {
+	hm, ok := n.driver.(sandbox.HomeMover)
+	if !ok {
+		return sandbox.HomeExport{}, nil, ErrMoveUnsupported
+	}
+	return hm.ExportHome(ctx, id)
+}
+
+// ImportHome implements HomeMover.
+func (n *Local) ImportHome(ctx context.Context, s sandbox.Spec, meta sandbox.HomeExport, r io.Reader, progress func(int64)) (sandbox.ID, error) {
+	hm, ok := n.driver.(sandbox.HomeMover)
+	if !ok {
+		return "", ErrMoveUnsupported
+	}
+	return hm.ImportHome(ctx, s, meta, r, progress)
 }

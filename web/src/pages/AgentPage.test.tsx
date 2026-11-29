@@ -1078,7 +1078,10 @@ it('switches harness and permission mode per thread without mutating the agent',
   );
   expect(calls.some((c) => c.key === 'PATCH /agents/a1')).toBe(false);
 
-  // Switch permission mode -> PATCH /sessions/s1/settings
+  // Switch permission mode (in the model picker footer) -> PATCH /sessions/s1/settings
+  await user.click(
+    await screen.findByRole('button', { name: /Model for this conversation/ }),
+  );
   await user.click(
     screen.getByRole('button', { name: 'Permission mode: Full access' }),
   );

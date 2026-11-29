@@ -21,7 +21,7 @@ import (
 func (e *env) fakeAgent(c *client, policy string) gen.Agent {
 	e.t.Helper()
 	var ag gen.Agent
-	in := gen.AgentInput{Name: "chat", Harness: ptr("fake")}
+	in := gen.AgentInput{Name: "chat", Harness: ptr("fake"), IdleMinutes: ptr(15)}
 	if policy != "" {
 		p := gen.AgentInputPermissionPolicy(policy)
 		in.PermissionPolicy = &p

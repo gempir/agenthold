@@ -3,6 +3,7 @@ import { structuredPatch } from 'diff';
 import {
   Check,
   ChevronRight,
+  Copy,
   Circle,
   Loader2,
   X,
@@ -36,8 +37,8 @@ const ICONS: Record<ToolKind, LucideIcon> = {
 const COMMAND_STATUS_CLASSES = {
   pending: 'text-subtle-foreground',
   in_progress: 'text-subtle-foreground motion-safe:animate-pulse',
-  completed: 'text-success',
-  failed: 'text-destructive',
+  completed: 'text-success/60',
+  failed: 'text-destructive/60',
 } satisfies Record<ToolCall['status'], string>;
 
 function StatusGlyph({ status }: { status: string }) {
@@ -165,6 +166,43 @@ function toolDetail(tool: ToolCall): string {
   return '';
 }
 
+/** The full, unabridged command of a shell tool call, for copying. */
+function rawCommand(tool: ToolCall): string {
+  const input = tool.rawInput;
+  if (!input || typeof input !== 'object') return '';
+  const o = input as Record<string, unknown>;
+  for (const k of ['command', 'cmd']) {
+    const v = o[k];
+    if (Array.isArray(v)) return v.join(' ');
+    if (typeof v === 'string' && v.trim()) return v;
+  }
+  return '';
+}
+
+function CopyCommandButton({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <button
+      type="button"
+      aria-label={copied ? 'Copied' : 'Copy command'}
+      title={copied ? 'Copied' : 'Copy command'}
+      onClick={() => {
+        void navigator.clipboard?.writeText(text).then(() => {
+          setCopied(true);
+          setTimeout(() => setCopied(false), 1500);
+        });
+      }}
+      className="ml-1 shrink-0 rounded p-1 text-subtle-foreground opacity-0 transition-opacity group-hover/row:opacity-100 hover:text-foreground focus-visible:opacity-100"
+    >
+      {copied ? (
+        <Check className="size-3.5" aria-hidden />
+      ) : (
+        <Copy className="size-3.5" aria-hidden />
+      )}
+    </button>
+  );
+}
+
 /** One tool call as a quiet one-line row that expands to its output. */
 export function ToolCard({
   tool,
@@ -188,46 +226,50 @@ export function ToolCard({
   const locations = tool.locations.filter((l) => !diffPaths.has(l.path));
   const detail = toolDetail(tool);
   const hasBody = tool.content.length > 0 || locations.length > 0;
+  const command = isCommand ? rawCommand(tool) || detail || tool.title : '';
   return (
     <div className="min-w-0 text-sm" data-testid="tool-call">
-      <button
-        type="button"
-        aria-expanded={hasBody ? open : undefined}
-        disabled={!hasBody}
-        onClick={() => setOpen((o) => !o)}
-        className="group flex w-full min-w-0 items-center gap-2 overflow-hidden rounded-md py-0.5 text-left text-xs text-subtle-foreground enabled:hover:text-foreground"
-      >
-        {isCommand ? (
-          <Icon
-            role="img"
-            aria-label={tool.status.replace('_', ' ')}
-            className={cn(
-              'size-3.5 shrink-0',
-              COMMAND_STATUS_CLASSES[tool.status],
-            )}
-          />
-        ) : (
-          <Icon className="size-3.5 shrink-0" aria-hidden />
-        )}
-        <span
-          title={detail ? `${tool.title}: ${detail}` : tool.title}
-          className="min-w-0 truncate"
+      <div className="group/row flex min-w-0 items-center">
+        <button
+          type="button"
+          aria-expanded={hasBody ? open : undefined}
+          disabled={!hasBody}
+          onClick={() => setOpen((o) => !o)}
+          className="group flex w-full min-w-0 flex-1 items-center gap-2 overflow-hidden rounded-md py-0.5 text-left text-xs text-subtle-foreground enabled:hover:text-foreground"
         >
-          {tool.title.replace(/\s+/g, ' ')}
-          {detail && (
-            <span className="ml-2 font-mono text-subtle-foreground">
-              {detail}
-            </span>
+          {isCommand ? (
+            <Icon
+              role="img"
+              aria-label={tool.status.replace('_', ' ')}
+              className={cn(
+                'size-3.5 shrink-0',
+                COMMAND_STATUS_CLASSES[tool.status],
+              )}
+            />
+          ) : (
+            <Icon className="size-3.5 shrink-0" aria-hidden />
           )}
-        </span>
-        {!isCommand && <StatusGlyph status={tool.status} />}
-        {hasBody && (
-          <ChevronRight
-            className={`size-3.5 shrink-0 opacity-60 transition-transform group-hover:opacity-100 ${open ? 'rotate-90' : ''}`}
-            aria-hidden
-          />
-        )}
-      </button>
+          <span
+            title={detail ? `${tool.title}: ${detail}` : tool.title}
+            className="min-w-0 truncate"
+          >
+            {tool.title.replace(/\s+/g, ' ')}
+            {detail && (
+              <span className="ml-2 font-mono text-subtle-foreground">
+                {detail}
+              </span>
+            )}
+          </span>
+          {!isCommand && <StatusGlyph status={tool.status} />}
+          {hasBody && (
+            <ChevronRight
+              className={`size-3.5 shrink-0 opacity-60 transition-transform group-hover:opacity-100 ${open ? 'rotate-90' : ''}`}
+              aria-hidden
+            />
+          )}
+        </button>
+        {command && <CopyCommandButton text={command} />}
+      </div>
       {open && hasBody && (
         <div className="mt-1 mb-2 ml-1.5 grid gap-2 border-l pl-4">
           {locations.length > 0 && (

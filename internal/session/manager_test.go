@@ -46,7 +46,6 @@ func TestMain(m *testing.M) {
 	}
 	fake.SetCommand(fakeBin)
 	fake.SetSlowStep(30 * time.Millisecond)
-	sandboxd.SetHarnessDrain(150 * time.Millisecond)
 	code := m.Run()
 	_ = os.RemoveAll(dir)
 	os.Exit(code)
@@ -668,7 +667,7 @@ func TestHugeStderr(t *testing.T) {
 }
 
 func TestStdoutClosed(t *testing.T) {
-	t.Parallel()
+	t.Cleanup(sandboxd.SetHarnessDrain(250 * time.Millisecond))
 	e := newEnv(t)
 	r := e.failed("closestdout", "was stopped by the sandbox", "closed its stdout")
 	// sandboxd's own kill is not mistaken for the OOM killer.
@@ -678,7 +677,7 @@ func TestStdoutClosed(t *testing.T) {
 }
 
 func TestHelperKeepsStdoutOpen(t *testing.T) {
-	t.Parallel()
+	t.Cleanup(sandboxd.SetHarnessDrain(250 * time.Millisecond))
 	e := newEnv(t)
 	sub := e.start("spawn")
 	e.expectError(e.wait(sub, 10*time.Second), "exited unexpectedly")
@@ -764,6 +763,8 @@ func TestCancelWhileStarting(t *testing.T) {
 		t.Fatalf("stop %q errors %q", r.stop, r.errs)
 	}
 	e.waitDead(e.pids()[0])
+	// Cancel may have killed fakeagent before it consumed the one-shot script line.
+	_ = os.Remove(filepath.Join(e.home, ".fakeagent", "script"))
 	e.ok("again")
 }
 
@@ -951,6 +952,8 @@ func TestCancelWhileWaitingForStartup(t *testing.T) {
 	if r := e.wait(first, 5*time.Second); r.stop != "cancelled" {
 		t.Fatalf("starting turn: stop %q errors %q", r.stop, r.errs)
 	}
+	// Cancel may have killed fakeagent before it consumed the one-shot script line.
+	_ = os.Remove(filepath.Join(e.home, ".fakeagent", "script"))
 	e.ok("again")
 }
 

@@ -20,7 +20,6 @@ func SetBrowserTiming(settle, idle time.Duration) func() {
 // SetHarnessDrain changes how long the harness bridge waits for remaining output
 // or process exit after stdout closes, for tests.
 func SetHarnessDrain(d time.Duration) func() {
-	old := harnessDrain
-	harnessDrain = d
-	return func() { harnessDrain = old }
+	old := harnessDrainNs.Swap(int64(d))
+	return func() { harnessDrainNs.Store(old) }
 }

@@ -100,3 +100,24 @@ it('is listed in the account settings', async () => {
   expect(nav).toHaveTextContent('Threads');
   expect(await screen.findByRole('heading', { name: 'Threads' })).toBeVisible();
 });
+
+it('saves the default follow-up action across visits', async () => {
+  mockApi({ 'GET /me/settings': { threadAutoSettleDays: 3 } });
+  const first = renderPage();
+  const label = { name: 'Default follow-up action' };
+  try {
+    const select = screen.getByRole('combobox', label);
+    expect(select).toHaveValue('queue');
+    await userEvent.selectOptions(select, 'steer');
+    expect(select).toHaveValue('steer');
+
+    first.unmount();
+    renderPage();
+    const reopened = screen.getByRole('combobox', label);
+    expect(reopened).toHaveValue('steer');
+    await userEvent.selectOptions(reopened, 'queue');
+    expect(reopened).toHaveValue('queue');
+  } finally {
+    localStorage.removeItem('agenthold.followUpMode');
+  }
+});

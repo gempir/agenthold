@@ -166,7 +166,12 @@ it('converts >= 32 KiB text pastes into a virtual file chip with inline option',
     },
   });
   const chip = await screen.findByTestId('composer-file-chip');
-  expect(chip).toHaveTextContent(/paste-.*\.txt/);
+  expect(chip).toHaveTextContent('pasted-text.txt');
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Preview pasted-text.txt' }),
+  );
+  expect((await screen.findByTestId('file-preview')).textContent).toBe(huge);
+  fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
   expect(box).toHaveValue('');
 
   fireEvent.click(screen.getByRole('button', { name: 'Inline' }));

@@ -89,6 +89,13 @@ SELECT * FROM agent_model_catalogs WHERE agent_id = $1;
 INSERT INTO agent_model_catalogs (agent_id, harness, data, seen_at) VALUES ($1, $2, $3, $4)
 ON CONFLICT (agent_id) DO UPDATE SET harness = excluded.harness, data = excluded.data, seen_at = excluded.seen_at;
 
+-- name: GetHarnessModelCatalog :one
+SELECT * FROM harness_model_catalogs WHERE harness = $1;
+
+-- name: UpsertHarnessModelCatalog :exec
+INSERT INTO harness_model_catalogs (harness, data, seen_at) VALUES ($1, $2, $3)
+ON CONFLICT (harness) DO UPDATE SET data = excluded.data, seen_at = excluded.seen_at;
+
 -- name: MarkSessionRunning :exec
 -- A new turn is activity: it also unsettles and wakes a snoozed session.
 UPDATE agent_sessions SET status = 'running', last_turn_failed = FALSE, updated_at = $1, settled_at = NULL, settled_by = '', snoozed_until = NULL WHERE id = $2;

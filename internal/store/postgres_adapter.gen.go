@@ -568,6 +568,11 @@ func (p postgresQueries) GetGitCredentialByHost(ctx context.Context, arg db.GetG
 	return db.GitCredential(value), err
 }
 
+func (p postgresQueries) GetHarnessModelCatalog(ctx context.Context, harness string) (db.HarnessModelCatalog, error) {
+	value, err := p.q.GetHarnessModelCatalog(ctx, harness)
+	return db.HarnessModelCatalog(value), err
+}
+
 func (p postgresQueries) GetIdentity(ctx context.Context, arg db.GetIdentityParams) (db.Identity, error) {
 	value, err := p.q.GetIdentity(ctx, postgres.GetIdentityParams(arg))
 	return db.Identity(value), err
@@ -2166,6 +2171,10 @@ func (p postgresQueries) UpdateWorkflowRunState(ctx context.Context, arg db.Upda
 
 func (p postgresQueries) UpdateWorkflowStep(ctx context.Context, arg db.UpdateWorkflowStepParams) error {
 	return p.q.UpdateWorkflowStep(ctx, postgres.UpdateWorkflowStepParams(arg))
+}
+
+func (p postgresQueries) UpsertHarnessModelCatalog(ctx context.Context, arg db.UpsertHarnessModelCatalogParams) error {
+	return p.q.UpsertHarnessModelCatalog(ctx, postgres.UpsertHarnessModelCatalogParams(arg))
 }
 
 func (p postgresQueries) UpsertLocalNode(ctx context.Context, arg db.UpsertLocalNodeParams) error {

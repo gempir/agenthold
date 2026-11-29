@@ -187,6 +187,12 @@ type GitCredential struct {
 	RefreshExpiresAt  int64
 }
 
+type HarnessModelCatalog struct {
+	Harness string
+	Data    string
+	SeenAt  int64
+}
+
 type Identity struct {
 	Provider     string
 	Subject      string

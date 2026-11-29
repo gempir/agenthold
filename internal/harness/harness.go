@@ -87,7 +87,8 @@ type Adapter struct {
 	// TerminalLogins maps login methods to the command that runs them in a
 	// terminal, for harnesses that advertise a method without saying so.
 	TerminalLogins map[string][]string
-	// FallbackModels is shown by the model picker until the harness has
+	// FallbackModels is shown by the model picker until the harness has (or
+	// any agent's copy of it has, which is remembered per harness)
 	// reported its own list (session config options), for example before
 	// the agent ever ran. Keep it small: what the harness accepts whatever
 	// the account (aliases, not dated ids).

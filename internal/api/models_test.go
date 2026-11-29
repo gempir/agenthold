@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/gempir/agenthold/internal/api/gen"
+	"github.com/gempir/agenthold/internal/store/db"
 )
 
 func (e *env) turnText(c *client, sessionID, prompt string) (string, []gen.SessionEvent) {
@@ -274,6 +275,15 @@ func TestModelCatalogOfAnotherHarness(t *testing.T) {
 	expect(t, "codex catalog", tm.alice.do("GET", base+"?harness=codex", nil, &cat), 200)
 	if cat.Harness != "codex" || cat.Source != gen.Fallback || cat.Login == nil || cat.Login.Source != "account" || cat.Login.Connected {
 		t.Fatalf("codex catalog %+v login %+v", cat, cat.Login)
+	}
+	// What another agent's Codex reported is shown instead of the built-in list.
+	data := `{"options":[{"id":"model","name":"Model","category":"model","kind":"model","type":"select","current":"gpt-9","values":[{"value":"gpt-9","name":"GPT-9"}]}],"byModel":{}}`
+	if err := tm.e.store.UpsertHarnessModelCatalog(t.Context(), db.UpsertHarnessModelCatalogParams{Harness: "codex", Data: data, SeenAt: 1}); err != nil {
+		t.Fatal(err)
+	}
+	expect(t, "shared codex catalog", tm.alice.do("GET", base+"?harness=codex", nil, &cat), 200)
+	if cat.Source != gen.Harness || len(cat.Models) != 1 || cat.Models[0].Name != "GPT-9" || cat.DefaultModel == nil || *cat.DefaultModel != "gpt-9" {
+		t.Fatalf("shared codex catalog %+v", cat)
 	}
 	expect(t, "connect", tm.alice.connect("codex", "api-key", "sk-proj-real-openai-key-wxyz"), 200)
 	expect(t, "codex catalog again", tm.alice.do("GET", base+"?harness=codex", nil, &cat), 200)

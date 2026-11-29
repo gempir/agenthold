@@ -724,6 +724,11 @@ function ThreadCard({
         ? `by ${session.createdBy.name}`
         : null;
 
+  // Idle, but not finished: it has follow-ups queued or sub-threads still working.
+  const waiting =
+    (session.queuedCount ?? 0) > 0 ||
+    Boolean(subthreads?.some((c) => c.session.running));
+
   const status = hasDraft ? (
     <span className="flex shrink-0 items-center gap-1 text-2xs font-medium text-warning">
       <PenLine className="size-3" aria-hidden />
@@ -740,6 +745,12 @@ function ThreadCard({
       <AlertCircle className="size-3" aria-hidden />
       Failed
     </span>
+  ) : waiting ? (
+    <Loader2
+      role="img"
+      aria-label="waiting"
+      className="size-3.5 shrink-0 text-muted-foreground"
+    />
   ) : done ? (
     <span className="flex shrink-0 items-center gap-0.5 text-2xs font-medium text-success">
       <Check className="size-3" aria-hidden />

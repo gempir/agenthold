@@ -276,6 +276,9 @@ func TestModelCatalogOfAnotherHarness(t *testing.T) {
 	if cat.Harness != "codex" || cat.Source != gen.Fallback || cat.Login == nil || cat.Login.Source != "account" || cat.Login.Connected {
 		t.Fatalf("codex catalog %+v login %+v", cat, cat.Login)
 	}
+	if len(cat.Models) != 1 || cat.Models[0].Id != "" || cat.Models[0].Name != "Default" || cat.DefaultModel != nil {
+		t.Fatalf("codex fallback models %+v", cat)
+	}
 	// What another agent's Codex reported is shown instead of the built-in list.
 	data := `{"options":[{"id":"model","name":"Model","category":"model","kind":"model","type":"select","current":"gpt-9","values":[{"value":"gpt-9","name":"GPT-9"}]}],"byModel":{}}`
 	if err := tm.e.store.UpsertHarnessModelCatalog(t.Context(), db.UpsertHarnessModelCatalogParams{Harness: "codex", Data: data, SeenAt: 1}); err != nil {

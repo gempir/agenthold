@@ -37,6 +37,7 @@ import {
   effectiveModel,
   groupModels,
   isCustom,
+  isDefaultOnly,
   keepOptions,
   modelName,
   modelOptionsFor,
@@ -358,9 +359,10 @@ function PickerPanel({
   const harnessOf = (h: string) => rail.find((x) => x.id === h);
   // The model in effect: the chosen one, or the harness's default.
   const selected = effectiveModel(catalog, value.model);
-  const starred = favorites.filter(
-    (f) => harnessOf(f.harness) && harnessOf(f.harness)?.installed !== false,
-  );
+  const starred = favorites.filter((f) => {
+    const h = harnessOf(f.harness);
+    return h && h.installed !== false && !isDefaultOnly(h.catalog);
+  });
   // Favorites first when there are any to pick from.
   const [view, setView] = useState<View>(() =>
     starred.length > 0
@@ -399,7 +401,7 @@ function PickerPanel({
           description: m.description,
           tag: isCustom(catalog, m.id) ? 'custom' : undefined,
           icon: modelIcon(current.id, m),
-          star: starOf(current.id, m),
+          star: m.id ? starOf(current.id, m) : undefined,
         });
       }
     }
@@ -433,7 +435,7 @@ function PickerPanel({
           title: m.name,
           description: m.description,
           icon: modelIcon(h.id, m),
-          star: starOf(h.id, m),
+          star: m.id ? starOf(h.id, m) : undefined,
         });
       }
     }
@@ -518,9 +520,8 @@ function PickerPanel({
   const targetOfEntry = (e: Entry): DraftModelTarget => {
     if (e.kind === 'other') {
       const h = harnessOf(e.harness);
-      const lbl = e.id
-        ? modelName(h?.catalog, e.id)
-        : `${h?.name ?? e.harness} default`;
+      const lbl =
+        modelName(h?.catalog, e.id) || `${h?.name ?? e.harness} default`;
       return { harness: e.harness, model: e.id, options: {}, label: lbl };
     }
     const m = entryModel(e);

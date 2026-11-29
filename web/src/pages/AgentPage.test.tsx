@@ -563,10 +563,7 @@ const codexModels = {
   source: 'fallback',
   switchable: true,
   customModels: false,
-  models: [
-    { id: 'gpt-5.5', name: 'GPT-5.5', group: 'OpenAI' },
-    { id: 'gpt-5.4', name: 'GPT-5.4', group: 'OpenAI' },
-  ],
+  models: [{ id: '', name: 'Default', group: 'OpenAI' }],
   login: { source: 'account', connected: true, mine: true },
 };
 const opencodeModels = {
@@ -606,9 +603,9 @@ it('a draft picks another installed harness without touching the agent', async (
   await user.click(trigger);
   const list = await screen.findByRole('listbox', { name: 'Models' });
   await user.click(await screen.findByRole('tab', { name: 'Codex' }));
-  await user.click(
-    await within(list).findByRole('option', { name: 'GPT-5.5' }),
-  );
+  const fallback = await within(list).findByRole('option', { name: 'Default' });
+  expect(within(list).getAllByRole('option')).toEqual([fallback]);
+  await user.click(fallback);
   // No question, no change to the agent: the new thread uses Codex.
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   await waitFor(() =>
@@ -1066,11 +1063,11 @@ it('switches harness and permission mode per thread without mutating the agent',
     await screen.findByRole('button', { name: /Model for this conversation/ }),
   );
   await user.click(await screen.findByRole('tab', { name: 'Codex' }));
-  await user.click(screen.getByRole('option', { name: 'GPT-5.5' }));
+  await user.click(screen.getByRole('option', { name: 'Default' }));
   await waitFor(() =>
     expect(
       calls.find((c) => c.key === 'PATCH /sessions/s1/harness')?.body,
-    ).toEqual({ harness: 'codex', model: 'gpt-5.5', modelOptions: {} }),
+    ).toEqual({ harness: 'codex', modelOptions: {} }),
   );
   expect(calls.some((c) => c.key === 'PATCH /agents/a1')).toBe(false);
 

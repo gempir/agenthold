@@ -21,11 +21,16 @@ export interface ModelGroup {
   models: CatalogModel[];
 }
 
+export const isDefaultOnly = (catalog: ModelCatalog | undefined) =>
+  catalog?.source === 'fallback' &&
+  catalog.models.length === 1 &&
+  catalog.models[0].id === '';
+
 /**
  * The catalog's models matching query (name, id, group, description; every
  * word must match), grouped by their group in catalog order. A current model
- * the catalog does not list comes first as "custom", so an old setting
- * still shows.
+ * the catalog does not list comes first as "custom" when the catalog offers
+ * explicit models.
  */
 export function groupModels(
   catalog: ModelCatalog | undefined,
@@ -33,7 +38,11 @@ export function groupModels(
   current: string,
 ): ModelGroup[] {
   const models = [...(catalog?.models ?? [])];
-  if (current && !models.some((m) => m.id === current)) {
+  if (
+    current &&
+    !isDefaultOnly(catalog) &&
+    !models.some((m) => m.id === current)
+  ) {
     models.unshift({ id: current, name: current, group: 'Custom' });
   }
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
@@ -55,8 +64,7 @@ export function groupModels(
 
 /**
  * The model a choice means: its own, or when none is chosen the harness's
- * default (the picker has no separate "default" entry; the default model is
- * shown as the selected one).
+ * default when its model id is known.
  */
 export const effectiveModel = (
   catalog: ModelCatalog | undefined,
@@ -120,6 +128,7 @@ export function keepOptions(
   model: string,
   options: Record<string, string>,
 ): Record<string, string> {
+  if (isDefaultOnly(catalog) && model === '') return {};
   const shown = modelOptionsFor(catalog, model);
   if (!shown) return { ...options };
   const out: Record<string, string> = {};
@@ -156,7 +165,7 @@ export function choiceParts(
   fallback = 'Default model',
 ): string[] {
   const model = effectiveModel(catalog, c.model);
-  const parts = [model ? modelName(catalog, model) : fallback];
+  const parts = [modelName(catalog, model) || fallback];
   const shown = modelOptionsFor(catalog, model);
   for (const [id, v] of Object.entries(c.options)) {
     const o = shown?.options.find((x) => x.id === id);

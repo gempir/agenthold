@@ -1407,7 +1407,8 @@ function NewThreadLink() {
     <Link
       to="/new"
       aria-label="New thread"
-      title="New thread"
+      aria-keyshortcuts="Alt+N"
+      title="New thread (Option + N)"
       className="inline-flex size-8 shrink-0 items-center justify-center rounded-md border border-border bg-card text-muted-foreground transition-colors hover:border-border-strong hover:bg-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
     >
       <SquarePen className="size-4" />

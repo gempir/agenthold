@@ -1,6 +1,7 @@
 import { stubGlobal } from '@/test-setup';
 import {
   act,
+  cleanup,
   fireEvent,
   waitFor,
   render,
@@ -675,13 +676,67 @@ it('a draft picks another installed harness without touching the agent', async (
   expect(within(list).getAllByRole('option')).toEqual([fallback]);
   await user.click(fallback);
   // No question, no change to the agent: the new thread uses Codex.
-  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(screen.getByRole('dialog')).toBeVisible();
   await waitFor(() =>
     expect(
       screen.getByRole('button', { name: /Model for this conversation/ }),
     ).toHaveAttribute('title', 'Codex'),
   );
   expect(calls.some((c) => c.key === 'PATCH /agents/a1')).toBe(false);
+});
+
+it('restores the last picked harness, model, and effort on the global new-thread page', async () => {
+  const builder = agent({
+    role: 'owner',
+    state: 'running',
+    harnesses: ['claude-code', 'codex'],
+  });
+  mockApi({
+    'GET /me': me,
+    'GET /agents': [builder],
+    'GET /agents/a1': builder,
+    'GET /agents/a1/sessions': [],
+    'GET /harnesses': harnessTypes,
+    'GET /agents/a1/models': claudeModels,
+    'GET /agents/a1/models?harness=codex': {
+      ...codexModels,
+      source: 'harness',
+      defaultModel: 'gpt-5',
+      models: [
+        {
+          id: 'gpt-5',
+          name: 'GPT-5',
+          options: [
+            {
+              id: 'effort',
+              name: 'Effort',
+              kind: 'effort',
+              values: [{ value: 'high', name: 'High' }],
+            },
+          ],
+        },
+      ],
+    },
+  });
+  renderApp('/a/a1');
+  const user = userEvent.setup();
+  await user.click(
+    await screen.findByRole('button', { name: /Model for this conversation/ }),
+  );
+  await user.click(await screen.findByRole('tab', { name: 'Codex' }));
+  await user.click(await screen.findByRole('option', { name: 'GPT-5' }));
+  await user.click(await screen.findByRole('radio', { name: 'High' }));
+  cleanup();
+
+  renderApp('/new');
+  const restored = await screen.findByRole('button', {
+    name: 'Model for this conversation: GPT-5 · High',
+  });
+  expect(restored).toHaveAttribute('title', 'Codex');
+  await user.click(restored);
+  expect(
+    await screen.findByRole('radio', { name: 'High', checked: true }),
+  ).toBeVisible();
 });
 
 it('installs a harness the agent lacks, then uses it for the draft', async () => {
@@ -909,14 +964,13 @@ it('starting a chat with a selected project creates a project thread', async () 
     'POST /sessions/s9/prompt': { status: 202 },
   });
   const { router } = renderApp('/a/a1');
-  await userEvent.click(await screen.findByRole('button', { name: 'Project' }));
-  // Only configured projects appear — no raw disk worktrees.
-  expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual([
-    expect.stringContaining('No project'),
-    expect.stringContaining('agenthold'),
-    expect.stringContaining('Manage projects'),
-  ]);
-  await userEvent.click(screen.getByRole('menuitem', { name: /agenthold/ }));
+  const projects = await screen.findByRole('group', { name: 'Project' });
+  await userEvent.click(
+    await within(projects).findByRole('button', { name: 'agenthold' }),
+  );
+  expect(
+    within(projects).getByRole('button', { name: 'agenthold' }),
+  ).toHaveAttribute('aria-pressed', 'true');
   await userEvent.type(
     screen.getByRole('textbox', { name: 'Message' }),
     'go{Enter}',
@@ -926,6 +980,59 @@ it('starting a chat with a selected project creates a project thread', async () 
     calls.find((c) => c.key === 'POST /projects/p1/threads')?.body,
   ).toEqual({ agentId: 'a1' });
   expect(calls.some((c) => c.key === 'GET /agents/a1/git/repos')).toBe(false);
+});
+
+it('lists projects by recency and restores the last explicit selection in a new draft', async () => {
+  mockApi({
+    'GET /me': me,
+    'GET /agents/a1': agent({ state: 'running' }),
+    'GET /agents/a1/sessions': [],
+    'GET /projects': [
+      project({ id: 'p2', name: 'Backend' }),
+      project({ id: 'p3', name: 'Docs' }),
+      project({ id: 'p1', name: 'Agenthold' }),
+    ],
+  });
+  renderApp('/a/a1');
+  const projects = within(
+    await screen.findByRole('group', { name: 'Project' }),
+  );
+  await userEvent.click(
+    await projects.findByRole('button', { name: 'Backend' }),
+  );
+  await userEvent.click(projects.getByRole('button', { name: 'Docs' }));
+  expect(projects.getAllByRole('button').map((b) => b.textContent)).toEqual([
+    'No project',
+    'Docs',
+    'Backend',
+    'Agenthold',
+  ]);
+  await userEvent.click(
+    screen.getByRole('checkbox', { name: 'Work directly in main checkouts' }),
+  );
+  cleanup();
+
+  renderApp('/a/a1');
+  const restored = within(
+    await screen.findByRole('group', { name: 'Project' }),
+  );
+  expect(
+    await restored.findByRole('button', { name: 'Docs', pressed: true }),
+  ).toBeVisible();
+  expect(
+    screen.getByRole('checkbox', { name: 'Work directly in main checkouts' }),
+  ).not.toBeChecked();
+  await userEvent.click(restored.getByRole('button', { name: 'No project' }));
+  cleanup();
+
+  renderApp('/a/a1');
+  const cleared = within(await screen.findByRole('group', { name: 'Project' }));
+  expect(
+    await cleared.findByRole('button', { name: 'No project', pressed: true }),
+  ).toBeVisible();
+  expect(
+    await cleared.findByRole('button', { name: 'Docs', pressed: false }),
+  ).toBeVisible();
 });
 
 it('a ?cwd= preselects the repository of the draft', async () => {
@@ -943,8 +1050,11 @@ it('a ?cwd= preselects the repository of the draft', async () => {
     'POST /sessions/s9/prompt': { status: 202 },
   });
   renderApp('/a/a1?cwd=projects/web');
-  const trigger = await screen.findByRole('button', { name: 'Project' });
-  await waitFor(() => expect(trigger).toHaveTextContent('web'));
+  const projects = await screen.findByRole('group', { name: 'Project' });
+  expect(within(projects).getByText('web')).toBeVisible();
+  expect(
+    within(projects).getByRole('button', { name: 'No project' }),
+  ).toHaveAttribute('aria-pressed', 'false');
   await userEvent.type(
     screen.getByRole('textbox', { name: 'Message' }),
     'hi{Enter}',
@@ -1139,10 +1249,12 @@ it('switches harness and permission mode per thread without mutating the agent',
   );
   expect(calls.some((c) => c.key === 'PATCH /agents/a1')).toBe(false);
 
+  // The picker stays open after switching harnesses.
+  expect(
+    screen.getByRole('dialog', { name: /Choose model for this conversation/i }),
+  ).toBeVisible();
+
   // Switch permission mode (in the model picker footer) -> PATCH /sessions/s1/settings
-  await user.click(
-    await screen.findByRole('button', { name: /Model for this conversation/ }),
-  );
   await user.click(
     screen.getByRole('button', { name: 'Permission mode: Full access' }),
   );
@@ -1185,8 +1297,10 @@ it('launches parallel project worktree threads for Shift-clicked multi-models an
   const user = userEvent.setup();
 
   // Select project
-  await user.click(await screen.findByRole('button', { name: 'Project' }));
-  await user.click(screen.getByRole('menuitem', { name: /agenthold/ }));
+  const projects = await screen.findByRole('group', { name: 'Project' });
+  await user.click(
+    await within(projects).findByRole('button', { name: 'agenthold' }),
+  );
 
   // Shift-click two models
   await user.click(

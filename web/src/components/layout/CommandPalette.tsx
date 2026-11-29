@@ -28,7 +28,21 @@ export function CommandPalette() {
       setSelected(0);
     };
     const key = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+      if (e.defaultPrevented || e.isComposing) return;
+      // On macOS, Option+N reports a dead key instead of "n".
+      if (
+        e.altKey &&
+        !e.metaKey &&
+        !e.ctrlKey &&
+        !e.shiftKey &&
+        e.code === 'KeyN'
+      ) {
+        e.preventDefault();
+        if (e.repeat) return;
+        setOpen(false);
+        setQuery('');
+        void navigate({ to: '/new' });
+      } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         show();
       }
@@ -39,7 +53,7 @@ export function CommandPalette() {
       window.removeEventListener('keydown', key);
       window.removeEventListener('agenthold:search', show);
     };
-  }, []);
+  }, [navigate]);
   useEffect(() => {
     if (open) input.current?.focus();
   }, [open]);

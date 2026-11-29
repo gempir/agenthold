@@ -282,7 +282,7 @@ var errStopForMove = errors.New("could not stop the machine to move it")
 func (m *Manager) copyForMove(ctx context.Context, mover Mover, sb db.Sandbox, place Placement, job *moveJob) (ID, error) {
 	agentID, srcID := sb.AgentID, ID(sb.DriverID)
 	if err := m.driver.Stop(ctx, srcID); err != nil {
-		return "", fmt.Errorf("%w: %v", errStopForMove, err)
+		return "", fmt.Errorf("%w: %w", errStopForMove, err)
 	}
 	m.disconnect(agentID)
 	a, err := m.store.GetAgent(ctx, agentID)

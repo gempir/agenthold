@@ -169,7 +169,7 @@ func writeRuns(ew *extentWriter, b []byte, off int64) error {
 func ReadStream(ctx context.Context, r io.Reader, dst string, maxSize int64, progress func(int64)) (info StreamInfo, err error) {
 	var header [16]byte
 	if _, err := io.ReadFull(r, header[:]); err != nil {
-		return info, fmt.Errorf("%w: header: %v", ErrCorruptStream, err)
+		return info, fmt.Errorf("%w: header: %w", ErrCorruptStream, err)
 	}
 	if string(header[:8]) != streamMagic {
 		return info, fmt.Errorf("%w: not a disk stream", ErrCorruptStream)
@@ -201,7 +201,7 @@ func ReadStream(ctx context.Context, r io.Reader, dst string, maxSize int64, pro
 			return info, err
 		}
 		if _, err = io.ReadFull(r, hdr[:]); err != nil {
-			return info, fmt.Errorf("%w: extent header: %v", ErrCorruptStream, err)
+			return info, fmt.Errorf("%w: extent header: %w", ErrCorruptStream, err)
 		}
 		off, n := binary.BigEndian.Uint64(hdr[:8]), binary.BigEndian.Uint32(hdr[8:])
 		if off == endMarker && n == 0 {

@@ -39,7 +39,9 @@ func (e *env) joinSecondNode(name string) *secondNode {
 	local.SetDataDir(e.t.TempDir())
 	controllerSide, nodeSide := net.Pipe()
 	go e.edge.cluster.Serve(ctx, id, controllerSide)
-	go func() { _ = node.ServeRemote(ctx, nodeSide, &fixedCapacityNode{local}, node.ServeOptions{SetEgressCA: func(_, _ []byte) error { return nil }}) }()
+	go func() {
+		_ = node.ServeRemote(ctx, nodeSide, &fixedCapacityNode{local}, node.ServeOptions{SetEgressCA: func(_, _ []byte) error { return nil }})
+	}()
 	select {
 	case got := <-e.edge.connected:
 		if got != id {

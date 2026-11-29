@@ -68,10 +68,19 @@ export function PushNotificationsSection() {
     const registration = await navigator.serviceWorker.register('/sw.js');
     await navigator.serviceWorker.ready;
     const raw = atob(key.publicKey.replace(/-/g, '+').replace(/_/g, '/'));
-    const subscription = await registration.pushManager.subscribe({
-      userVisibleOnly: true,
-      applicationServerKey: Uint8Array.from(raw, (c) => c.charCodeAt(0)),
-    });
+    let subscription: PushSubscription;
+    try {
+      subscription = await registration.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: Uint8Array.from(raw, (c) => c.charCodeAt(0)),
+      });
+    } catch (e) {
+      if (e instanceof DOMException && e.name === 'AbortError')
+        throw new Error(
+          "Your browser's push service is unreachable. Chromium builds without Google services (Helium, Brave by default, ungoogled-chromium) cannot use Web Push, and a network or VPN blocking Google's FCM (fcm.googleapis.com, port 5228) causes the same error. Try Firefox or Chrome, or enable Google push messaging in Brave.",
+        );
+      throw e;
+    }
     const json = subscription.toJSON();
     await request('subscriptions', 'POST', {
       endpoint: subscription.endpoint,

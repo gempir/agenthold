@@ -563,7 +563,10 @@ const codexModels = {
   source: 'fallback',
   switchable: true,
   customModels: false,
-  models: [],
+  models: [
+    { id: 'gpt-5.5', name: 'GPT-5.5', group: 'OpenAI' },
+    { id: 'gpt-5.4', name: 'GPT-5.4', group: 'OpenAI' },
+  ],
   login: { source: 'account', connected: true, mine: true },
 };
 const opencodeModels = {
@@ -604,7 +607,7 @@ it('a draft picks another installed harness without touching the agent', async (
   const list = await screen.findByRole('listbox', { name: 'Models' });
   await user.click(await screen.findByRole('tab', { name: 'Codex' }));
   await user.click(
-    await within(list).findByRole('option', { name: 'Default model' }),
+    await within(list).findByRole('option', { name: 'GPT-5.5' }),
   );
   // No question, no change to the agent: the new thread uses Codex.
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
@@ -617,19 +620,33 @@ it('a draft picks another installed harness without touching the agent', async (
 });
 
 it('installs a harness the agent lacks, then uses it for the draft', async () => {
+  let installed = false;
   const { calls } = mockApi({
     'GET /me': me,
     'GET /harnesses': harnessTypes,
-    'GET /agents/a1': agent({ role: 'owner', state: 'running' }),
+    'GET /agents/a1': () => ({
+      status: 200,
+      body: agent({
+        role: 'owner',
+        state: 'running',
+        harnesses: installed ? ['claude-code', 'opencode'] : ['claude-code'],
+      }),
+    }),
     'GET /agents/a1/sessions': [],
     'GET /agents/a1/models': claudeModels,
     'GET /agents/a1/models?harness=codex': codexModels,
     'GET /agents/a1/models?harness=opencode': opencodeModels,
-    'POST /agents/a1/harnesses': agent({
-      role: 'owner',
-      state: 'running',
-      harnesses: ['claude-code', 'opencode'],
-    }),
+    'POST /agents/a1/harnesses': () => {
+      installed = true;
+      return {
+        status: 200,
+        body: agent({
+          role: 'owner',
+          state: 'running',
+          harnesses: ['claude-code', 'opencode'],
+        }),
+      };
+    },
   });
   renderApp('/a/a1');
   const user = userEvent.setup();
@@ -638,17 +655,16 @@ it('installs a harness the agent lacks, then uses it for the draft', async () =>
   );
   const list = await screen.findByRole('listbox', { name: 'Models' });
   await user.click(await screen.findByRole('tab', { name: 'OpenCode' }));
-  await user.click(within(list).getByRole('option', { name: 'GPT-5' }));
-  const confirm = screen.getByRole('group', { name: 'Install OpenCode' });
-  expect(confirm).toHaveTextContent('Model: GPT-5');
-  await user.click(
-    within(confirm).getByRole('button', { name: 'Install and use' }),
-  );
+  // Not installed: no models, one install button.
+  expect(within(list).queryAllByRole('option')).toHaveLength(0);
+  await user.click(screen.getByRole('button', { name: 'Install OpenCode' }));
   await waitFor(() =>
     expect(
       calls.find((c) => c.key === 'POST /agents/a1/harnesses')?.body,
     ).toEqual({ harness: 'opencode' }),
   );
+  // Installed: all its models show.
+  await user.click(await within(list).findByRole('option', { name: 'GPT-5' }));
   await waitFor(() =>
     expect(
       screen.getByRole('button', { name: /Model for this conversation/ }),
@@ -680,14 +696,9 @@ it('shows the server error of a refused install', async () => {
     await screen.findByRole('button', { name: /Model for this conversation/ }),
   );
   await user.click(await screen.findByRole('tab', { name: 'Codex' }));
-  await user.click(screen.getByRole('option', { name: 'Default model' }));
   const confirm = screen.getByRole('group', { name: 'Install Codex' });
-  expect(confirm).toHaveTextContent('No Codex login');
-  expect(
-    within(confirm).getByRole('link', { name: /Provider logins/ }),
-  ).toHaveAttribute('href', '/settings/providers');
   await user.click(
-    within(confirm).getByRole('button', { name: 'Install and use' }),
+    within(confirm).getByRole('button', { name: 'Install Codex' }),
   );
   expect(await within(confirm).findByRole('alert')).toHaveTextContent(
     'unknown harness',
@@ -1055,11 +1066,11 @@ it('switches harness and permission mode per thread without mutating the agent',
     await screen.findByRole('button', { name: /Model for this conversation/ }),
   );
   await user.click(await screen.findByRole('tab', { name: 'Codex' }));
-  await user.click(screen.getByRole('option', { name: 'Default model' }));
+  await user.click(screen.getByRole('option', { name: 'GPT-5.5' }));
   await waitFor(() =>
     expect(
       calls.find((c) => c.key === 'PATCH /sessions/s1/harness')?.body,
-    ).toEqual({ harness: 'codex', modelOptions: {} }),
+    ).toEqual({ harness: 'codex', model: 'gpt-5.5', modelOptions: {} }),
   );
   expect(calls.some((c) => c.key === 'PATCH /agents/a1')).toBe(false);
 

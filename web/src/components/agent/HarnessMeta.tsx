@@ -186,11 +186,6 @@ export function HarnessMeta({
         catalog={models.data}
         value={value}
         defaultLabel={defaultLabel}
-        defaultDescription={
-          pinnedHarness
-            ? `${name}'s default model`
-            : "The model in the agent's settings"
-        }
         // Shared users choose among the models the harness reported.
         disabled={
           !canUse ||

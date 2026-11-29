@@ -131,7 +131,7 @@ func TestModelPickerFlow(t *testing.T) {
 		t.Fatalf("model %q %v after changing the harness", moved.Model, moved.ModelOptions)
 	}
 	expect(t, "models", alice.do("GET", "/agents/"+ag.Id+"/models", nil, &cat), 200)
-	if cat.Source != gen.Fallback || cat.Harness != "claude-code" || len(cat.Models) != 4 {
+	if cat.Source != gen.Fallback || cat.Harness != "claude-code" || len(cat.Models) != 5 {
 		t.Fatalf("catalog after changing the harness %+v", cat)
 	}
 }

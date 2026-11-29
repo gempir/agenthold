@@ -11,6 +11,7 @@ import {
 import {
   Check,
   ChevronDown,
+  Download,
   Info,
   Loader2,
   Search,
@@ -33,6 +34,7 @@ import {
 import {
   choiceLabel,
   choiceParts,
+  effectiveModel,
   groupModels,
   isCustom,
   keepOptions,
@@ -181,7 +183,6 @@ export function ModelPicker({
   value,
   onChange,
   defaultLabel,
-  defaultDescription,
   disabled,
   allowCustom = true,
   side = 'top',
@@ -199,7 +200,6 @@ export function ModelPicker({
   onChange: (c: Choice) => void;
   /** The entry for model '' ("Agent default", "Harness default"). */
   defaultLabel: string;
-  defaultDescription?: string;
   disabled?: boolean;
   /** Offer typed model ids (harnesses that take them); owners only. */
   allowCustom?: boolean;
@@ -293,7 +293,6 @@ export function ModelPicker({
           onChange={onChange}
           onClose={close}
           defaultLabel={defaultLabel}
-          defaultDescription={defaultDescription}
           allowCustom={allowCustom}
           side={side}
           label={label}
@@ -315,7 +314,6 @@ function PickerPanel({
   onChange,
   onClose,
   defaultLabel,
-  defaultDescription,
   allowCustom,
   side,
   label,
@@ -331,7 +329,6 @@ function PickerPanel({
   onChange: (c: Choice) => void;
   onClose: () => void;
   defaultLabel: string;
-  defaultDescription?: string;
   allowCustom: boolean;
   side: 'top' | 'bottom';
   label: string;
@@ -359,7 +356,11 @@ function PickerPanel({
     ...(harnessSwitch?.others ?? []),
   ];
   const harnessOf = (h: string) => rail.find((x) => x.id === h);
-  const starred = favorites.filter((f) => harnessOf(f.harness));
+  // The model in effect: the chosen one, or the harness's default.
+  const selected = effectiveModel(catalog, value.model);
+  const starred = favorites.filter(
+    (f) => harnessOf(f.harness) && harnessOf(f.harness)?.installed !== false,
+  );
   // Favorites first when there are any to pick from.
   const [view, setView] = useState<View>(() =>
     starred.length > 0
@@ -388,16 +389,8 @@ function PickerPanel({
   /** The rows of the current harness: all of them, or those matching. */
   const currentRows = (): Row[] => {
     const nameMatch = !!q && matches(current.name);
-    const groups = groupModels(catalog, nameMatch ? '' : query, value.model);
+    const groups = groupModels(catalog, nameMatch ? '' : query, selected);
     const rows: Row[] = [];
-    if (!q || nameMatch || matches(defaultLabel)) {
-      rows.push({
-        entry: { kind: 'default' },
-        title: defaultLabel,
-        description: defaultDescription,
-        icon: harnessBrand(current.id),
-      });
-    }
     for (const g of groups) {
       for (const m of g.models) {
         rows.push({
@@ -427,18 +420,12 @@ function PickerPanel({
     return rows;
   };
 
-  /** The rows of another harness: its default, then its models. */
+  /** The rows of another harness: its models. */
   const otherRows = (h: HarnessChoice): Row[] => {
+    // Nothing of a harness that is not installed is offered but installing it.
+    if (h.installed === false) return [];
     const nameMatch = !!q && matches(h.name);
     const rows: Row[] = [];
-    if (!q || matches(`${h.name} agent default model`)) {
-      rows.push({
-        entry: { kind: 'other', harness: h.id, id: '' },
-        title: 'Default model',
-        description: `Switches the agent to ${h.name} on its own default model`,
-        icon: harnessBrand(h.id),
-      });
-    }
     for (const g of groupModels(h.catalog, nameMatch ? '' : query, '')) {
       for (const m of g.models) {
         rows.push({
@@ -476,7 +463,7 @@ function PickerPanel({
   const groupedSections = (h: HarnessChoice): Section[] => {
     const isCurrent = h.id === current.id;
     const rows = isCurrent ? currentRows() : otherRows(h);
-    const groups = groupModels(h.catalog, '', isCurrent ? value.model : '');
+    const groups = groupModels(h.catalog, '', isCurrent ? selected : '');
     const named = groups.filter((g) => g.name);
     if (named.length < 2) return [{ key: `h:${h.id}`, rows }];
     const groupOf = (r: Row) => {
@@ -512,7 +499,7 @@ function PickerPanel({
   const rows = sections.flatMap((s) => s.rows);
 
   const currentIndex = rows.findIndex(
-    (r) => isCurrentEntry(r.entry) && entryModel(r.entry) === value.model,
+    (r) => isCurrentEntry(r.entry) && entryModel(r.entry) === selected,
   );
   const found = activeKey
     ? rows.findIndex((r) => entryKey(r.entry) === activeKey)
@@ -556,7 +543,7 @@ function PickerPanel({
         : [
             {
               harness: current.id,
-              model: value.model,
+              model: selected,
               options: value.options,
               label: choiceLabel(catalog, value, defaultLabel),
             },
@@ -607,7 +594,7 @@ function PickerPanel({
     }
   };
   const setOption = (o: ModelOption, v: string) =>
-    onChange({ model: value.model, options: { ...value.options, [o.id]: v } });
+    onChange({ model: selected, options: { ...value.options, [o.id]: v } });
   const chooseView = (v: View) => {
     setView(v);
     setQuery('');
@@ -668,7 +655,7 @@ function PickerPanel({
     const isCurrent =
       !(multiSelect && selectedModels && selectedModels.length > 1) &&
       model !== undefined &&
-      model === value.model;
+      model === selected;
     const chosenForSwitch =
       r.entry.kind === 'other' &&
       pending?.harness === r.entry.harness &&
@@ -691,7 +678,7 @@ function PickerPanel({
         onMouseDown={(ev) => ev.preventDefault()}
         onClick={(ev) => activate(r.entry, ev.shiftKey)}
         className={cn(
-          'group flex h-10 cursor-pointer items-center gap-2.5 rounded-lg px-2.5 text-sm',
+          'group flex h-8 cursor-pointer items-center gap-2 rounded-md px-2 text-sm',
           i === index && 'bg-accent',
         )}
       >
@@ -756,37 +743,38 @@ function PickerPanel({
 
   const isThreadScope = harnessSwitch?.scope === 'thread';
   // What the list says before the rows of another harness.
-  const intro = !q && viewed && viewed.id !== current.id && harnessSwitch && (
-    <li
-      role="presentation"
-      className="grid gap-1 px-2.5 pt-1.5 pb-2 text-xs text-muted-foreground"
-    >
-      <span>
-        {viewed.installed === false
-          ? `${viewed.name} is not installed on ${harnessSwitch.agentName}: pick a model to install it.`
-          : isThreadScope
+  const needsInstall = viewed?.installed === false && !!harnessSwitch;
+  const intro = !q &&
+    !needsInstall &&
+    viewed &&
+    viewed.id !== current.id &&
+    harnessSwitch && (
+      <li
+        role="presentation"
+        className="grid gap-1 px-2.5 pt-1.5 pb-2 text-xs text-muted-foreground"
+      >
+        <span>
+          {isThreadScope
             ? `A model here moves this thread to ${viewed.name}.`
             : `A model here starts the new thread on ${viewed.name}.`}
-        {!viewed.catalog?.models.length &&
-          ` Its models show once ${harnessSwitch.agentName} has run on ${viewed.name}.`}
-      </span>
-      {loginProblem(viewed) && (
-        <span className="flex items-start gap-1.5 text-warning">
-          <TriangleAlert className="mt-0.5 size-3 shrink-0" aria-hidden />
-          {loginProblem(viewed)}
         </span>
-      )}
-      {switchError && (
-        <span role="alert" className="text-destructive">
-          {switchError}
-        </span>
-      )}
-    </li>
-  );
+        {loginProblem(viewed) && (
+          <span className="flex items-start gap-1.5 text-warning">
+            <TriangleAlert className="mt-0.5 size-3 shrink-0" aria-hidden />
+            {loginProblem(viewed)}
+          </span>
+        )}
+        {switchError && (
+          <span role="alert" className="text-destructive">
+            {switchError}
+          </span>
+        )}
+      </li>
+    );
 
   // The list takes the room the page has above (or below) the trigger, and
   // the popover moves left when it would reach past the right edge.
-  const [box, setBox] = useState({ height: 320, shift: 0 });
+  const [box, setBox] = useState({ height: 260, shift: 0 });
   useLayoutEffect(() => {
     const p = panel.current;
     const b = body.current;
@@ -796,7 +784,7 @@ function PickerPanel({
     const room =
       side === 'top' ? r.top - 64 : window.innerHeight - r.bottom - 16;
     const chrome = p.offsetHeight - b.offsetHeight;
-    const height = Math.min(320, Math.max(160, room - chrome - 8));
+    const height = Math.min(260, Math.max(160, room - chrome - 8));
     const vw = document.documentElement.clientWidth || window.innerWidth;
     const shift = Math.max(
       Math.min(0, vw - 16 - (r.left + p.offsetWidth)),
@@ -805,9 +793,9 @@ function PickerPanel({
     setBox((x) =>
       x.height === height && x.shift === shift ? x : { height, shift },
     );
-  }, [side, pending, value.model]);
+  }, [side, pending, selected]);
 
-  const shown = modelOptionsFor(catalog, value.model);
+  const shown = modelOptionsFor(catalog, selected);
   const toggles = shown?.options.filter((o) => o.kind === 'toggle') ?? [];
   const pendingTarget = pending && harnessOf(pending.harness);
   const tabs: { view: View; key: string }[] = [
@@ -854,7 +842,7 @@ function PickerPanel({
         } as CSSProperties
       }
       className={cn(
-        'absolute z-40 flex w-[min(42rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-xl border border-border bg-popover text-sm text-popover-foreground shadow-raised',
+        'absolute z-40 flex w-[min(36rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-xl border border-border bg-popover text-sm text-popover-foreground shadow-raised',
         side === 'top' ? 'bottom-full mb-2' : 'top-full mt-1',
       )}
     >
@@ -869,7 +857,7 @@ function PickerPanel({
             aria-label="Model lists"
             aria-orientation="vertical"
             onKeyDown={onRailKey}
-            className="flex w-12 shrink-0 flex-col overflow-y-auto border-r py-1"
+            className="flex w-10 shrink-0 flex-col overflow-y-auto border-r py-1"
           >
             <RailTab
               tabKey="favorites"
@@ -927,14 +915,14 @@ function PickerPanel({
                     ? 'Search or type provider/model…'
                     : 'Search models…'
                 }
-                className="h-11 w-full bg-transparent text-sm placeholder:text-muted-foreground focus:outline-none"
+                className="h-9 w-full bg-transparent text-sm placeholder:text-muted-foreground focus:outline-none"
               />
             </div>
             <ul
               id={listId}
               role="listbox"
               aria-label="Models"
-              className="min-h-0 flex-1 overflow-y-auto p-1.5"
+              className="min-h-0 flex-1 overflow-y-auto p-1"
             >
               {intro}
               {sections.map((s) => (
@@ -943,7 +931,7 @@ function PickerPanel({
                     {s.label && (
                       <li
                         role="presentation"
-                        className="flex items-center gap-1.5 px-2.5 pt-2.5 pb-1 text-2xs font-medium text-subtle-foreground"
+                        className="flex items-center gap-1.5 px-2 pt-2 pb-0.5 text-2xs font-medium text-subtle-foreground"
                       >
                         {s.harness && (
                           <HarnessIcon
@@ -973,18 +961,22 @@ function PickerPanel({
                   role="presentation"
                   className="px-2.5 py-3 text-muted-foreground"
                 >
-                  {q
-                    ? 'No model matches.'
-                    : view.kind === 'favorites'
-                      ? 'No favorites yet: star a model to keep it here.'
-                      : 'No models.'}
+                  {needsInstall && !q
+                    ? `${viewed?.name} is not installed.`
+                    : q
+                      ? 'No model matches.'
+                      : view.kind === 'favorites'
+                        ? 'No favorites yet: star a model to keep it here.'
+                        : 'No models.'}
                 </li>
               )}
             </ul>
           </div>
         </div>
-        <aside className="border-t sm:max-h-[var(--picker-body)] sm:w-52 sm:shrink-0 sm:overflow-y-auto sm:border-t-0 sm:border-l">
-          {pending && harnessSwitch ? (
+        <aside className="border-t sm:max-h-[var(--picker-body)] sm:w-44 sm:shrink-0 sm:overflow-y-auto sm:border-t-0 sm:border-l">
+          {needsInstall && !q && viewed && harnessSwitch ? (
+            <InstallPanel key={viewed.id} sw={harnessSwitch} target={viewed} />
+          ) : pending && harnessSwitch ? (
             <SwitchConfirm
               key={`${pending.harness}:${pending.model}`}
               sw={harnessSwitch}
@@ -995,10 +987,8 @@ function PickerPanel({
             />
           ) : (
             <Reasoning
-              model={value.model}
-              modelLabel={
-                value.model ? modelName(catalog, value.model) : 'Default'
-              }
+              model={selected}
+              modelLabel={selected ? modelName(catalog, selected) : ''}
               shown={shown}
               value={value}
               onSet={setOption}
@@ -1088,14 +1078,14 @@ function RailTab({
       onMouseDown={(e) => e.preventDefault()}
       onClick={onSelect}
       className={cn(
-        'group relative flex h-11 w-full shrink-0 items-center justify-center text-muted-foreground hover:text-foreground focus-visible:outline-none',
+        'group relative flex h-9 w-full shrink-0 items-center justify-center text-muted-foreground hover:text-foreground focus-visible:outline-none',
         selected &&
           'text-foreground after:absolute after:inset-y-2 after:right-0 after:w-0.5 after:rounded-l-full after:bg-primary',
       )}
     >
       <span
         className={cn(
-          'relative flex size-9 items-center justify-center rounded-lg group-hover:bg-accent group-focus-visible:ring-1 group-focus-visible:ring-ring',
+          'relative flex size-8 items-center justify-center rounded-md group-hover:bg-accent group-focus-visible:ring-1 group-focus-visible:ring-ring',
           selected && 'bg-accent',
         )}
       >
@@ -1108,6 +1098,62 @@ function RailTab({
         )}
       </span>
     </button>
+  );
+}
+
+/** Where a harness that is not installed on the agent has its models: one button. */
+function InstallPanel({
+  sw,
+  target,
+}: {
+  sw: HarnessSwitch;
+  target: HarnessChoice;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+  const cannot = !sw.onInstall;
+  const install = async () => {
+    setBusy(true);
+    setError(undefined);
+    try {
+      await sw.onInstall?.(target.id);
+    } catch (e) {
+      setError(
+        e instanceof Error ? e.message : 'Could not install the harness',
+      );
+    }
+    setBusy(false);
+  };
+  return (
+    <div
+      role="group"
+      aria-label={`Install ${target.name}`}
+      className="flex h-full flex-col justify-center gap-2 p-3"
+    >
+      <Button
+        size="lg"
+        className="w-full"
+        disabled={busy || cannot}
+        onClick={install}
+      >
+        {busy ? (
+          <Loader2 className="animate-spin" aria-hidden />
+        ) : (
+          <Download aria-hidden />
+        )}
+        Install {target.name}
+      </Button>
+      <p className="text-center text-xs text-muted-foreground">
+        {cannot
+          ? `Only ${sw.agentName}'s owner can install harnesses.`
+          : `Adds ${target.name} to ${sw.agentName}; its models show here once installed. Other threads keep their harness.`}
+      </p>
+      {error && (
+        <p role="alert" className="text-center text-xs text-destructive">
+          {error}
+        </p>
+      )}
+    </div>
   );
 }
 

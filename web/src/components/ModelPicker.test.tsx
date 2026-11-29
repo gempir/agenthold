@@ -95,7 +95,6 @@ it('shows the choice compactly: one line per model, no inline descriptions', asy
   const list = screen.getByRole('listbox', { name: 'Models' });
   const groups = within(list).getAllByRole('group');
   expect(groups.map((g) => g.getAttribute('aria-label'))).toEqual([
-    'Models',
     'Anthropic',
     'Elsewhere',
   ]);
@@ -198,7 +197,7 @@ it('searches, moves with the arrows and picks with Enter, staying open for the r
   expect(onChange).toHaveBeenLastCalledWith({ model: 'haiku', options: {} });
   expect(screen.getByText(/once the agent has run/)).toBeVisible();
   await user.keyboard('{Home}');
-  expect(screen.getByRole('option', { name: 'Agent default' })).toHaveAttribute(
+  expect(screen.getByRole('option', { name: 'Opus 5.5' })).toHaveAttribute(
     'aria-selected',
     'true',
   );
@@ -207,23 +206,26 @@ it('searches, moves with the arrows and picks with Enter, staying open for the r
   expect(screen.getByRole('button', { name: /Model:/ })).toHaveFocus();
 });
 
-it('picks the default entry', async () => {
+it('has no default entry: the harness default model shows as the selected one', async () => {
   const onChange = vi.fn();
   render(
-    <Harness initial={{ model: 'sonnet', options: {} }} onChange={onChange} />,
+    <Harness
+      initial={{ model: '', options: {} }}
+      cat={{ ...catalog, defaultModel: 'opus' }}
+      onChange={onChange}
+    />,
   );
   const user = userEvent.setup();
-  await user.click(screen.getByRole('button', { name: /Model:/ }));
-  await user.click(screen.getByRole('option', { name: 'Agent default' }));
-  expect(onChange).toHaveBeenLastCalledWith({ model: '', options: {} });
-  expect(screen.getByRole('option', { name: 'Agent default' })).toHaveAttribute(
+  const trigger = screen.getByRole('button', { name: /Model:/ });
+  expect(trigger).toHaveAccessibleName('Model: Opus 5.5');
+  await user.click(trigger);
+  expect(screen.queryByRole('option', { name: /default/i })).toBeNull();
+  expect(screen.getByRole('option', { name: 'Opus 5.5' })).toHaveAttribute(
     'data-current',
     'true',
   );
-  expect(screen.getByText(/Pick a model to set its reasoning/)).toBeVisible();
-  // Alt+digit no longer picks anything.
-  await user.keyboard('{Alt>}2{/Alt}');
-  expect(onChange).toHaveBeenCalledTimes(1);
+  // Its reasoning levels are the default model's.
+  expect(screen.getByRole('radio', { name: 'Medium' })).toBeVisible();
 });
 
 it('sets effort and fast mode, also with the arrow keys inside the levels', async () => {
@@ -436,11 +438,13 @@ it('gives each other harness a place in the rail: its models, or its default alo
     within(list)
       .getAllByRole('option')
       .map((o) => o.getAttribute('aria-label')),
-  ).toEqual(['Default model', 'GPT-5', 'GPT-5 Mini']);
-  // OpenCode is unknown: its default alone.
+  ).toEqual(['GPT-5', 'GPT-5 Mini']);
+  // OpenCode is not installed: no models, just the install button.
   await user.click(within(rail).getByRole('tab', { name: 'OpenCode' }));
-  expect(within(list).getAllByRole('option')).toHaveLength(1);
-  expect(within(list).getByText(/Its models show once demo2/)).toBeVisible();
+  expect(within(list).queryAllByRole('option')).toHaveLength(0);
+  expect(
+    screen.getByRole('button', { name: 'Install OpenCode' }),
+  ).toBeVisible();
   // Clicking the rail leaves the focus in the search box; Shift+Tab reaches
   // the rail, whose arrows move through it.
   expect(screen.getByRole('combobox')).toHaveFocus();
@@ -448,7 +452,7 @@ it('gives each other harness a place in the rail: its models, or its default alo
   expect(within(rail).getByRole('tab', { name: 'OpenCode' })).toHaveFocus();
   await user.keyboard('{ArrowUp}');
   expect(within(rail).getByRole('tab', { name: 'Codex' })).toHaveFocus();
-  expect(within(list).getAllByRole('option')).toHaveLength(3);
+  expect(within(list).getAllByRole('option')).toHaveLength(2);
 });
 
 it('uses an installed harness at once, without asking', async () => {
@@ -462,45 +466,30 @@ it('uses an installed harness at once, without asking', async () => {
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 });
 
-it('offers to install a harness the agent lacks, then installs and uses it', async () => {
+it('shows a big install button, not models, for a harness the agent lacks', async () => {
   const onSwitch = vi.fn().mockResolvedValue(undefined);
   const onInstall = vi.fn().mockResolvedValue(undefined);
   render(<SwitchHarness onSwitch={onSwitch} onInstall={onInstall} />);
   const user = userEvent.setup();
   await user.click(screen.getByRole('button', { name: /Model:/ }));
   await user.click(screen.getByRole('tab', { name: 'OpenCode' }));
-  expect(screen.getByText(/OpenCode is not installed on demo2/)).toBeVisible();
-  await user.click(screen.getByRole('option', { name: 'Default model' }));
-  expect(onSwitch).not.toHaveBeenCalled();
-  const confirm = screen.getByRole('group', { name: 'Install OpenCode' });
-  expect(confirm).toHaveTextContent('Install OpenCode on demo2');
-  expect(confirm).toHaveTextContent("OpenCode's default model");
+  expect(screen.queryAllByRole('option')).toHaveLength(0);
   // The reasoning column made room for it.
   expect(screen.queryByText('Reasoning')).toBeNull();
-  await user.click(
-    within(confirm).getByRole('button', { name: 'Install and use' }),
-  );
+  await user.click(screen.getByRole('button', { name: 'Install OpenCode' }));
   expect(onInstall).toHaveBeenCalledWith('opencode');
-  expect(onSwitch).toHaveBeenCalledWith('opencode', '');
-  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(onSwitch).not.toHaveBeenCalled();
 });
 
-it('keeps the picker open with the error when using a harness fails, and Escape backs out of the question first', async () => {
+it('keeps the picker open with the error when installing fails', async () => {
   const onInstall = vi.fn().mockRejectedValue(new Error('no room'));
   render(<SwitchHarness onInstall={onInstall} />);
   const user = userEvent.setup();
   await user.click(screen.getByRole('button', { name: /Model:/ }));
   await user.click(screen.getByRole('tab', { name: 'OpenCode' }));
-  await user.click(screen.getByRole('option', { name: 'Default model' }));
-  await user.click(screen.getByRole('button', { name: 'Install and use' }));
+  await user.click(screen.getByRole('button', { name: 'Install OpenCode' }));
   expect(await screen.findByRole('alert')).toHaveTextContent('no room');
   expect(screen.getByRole('dialog')).toBeVisible();
-  await user.keyboard('{Escape}');
-  expect(screen.queryByRole('group', { name: 'Install OpenCode' })).toBeNull();
-  expect(screen.getByRole('dialog')).toBeVisible();
-  expect(screen.getByText('Reasoning')).toBeVisible();
-  await user.keyboard('{Escape}');
-  expect(screen.queryByRole('dialog')).toBeNull();
 });
 
 it('shows an error when an installed harness cannot be used', async () => {
@@ -538,11 +527,10 @@ it('only owners can install: others are told so', async () => {
   const user = userEvent.setup();
   await user.click(screen.getByRole('button', { name: /Model:/ }));
   await user.click(screen.getByRole('tab', { name: 'Codex' }));
-  await user.click(screen.getByRole('option', { name: 'GPT-5' }));
   const confirm = screen.getByRole('group', { name: 'Install Codex' });
   expect(confirm).toHaveTextContent("Only demo2's owner can install");
   expect(
-    within(confirm).getByRole('button', { name: 'Install and use' }),
+    within(confirm).getByRole('button', { name: 'Install Codex' }),
   ).toBeDisabled();
 });
 
@@ -599,7 +587,8 @@ it('searches every harness while there is a query, grouped by harness, and picks
   await user.click(screen.getByRole('button', { name: /Model:/ }));
   const relisted = screen.getByRole('listbox', { name: 'Models' });
   await user.type(screen.getByRole('combobox'), 'opencode');
-  expect(within(relisted).getAllByRole('option')).toHaveLength(1);
+  // Not installed: nothing to pick.
+  expect(within(relisted).queryAllByRole('option')).toHaveLength(0);
   // A harness's name finds all its models.
   await user.clear(screen.getByRole('combobox'));
   await user.type(screen.getByRole('combobox'), 'codex');
@@ -607,7 +596,7 @@ it('searches every harness while there is a query, grouped by harness, and picks
     within(within(relisted).getByRole('group', { name: 'Codex' })).getAllByRole(
       'option',
     ),
-  ).toHaveLength(3);
+  ).toHaveLength(2);
   // Choosing a list in the rail ends the search.
   await user.click(screen.getByRole('tab', { name: 'Claude Code' }));
   expect(screen.getByRole('combobox')).toHaveValue('');

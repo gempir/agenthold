@@ -53,6 +53,16 @@ export function groupModels(
   return groups;
 }
 
+/**
+ * The model a choice means: its own, or when none is chosen the harness's
+ * default (the picker has no separate "default" entry; the default model is
+ * shown as the selected one).
+ */
+export const effectiveModel = (
+  catalog: ModelCatalog | undefined,
+  model: string,
+) => model || catalog?.defaultModel || '';
+
 export const isCustom = (catalog: ModelCatalog | undefined, id: string) =>
   !!id && !(catalog?.models ?? []).some((m) => m.id === id);
 
@@ -145,8 +155,9 @@ export function choiceParts(
   c: Choice,
   fallback = 'Default model',
 ): string[] {
-  const parts = [c.model ? modelName(catalog, c.model) : fallback];
-  const shown = modelOptionsFor(catalog, c.model);
+  const model = effectiveModel(catalog, c.model);
+  const parts = [model ? modelName(catalog, model) : fallback];
+  const shown = modelOptionsFor(catalog, model);
   for (const [id, v] of Object.entries(c.options)) {
     const o = shown?.options.find((x) => x.id === id);
     if (!o) {

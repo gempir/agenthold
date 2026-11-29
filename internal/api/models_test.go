@@ -54,7 +54,7 @@ func TestModelPickerFlow(t *testing.T) {
 	if m := cat.Models[0]; m.Id != "swift-1" || *m.Group != "Fake Labs" || m.Options == nil || len(*m.Options) != 2 {
 		t.Fatalf("swift-1 %+v", m)
 	}
-	if opts := *cat.Models[0].Options; opts[0].Kind != gen.Effort || opts[1].Kind != gen.Toggle || opts[1].Values[1].Value != "on" {
+	if opts := *cat.Models[0].Options; opts[0].Kind != gen.Effort || opts[0].DefaultValue == nil || *opts[0].DefaultValue != "medium" || opts[1].Kind != gen.Toggle || opts[1].Values[1].Value != "on" {
 		t.Fatalf("swift-1 options %+v", opts)
 	}
 	if cat.Models[1].Options != nil {

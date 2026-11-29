@@ -1,11 +1,5 @@
 import { useState } from 'react';
-import {
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-  within,
-} from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, it, vi } from 'bun:test';
 import {
@@ -48,7 +42,13 @@ const catalog: ModelCatalog = {
       name: 'Opus 5.5',
       group: 'Anthropic',
       description: 'Most capable model, for complex work',
-      options: [effort(['low', 'medium', 'high', 'xhigh', 'max']), fast],
+      options: [
+        {
+          ...effort(['low', 'medium', 'high', 'xhigh', 'max']),
+          defaultValue: 'medium',
+        },
+        fast,
+      ],
     },
     {
       id: 'sonnet',
@@ -180,6 +180,9 @@ it('searches, moves with the arrows and picks with Enter, staying open for the r
   expect(screen.getByRole('dialog')).toBeInTheDocument();
   expect(screen.queryByRole('radio', { name: 'Max' })).not.toBeInTheDocument();
   expect(screen.queryByRole('radio', { name: 'Fast' })).not.toBeInTheDocument();
+  expect(
+    screen.getByRole('radio', { name: 'Default', checked: true }),
+  ).toBeVisible();
   expect(screen.getByRole('radio', { name: 'High' })).toBeInTheDocument();
 
   await user.clear(search);
@@ -225,7 +228,9 @@ it('has no default entry: the harness default model shows as the selected one', 
     'true',
   );
   // Its reasoning levels are the default model's.
-  expect(screen.getByRole('radio', { name: 'Medium' })).toBeVisible();
+  expect(
+    screen.getByRole('radio', { name: 'Medium', checked: true }),
+  ).toBeVisible();
 });
 
 it('sets effort and fast mode, also with the arrow keys inside the levels', async () => {
@@ -488,7 +493,7 @@ it('uses an installed harness at once, without asking', async () => {
   await user.click(screen.getByRole('tab', { name: 'Codex' }));
   await user.click(screen.getByRole('option', { name: 'GPT-5 Mini' }));
   expect(onSwitch).toHaveBeenCalledWith('codex', 'gpt-5-mini');
-  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(await screen.findByRole('dialog')).toBeVisible();
 });
 
 it('shows a big install button, not models, for a harness the agent lacks', async () => {
@@ -608,8 +613,7 @@ it('searches every harness while there is a query, grouped by harness, and picks
   expect(within(list).getByRole('group', { name: 'Codex' })).toBeVisible();
   await user.keyboard('{Enter}');
   expect(onSwitch).toHaveBeenCalledWith('codex', 'gpt-5-mini');
-  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-  await user.click(screen.getByRole('button', { name: /Model:/ }));
+  expect(await screen.findByRole('dialog')).toBeVisible();
   const relisted = screen.getByRole('listbox', { name: 'Models' });
   await user.type(screen.getByRole('combobox'), 'opencode');
   // Not installed: nothing to pick.

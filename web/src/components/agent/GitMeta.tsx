@@ -1,9 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, useNavigate } from '@tanstack/react-router';
+import { Link } from '@tanstack/react-router';
 import {
-  Check,
-  ChevronDown,
   Copy,
   FolderGit2,
   FolderKanban,
@@ -12,13 +10,8 @@ import {
   Settings,
 } from 'lucide-react';
 import { api, unwrap } from '@/api/client';
-import {
-  projectsQuery,
-  type Agent,
-  type Project,
-  type Session,
-} from '@/api/queries';
-import { Menu, MenuItem, MenuSeparator } from '@/components/ui/menu';
+import { projectsQuery, type Agent, type Session } from '@/api/queries';
+import { readPref, writePref } from '@/components/layout/shell';
 import { cn } from '@/lib/utils';
 
 /** Where a draft thread starts: a configured project, home, or an explicit
@@ -38,19 +31,40 @@ export const EMPTY_GIT_DRAFT: GitDraft = {
   cwd: '',
 };
 
-/**
- * The draft's workspace choice. Starts from `initialCwd` (the `?cwd=` of the
- * page) and follows it when that changes, until the user picks something else.
- */
+const RECENT_PROJECTS = 'thread.recentProjects';
+
+function readRecentProjects(): string[] {
+  try {
+    const stored: unknown = JSON.parse(readPref(RECENT_PROJECTS, '[]'));
+    return Array.isArray(stored)
+      ? stored.filter((id): id is string => typeof id === 'string')
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+/** An explicit directory takes precedence over the last selected project. */
 export function useGitDraft(
   initialCwd?: string,
-): [GitDraft, (d: GitDraft) => void] {
+): [GitDraft, (d: GitDraft) => void, boolean] {
   const [picked, setPicked] = useState<{ from?: string; draft: GitDraft }>();
+  const [lastProject] = useState(() => readRecentProjects()[0] ?? '');
+  const projects = useQuery({
+    ...projectsQuery,
+    enabled: !initialCwd && !!lastProject,
+  });
+  const projectId =
+    !initialCwd && projects.data?.some((p) => p.id === lastProject)
+      ? lastProject
+      : '';
   const draft =
     picked && picked.from === initialCwd
       ? picked.draft
-      : { ...EMPTY_GIT_DRAFT, cwd: initialCwd ?? '' };
-  return [draft, (d) => setPicked({ from: initialCwd, draft: d })];
+      : { ...EMPTY_GIT_DRAFT, projectId, cwd: initialCwd ?? '' };
+  const resolving =
+    !picked && !initialCwd && !!lastProject && projects.isPending;
+  return [draft, (d) => setPicked({ from: initialCwd, draft: d }), resolving];
 }
 
 /** The startChat fields of a draft workspace choice. */
@@ -67,25 +81,6 @@ export function gitStartArgs(d: GitDraft) {
 }
 
 const basename = (p: string) => p.split('/').filter(Boolean).pop() ?? p;
-
-/**
- * Where a draft conversation starts, in the composer's meta bar: a clean picker
- * over the user's configured projects (or an explicit `?cwd=` from GitTab).
- * A started thread shows its project/branch in SessionGitLine.
- */
-export function GitMeta({
-  draft,
-  onDraft,
-  canUse = true,
-}: {
-  agent?: Agent;
-  draft?: GitDraft;
-  onDraft?: (d: GitDraft) => void;
-  canUse?: boolean;
-}) {
-  if (!draft || !onDraft || !canUse) return null;
-  return <DraftProjectPicker draft={draft} onDraft={onDraft} />;
-}
 
 /**
  * The project and branch a started thread is on, as a quiet line under its
@@ -199,156 +194,95 @@ export function SessionGitLine({
   );
 }
 
-function sourceSummary(p: Project) {
-  if (p.sources.length === 0) return '';
-  if (p.sources.length === 1) return p.sources[0].name;
-  return `${p.sources.length} sources`;
-}
-
-function DraftProjectPicker({
+export function DraftProjectPicker({
   draft,
   onDraft,
 }: {
   draft: GitDraft;
   onDraft: (d: GitDraft) => void;
 }) {
-  const navigate = useNavigate();
   const projects = useQuery(projectsQuery);
-  const list = projects.data ?? [];
-  const selected = list.find((p) => p.id === draft.projectId);
-  // Nothing to choose from and no preselected directory: stay out of the way.
-  if (list.length === 0 && !draft.cwd) return null;
+  const [recent, setRecent] = useState(readRecentProjects);
+  const ranks = new Map(recent.map((id, index) => [id, index]));
+  const list = [...(projects.data ?? [])].sort(
+    (a, b) =>
+      (ranks.get(a.id) ?? recent.length) - (ranks.get(b.id) ?? recent.length) ||
+      a.name.localeCompare(b.name),
+  );
 
-  const pickProject = (p?: Project) =>
-    onDraft({ projectId: p?.id ?? '', direct: false, cwd: '' });
+  const pickProject = (projectId: string) => {
+    const next = [projectId, ...recent.filter((id) => id && id !== projectId)];
+    setRecent(next);
+    writePref(RECENT_PROJECTS, JSON.stringify(next));
+    if (draft.cwd || draft.projectId !== projectId) {
+      onDraft({ projectId, direct: false, cwd: '' });
+    }
+  };
+
+  const option = (id: string, name: string) => {
+    const selected = !draft.cwd && draft.projectId === id;
+    return (
+      <button
+        key={id}
+        type="button"
+        aria-pressed={selected}
+        title={name}
+        onClick={() => pickProject(id)}
+        className={cn(
+          'inline-flex min-h-11 shrink-0 items-center gap-2 rounded-xl border px-4 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+          selected
+            ? 'border-primary/50 bg-primary/10 text-foreground'
+            : 'border-border bg-card text-muted-foreground hover:bg-accent hover:text-foreground',
+        )}
+      >
+        {id ? (
+          <FolderKanban className="size-4 shrink-0" aria-hidden />
+        ) : (
+          <FolderGit2 className="size-4 shrink-0" aria-hidden />
+        )}
+        <span className="max-w-52 truncate">{name}</span>
+      </button>
+    );
+  };
 
   return (
-    <Menu
-      side="top"
-      trigger={({ open, toggle }) => (
-        <button
-          type="button"
+    <div className="mb-3 min-w-0 space-y-2">
+      <div className="flex min-w-0 items-center gap-2">
+        <div
+          role="group"
           aria-label="Project"
-          aria-haspopup="menu"
-          aria-expanded={open}
-          onClick={toggle}
-          className="flex min-w-0 items-center gap-1.5 rounded-md px-1.5 py-1 text-muted-foreground hover:bg-accent hover:text-foreground"
+          className="flex min-w-0 flex-1 gap-2 overflow-x-auto p-1"
         >
-          {draft.cwd && !selected ? (
-            <>
-              <FolderGit2 className="size-3.5 shrink-0" aria-hidden />
-              <span className="max-w-36 truncate text-foreground">
-                {basename(draft.cwd)}
-              </span>
-            </>
-          ) : selected ? (
-            <>
-              <FolderKanban className="size-3.5 shrink-0" aria-hidden />
-              <span className="max-w-36 truncate text-foreground">
-                {selected.name}
-              </span>
-              {draft.direct && (
-                <span className="hidden font-mono text-xs sm:inline">main</span>
-              )}
-            </>
-          ) : (
-            <>
-              <FolderKanban className="size-3.5 shrink-0" aria-hidden />
-              <span>No project</span>
-            </>
+          {option('', 'No project')}
+          {list.map((p) => option(p.id, p.name))}
+          {draft.cwd && (
+            <span className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-xl border border-primary/50 bg-primary/10 px-4 text-sm font-medium">
+              <FolderGit2 className="size-4 shrink-0" aria-hidden />
+              <span title={`~/${draft.cwd}`}>{basename(draft.cwd)}</span>
+            </span>
           )}
-          <ChevronDown className="size-3.5" aria-hidden />
-        </button>
+        </div>
+        <Link
+          to="/settings/projects"
+          aria-label="Manage projects"
+          title="Manage projects"
+          className="grid size-9 shrink-0 place-items-center rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+        >
+          <Settings className="size-4" aria-hidden />
+        </Link>
+      </div>
+      {draft.projectId && (
+        <label className="inline-flex items-center gap-2 px-1 text-xs text-muted-foreground">
+          <input
+            type="checkbox"
+            checked={draft.direct}
+            onChange={(e) =>
+              onDraft({ ...draft, direct: e.currentTarget.checked })
+            }
+          />
+          Work directly in main checkouts
+        </label>
       )}
-      className="w-64 max-w-[90vw]"
-    >
-      {(close) => (
-        <>
-          <MenuItem
-            active={!draft.projectId && !draft.cwd}
-            onClick={() => {
-              pickProject();
-              close();
-            }}
-          >
-            <span className="min-w-0 flex-1 truncate">No project</span>
-            <span className="text-xs text-muted-foreground">Home</span>
-          </MenuItem>
-          {list.length > 0 && <MenuSeparator />}
-          {list.map((p) => (
-            <MenuItem
-              key={p.id}
-              active={p.id === draft.projectId}
-              onClick={() => {
-                pickProject(p);
-                close();
-              }}
-            >
-              <FolderKanban
-                className="size-3.5 shrink-0 text-muted-foreground"
-                aria-hidden
-              />
-              <span className="min-w-0 flex-1 truncate">{p.name}</span>
-              {p.sources.length > 0 && (
-                <span className="max-w-24 truncate text-xs text-muted-foreground">
-                  {sourceSummary(p)}
-                </span>
-              )}
-            </MenuItem>
-          ))}
-          {draft.cwd && !selected && (
-            <>
-              <MenuSeparator />
-              <MenuItem active onClick={close}>
-                <FolderGit2
-                  className="size-3.5 shrink-0 text-muted-foreground"
-                  aria-hidden
-                />
-                <span className="min-w-0 flex-1 truncate font-mono text-xs">
-                  ~/{draft.cwd}
-                </span>
-              </MenuItem>
-            </>
-          )}
-          {selected && (
-            <>
-              <MenuSeparator />
-              <MenuItem
-                role="menuitemcheckbox"
-                aria-checked={draft.direct}
-                onClick={() => onDraft({ ...draft, direct: !draft.direct })}
-                className="text-xs text-muted-foreground hover:text-foreground"
-              >
-                <span
-                  aria-hidden
-                  className={cn(
-                    'flex size-3.5 shrink-0 items-center justify-center rounded-sm border',
-                    draft.direct
-                      ? 'border-primary bg-primary text-primary-foreground'
-                      : 'border-input bg-transparent',
-                  )}
-                >
-                  {draft.direct && <Check className="size-2.5" />}
-                </span>
-                <span>Work directly in main checkouts</span>
-              </MenuItem>
-            </>
-          )}
-          <MenuSeparator />
-          <MenuItem
-            onClick={() => {
-              close();
-              void navigate({ to: '/settings/projects' });
-            }}
-          >
-            <Settings
-              className="size-3.5 shrink-0 text-muted-foreground"
-              aria-hidden
-            />
-            <span className="min-w-0 flex-1 truncate">Manage projects</span>
-          </MenuItem>
-        </>
-      )}
-    </Menu>
+    </div>
   );
 }

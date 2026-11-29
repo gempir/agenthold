@@ -5522,6 +5522,7 @@ components:
       required: [id, name, kind, values]
       properties:
         id: { type: string, description: The harness's config option id. }
+        defaultValue: { type: string, description: The value reported for a fresh session on the default model. }
         name: { type: string }
         description: { type: string }
         kind:

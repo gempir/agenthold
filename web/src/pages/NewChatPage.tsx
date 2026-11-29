@@ -10,7 +10,7 @@ import { Menu, MenuItem, MenuSeparator } from '@/components/ui/menu';
 import { AgentNotice } from '@/components/agent/AgentNotice';
 import {
   EMPTY_GIT_DRAFT,
-  GitMeta,
+  DraftProjectPicker,
   gitStartArgs,
   useGitDraft,
 } from '@/components/agent/GitMeta';
@@ -41,7 +41,7 @@ export function NewChatPage() {
   const index = useChatIndex();
   const start = useStartChat();
   const [picked, setPicked] = useState<string>();
-  const [gitDraft, setGitDraft] = useGitDraft();
+  const [gitDraft, setGitDraft, resolvingProject] = useGitDraft();
   const [draftHarness, setDraftHarness] = useState('');
   const [draftModel, setDraftModel] = useState<Choice>({
     model: '',
@@ -98,6 +98,7 @@ export function NewChatPage() {
         sub="What should we work on?"
         notice={<AgentNotice agent={chosen.agent} canUse />}
         placeholder={DEFAULT_COMPOSER_PLACEHOLDER}
+        disabled={resolvingProject}
         pending={start.isPending}
         pendingLabel={
           gitDraft.projectId && !gitDraft.direct
@@ -200,14 +201,11 @@ export function NewChatPage() {
               permissionMode={draftPermissionMode}
               onPermissionMode={setDraftPermissionMode}
             />
-            <GitMeta
-              agent={chosen.agent}
-              draft={gitDraft}
-              onDraft={setGitDraft}
-            />
           </>
         }
-      />
+      >
+        <DraftProjectPicker draft={gitDraft} onDraft={setGitDraft} />
+      </DraftChat>
     );
 
   return (

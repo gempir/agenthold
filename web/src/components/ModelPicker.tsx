@@ -184,6 +184,7 @@ export function ModelPicker({
   value,
   onChange,
   defaultLabel,
+  defaultChoice,
   disabled,
   allowCustom = true,
   side = 'top',
@@ -201,6 +202,7 @@ export function ModelPicker({
   onChange: (c: Choice) => void;
   /** The entry for model '' ("Agent default", "Harness default"). */
   defaultLabel: string;
+  defaultChoice?: Choice;
   disabled?: boolean;
   /** Offer typed model ids (harnesses that take them); owners only. */
   allowCustom?: boolean;
@@ -241,11 +243,15 @@ export function ModelPicker({
     name: harness?.name ?? harnessLabel(harness?.id ?? catalog?.harness ?? ''),
     iconUrl: harness?.iconUrl,
   };
-  const [name, ...rest] = choiceParts(catalog, value, defaultLabel);
+  const displayValue =
+    !value.model && Object.keys(value.options).length === 0 && defaultChoice
+      ? defaultChoice
+      : value;
+  const [name, ...rest] = choiceParts(catalog, displayValue, defaultLabel);
   const isMulti = multiSelect && selectedModels.length > 1;
   const accessibleChoice = isMulti
     ? `${selectedModels.length} models (${selectedModels.map((m) => m.label).join(', ')})`
-    : choiceLabel(catalog, value, defaultLabel);
+    : choiceLabel(catalog, displayValue, defaultLabel);
   return (
     <div ref={root} className={cn('relative min-w-0', className)}>
       <button
@@ -290,7 +296,8 @@ export function ModelPicker({
       {open && (
         <PickerPanel
           catalog={catalog}
-          value={value}
+          value={displayValue}
+          pickedOptions={value.options}
           onChange={onChange}
           onClose={close}
           defaultLabel={defaultLabel}
@@ -312,6 +319,7 @@ export function ModelPicker({
 function PickerPanel({
   catalog,
   value,
+  pickedOptions,
   onChange,
   onClose,
   defaultLabel,
@@ -327,6 +335,7 @@ function PickerPanel({
 }: {
   catalog: ModelCatalog | undefined;
   value: Choice;
+  pickedOptions: Choice['options'];
   onChange: (c: Choice) => void;
   onClose: () => void;
   defaultLabel: string;
@@ -525,7 +534,7 @@ function PickerPanel({
       return { harness: e.harness, model: e.id, options: {}, label: lbl };
     }
     const m = entryModel(e);
-    const opts = keepOptions(catalog, m, value.options);
+    const opts = keepOptions(catalog, m, pickedOptions);
     return {
       harness: current.id,
       model: m,
@@ -570,7 +579,7 @@ function PickerPanel({
   const pick = (model: string) => {
     setPending(undefined);
     if (selectedModels?.length) onSelectedModelsChange?.([]);
-    onChange({ model, options: keepOptions(catalog, model, value.options) });
+    onChange({ model, options: keepOptions(catalog, model, pickedOptions) });
   };
   const activate = (e: Entry, shiftKey = false) => {
     const installed =
@@ -583,23 +592,32 @@ function PickerPanel({
       pick(entryModel(e));
     } else if (installed && harnessSwitch && !harnessSwitch.busy) {
       setSwitchError(undefined);
-      harnessSwitch
-        .onSwitch(e.harness, e.id)
-        .then(onClose, (err) =>
+      harnessSwitch.onSwitch(e.harness, e.id).then(
+        () => finishSwitch(e.harness),
+        (err) =>
           setSwitchError(
             err instanceof Error ? err.message : 'Could not use the harness',
           ),
-        );
+      );
     } else {
       setPending({ harness: e.harness, model: e.id });
     }
   };
-  const setOption = (o: ModelOption, v: string) =>
-    onChange({ model: selected, options: { ...value.options, [o.id]: v } });
+  const setOption = (o: ModelOption, v: string) => {
+    if (v !== '') {
+      onChange({ model: selected, options: { ...value.options, [o.id]: v } });
+    }
+  };
   const chooseView = (v: View) => {
     setView(v);
     setQuery('');
     setActiveKey(undefined);
+  };
+
+  const finishSwitch = (harness: string) => {
+    setPending(undefined);
+    chooseView({ kind: 'harness', id: harness });
+    input.current?.focus();
   };
 
   const optionId = (i: number) => `${id}-opt-${i}`;
@@ -984,7 +1002,7 @@ function PickerPanel({
               target={pendingTarget}
               model={pending.model}
               onCancel={cancelPending}
-              onDone={onClose}
+              onDone={() => finishSwitch(pending.harness)}
             />
           ) : (
             <Reasoning
@@ -1304,21 +1322,34 @@ function Reasoning({
                   ? 'This model has no effort levels.'
                   : 'This model has no reasoning options.',
               )
-            : efforts.map((o) => (
-                <Levels
-                  key={o.id}
-                  label={efforts.length > 1 ? o.name : undefined}
-                  ariaLabel={efforts.length > 1 ? o.name : 'Effort'}
-                  hint={o.description}
-                  values={o.values.map((v) => ({
-                    value: v.value,
-                    name: valueLabel(o, v),
-                    description: v.description,
-                  }))}
-                  selected={value.options[o.id]}
-                  onSelect={(v) => onSet(o, v)}
-                />
-              ))}
+            : efforts.map((o) => {
+                const current = [value.options[o.id], o.defaultValue].find(
+                  (option) => o.values.some((v) => v.value === option),
+                );
+                const values = o.values.map((v) => ({
+                  value: v.value,
+                  name: valueLabel(o, v),
+                  description: v.description,
+                }));
+                if (current === undefined) {
+                  values.unshift({
+                    value: '',
+                    name: 'Default',
+                    description: 'Uses the harness setting.',
+                  });
+                }
+                return (
+                  <Levels
+                    key={o.id}
+                    label={efforts.length > 1 ? o.name : undefined}
+                    ariaLabel={efforts.length > 1 ? o.name : 'Effort'}
+                    hint={o.description}
+                    values={values}
+                    selected={current ?? ''}
+                    onSelect={(v) => onSet(o, v)}
+                  />
+                );
+              })}
       {shown?.provisional &&
         efforts.length > 0 &&
         hint(

@@ -4545,6 +4545,8 @@ export interface components {
         ModelOption: {
             /** @description The harness's config option id. */
             id: string;
+            /** @description The value reported for a fresh session on the default model. */
+            defaultValue?: string;
             name: string;
             description?: string;
             /**

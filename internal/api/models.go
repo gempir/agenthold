@@ -59,11 +59,17 @@ func (a *API) catalog(ctx context.Context, agent db.Agent) (catalog, error) {
 		c.api.Source, c.api.Switchable = gen.Harness, true
 		seen := rep.SeenAt
 		c.api.SeenAt = &seen
-		c.api.DefaultModel = opt(cmp.Or(rep.Defaults[mo.ID], mo.Current))
+		defaultModel, defaults := rep.DefaultModelOptions()
+		c.api.DefaultModel = opt(cmp.Or(defaultModel, mo.Current))
 		for _, v := range mo.Values {
 			m := gen.CatalogModel{Id: v.Value, Name: fullName(ad, v), Description: opt(v.Description), Group: opt(v.Group)}
 			if opts, ok := rep.ByModel[v.Value]; ok {
 				list := apiModelOptions(opts)
+				if v.Value == defaultModel {
+					for i := range list {
+						list[i].DefaultValue = opt(defaults[list[i].Id])
+					}
+				}
 				m.Options = &list
 			}
 			c.api.Models = append(c.api.Models, m)

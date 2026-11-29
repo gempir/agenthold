@@ -50,7 +50,7 @@ import { EditableTitle } from '@/components/agent/EditableTitle';
 import { ThreadDetailsCard } from '@/components/agent/ThreadDetailsCard';
 import { resolveFileRef } from '@/lib/files';
 import {
-  GitMeta,
+  DraftProjectPicker,
   SessionGitLine,
   gitStartArgs,
   useGitDraft,
@@ -100,7 +100,7 @@ export function AgentPage({
   const navigate = useNavigate();
   const start = useStartChat();
   const settle = useSettle();
-  const [gitDraft, setGitDraft] = useGitDraft(cwd);
+  const [gitDraft, setGitDraft, resolvingProject] = useGitDraft(cwd);
   const [draftHarness, setDraftHarness] = useState('');
   const [draftModel, setDraftModel] = useState<Choice>({
     model: '',
@@ -536,30 +536,22 @@ export function AgentPage({
                 : 'Each thread is its own conversation with the agent; files persist across them.'
             }
             meta={
-              <>
-                <HarnessMeta
-                  agent={a}
-                  draftHarness={draftHarness}
-                  onDraftHarness={setDraftHarness}
-                  draft={draftModel}
-                  onDraft={setDraftModel}
-                  multiModels={draftMultiModels}
-                  onMultiModels={setDraftMultiModels}
-                  permissionMode={draftPermissionMode}
-                  onPermissionMode={setDraftPermissionMode}
-                  canUse={access.canUse}
-                />
-                <GitMeta
-                  agent={a}
-                  draft={gitDraft}
-                  onDraft={setGitDraft}
-                  canUse={access.canUse}
-                />
-              </>
+              <HarnessMeta
+                agent={a}
+                draftHarness={draftHarness}
+                onDraftHarness={setDraftHarness}
+                draft={draftModel}
+                onDraft={setDraftModel}
+                multiModels={draftMultiModels}
+                onMultiModels={setDraftMultiModels}
+                permissionMode={draftPermissionMode}
+                onPermissionMode={setDraftPermissionMode}
+                canUse={access.canUse}
+              />
             }
             notice={notice}
             readOnly={!access.canUse}
-            disabled={a.state === 'unreachable'}
+            disabled={a.state === 'unreachable' || resolvingProject}
             placeholder={
               a.state === 'sleeping'
                 ? 'Send a message to wake the agent…'
@@ -598,7 +590,11 @@ export function AgentPage({
                 },
               )
             }
-          />
+          >
+            {access.canUse && (
+              <DraftProjectPicker draft={gitDraft} onDraft={setGitDraft} />
+            )}
+          </DraftChat>
         )}
       </div>
       {panel && (

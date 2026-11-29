@@ -139,6 +139,7 @@ export function HarnessMeta({
         options: agent.modelOptions,
       });
   const setModel = useMutation({
+    scope: { id: `session-model:${session?.id ?? ''}` },
     mutationFn: (c: Choice) =>
       unwrap(
         api.PUT('/sessions/{sessionId}/model', {
@@ -186,6 +187,7 @@ export function HarnessMeta({
         catalog={models.data}
         value={value}
         defaultLabel={defaultLabel}
+        defaultChoice={agentDefault}
         // Shared users choose among the models the harness reported.
         disabled={
           !canUse ||

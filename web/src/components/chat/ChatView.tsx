@@ -1,3 +1,4 @@
+import { AGENT_HOME } from '@/lib/files';
 import {
   lazy,
   Suspense,
@@ -969,7 +970,7 @@ function SessionComposer({
         uploadedChips = uploaded.map((u) => ({
           id: `uploaded:${u.id}`,
           kind: 'file',
-          path: u.path,
+          path: `${AGENT_HOME}/${u.path}`,
           label: u.name,
           size: u.size,
         }));

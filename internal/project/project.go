@@ -317,7 +317,7 @@ func (s *Service) Prepare(ctx context.Context, ts *tunnel.Session, sess db.Agent
 	for _, name := range []string{"AGENTS.md", "CLAUDE.md"} {
 		body := guide
 		if name == "CLAUDE.md" {
-			body = "@AGENTS.md\n"
+			body = claudeImports(sources)
 		}
 		if err := ts.WriteFile(ctx, path.Join(cwd, name), 0o644, bytes.NewReader([]byte(body))); err != nil {
 			return "", fmt.Errorf("write %s: %w", name, err)
@@ -390,6 +390,18 @@ func relPath(dir, target string) string {
 	return strings.Repeat("../", up) + target
 }
 
+// claudeImports is the CLAUDE.md of a workspace: Claude Code reads CLAUDE.md,
+// not AGENTS.md, and loads files of subdirectories only once it touches
+// them, so import the guide and every repository's own AGENTS.md up front.
+func claudeImports(sources []db.ProjectSource) string {
+	var b strings.Builder
+	b.WriteString("@AGENTS.md\n")
+	for _, src := range sources {
+		fmt.Fprintf(&b, "@%s/AGENTS.md\n", src.Name)
+	}
+	return b.String()
+}
+
 // Guide is the AGENTS.md written into a thread's working directory.
 func Guide(p db.Project, sources []db.ProjectSource, sess db.AgentSession) string {
 	var b strings.Builder
@@ -424,6 +436,7 @@ func Guide(p db.Project, sources []db.ProjectSource, sess db.AgentSession) strin
 			"here too: check `project_status` before larger changes.\n", Root(p))
 	}
 	b.WriteString("- Use `project_status` to coordinate work with other threads and agents.\n")
+	b.WriteString("- Each repository can carry its own `AGENTS.md`: read it before changing that repository.\n")
 	if strings.TrimSpace(p.Instructions) != "" {
 		b.WriteString("\n## Instructions\n\n" + strings.TrimSpace(p.Instructions) + "\n")
 	}

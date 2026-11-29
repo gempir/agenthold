@@ -1,6 +1,7 @@
 import { stubGlobal } from '@/test-setup';
 import {
   act,
+  cleanup,
   fireEvent,
   waitFor,
   render,
@@ -938,7 +939,7 @@ it('lists projects by recency and restores the last explicit selection in a new 
       project({ id: 'p1', name: 'Agenthold' }),
     ],
   });
-  const first = renderApp('/a/a1');
+  renderApp('/a/a1');
   const projects = within(
     await screen.findByRole('group', { name: 'Project' }),
   );
@@ -955,9 +956,9 @@ it('lists projects by recency and restores the last explicit selection in a new 
   await userEvent.click(
     screen.getByRole('checkbox', { name: 'Work directly in main checkouts' }),
   );
-  first.unmount();
+  cleanup();
 
-  const second = renderApp('/a/a1');
+  renderApp('/a/a1');
   const restored = within(
     await screen.findByRole('group', { name: 'Project' }),
   );
@@ -968,7 +969,7 @@ it('lists projects by recency and restores the last explicit selection in a new 
     screen.getByRole('checkbox', { name: 'Work directly in main checkouts' }),
   ).not.toBeChecked();
   await userEvent.click(restored.getByRole('button', { name: 'No project' }));
-  second.unmount();
+  cleanup();
 
   renderApp('/a/a1');
   const cleared = within(await screen.findByRole('group', { name: 'Project' }));

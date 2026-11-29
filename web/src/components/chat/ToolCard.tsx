@@ -18,6 +18,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import type { ToolCall, ToolContent, ToolKind } from '@/lib/session';
+import { cn } from '@/lib/utils';
 import { McpAppCard } from '@/components/chat/McpAppCard';
 
 const ICONS: Record<ToolKind, LucideIcon> = {
@@ -31,6 +32,13 @@ const ICONS: Record<ToolKind, LucideIcon> = {
   fetch: Globe,
   other: Wrench,
 };
+
+const COMMAND_STATUS_CLASSES = {
+  pending: 'text-subtle-foreground',
+  in_progress: 'text-subtle-foreground motion-safe:animate-pulse',
+  completed: 'text-success',
+  failed: 'text-destructive',
+} satisfies Record<ToolCall['status'], string>;
 
 function StatusGlyph({ status }: { status: string }) {
   const label = status.replace('_', ' ');
@@ -172,6 +180,7 @@ export function ToolCard({
   const hasDiff = tool.content.some((c) => c.type === 'diff');
   const [open, setOpen] = useState(hasDiff);
   const Icon = ICONS[tool.toolKind] ?? Wrench;
+  const isCommand = tool.toolKind === 'execute';
   // A diff already names its file; don't list it again as a location.
   const diffPaths = new Set(
     tool.content.flatMap((c) => (c.type === 'diff' ? [c.path] : [])),
@@ -180,7 +189,7 @@ export function ToolCard({
   const detail = toolDetail(tool);
   const hasBody = tool.content.length > 0 || locations.length > 0;
   return (
-    <div className="text-sm" data-testid="tool-call">
+    <div className="min-w-0 text-sm" data-testid="tool-call">
       <button
         type="button"
         aria-expanded={hasBody ? open : undefined}
@@ -188,10 +197,21 @@ export function ToolCard({
         onClick={() => setOpen((o) => !o)}
         className="group flex w-full min-w-0 items-center gap-2 overflow-hidden rounded-md py-0.5 text-left text-xs text-subtle-foreground enabled:hover:text-foreground"
       >
-        <Icon className="size-3.5 shrink-0" aria-hidden />
+        {isCommand ? (
+          <Icon
+            role="img"
+            aria-label={tool.status.replace('_', ' ')}
+            className={cn(
+              'size-3.5 shrink-0',
+              COMMAND_STATUS_CLASSES[tool.status],
+            )}
+          />
+        ) : (
+          <Icon className="size-3.5 shrink-0" aria-hidden />
+        )}
         <span
           title={detail ? `${tool.title}: ${detail}` : tool.title}
-          className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap"
+          className="min-w-0 truncate"
         >
           {tool.title.replace(/\s+/g, ' ')}
           {detail && (
@@ -200,7 +220,7 @@ export function ToolCard({
             </span>
           )}
         </span>
-        <StatusGlyph status={tool.status} />
+        {!isCommand && <StatusGlyph status={tool.status} />}
         {hasBody && (
           <ChevronRight
             className={`size-3.5 shrink-0 opacity-60 transition-transform group-hover:opacity-100 ${open ? 'rotate-90' : ''}`}

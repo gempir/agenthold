@@ -172,7 +172,7 @@ func (a *API) ListAgents(ctx context.Context, req gen.ListAgentsRequestObject) (
 func (a *API) CreateAgent(ctx context.Context, req gen.CreateAgentRequestObject) (gen.CreateAgentResponseObject, error) {
 	u := me(ctx)
 	b := req.Body
-	s := agentSettings{name: b.Name, cpus: a.Limits.DefaultCPUs, memoryMB: a.Limits.DefaultMemoryMB, idleMinutes: 15}
+	s := agentSettings{name: b.Name, cpus: a.Limits.DefaultCPUs, memoryMB: a.Limits.DefaultMemoryMB, idleMinutes: 1440}
 	if b.Cpus != nil && *b.Cpus != 0 {
 		s.cpus = float64(*b.Cpus)
 	}

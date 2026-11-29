@@ -154,7 +154,7 @@ export function NewAgentDialog({ onClose }: { onClose: () => void }) {
     cpusN <= l.maxCpus &&
     memN >= l.minMemoryMb &&
     memN <= l.maxMemoryMb;
-  const [idle, setIdle] = useState('15');
+  const [idle, setIdle] = useState('1440');
   // '' is a blank agent; otherwise the id of the template to clone. Only
   // templates you own can be cloned.
   const templates = (useQuery(templatesQuery).data ?? []).filter(isOwner);

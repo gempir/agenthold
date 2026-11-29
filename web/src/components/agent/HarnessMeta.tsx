@@ -232,16 +232,18 @@ export function HarnessMeta({
             : undefined
         }
         onChange={(c) => (session ? setModel.mutate(c) : onDraft?.(c))}
+        footerEnd={
+          session || onPermissionMode ? (
+            <PermissionModePicker
+              value={effectivePermission}
+              disabled={!canUse || setPerm.isPending}
+              onChange={(mode) =>
+                session ? setPerm.mutate(mode) : onPermissionMode?.(mode)
+              }
+            />
+          ) : undefined
+        }
       />
-      {(session || onPermissionMode) && (
-        <PermissionModePicker
-          value={effectivePermission}
-          disabled={!canUse || setPerm.isPending}
-          onChange={(mode) =>
-            session ? setPerm.mutate(mode) : onPermissionMode?.(mode)
-          }
-        />
-      )}
       {err && (
         <span role="alert" className="truncate text-destructive">
           {err instanceof Error ? err.message : 'Could not update settings'}

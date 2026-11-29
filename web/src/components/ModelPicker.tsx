@@ -186,6 +186,7 @@ export function ModelPicker({
   multiSelect = false,
   selectedModels = [],
   onSelectedModelsChange,
+  footerEnd,
   className,
 }: {
   catalog: ModelCatalog | undefined;
@@ -207,6 +208,8 @@ export function ModelPicker({
   multiSelect?: boolean;
   selectedModels?: DraftModelTarget[];
   onSelectedModelsChange?: (models: DraftModelTarget[]) => void;
+  /** Shown at the bottom right of the popover (e.g. the permission mode). */
+  footerEnd?: ReactNode;
   className?: string;
 }) {
   const [open, setOpen] = useState(false);
@@ -294,6 +297,7 @@ export function ModelPicker({
           multiSelect={multiSelect}
           selectedModels={selectedModels}
           onSelectedModelsChange={onSelectedModelsChange}
+          footerEnd={footerEnd}
         />
       )}
     </div>
@@ -315,6 +319,7 @@ function PickerPanel({
   multiSelect,
   selectedModels,
   onSelectedModelsChange,
+  footerEnd,
 }: {
   catalog: ModelCatalog | undefined;
   value: Choice;
@@ -330,6 +335,7 @@ function PickerPanel({
   multiSelect?: boolean;
   selectedModels?: DraftModelTarget[];
   onSelectedModelsChange?: (models: DraftModelTarget[]) => void;
+  footerEnd?: ReactNode;
 }) {
   const id = useId();
   const listId = `${id}-list`;
@@ -972,7 +978,7 @@ function PickerPanel({
           )}
         </aside>
       </div>
-      {(toggles.length > 0 || multiSelect) && (
+      {(toggles.length > 0 || multiSelect || footerEnd) && (
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t px-3 py-2">
           {toggles.length > 0 && (
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
@@ -1016,6 +1022,7 @@ function PickerPanel({
               )}
             </div>
           )}
+          {footerEnd && <div className="ml-auto">{footerEnd}</div>}
         </div>
       )}
     </div>

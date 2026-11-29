@@ -273,16 +273,46 @@ export function DraftProjectPicker({
         </Link>
       </div>
       {draft.projectId && (
-        <label className="inline-flex items-center gap-2 px-1 text-xs text-muted-foreground">
-          <input
-            type="checkbox"
-            checked={draft.direct}
-            onChange={(e) =>
-              onDraft({ ...draft, direct: e.currentTarget.checked })
-            }
-          />
-          Work directly in main checkouts
-        </label>
+        <div
+          role="radiogroup"
+          aria-label="Workspace"
+          className="inline-flex w-fit gap-0.5 rounded-lg border border-border bg-card p-0.5"
+        >
+          {(
+            [
+              [
+                false,
+                GitBranch,
+                'New worktree',
+                'Works on a branch of its own',
+              ],
+              [
+                true,
+                FolderGit2,
+                'Main checkout',
+                'Edits the main checkouts directly',
+              ],
+            ] as const
+          ).map(([direct, Icon, label, hint]) => (
+            <button
+              key={label}
+              type="button"
+              role="radio"
+              aria-checked={draft.direct === direct}
+              title={hint}
+              onClick={() => onDraft({ ...draft, direct })}
+              className={cn(
+                'inline-flex cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+                draft.direct === direct
+                  ? 'bg-selected text-foreground'
+                  : 'text-muted-foreground hover:text-foreground',
+              )}
+            >
+              <Icon className="size-3.5" aria-hidden />
+              {label}
+            </button>
+          ))}
+        </div>
       )}
     </div>
   );

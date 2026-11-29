@@ -23,6 +23,7 @@ import {
   LogOut,
   Moon,
   MoreHorizontal,
+  Pencil,
   PenLine,
   Pin,
   PinOff,
@@ -50,6 +51,7 @@ import { readPref, useShell, writePref } from '@/components/layout/shell';
 import { useChatIndex, type ChatEntry } from '@/hooks/useChatIndex';
 import { useJustFinished } from '@/hooks/useJustFinished';
 import { useLogout } from '@/hooks/useLogout';
+import { useRename } from '@/hooks/useRename';
 import { UndoToast, type UndoAction } from '@/components/layout/UndoToast';
 import { useSettle } from '@/hooks/useSettle';
 import { getTheme, setTheme, type Theme } from '@/lib/theme';
@@ -750,6 +752,8 @@ function ThreadCard({
   settling: boolean;
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [renaming, setRenaming] = useState(false);
+  const rename = useRename();
   const title = session.title || 'New thread';
   const hasDraft = useHasDraft(session.id);
   const pinned = Boolean(session.pinnedAt);
@@ -800,6 +804,13 @@ function ThreadCard({
     </span>
   );
 
+  const saveRename = (value: string) => {
+    setRenaming(false);
+    const next = value.trim();
+    if (next && next !== session.title)
+      rename.mutate({ session, title: next.slice(0, 200) });
+  };
+
   const actionBtn =
     'flex size-6 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-selected hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50';
 
@@ -834,7 +845,24 @@ function ThreadCard({
                 className="size-3 shrink-0 text-muted-foreground"
               />
             )}
-            <span className="min-w-0 flex-1 truncate">{title}</span>
+            {renaming ? (
+              <input
+                autoFocus
+                aria-label="Thread title"
+                defaultValue={session.title}
+                maxLength={200}
+                onFocus={(e) => e.currentTarget.select()}
+                onClick={(e) => e.preventDefault()}
+                onBlur={(e) => saveRename(e.currentTarget.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') saveRename(e.currentTarget.value);
+                  if (e.key === 'Escape') setRenaming(false);
+                }}
+                className="min-w-0 flex-1 rounded border border-border bg-background px-1 py-0 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              />
+            ) : (
+              <span className="min-w-0 flex-1 truncate">{title}</span>
+            )}
             <span
               className={cn(
                 'ml-1 flex shrink-0 items-center',
@@ -951,6 +979,18 @@ function ThreadCard({
                           {pinned ? 'Unpin' : 'Pin'}
                         </MenuItem>
                       )}
+                      <MenuItem
+                        onClick={() => {
+                          setRenaming(true);
+                          close();
+                        }}
+                      >
+                        <Pencil
+                          className="size-3.5 text-muted-foreground"
+                          aria-hidden
+                        />
+                        Rename
+                      </MenuItem>
                       {onSettle && (
                         <MenuItem
                           onClick={() => {

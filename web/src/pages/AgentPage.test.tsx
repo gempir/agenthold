@@ -1007,9 +1007,7 @@ it('lists projects by recency and restores the last explicit selection in a new 
     'Backend',
     'Agenthold',
   ]);
-  await userEvent.click(
-    screen.getByRole('checkbox', { name: 'Work directly in main checkouts' }),
-  );
+  await userEvent.click(screen.getByRole('radio', { name: 'Main checkout' }));
   cleanup();
 
   renderApp('/a/a1');
@@ -1019,9 +1017,7 @@ it('lists projects by recency and restores the last explicit selection in a new 
   expect(
     await restored.findByRole('button', { name: 'Docs', pressed: true }),
   ).toBeVisible();
-  expect(
-    screen.getByRole('checkbox', { name: 'Work directly in main checkouts' }),
-  ).not.toBeChecked();
+  expect(screen.getByRole('radio', { name: 'New worktree' })).toBeChecked();
   await userEvent.click(restored.getByRole('button', { name: 'No project' }));
   cleanup();
 

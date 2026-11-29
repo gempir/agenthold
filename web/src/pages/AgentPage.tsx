@@ -46,6 +46,7 @@ import {
   threadTab,
   type DynamicTab,
 } from '@/components/agent/panelTabs';
+import { EditableTitle } from '@/components/agent/EditableTitle';
 import { ThreadDetailsCard } from '@/components/agent/ThreadDetailsCard';
 import { resolveFileRef } from '@/lib/files';
 import {
@@ -312,9 +313,7 @@ export function AgentPage({
               )}
               <CrumbSep />
               <Crumb current className="min-w-0">
-                <span className="truncate">
-                  {selected.title || 'New thread'}
-                </span>
+                <EditableTitle session={selected} canRename={access.canUse} />
                 {selected.settledAt && (
                   <span className="shrink-0 rounded-md border border-border bg-muted px-1.5 py-0.5 text-2xs leading-none font-normal text-muted-foreground">
                     Settled

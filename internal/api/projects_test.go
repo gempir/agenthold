@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/gempir/agenthold/internal/api/gen"
+	"github.com/gempir/agenthold/internal/guide"
 )
 
 // writeCommit writes name in the repository dir and commits it.
@@ -100,6 +101,14 @@ func TestProjects(t *testing.T) {
 	guide, err := os.ReadFile(filepath.Join(ws1, "AGENTS.md"))
 	if err != nil || !strings.Contains(string(guide), "Run the tests before you commit.") || !strings.Contains(string(guide), *one.Project.Branch) {
 		t.Fatalf("AGENTS.md: %v\n%s", err, guide)
+	}
+	for _, src := range []string{"demo", "notes"} {
+		if !strings.Contains(string(guide), "@"+src+"/AGENTS.md") {
+			t.Fatalf("AGENTS.md does not import %s's own:\n%s", src, guide)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(ws1, "CLAUDE.md")); err == nil {
+		t.Fatal("a CLAUDE.md was written")
 	}
 	if got := text(e.prompt(alice, one.Id, "cwd")); !strings.Contains(got, "cwd="+ws1) {
 		t.Fatalf("harness cwd: %q", got)
@@ -211,5 +220,33 @@ func TestProjectTools(t *testing.T) {
 	out, err = e.projectTool(ag.Id, th.Id, "project_status", nil)
 	if err != nil || !strings.Contains(out, `"current": true`) {
 		t.Fatalf("project_status %q %v", out, err)
+	}
+}
+
+// A thread outside any project gets the user's home guide in the agent's
+// home; a file the agent's owner wrote there is left alone.
+func TestHomeGuide(t *testing.T) {
+	e := newEnv(t)
+	alice := e.login("alice", "Alice", "a@example.com")
+	ag := e.fakeAgent(alice, "")
+	home := e.home(ag.Id)
+	expect(t, "set", alice.do("PUT", "/me/settings", map[string]string{"homeGuide": guide.Marker + "\n\nBe brief.\n"}, nil), 200)
+
+	var sess gen.Session
+	expect(t, "create", alice.do("POST", "/agents/"+ag.Id+"/sessions", map[string]string{}, &sess), 201)
+	e.prompt(alice, sess.Id, "hello")
+	got, err := os.ReadFile(filepath.Join(home, "AGENTS.md"))
+	if err != nil || !strings.Contains(string(got), "Be brief.") {
+		t.Fatalf("home AGENTS.md: %v\n%s", err, got)
+	}
+
+	if err := os.WriteFile(filepath.Join(home, "AGENTS.md"), []byte("mine\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	e.prompt(alice, sess.Id, "again")
+	expect(t, "create 2", alice.do("POST", "/agents/"+ag.Id+"/sessions", map[string]string{}, &sess), 201)
+	e.prompt(alice, sess.Id, "hello")
+	if got, _ := os.ReadFile(filepath.Join(home, "AGENTS.md")); string(got) != "mine\n" {
+		t.Fatalf("a hand-written AGENTS.md was overwritten: %q", got)
 	}
 }

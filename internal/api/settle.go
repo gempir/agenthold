@@ -8,6 +8,7 @@ import (
 	"github.com/gempir/agenthold/internal/api/gen"
 	"github.com/gempir/agenthold/internal/audit"
 	"github.com/gempir/agenthold/internal/authz"
+	"github.com/gempir/agenthold/internal/guide"
 	"github.com/gempir/agenthold/internal/session"
 	"github.com/gempir/agenthold/internal/store/db"
 )
@@ -65,7 +66,14 @@ func (a *API) UnsettleSession(ctx context.Context, req gen.UnsettleSessionReques
 }
 
 func apiSettings(u db.User) gen.UserSettings {
-	return gen.UserSettings{ThreadAutoSettleDays: int(u.ThreadAutoSettleDays)}
+	g := guide.Effective(u)
+	return gen.UserSettings{
+		ThreadAutoSettleDays: int(u.ThreadAutoSettleDays),
+		ProjectGuide:         g.Project,
+		HomeGuide:            g.Home,
+		DefaultProjectGuide:  guide.DefaultProject,
+		DefaultHomeGuide:     guide.DefaultHome,
+	}
 }
 
 // GetMySettings implements gen.StrictServerInterface.
@@ -86,6 +94,24 @@ func (a *API) UpdateMySettings(ctx context.Context, req gen.UpdateMySettingsRequ
 		}
 		if err := a.Store.SetUserThreadAutoSettleDays(ctx, db.SetUserThreadAutoSettleDaysParams{
 			ThreadAutoSettleDays: int64(*d), UpdatedAt: time.Now().Unix(), ID: id,
+		}); err != nil {
+			return nil, err
+		}
+	}
+	if req.Body.ProjectGuide != nil || req.Body.HomeGuide != nil {
+		cur, err := a.Store.GetUser(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		project, home := cur.ProjectGuide, cur.HomeGuide
+		if g := req.Body.ProjectGuide; g != nil {
+			project = guide.Stored(*g, guide.DefaultProject)
+		}
+		if g := req.Body.HomeGuide; g != nil {
+			home = guide.Stored(*g, guide.DefaultHome)
+		}
+		if err := a.Store.SetUserGuides(ctx, db.SetUserGuidesParams{
+			ProjectGuide: project, HomeGuide: home, UpdatedAt: time.Now().Unix(), ID: id,
 		}); err != nil {
 			return nil, err
 		}

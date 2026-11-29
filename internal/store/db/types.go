@@ -229,6 +229,7 @@ type SetSessionQueuedMessageSteerParams = sqlite.SetSessionQueuedMessageSteerPar
 type SetSessionStatusParams = sqlite.SetSessionStatusParams
 type SetSlackThreadCursorParams = sqlite.SetSlackThreadCursorParams
 type SetSlackThreadHeaderParams = sqlite.SetSlackThreadHeaderParams
+type SetUserGuidesParams = sqlite.SetUserGuidesParams
 type SetUserRoleOverrideParams = sqlite.SetUserRoleOverrideParams
 type SetUserRoleParams = sqlite.SetUserRoleParams
 type SetUserThreadAutoSettleDaysParams = sqlite.SetUserThreadAutoSettleDaysParams

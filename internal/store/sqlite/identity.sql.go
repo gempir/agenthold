@@ -204,7 +204,7 @@ func (q *Queries) GetIdentity(ctx context.Context, arg GetIdentityParams) (Ident
 }
 
 const getSessionUser = `-- name: GetSessionUser :one
-SELECT users.id, users.email, users.email_verified, users.name, users.avatar_url, users.created_at, users.updated_at, users.role, users.role_override, users.thread_auto_settle_days, sessions.expires_at, sessions.created_at
+SELECT users.id, users.email, users.email_verified, users.name, users.avatar_url, users.created_at, users.updated_at, users.role, users.role_override, users.thread_auto_settle_days, users.project_guide, users.home_guide, sessions.expires_at, sessions.created_at
 FROM sessions JOIN users ON users.id = sessions.user_id
 WHERE sessions.token_hash = ? AND sessions.expires_at > ?
 `
@@ -234,6 +234,8 @@ func (q *Queries) GetSessionUser(ctx context.Context, arg GetSessionUserParams) 
 		&i.User.Role,
 		&i.User.RoleOverride,
 		&i.User.ThreadAutoSettleDays,
+		&i.User.ProjectGuide,
+		&i.User.HomeGuide,
 		&i.ExpiresAt,
 		&i.CreatedAt,
 	)
@@ -241,7 +243,7 @@ func (q *Queries) GetSessionUser(ctx context.Context, arg GetSessionUserParams) 
 }
 
 const getUser = `-- name: GetUser :one
-SELECT id, email, email_verified, name, avatar_url, created_at, updated_at, role, role_override, thread_auto_settle_days FROM users WHERE id = ?
+SELECT id, email, email_verified, name, avatar_url, created_at, updated_at, role, role_override, thread_auto_settle_days, project_guide, home_guide FROM users WHERE id = ?
 `
 
 func (q *Queries) GetUser(ctx context.Context, id string) (User, error) {
@@ -258,6 +260,8 @@ func (q *Queries) GetUser(ctx context.Context, id string) (User, error) {
 		&i.Role,
 		&i.RoleOverride,
 		&i.ThreadAutoSettleDays,
+		&i.ProjectGuide,
+		&i.HomeGuide,
 	)
 	return i, err
 }
@@ -320,7 +324,7 @@ func (q *Queries) ListIdentities(ctx context.Context) ([]ListIdentitiesRow, erro
 }
 
 const listUsersByVerifiedEmail = `-- name: ListUsersByVerifiedEmail :many
-SELECT id, email, email_verified, name, avatar_url, created_at, updated_at, role, role_override, thread_auto_settle_days FROM users WHERE LOWER(email) = LOWER(?) AND email_verified = 1 ORDER BY created_at
+SELECT id, email, email_verified, name, avatar_url, created_at, updated_at, role, role_override, thread_auto_settle_days, project_guide, home_guide FROM users WHERE LOWER(email) = LOWER(?) AND email_verified = 1 ORDER BY created_at
 `
 
 // Users with this verified email, for sharing. Emails are compared case-insensitively.
@@ -344,6 +348,8 @@ func (q *Queries) ListUsersByVerifiedEmail(ctx context.Context, lower string) ([
 			&i.Role,
 			&i.RoleOverride,
 			&i.ThreadAutoSettleDays,
+			&i.ProjectGuide,
+			&i.HomeGuide,
 		); err != nil {
 			return nil, err
 		}
@@ -359,7 +365,7 @@ func (q *Queries) ListUsersByVerifiedEmail(ctx context.Context, lower string) ([
 }
 
 const listUsersWithIdentity = `-- name: ListUsersWithIdentity :many
-SELECT users.id, users.email, users.email_verified, users.name, users.avatar_url, users.created_at, users.updated_at, users.role, users.role_override, users.thread_auto_settle_days,
+SELECT users.id, users.email, users.email_verified, users.name, users.avatar_url, users.created_at, users.updated_at, users.role, users.role_override, users.thread_auto_settle_days, users.project_guide, users.home_guide,
     CAST(COALESCE((SELECT i.provider FROM identities i WHERE i.user_id = users.id ORDER BY i.created_at LIMIT 1), '') AS TEXT) AS provider,
     CAST(COALESCE((SELECT i.username FROM identities i WHERE i.user_id = users.id ORDER BY i.created_at LIMIT 1), '') AS TEXT) AS username,
     CAST(COALESCE((SELECT MAX(i.last_login_at) FROM identities i WHERE i.user_id = users.id), 0) AS INTEGER) AS last_login_at,
@@ -378,6 +384,8 @@ type ListUsersWithIdentityRow struct {
 	Role                 string
 	RoleOverride         string
 	ThreadAutoSettleDays int64
+	ProjectGuide         string
+	HomeGuide            string
 	Provider             string
 	Username             string
 	LastLoginAt          int64
@@ -406,6 +414,8 @@ func (q *Queries) ListUsersWithIdentity(ctx context.Context) ([]ListUsersWithIde
 			&i.Role,
 			&i.RoleOverride,
 			&i.ThreadAutoSettleDays,
+			&i.ProjectGuide,
+			&i.HomeGuide,
 			&i.Provider,
 			&i.Username,
 			&i.LastLoginAt,
@@ -453,6 +463,27 @@ func (q *Queries) SetIdentityProviderRole(ctx context.Context, arg SetIdentityPr
 		arg.RoleConfig,
 		arg.Provider,
 		arg.Subject,
+	)
+	return err
+}
+
+const setUserGuides = `-- name: SetUserGuides :exec
+UPDATE users SET project_guide = ?, home_guide = ?, updated_at = ? WHERE id = ?
+`
+
+type SetUserGuidesParams struct {
+	ProjectGuide string
+	HomeGuide    string
+	UpdatedAt    int64
+	ID           string
+}
+
+func (q *Queries) SetUserGuides(ctx context.Context, arg SetUserGuidesParams) error {
+	_, err := q.db.ExecContext(ctx, setUserGuides,
+		arg.ProjectGuide,
+		arg.HomeGuide,
+		arg.UpdatedAt,
+		arg.ID,
 	)
 	return err
 }

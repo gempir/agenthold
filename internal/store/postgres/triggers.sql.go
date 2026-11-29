@@ -245,7 +245,7 @@ func (q *Queries) GetSchedule(ctx context.Context, id string) (Schedule, error) 
 }
 
 const getTokenUser = `-- name: GetTokenUser :one
-SELECT users.id, users.email, users.email_verified, users.name, users.avatar_url, users.created_at, users.updated_at, users.role, users.role_override, users.thread_auto_settle_days, api_tokens.id AS token_id, api_tokens.last_used_at
+SELECT users.id, users.email, users.email_verified, users.name, users.avatar_url, users.created_at, users.updated_at, users.role, users.role_override, users.thread_auto_settle_days, users.project_guide, users.home_guide, api_tokens.id AS token_id, api_tokens.last_used_at
 FROM api_tokens JOIN users ON users.id = api_tokens.user_id
 WHERE api_tokens.token_hash = $1 AND (api_tokens.expires_at IS NULL OR api_tokens.expires_at > $2)
 `
@@ -275,6 +275,8 @@ func (q *Queries) GetTokenUser(ctx context.Context, arg GetTokenUserParams) (Get
 		&i.User.Role,
 		&i.User.RoleOverride,
 		&i.User.ThreadAutoSettleDays,
+		&i.User.ProjectGuide,
+		&i.User.HomeGuide,
 		&i.TokenID,
 		&i.LastUsedAt,
 	)

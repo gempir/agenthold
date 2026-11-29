@@ -1,6 +1,7 @@
 package session
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -17,6 +18,7 @@ import (
 	acp "github.com/coder/acp-go-sdk"
 
 	"github.com/gempir/agenthold/internal/audit"
+	"github.com/gempir/agenthold/internal/guide"
 	"github.com/gempir/agenthold/internal/harness"
 	"github.com/gempir/agenthold/internal/id"
 	"github.com/gempir/agenthold/internal/store"
@@ -361,6 +363,24 @@ type Tools interface {
 
 // SetTools sets the tools provider.
 func (m *Manager) SetTools(t Tools) { m.tools = t }
+
+// homeGuide is the file in an agent's home that guides threads outside any
+// project (harnesses read the AGENTS.md of the directories above their
+// working directory).
+const homeGuide = "AGENTS.md"
+
+// writeHomeGuide writes the user's home guide into the agent's home. A file
+// the user or the agent wrote themselves (without agenthold's marker) stays.
+func (m *Manager) writeHomeGuide(ctx context.Context, ts *tunnel.Session, sess db.AgentSession) error {
+	want := guide.Render(guide.For(ctx, m.store, sess).Home, nil)
+	var have bytes.Buffer
+	if err := ts.ReadFile(ctx, homeGuide, nil, &have); err == nil {
+		if have.String() == want || !strings.Contains(have.String(), guide.Marker) {
+			return nil
+		}
+	}
+	return ts.WriteFile(ctx, homeGuide, 0o644, strings.NewReader(want))
+}
 
 // Workspaces prepares the working directories of project threads.
 type Workspaces interface {
@@ -963,6 +983,11 @@ func (m *Manager) activate(ctx context.Context, t *turn, conn *harnessConn, sess
 				return "", "", 0, err
 			}
 			sess.Cwd, sess.GitProject, sess.GitBranch, sess.GitRepoPath = dir, "", "", ""
+		}
+	}
+	if sess.ProjectID == "" {
+		if err := m.writeHomeGuide(ctx, conn.ts, sess); err != nil {
+			notice("Could not write the AGENTS.md of the agent's home: " + err.Error())
 		}
 	}
 	cwd := sessionCwd(conn.home, sess.Cwd)

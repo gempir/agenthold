@@ -26,8 +26,14 @@ directory somewhere else in the home instead, for example a repository the agent
 branch of the first checkout.
 
 The **instructions** of a project, such as how to build and test, conventions, and what not to touch, are
-written into the `AGENTS.md` of every workspace. A `CLAUDE.md` next to it includes that file. The file also
-tells the agent where things are and which branch it is on.
+written into the `AGENTS.md` of every workspace. The file also tells the agent where things are and which branch it
+is on, and imports each repository's own `AGENTS.md` (`@<repository>/AGENTS.md`) so agents read it from the start.
+
+The template of that file is yours to change under **Settings → Threads**, which also holds a minimal `AGENTS.md`
+for the home of your agents, used by threads outside any project. Both show the built-in default until you edit
+them, and **Reset to default** restores it. The project template takes the variables `{{name}}`, `{{description}}`,
+`{{layout}}`, `{{workflow}}`, `{{instructions}}` and `{{repo_guides}}`. An `AGENTS.md` in a home that you wrote
+yourself (without the agenthold marker line) is never overwritten.
 
 ## Threads and workspaces
 

@@ -24,6 +24,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gempir/agenthold/internal/guide"
 	"github.com/gempir/agenthold/internal/scripts"
 	"github.com/gempir/agenthold/internal/session"
 	"github.com/gempir/agenthold/internal/store"
@@ -313,15 +314,9 @@ func (s *Service) Prepare(ctx context.Context, ts *tunnel.Session, sess db.Agent
 	if err := ts.Mkdir(ctx, cwd, true); err != nil {
 		return "", fmt.Errorf("project directory: %w", err)
 	}
-	guide := Guide(p, sources, sess)
-	for _, name := range []string{"AGENTS.md", "CLAUDE.md"} {
-		body := guide
-		if name == "CLAUDE.md" {
-			body = claudeImports(sources)
-		}
-		if err := ts.WriteFile(ctx, path.Join(cwd, name), 0o644, bytes.NewReader([]byte(body))); err != nil {
-			return "", fmt.Errorf("write %s: %w", name, err)
-		}
+	body := Guide(guide.For(ctx, s.Store, sess).Project, p, sources, sess)
+	if err := ts.WriteFile(ctx, path.Join(cwd, "AGENTS.md"), 0o644, bytes.NewReader([]byte(body))); err != nil {
+		return "", fmt.Errorf("write AGENTS.md: %w", err)
 	}
 	if s.Scripts != nil {
 		for _, wt := range created {
@@ -390,57 +385,50 @@ func relPath(dir, target string) string {
 	return strings.Repeat("../", up) + target
 }
 
-// claudeImports is the CLAUDE.md of a workspace: Claude Code reads CLAUDE.md,
-// not AGENTS.md, and loads files of subdirectories only once it touches
-// them, so import the guide and every repository's own AGENTS.md up front.
-func claudeImports(sources []db.ProjectSource) string {
-	var b strings.Builder
-	b.WriteString("@AGENTS.md\n")
-	for _, src := range sources {
-		fmt.Fprintf(&b, "@%s/AGENTS.md\n", src.Name)
-	}
-	return b.String()
-}
-
-// Guide is the AGENTS.md written into a thread's working directory.
-func Guide(p db.Project, sources []db.ProjectSource, sess db.AgentSession) string {
-	var b strings.Builder
-	fmt.Fprintf(&b, "# Project %s\n\n", p.Name)
-	if p.Description != "" {
-		b.WriteString(strings.TrimSpace(p.Description) + "\n\n")
-	}
-	b.WriteString("This file is written by agenthold; changes to it are overwritten.\n\n## Layout\n\n")
+// Guide is the AGENTS.md written into a thread's working directory: tmpl
+// (see guide.DefaultProject) with its variables filled.
+func Guide(tmpl string, p db.Project, sources []db.ProjectSource, sess db.AgentSession) string {
+	var layout, imports strings.Builder
 	for _, src := range sources {
 		kind := "git repository"
 		if src.Kind == KindFolder {
 			kind = "folder (a local git repository)"
 		}
-		fmt.Fprintf(&b, "- `%s/`: %s", src.Name, kind)
+		fmt.Fprintf(&layout, "- `%s/`: %s", src.Name, kind)
 		if src.Url != "" {
-			fmt.Fprintf(&b, " from %s", src.Url)
+			fmt.Fprintf(&layout, " from %s", src.Url)
 		}
 		if src.DefaultBranch != "" {
-			fmt.Fprintf(&b, ", default branch `%s`", src.DefaultBranch)
+			fmt.Fprintf(&layout, ", default branch `%s`", src.DefaultBranch)
 		}
-		b.WriteString("\n")
+		layout.WriteString("\n")
+		// Each repository's own AGENTS.md, imported so harnesses load it
+		// up front instead of when they first touch the repository.
+		fmt.Fprintf(&imports, "@%s/AGENTS.md\n", src.Name)
 	}
-	b.WriteString("\n## How to work here\n\n")
+	var workflow string
 	if sess.ProjectBranch != "" {
-		fmt.Fprintf(&b, "This thread has a workspace of its own: every directory above is a git worktree on the branch "+
+		workflow = fmt.Sprintf("This thread has a workspace of its own: every directory above is a git worktree on the branch "+
 			"`%s`. Other threads and agents work in their own worktrees, so you do not get in each other's way.\n\n"+
 			"- Commit your work on this branch in each repository you change. Do not switch branches and do not "+
 			"touch the main checkouts in `%s/`.\n"+
-			"- Your owner merges or pushes the branch from agenthold when the work is done.\n", sess.ProjectBranch, Root(p))
+			"- Your owner merges or pushes the branch from agenthold when the work is done.", sess.ProjectBranch, Root(p))
 	} else {
-		fmt.Fprintf(&b, "This thread works directly in the project's main checkouts (`%s/`). Other threads may work "+
-			"here too: check `project_status` before larger changes.\n", Root(p))
+		workflow = fmt.Sprintf("This thread works directly in the project's main checkouts (`%s/`). Other threads may work "+
+			"here too: check `project_status` before larger changes.", Root(p))
 	}
-	b.WriteString("- Use `project_status` to coordinate work with other threads and agents.\n")
-	b.WriteString("- Each repository can carry its own `AGENTS.md`: read it before changing that repository.\n")
-	if strings.TrimSpace(p.Instructions) != "" {
-		b.WriteString("\n## Instructions\n\n" + strings.TrimSpace(p.Instructions) + "\n")
+	var instructions string
+	if in := strings.TrimSpace(p.Instructions); in != "" {
+		instructions = "## Instructions\n\n" + in
 	}
-	return b.String()
+	return guide.Render(tmpl, map[string]string{
+		"name":         p.Name,
+		"description":  strings.TrimSpace(p.Description),
+		"layout":       strings.TrimRight(layout.String(), "\n"),
+		"workflow":     workflow,
+		"instructions": instructions,
+		"repo_guides":  strings.TrimRight(imports.String(), "\n"),
+	})
 }
 
 // SourceChanges is what a thread changed in one source.

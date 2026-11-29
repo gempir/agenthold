@@ -6197,8 +6197,18 @@ components:
 
     UserSettings:
       type: object
-      required: [threadAutoSettleDays]
+      required: [threadAutoSettleDays, projectGuide, homeGuide, defaultProjectGuide, defaultHomeGuide]
       properties:
+        projectGuide:
+          type: string
+          description: >-
+            The AGENTS.md template written into the workspace of every project thread (the default when you set
+            none). Variables: {{name}}, {{description}}, {{layout}}, {{workflow}}, {{instructions}}, {{repo_guides}}.
+        homeGuide:
+          type: string
+          description: The AGENTS.md written into an agent's home for threads outside any project (the default when you set none).
+        defaultProjectGuide: { type: string, description: The built-in project guide template. }
+        defaultHomeGuide: { type: string, description: The built-in home guide template. }
         threadAutoSettleDays:
           type: integer
           minimum: 0
@@ -6211,6 +6221,8 @@ components:
       type: object
       properties:
         threadAutoSettleDays: { type: integer, minimum: 0, maximum: 365 }
+        projectGuide: { type: string, maxLength: 20000, description: "The project guide template; empty restores the default." }
+        homeGuide: { type: string, maxLength: 20000, description: "The home guide template; empty restores the default." }
 
     SessionEvent:
       type: object

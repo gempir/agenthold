@@ -2014,6 +2014,10 @@ func (p postgresQueries) SetSlackThreadHeader(ctx context.Context, arg db.SetSla
 	return p.q.SetSlackThreadHeader(ctx, postgres.SetSlackThreadHeaderParams(arg))
 }
 
+func (p postgresQueries) SetUserGuides(ctx context.Context, arg db.SetUserGuidesParams) error {
+	return p.q.SetUserGuides(ctx, postgres.SetUserGuidesParams(arg))
+}
+
 func (p postgresQueries) SetUserRole(ctx context.Context, arg db.SetUserRoleParams) error {
 	return p.q.SetUserRole(ctx, postgres.SetUserRoleParams(arg))
 }

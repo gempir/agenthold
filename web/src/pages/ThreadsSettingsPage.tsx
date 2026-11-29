@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, unwrap } from '@/api/client';
 import { mySettingsQuery } from '@/api/queries';
 import { ErrorText, Loading } from '@/components/Spinner';
+import { GuideEditor } from '@/components/GuideEditor';
 import { SettingsHeader } from '@/components/layout/SettingsLayout';
 import { Select } from '@/components/ui/select';
 
@@ -64,6 +65,24 @@ export function ThreadsSettingsPage() {
           </section>
         )}
         <ErrorText error={settings.error ?? save.error} />
+        {settings.data && (
+          <>
+            <GuideEditor
+              field="projectGuide"
+              title="AGENTS.md of project threads"
+              description="Written into the workspace of every project thread you start. Variables: {{name}}, {{description}}, {{layout}}, {{workflow}}, {{instructions}} and {{repo_guides}}, which imports each repository's own AGENTS.md."
+              value={settings.data.projectGuide ?? ''}
+              fallback={settings.data.defaultProjectGuide ?? ''}
+            />
+            <GuideEditor
+              field="homeGuide"
+              title="AGENTS.md of an agent's home"
+              description="Written into the home of your agents (/home/agent) for threads outside any project. Keep it short; an AGENTS.md there that you wrote yourself is left alone."
+              value={settings.data.homeGuide ?? ''}
+              fallback={settings.data.defaultHomeGuide ?? ''}
+            />
+          </>
+        )}
       </div>
     </>
   );

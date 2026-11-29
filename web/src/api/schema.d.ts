@@ -5050,11 +5050,23 @@ export interface components {
             matchSeq?: number;
         };
         UserSettings: {
+            /** @description The AGENTS.md template written into the workspace of every project thread (the default when you set none). Variables: {{name}}, {{description}}, {{layout}}, {{workflow}}, {{instructions}}, {{repo_guides}}. */
+            projectGuide: string;
+            /** @description The AGENTS.md written into an agent's home for threads outside any project (the default when you set none). */
+            homeGuide: string;
+            /** @description The built-in project guide template. */
+            defaultProjectGuide: string;
+            /** @description The built-in home guide template. */
+            defaultHomeGuide: string;
             /** @description Threads of your agents settle themselves after this many days without activity; 0 = never. It applies to every thread of the agents you own, also those that people you share with started. */
             threadAutoSettleDays: number;
         };
         UserSettingsUpdate: {
             threadAutoSettleDays?: number;
+            /** @description The project guide template; empty restores the default. */
+            projectGuide?: string;
+            /** @description The home guide template; empty restores the default. */
+            homeGuide?: string;
         };
         SessionEvent: {
             /** Format: int64 */

@@ -605,6 +605,8 @@ type User struct {
 	Role                 string
 	RoleOverride         string
 	ThreadAutoSettleDays int64
+	ProjectGuide         string
+	HomeGuide            string
 }
 
 type UserGitConfig struct {

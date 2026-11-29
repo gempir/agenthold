@@ -252,7 +252,7 @@ func (q *Queries) GetExposureByPort(ctx context.Context, arg GetExposureByPortPa
 }
 
 const getPreviewSessionUser = `-- name: GetPreviewSessionUser :one
-SELECT users.id, users.email, users.email_verified, users.name, users.avatar_url, users.created_at, users.updated_at, users.role, users.role_override, users.thread_auto_settle_days FROM preview_sessions JOIN users ON users.id = preview_sessions.user_id
+SELECT users.id, users.email, users.email_verified, users.name, users.avatar_url, users.created_at, users.updated_at, users.role, users.role_override, users.thread_auto_settle_days, users.project_guide, users.home_guide FROM preview_sessions JOIN users ON users.id = preview_sessions.user_id
 WHERE preview_sessions.token_hash = $1 AND preview_sessions.exposure_id = $2 AND preview_sessions.host = $3 AND preview_sessions.expires_at > $4
 `
 
@@ -286,6 +286,8 @@ func (q *Queries) GetPreviewSessionUser(ctx context.Context, arg GetPreviewSessi
 		&i.User.Role,
 		&i.User.RoleOverride,
 		&i.User.ThreadAutoSettleDays,
+		&i.User.ProjectGuide,
+		&i.User.HomeGuide,
 	)
 	return i, err
 }

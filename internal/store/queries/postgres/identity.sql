@@ -89,3 +89,6 @@ SELECT id FROM users WHERE id = $1 FOR UPDATE;
 
 -- name: SetUserThreadAutoSettleDays :exec
 UPDATE users SET thread_auto_settle_days = $1, updated_at = $2 WHERE id = $3;
+
+-- name: SetUserGuides :exec
+UPDATE users SET project_guide = $1, home_guide = $2, updated_at = $3 WHERE id = $4;

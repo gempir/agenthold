@@ -417,7 +417,7 @@ func (q *Queries) ListSessionReviewComments(ctx context.Context, sessionID strin
 }
 
 const listSessionShares = `-- name: ListSessionShares :many
-SELECT users.id, users.email, users.email_verified, users.name, users.avatar_url, users.created_at, users.updated_at, users.role, users.role_override, users.thread_auto_settle_days, session_shares.role, session_shares.created_by, session_shares.created_at AS shared_at
+SELECT users.id, users.email, users.email_verified, users.name, users.avatar_url, users.created_at, users.updated_at, users.role, users.role_override, users.thread_auto_settle_days, users.project_guide, users.home_guide, session_shares.role, session_shares.created_by, session_shares.created_at AS shared_at
 FROM session_shares
 JOIN users ON users.id = session_shares.user_id
 WHERE session_shares.session_id = $1
@@ -451,6 +451,8 @@ func (q *Queries) ListSessionShares(ctx context.Context, sessionID string) ([]Li
 			&i.User.Role,
 			&i.User.RoleOverride,
 			&i.User.ThreadAutoSettleDays,
+			&i.User.ProjectGuide,
+			&i.User.HomeGuide,
 			&i.Role,
 			&i.CreatedBy,
 			&i.SharedAt,

@@ -89,3 +89,6 @@ SELECT id FROM users WHERE id = ? ;
 
 -- name: SetUserThreadAutoSettleDays :exec
 UPDATE users SET thread_auto_settle_days = ?, updated_at = ? WHERE id = ?;
+
+-- name: SetUserGuides :exec
+UPDATE users SET project_guide = ?, home_guide = ?, updated_at = ? WHERE id = ?;

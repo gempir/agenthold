@@ -556,11 +556,7 @@ export function AgentPage({
                 : DEFAULT_COMPOSER_PLACEHOLDER
             }
             pending={start.isPending}
-            pendingLabel={
-              gitDraft.projectId && !gitDraft.direct
-                ? 'Creating worktree…'
-                : undefined
-            }
+            pendingLabel={start.pendingLabel}
             error={start.error}
             backgroundSessions={backgroundSessions}
             onDismissBackground={() => setBackgroundSessions([])}

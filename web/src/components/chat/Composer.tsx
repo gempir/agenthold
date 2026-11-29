@@ -24,7 +24,15 @@ import {
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import {
   LARGE_PASTE_BYTES,
+  MAX_PREVIEW_CHARS,
   utf8ByteLength,
   type Attachment,
   type FileAttachment,
@@ -159,6 +167,7 @@ export function Composer({
   const box = useRef<HTMLTextAreaElement>(null);
   const picker = useRef<HTMLInputElement>(null);
   const shiftPasteRef = useRef(false);
+  const [previewFile, setPreviewFile] = useState<FileAttachment | null>(null);
   const [viewing, setViewing] = useState<number | null>(null);
   const [dragging, setDragging] = useState(false);
   const [followUpMode] = useFollowUpMode();
@@ -437,12 +446,35 @@ export function Composer({
                 className="size-3 shrink-0 text-muted-foreground"
                 aria-hidden
               />
-              <span className="min-w-0 truncate font-mono text-2xs">
-                {f.name}
-              </span>
-              <span className="shrink-0 text-2xs text-subtle-foreground tabular-nums">
-                {formatSize(f.size)}
-              </span>
+              {canPreview(f) ? (
+                <button
+                  type="button"
+                  aria-label={`Preview ${f.name}`}
+                  onClick={() => setPreviewFile(f)}
+                  className="flex min-w-0 cursor-pointer items-center gap-1.5 rounded-sm hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                >
+                  <span className="min-w-0 truncate font-mono text-2xs text-primary">
+                    {f.name}
+                  </span>
+                  <span className="shrink-0 text-2xs text-subtle-foreground tabular-nums">
+                    {formatSize(f.size)}
+                  </span>
+                </button>
+              ) : (
+                <>
+                  <span className="min-w-0 truncate font-mono text-2xs">
+                    {f.name}
+                  </span>
+                  <span className="shrink-0 text-2xs text-subtle-foreground tabular-nums">
+                    {formatSize(f.size)}
+                  </span>
+                </>
+              )}
+              {f.uploading && (
+                <span className="shrink-0 text-2xs text-subtle-foreground">
+                  saving…
+                </span>
+              )}
               {f.fromLargePaste && onInlineLargePaste && (
                 <button
                   type="button"
@@ -729,6 +761,8 @@ export function Composer({
         )}
       />
 
+      <FilePreview file={previewFile} onClose={() => setPreviewFile(null)} />
+
       <Lightbox
         images={attachments.map((a) => ({ src: a.previewUrl, alt: a.name }))}
         index={
@@ -792,5 +826,54 @@ export function Composer({
         </div>
       </div>
     </form>
+  );
+}
+
+function canPreview(f: FileAttachment) {
+  return f.pasteText !== undefined || f.mimeType.startsWith('text/');
+}
+
+/** Shows the text of a pasted or attached text file before it is sent. */
+function FilePreview({
+  file,
+  onClose,
+}: {
+  file: FileAttachment | null;
+  onClose: () => void;
+}) {
+  const [loaded, setLoaded] = useState<{ file: File; text: string } | null>(
+    null,
+  );
+  useEffect(() => {
+    if (!file || file.pasteText !== undefined) return;
+    let live = true;
+    const f = file.file;
+    void f.text().then((t) => live && setLoaded({ file: f, text: t }));
+    return () => {
+      live = false;
+    };
+  }, [file]);
+  const text =
+    file?.pasteText ??
+    (file && loaded?.file === file.file ? loaded.text : null);
+  const cut = text !== null && text.length > MAX_PREVIEW_CHARS;
+  return (
+    <Dialog open={file !== null} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-w-3xl">
+        <DialogHeader>
+          <DialogTitle className="font-mono text-sm">{file?.name}</DialogTitle>
+          <DialogDescription>
+            {file ? formatSize(file.size) : ''}
+            {cut ? ' · preview shows the first part only' : ''}
+          </DialogDescription>
+        </DialogHeader>
+        <pre
+          data-testid="file-preview"
+          className="max-h-[60vh] overflow-auto rounded-md border border-border bg-muted p-3 font-mono text-xs break-words whitespace-pre-wrap"
+        >
+          {text === null ? 'Loading…' : text.slice(0, MAX_PREVIEW_CHARS)}
+        </pre>
+      </DialogContent>
+    </Dialog>
   );
 }

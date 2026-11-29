@@ -14,6 +14,15 @@ export const MAX_FILES = 10;
 export const MAX_FILE_BYTES = 20 * 1024 * 1024;
 /** Pastes at or above 32 KiB automatically turn into a virtual text file chip. */
 export const LARGE_PASTE_BYTES = 32 * 1024;
+/**
+ * Where large pastes are written in the agent's home as soon as they happen.
+ * Under .agenthold, like screenshots, so it stays out of the project's git
+ * status and the user's own files.
+ */
+export const DRAFT_DIR = '.agenthold/drafts';
+export const LARGE_PASTE_NAME = 'pasted-text.txt';
+/** Largest text the preview dialog renders; the file itself is never cut. */
+export const MAX_PREVIEW_CHARS = 500_000;
 
 /** An image waiting to be sent with a message. */
 export interface Attachment {
@@ -68,6 +77,8 @@ export interface FileAttachment {
   uploadedPath?: string;
   /** Set when created from a >= 32 KiB paste so the user can inline it if desired. */
   fromLargePaste?: boolean;
+  /** True while a large paste is being written to the draft dir. */
+  uploading?: boolean;
   /** Original pasted text for large pastes (allows converting back to inline text). */
   pasteText?: string;
 }
@@ -86,11 +97,39 @@ export function utf8ByteLength(text: string): number {
 }
 
 export function createLargePasteFile(text: string): File {
-  const stamp = new Date()
-    .toISOString()
-    .replace(/[-:T.Z]/g, '')
-    .slice(0, 14);
-  return new File([text], `paste-${stamp}.txt`, { type: 'text/plain' });
+  return new File([text], LARGE_PASTE_NAME, { type: 'text/plain' });
+}
+
+/** The draft path of a large paste; unique per attachment id. */
+export function draftPath(id: string, name: string): string {
+  return `${DRAFT_DIR}/${id.slice(0, 8)}-${sanitizeAttachmentName(name)}`;
+}
+
+async function putFile(agentId: string, path: string, file: File) {
+  const res = await fetch(contentUrl(agentId, path), {
+    method: 'PUT',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/octet-stream' },
+    body: file,
+  });
+  if (!res.ok) {
+    let msg = `Could not upload ${file.name} (${res.status})`;
+    try {
+      const j = (await res.json()) as { error?: string };
+      if (j.error) msg = j.error;
+    } catch {
+      // non-JSON error body
+    }
+    throw new Error(msg);
+  }
+}
+
+/** Best-effort removal of a draft file the user discarded. */
+function deleteDraft(agentId: string, path: string) {
+  void fetch(
+    `/api/v1/agents/${encodeURIComponent(agentId)}/files?path=${encodeURIComponent(path)}`,
+    { method: 'DELETE', credentials: 'same-origin' },
+  ).catch(() => {});
 }
 
 function sanitizeAttachmentName(name: string): string {
@@ -125,25 +164,10 @@ export async function uploadFileAttachments(
       });
       continue;
     }
-    const safeName = sanitizeAttachmentName(item.name);
-    const shortId = item.id.slice(0, 8);
-    const path = `.agenthold/attachments/${shortId}-${safeName}`;
-    const res = await fetch(contentUrl(agentId, path), {
-      method: 'PUT',
-      credentials: 'same-origin',
-      headers: { 'Content-Type': 'application/octet-stream' },
-      body: item.file,
-    });
-    if (!res.ok) {
-      let msg = `Could not upload ${item.name} (${res.status})`;
-      try {
-        const j = (await res.json()) as { error?: string };
-        if (j.error) msg = j.error;
-      } catch {
-        // non-JSON error body
-      }
-      throw new Error(msg);
-    }
+    const path = item.fromLargePaste
+      ? draftPath(item.id, item.name)
+      : `.agenthold/attachments/${item.id.slice(0, 8)}-${sanitizeAttachmentName(item.name)}`;
+    await putFile(agentId, path, item.file);
     results.push({ id: item.id, name: item.name, path, size: item.size });
   }
   return results;
@@ -166,7 +190,7 @@ function readBase64(file: File): Promise<string> {
  * inline as base64 (`items`); any other file (PDF, text, JSON, code, logs,
  * large paste) is held in `files` to be uploaded to the agent workspace.
  */
-export function useAttachments(draftKey: string) {
+export function useAttachments(draftKey: string, agentId?: string) {
   const items = useDraftImages(draftKey);
   const [files, setFiles] = useState<FileAttachment[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -247,8 +271,9 @@ export function useAttachments(draftKey: string) {
         return null;
       }
       const f = createLargePasteFile(text);
+      const id = crypto.randomUUID();
       const entry: FileAttachment = {
-        id: crypto.randomUUID(),
+        id,
         name: f.name,
         mimeType: 'text/plain',
         size: f.size,
@@ -257,10 +282,31 @@ export function useAttachments(draftKey: string) {
         pasteText: text,
       };
       setError(null);
+      if (agentId) {
+        // Write it to the agent right away. If that fails the chip stays and
+        // the upload is retried on send.
+        entry.uploading = true;
+        const path = draftPath(id, f.name);
+        putFile(agentId, path, f)
+          .then(() =>
+            setFiles((cur) =>
+              cur.map((x) =>
+                x.id === id
+                  ? { ...x, uploading: false, uploadedPath: path }
+                  : x,
+              ),
+            ),
+          )
+          .catch(() =>
+            setFiles((cur) =>
+              cur.map((x) => (x.id === id ? { ...x, uploading: false } : x)),
+            ),
+          );
+      }
       setFiles((cur) => [...cur, entry].slice(0, MAX_FILES));
       return entry;
     },
-    [files.length],
+    [files.length, agentId],
   );
 
   const remove = useCallback(
@@ -274,10 +320,16 @@ export function useAttachments(draftKey: string) {
     [draftKey],
   );
 
-  const removeFile = useCallback((id: string) => {
-    setError(null);
-    setFiles((cur) => cur.filter((a) => a.id !== id));
-  }, []);
+  const removeFile = useCallback(
+    (id: string) => {
+      setError(null);
+      const gone = files.find((a) => a.id === id);
+      if (agentId && gone?.fromLargePaste && gone.uploadedPath)
+        deleteDraft(agentId, gone.uploadedPath);
+      setFiles((cur) => cur.filter((a) => a.id !== id));
+    },
+    [agentId, files],
+  );
 
   const clearFiles = useCallback(() => {
     setFiles([]);

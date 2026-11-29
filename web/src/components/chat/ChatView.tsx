@@ -752,7 +752,7 @@ function SessionComposer({
     }
   };
   useEffect(() => () => clearTimeout(typingTimer.current), []);
-  const att = useAttachments(sessionId);
+  const att = useAttachments(sessionId, agentId);
   const ctx = useComposerContext(sessionId);
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<Error | null>(null);

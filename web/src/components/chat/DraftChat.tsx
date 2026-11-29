@@ -80,7 +80,7 @@ export function DraftChat({
   children?: ReactNode;
 }) {
   const [text, setText] = useDraft(draftKey);
-  const att = useAttachments(draftKey);
+  const att = useAttachments(draftKey, agentId);
   const ctx = useComposerContext(draftKey);
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<Error | null>(null);

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -270,6 +271,23 @@ type Catalog struct {
 
 // ModelOption is the catalog's model option, if the harness has one.
 func (c Catalog) ModelOption() (ConfigOption, bool) { return modelOption(c.Options) }
+
+// DefaultModelOptions returns the default model and option values from a fresh session.
+func (c Catalog) DefaultModelOptions() (string, map[string]string) {
+	mo, ok := c.ModelOption()
+	if !ok {
+		return "", nil
+	}
+	model := c.Defaults[mo.ID]
+	if base, effort, ok := variantParts(model); ok && slices.ContainsFunc(c.ByModel[base], func(o ConfigOption) bool {
+		return o.ID == VariantEffortID && o.Has(effort)
+	}) {
+		defaults := maps.Clone(c.Defaults)
+		defaults[VariantEffortID] = effort
+		return base, defaults
+	}
+	return model, c.Defaults
+}
 
 // Catalog returns what the agent's harness last reported (ok false: never).
 func (m *Manager) Catalog(ctx context.Context, agentID string) (Catalog, bool, error) {

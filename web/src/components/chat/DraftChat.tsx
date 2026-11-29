@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { Link } from '@tanstack/react-router';
-import { ArrowUpRight, Check, X } from 'lucide-react';
+import { ArrowUpRight, Check, Loader2, X } from 'lucide-react';
 import type { PermissionMode, Session } from '@/api/queries';
 import { useDraft } from '@/lib/drafts';
 import { ErrorText } from '@/components/Spinner';
@@ -42,6 +42,7 @@ export function DraftChat({
   readOnly,
   disabled,
   pending,
+  pendingLabel = 'Starting thread…',
   error,
   backgroundSessions,
   onDismissBackground,
@@ -62,6 +63,8 @@ export function DraftChat({
   readOnly?: boolean;
   disabled?: boolean;
   pending?: boolean;
+  /** What the server is doing while pending, e.g. "Creating worktree…". */
+  pendingLabel?: string;
   error?: unknown;
   /** Recently background-started threads (Cmd/Ctrl+Enter). */
   backgroundSessions?: Session[];
@@ -79,6 +82,9 @@ export function DraftChat({
   const ctx = useComposerContext(draftKey);
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<Error | null>(null);
+  // The message just sent (foreground), shown in the chat while the thread is
+  // being created, until navigation replaces this page.
+  const [sent, setSent] = useState<string>();
 
   const openModelPicker = () => {
     document
@@ -162,6 +168,7 @@ export function DraftChat({
     const images = toImagePayload(att.items);
     if (!finalText && images.length === 0) return;
 
+    setSent(background ? undefined : finalText);
     onSend(finalText, images, { background });
     if (background) {
       setText('');
@@ -177,6 +184,30 @@ export function DraftChat({
     setText(text ? `${text}\n${f.pasteText}` : f.pasteText);
     att.removeFile(f.id);
   };
+
+  if (pending && sent) {
+    return (
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+        <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col justify-end gap-4 px-3 py-10 md:px-8">
+          <div className="flex justify-end">
+            <div
+              data-testid="pending-message"
+              className="max-w-[85%] whitespace-pre-wrap break-words rounded-2xl bg-accent px-4 py-2.5 text-sm"
+            >
+              {sent}
+            </div>
+          </div>
+          <div
+            role="status"
+            className="flex items-center gap-2 px-1 text-sm text-muted-foreground"
+          >
+            <Loader2 className="size-4 animate-spin" aria-hidden />
+            {pendingLabel}
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">

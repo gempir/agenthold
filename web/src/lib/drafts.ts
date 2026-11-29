@@ -1,4 +1,5 @@
 import { useCallback, useSyncExternalStore } from 'react';
+import { useDraftImages } from '@/lib/attachments';
 
 const PREFIX = 'agenthold.draft.';
 const listeners = new Set<() => void>();
@@ -45,7 +46,12 @@ export function useDraft(key: string): [string, (v: string) => void] {
   return [text, set];
 }
 
-/** Whether the thread with this draft key has unsent text. */
+/** Whether the thread with this draft key has unsent text or images. */
 export function useHasDraft(key: string): boolean {
-  return useSyncExternalStore(subscribe, () => getDraft(key).trim() !== '');
+  const hasText = useSyncExternalStore(
+    subscribe,
+    () => getDraft(key).trim() !== '',
+  );
+  const images = useDraftImages(key);
+  return hasText || images.length > 0;
 }

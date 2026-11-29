@@ -78,7 +78,7 @@ export function DraftChat({
   children?: ReactNode;
 }) {
   const [text, setText] = useDraft(draftKey);
-  const att = useAttachments();
+  const att = useAttachments(draftKey);
   const ctx = useComposerContext(draftKey);
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<Error | null>(null);
@@ -172,7 +172,7 @@ export function DraftChat({
     onSend(finalText, images, { background });
     if (background) {
       setText('');
-      att.clear();
+      att.clearFiles();
       ctx.clear();
     } else {
       ctx.clear();

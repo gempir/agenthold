@@ -4,6 +4,7 @@ import { beforeEach, expect, it, vi } from 'bun:test';
 import { useState } from 'react';
 import { Composer, type ComposerSubmitOptions } from './Composer';
 import {
+  clearDraftImages,
   LARGE_PASTE_BYTES,
   toImagePayload,
   useAttachments,
@@ -18,6 +19,7 @@ import { setFollowUpMode } from '@/lib/followUpPref';
 beforeEach(() => {
   localStorage.clear();
   clearStashes();
+  clearDraftImages('test-session');
   clearComposerContext('test-session');
   setFollowUpMode('queue');
 });
@@ -49,7 +51,7 @@ function Harness({
   sentHistory?: string[];
 }) {
   const [text, setText] = useState('');
-  const att = useAttachments();
+  const att = useAttachments('test-session');
   const ctx = useComposerContext('test-session');
   return (
     <Composer

@@ -4,7 +4,7 @@ import { useNavigate } from '@tanstack/react-router';
 import { api, unwrap } from '@/api/client';
 import type { PermissionMode, Session } from '@/api/queries';
 import type { DraftModelTarget } from '@/components/ModelPicker';
-import type { ImageType } from '@/lib/attachments';
+import { clearDraftImages, type ImageType } from '@/lib/attachments';
 import type { Choice } from '@/lib/models';
 
 export interface StartChatInput {
@@ -145,7 +145,9 @@ export function useStartChat() {
       };
     },
     onSuccess: async (res, v) => {
-      setDraft(agentDraftKey(res.primary.agentId), '');
+      const draftKey = agentDraftKey(v.agentId);
+      setDraft(draftKey, '');
+      if (v.images?.length) clearDraftImages(draftKey);
       await qc.invalidateQueries({
         queryKey: ['agents', res.primary.agentId, 'sessions'],
       });

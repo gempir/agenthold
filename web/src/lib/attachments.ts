@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useState, useSyncExternalStore } from 'react';
 import { contentUrl } from '@/lib/files';
 
 export const IMAGE_TYPES = [
@@ -25,6 +25,36 @@ export interface Attachment {
   /** data: URL for the thumbnail. Not a blob: URL, which the CSP's img-src
    * does not allow. */
   previewUrl: string;
+}
+
+// Keep image drafts by composer key across navigation in this tab.
+const emptyImages: Attachment[] = [];
+const draftImages = new Map<string, Attachment[]>();
+const imageListeners = new Set<() => void>();
+
+function getDraftImages(key: string) {
+  return draftImages.get(key) ?? emptyImages;
+}
+
+function updateDraftImages(key: string, images: Attachment[]) {
+  if (images.length) draftImages.set(key, images);
+  else if (!draftImages.delete(key)) return;
+  for (const notify of imageListeners) notify();
+}
+
+function subscribeDraftImages(notify: () => void) {
+  imageListeners.add(notify);
+  return () => {
+    imageListeners.delete(notify);
+  };
+}
+
+export function useDraftImages(key: string) {
+  return useSyncExternalStore(subscribeDraftImages, () => getDraftImages(key));
+}
+
+export function clearDraftImages(key: string) {
+  updateDraftImages(key, emptyImages);
 }
 
 /** A non-image file waiting to be uploaded to the agent workspace on send. */
@@ -136,117 +166,128 @@ function readBase64(file: File): Promise<string> {
  * inline as base64 (`items`); any other file (PDF, text, JSON, code, logs,
  * large paste) is held in `files` to be uploaded to the agent workspace.
  */
-export function useAttachments() {
-  const [items, setItems] = useState<Attachment[]>([]);
+export function useAttachments(draftKey: string) {
+  const items = useDraftImages(draftKey);
   const [files, setFiles] = useState<FileAttachment[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const liveImages = useRef<Attachment[]>([]);
-  const liveFiles = useRef<FileAttachment[]>([]);
-  useEffect(() => {
-    liveImages.current = items;
-  }, [items]);
-  useEffect(() => {
-    liveFiles.current = files;
-  }, [files]);
 
-  const add = useCallback(async (incoming: File[]) => {
-    if (incoming.length === 0) return;
-    const problems: string[] = [];
-    const imageFiles: File[] = [];
-    const otherFiles: File[] = [];
+  const add = useCallback(
+    async (incoming: File[]) => {
+      if (incoming.length === 0) return;
+      const problems: string[] = [];
+      const imageFiles: File[] = [];
+      const otherFiles: File[] = [];
 
-    for (const f of incoming) {
-      if (isImageType(f.type)) imageFiles.push(f);
-      else otherFiles.push(f);
-    }
-
-    const imageRoom = MAX_IMAGES - liveImages.current.length;
-    const validImages = imageFiles.filter((f) => {
-      if (f.size <= MAX_IMAGE_BYTES) return true;
-      problems.push(`${f.name || 'Image'} is over 5 MB`);
-      return false;
-    });
-    if (validImages.length > imageRoom)
-      problems.push(`At most ${MAX_IMAGES} images`);
-
-    const addedImages: Attachment[] = [];
-    for (const f of validImages.slice(0, Math.max(imageRoom, 0))) {
-      try {
-        const data = await readBase64(f);
-        addedImages.push({
-          id: crypto.randomUUID(),
-          name: f.name || 'pasted image',
-          mimeType: f.type as ImageType,
-          data,
-          previewUrl: `data:${f.type};base64,${data}`,
-        });
-      } catch {
-        problems.push(`Could not read ${f.name || 'the image'}`);
+      for (const f of incoming) {
+        if (isImageType(f.type)) imageFiles.push(f);
+        else otherFiles.push(f);
       }
-    }
 
-    const fileRoom = MAX_FILES - liveFiles.current.length;
-    const validOthers = otherFiles.filter((f) => {
-      if (f.size <= MAX_FILE_BYTES) return true;
-      problems.push(`${f.name || 'File'} is over 20 MB`);
-      return false;
-    });
-    if (validOthers.length > fileRoom)
-      problems.push(`At most ${MAX_FILES} files`);
+      const imageRoom = MAX_IMAGES - getDraftImages(draftKey).length;
+      const validImages = imageFiles.filter((f) => {
+        if (f.size <= MAX_IMAGE_BYTES) return true;
+        problems.push(`${f.name || 'Image'} is over 5 MB`);
+        return false;
+      });
+      if (validImages.length > imageRoom)
+        problems.push(`At most ${MAX_IMAGES} images`);
 
-    const addedFiles: FileAttachment[] = validOthers
-      .slice(0, Math.max(fileRoom, 0))
-      .map((f) => ({
+      const addedImages: Attachment[] = [];
+      for (const f of validImages.slice(0, Math.max(imageRoom, 0))) {
+        try {
+          const data = await readBase64(f);
+          addedImages.push({
+            id: crypto.randomUUID(),
+            name: f.name || 'pasted image',
+            mimeType: f.type as ImageType,
+            data,
+            previewUrl: `data:${f.type};base64,${data}`,
+          });
+        } catch {
+          problems.push(`Could not read ${f.name || 'the image'}`);
+        }
+      }
+
+      const fileRoom = MAX_FILES - files.length;
+      const validOthers = otherFiles.filter((f) => {
+        if (f.size <= MAX_FILE_BYTES) return true;
+        problems.push(`${f.name || 'File'} is over 20 MB`);
+        return false;
+      });
+      if (validOthers.length > fileRoom)
+        problems.push(`At most ${MAX_FILES} files`);
+
+      const addedFiles: FileAttachment[] = validOthers
+        .slice(0, Math.max(fileRoom, 0))
+        .map((f) => ({
+          id: crypto.randomUUID(),
+          name: f.name || 'attachment',
+          mimeType: f.type || 'application/octet-stream',
+          size: f.size,
+          file: f,
+        }));
+
+      setError(problems.length ? problems.join('. ') : null);
+      if (addedImages.length)
+        updateDraftImages(
+          draftKey,
+          [...getDraftImages(draftKey), ...addedImages].slice(0, MAX_IMAGES),
+        );
+      if (addedFiles.length)
+        setFiles((cur) => [...cur, ...addedFiles].slice(0, MAX_FILES));
+    },
+    [draftKey, files.length],
+  );
+
+  const addLargePaste = useCallback(
+    (text: string): FileAttachment | null => {
+      const fileRoom = MAX_FILES - files.length;
+      if (fileRoom <= 0) {
+        setError(`At most ${MAX_FILES} files`);
+        return null;
+      }
+      const f = createLargePasteFile(text);
+      const entry: FileAttachment = {
         id: crypto.randomUUID(),
-        name: f.name || 'attachment',
-        mimeType: f.type || 'application/octet-stream',
+        name: f.name,
+        mimeType: 'text/plain',
         size: f.size,
         file: f,
-      }));
+        fromLargePaste: true,
+        pasteText: text,
+      };
+      setError(null);
+      setFiles((cur) => [...cur, entry].slice(0, MAX_FILES));
+      return entry;
+    },
+    [files.length],
+  );
 
-    setError(problems.length ? problems.join('. ') : null);
-    if (addedImages.length)
-      setItems((cur) => [...cur, ...addedImages].slice(0, MAX_IMAGES));
-    if (addedFiles.length)
-      setFiles((cur) => [...cur, ...addedFiles].slice(0, MAX_FILES));
-  }, []);
-
-  const addLargePaste = useCallback((text: string): FileAttachment | null => {
-    const fileRoom = MAX_FILES - liveFiles.current.length;
-    if (fileRoom <= 0) {
-      setError(`At most ${MAX_FILES} files`);
-      return null;
-    }
-    const f = createLargePasteFile(text);
-    const entry: FileAttachment = {
-      id: crypto.randomUUID(),
-      name: f.name,
-      mimeType: 'text/plain',
-      size: f.size,
-      file: f,
-      fromLargePaste: true,
-      pasteText: text,
-    };
-    setError(null);
-    setFiles((cur) => [...cur, entry].slice(0, MAX_FILES));
-    return entry;
-  }, []);
-
-  const remove = useCallback((id: string) => {
-    setError(null);
-    setItems((cur) => cur.filter((a) => a.id !== id));
-  }, []);
+  const remove = useCallback(
+    (id: string) => {
+      setError(null);
+      updateDraftImages(
+        draftKey,
+        getDraftImages(draftKey).filter((a) => a.id !== id),
+      );
+    },
+    [draftKey],
+  );
 
   const removeFile = useCallback((id: string) => {
     setError(null);
     setFiles((cur) => cur.filter((a) => a.id !== id));
   }, []);
 
-  const clear = useCallback(() => {
-    setItems([]);
+  const clearFiles = useCallback(() => {
     setFiles([]);
     setError(null);
   }, []);
+
+  const clear = useCallback(() => {
+    clearDraftImages(draftKey);
+    clearFiles();
+  }, [draftKey, clearFiles]);
 
   return {
     items,
@@ -256,6 +297,7 @@ export function useAttachments() {
     addLargePaste,
     remove,
     removeFile,
+    clearFiles,
     clear,
   };
 }

@@ -1068,9 +1068,6 @@ it('switches harness and permission mode per thread without mutating the agent',
     await screen.findByRole('button', { name: /Model for this conversation/ }),
   );
   await user.click(
-    await screen.findByRole('button', { name: /Model for this conversation/ }),
-  );
-  await user.click(
     screen.getByRole('button', { name: 'Permission mode: Full access' }),
   );
   await user.click(screen.getByRole('menuitem', { name: /Plan/ }));

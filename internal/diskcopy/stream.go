@@ -212,7 +212,7 @@ func ReadStream(ctx context.Context, r io.Reader, dst string, maxSize int64, pro
 		}
 		data := buf[:n]
 		if _, err = io.ReadFull(r, data); err != nil {
-			return info, fmt.Errorf("%w: extent data: %v", ErrCorruptStream, err)
+			return info, fmt.Errorf("%w: extent data: %w", ErrCorruptStream, err)
 		}
 		sum.Write(hdr[:])
 		sum.Write(data)
@@ -227,7 +227,7 @@ func ReadStream(ctx context.Context, r io.Reader, dst string, maxSize int64, pro
 	}
 	var digest [sha256.Size]byte
 	if _, err = io.ReadFull(r, digest[:]); err != nil {
-		return info, fmt.Errorf("%w: trailer: %v", ErrCorruptStream, err)
+		return info, fmt.Errorf("%w: trailer: %w", ErrCorruptStream, err)
 	}
 	if !bytes.Equal(digest[:], sum.Sum(nil)) {
 		return info, fmt.Errorf("%w: digest mismatch", ErrCorruptStream)

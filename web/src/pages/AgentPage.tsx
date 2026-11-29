@@ -58,6 +58,7 @@ import { HarnessMeta } from '@/components/agent/HarnessMeta';
 import { agentDraftKey } from '@/lib/drafts';
 import { DraftChat } from '@/components/chat/DraftChat';
 import { ThreadShareDialog } from '@/components/chat/ThreadShareDialog';
+import { UsageMeter } from '@/components/agent/UsageMeter';
 import { Crumb, CrumbSep, TopBar } from '@/components/layout/TopBar';
 import { readPref, writePref } from '@/components/layout/shell';
 import { useSettle } from '@/hooks/useSettle';
@@ -197,6 +198,11 @@ export function AgentPage({
         <TopBar
           actions={
             <>
+              <UsageMeter
+                key={String(a.state === 'running')}
+                agentId={a.id}
+                running={a.state === 'running'}
+              />
               {access.canUse && selected && (
                 <Button
                   variant="ghost"

@@ -570,6 +570,23 @@ paths:
         "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
 
+  /agents/{agentId}/usage:
+    parameters:
+      - $ref: "#/components/parameters/AgentId"
+    get:
+      operationId: getAgentUsage
+      tags: [agents]
+      description: >-
+        Live CPU and memory use inside the agent's machine, for the thread bar. Never wakes a sleeping machine:
+        without a running one there is no usage.
+      responses:
+        "200":
+          description: The usage, if any.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AgentUsage" }
+        "404": { $ref: "#/components/responses/Error" }
+
   /agents/{agentId}/start:
     parameters:
       - $ref: "#/components/parameters/AgentId"
@@ -5467,6 +5484,15 @@ components:
         homeTotalBytes: { type: integer, format: int64, description: Size of the home volume. }
         rootUsedBytes: { type: integer, format: int64, description: Used space on the system volume (overlay). }
         rootTotalBytes: { type: integer, format: int64, description: Size of the system volume. }
+
+    AgentUsage:
+      type: object
+      properties:
+        usage: { $ref: "#/components/schemas/OverviewUsage" }
+        usageReason:
+          type: string
+          enum: [node_offline, not_connected, timeout, unsupported, error]
+          description: Why a running machine has no usage. Absent when it is not running.
 
     OverviewMachine:
       type: object

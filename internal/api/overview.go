@@ -354,3 +354,21 @@ func (a *API) GetAdminOverview(ctx context.Context, _ gen.GetAdminOverviewReques
 	wg.Wait()
 	return gen.GetAdminOverview200JSONResponse(out), nil
 }
+
+// GetAgentUsage implements gen.StrictServerInterface.
+func (a *API) GetAgentUsage(ctx context.Context, req gen.GetAgentUsageRequestObject) (gen.GetAgentUsageResponseObject, error) {
+	acc, err := a.readAgentOrSharedSession(ctx, req.AgentId)
+	if err != nil {
+		return nil, err
+	}
+	out := gen.GetAgentUsage200JSONResponse{}
+	if sandbox.Phase(acc.Row.Sandbox.State) != sandbox.PhaseRunning {
+		return out, nil
+	}
+	u, reason := a.usage.usage(ctx, req.AgentId)
+	out.Usage = u
+	if reason != "" {
+		out.UsageReason = (*gen.AgentUsageUsageReason)(&reason)
+	}
+	return out, nil
+}

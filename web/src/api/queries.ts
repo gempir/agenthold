@@ -717,3 +717,19 @@ export const workflowRunsQuery = (status: WorkflowRunFilter = 'all') =>
     refetchIntervalInBackground: false,
     retry: false,
   });
+
+/** Live CPU and memory of a running agent's machine, for the thread bar. */
+export const AGENT_USAGE_POLL_MS = 5000;
+export const agentUsageQuery = (id: string) =>
+  queryOptions({
+    queryKey: ['agents', id, 'usage'],
+    queryFn: () =>
+      unwrap(
+        api.GET('/agents/{agentId}/usage', {
+          params: { path: { agentId: id } },
+        }),
+      ),
+    refetchInterval: AGENT_USAGE_POLL_MS,
+    refetchIntervalInBackground: false,
+    retry: false,
+  });

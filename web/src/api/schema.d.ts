@@ -394,6 +394,26 @@ export interface paths {
         patch: operations["updateAgent"];
         trace?: never;
     };
+    "/agents/{agentId}/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        /** @description Live CPU and memory use inside the agent's machine, for the thread bar. Never wakes a sleeping machine: without a running one there is no usage. */
+        get: operations["getAgentUsage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/agents/{agentId}/start": {
         parameters: {
             query?: never;
@@ -4365,6 +4385,14 @@ export interface components {
              */
             rootTotalBytes?: number;
         };
+        AgentUsage: {
+            usage?: components["schemas"]["OverviewUsage"];
+            /**
+             * @description Why a running machine has no usage. Absent when it is not running.
+             * @enum {string}
+             */
+            usageReason?: "node_offline" | "not_connected" | "timeout" | "unsupported" | "error";
+        };
         OverviewMachine: {
             id: string;
             name: string;
@@ -7323,6 +7351,30 @@ export interface operations {
             };
             400: components["responses"]["Error"];
             403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    getAgentUsage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The usage, if any. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentUsage"];
+                };
+            };
             404: components["responses"]["Error"];
         };
     };

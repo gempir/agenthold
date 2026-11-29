@@ -11,6 +11,7 @@ import (
 
 	acp "github.com/coder/acp-go-sdk"
 
+	"github.com/gempir/agenthold/internal/acpstore"
 	"github.com/gempir/agenthold/internal/harness"
 	"github.com/gempir/agenthold/internal/store/db"
 )
@@ -576,19 +577,33 @@ func TestProbeRemembersEveryModelItTried(t *testing.T) {
 }
 
 func TestProbeOnlyForAdaptersThatAllowIt(t *testing.T) {
-	// This test temporarily changes the shared adapter.
+	t.Parallel()
 	e := newEnv(t)
+	ctx := t.Context()
+	now := time.Now().Unix()
+	// Run the fake agent as a local ACP harness, whose adapter disables probing.
+	const harnessID = "loc_no_probe"
+	if err := e.st.CreateCustomHarness(ctx, db.CreateCustomHarnessParams{
+		ID: harnessID, OwnerID: "u_1", Kind: "local", Name: "Local test harness",
+		Command: fakeBin, ArgsJson: "[]", EnvJson: "{}", CustomModelsJson: "[]",
+		CreatedAt: now, UpdatedAt: now,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.st.SetAgentHarness(ctx, db.SetAgentHarnessParams{
+		Harness: harnessID, UpdatedAt: now, ID: agentID,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	e.m.SetResolver(&acpstore.Resolver{Store: e.st})
 	e.ok("hello")
-	e.m.mu.Lock()
-	conn := e.m.conns[connKey{agentID: agentID, harness: "fake"}]
-	e.m.mu.Unlock()
-	saved := conn.adapter.ProbeModels
-	conn.adapter.ProbeModels = false
-	defer func() { conn.adapter.ProbeModels = saved }()
-	if err := e.m.ProbeModels(context.Background(), agentID); err != nil {
+	if err := e.m.ProbeModels(ctx, agentID); err != nil {
 		t.Fatal(err)
 	}
 	c := e.catalog()
+	if c.Harness != harnessID {
+		t.Fatalf("catalog harness = %q, want %q", c.Harness, harnessID)
+	}
 	if _, ok := c.ByModel["deep-1"]; ok || len(c.Probed) != 0 {
 		t.Fatalf("probed %v / %v", c.ByModel["deep-1"], c.Probed)
 	}

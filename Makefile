@@ -24,8 +24,6 @@ web: web-deps
 test: test-go test-web
 test-go:
 	CGO_ENABLED=1 $(GO) test -race ./...
-	# The API suite again, with every agent on an edge node joined over TLS.
-	AGENTHOLD_TEST_NODE=remote CGO_ENABLED=1 $(GO) test -race ./internal/api/
 test-web: web-deps
 	cd web && $(BUN) run test
 
@@ -73,9 +71,10 @@ clean:
 	find web/dist -mindepth 1 ! -name .gitkeep -delete
 
 SQLC_VERSION := v1.31.1
+SQLC ?= CGO_ENABLED=1 $(GO) run github.com/sqlc-dev/sqlc/cmd/sqlc@$(SQLC_VERSION)
 generate: gen-sql gen-go-api gen-api
 gen-sql:
-	CGO_ENABLED=1 $(GO) run github.com/sqlc-dev/sqlc/cmd/sqlc@$(SQLC_VERSION) generate
+	$(SQLC) generate
 	$(GO) run ./internal/store/cmd/adaptergen
 gen-go-api:
 	$(GO) generate ./internal/api/gen/

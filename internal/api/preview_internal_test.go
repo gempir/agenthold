@@ -9,6 +9,7 @@ import (
 )
 
 func TestHostOnlyCookie(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		in, out string
 		keep    bool
@@ -34,6 +35,7 @@ func TestHostOnlyCookie(t *testing.T) {
 }
 
 func TestAgentholdTokens(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		header string
 		bearer bool
@@ -59,6 +61,7 @@ func TestAgentholdTokens(t *testing.T) {
 }
 
 func TestPreviewSlots(t *testing.T) {
+	t.Parallel()
 	a := &API{Deps: Deps{Now: time.Now}, wakes: wakes{slots: map[string]chan struct{}{}}}
 	var releases []func()
 	for i := 0; i < previewConcurrency; i++ {

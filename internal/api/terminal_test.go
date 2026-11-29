@@ -38,6 +38,7 @@ func (c *client) raw(method, path string, body io.Reader) *http.Response {
 }
 
 func TestFilesAPI(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	alice := e.login("alice", "Alice", "a@example.com")
 	ag := e.agentFor(alice, "files")
@@ -79,6 +80,7 @@ func TestFilesAPI(t *testing.T) {
 }
 
 func TestTerminalWakesAgent(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	alice := e.login("alice", "Alice", "a@example.com")
 	ag := e.agentFor(alice, "term")
@@ -138,6 +140,7 @@ func TestTerminalWakesAgent(t *testing.T) {
 }
 
 func TestTerminalRequiresOperator(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	alice := e.login("alice", "Alice", "a@example.com")
 	ag := e.agentFor(alice, "term")

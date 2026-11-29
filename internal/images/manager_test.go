@@ -57,6 +57,7 @@ func waitBuildDone(t *testing.T, mgr *Manager, imageID, buildID string) db.Image
 }
 
 func TestValidateRecipe(t *testing.T) {
+	t.Parallel()
 	bad := []Recipe{
 		{Name: ""},
 		{Name: "base"},
@@ -85,6 +86,7 @@ func TestValidateRecipe(t *testing.T) {
 }
 
 func TestManagerLifecycleBuildAndPrepare(t *testing.T) {
+	t.Parallel()
 	mgr, st, _ := newTestManager(t)
 	ctx := t.Context()
 
@@ -199,6 +201,7 @@ func TestManagerLifecycleBuildAndPrepare(t *testing.T) {
 }
 
 func TestManagerStartMarksStaleBuildsFailed(t *testing.T) {
+	t.Parallel()
 	st, err := store.Open(t.Context(), ":memory:")
 	if err != nil {
 		t.Fatal(err)

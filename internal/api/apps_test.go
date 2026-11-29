@@ -51,6 +51,7 @@ func (e *env) serviceState(c *client, machineID, name string) string {
 }
 
 func TestServicesCRUDAndLogs(t *testing.T) {
+	t.Parallel()
 	tm := newTeam(t)
 	e, alice, bob, dave := tm.e, tm.alice, tm.bob, tm.dave
 	ag := tm.agent.Id
@@ -149,6 +150,7 @@ func readAll(t *testing.T, res io.Reader) string {
 }
 
 func TestAppsCRUDAndAgentOnlyOperations(t *testing.T) {
+	t.Parallel()
 	tm := newTeam(t)
 	e, alice, bob, dave := tm.e, tm.alice, tm.bob, tm.dave
 	var app gen.App
@@ -222,6 +224,7 @@ func TestAppsCRUDAndAgentOnlyOperations(t *testing.T) {
 }
 
 func TestAppNeverSleepsByDefault(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	alice := e.login("alice", "Alice", "a@example.com")
 	var app gen.App
@@ -256,6 +259,7 @@ func writeSite(t *testing.T, home, dir, body string) {
 const pyServer = "exec python3 -m http.server $PORT --bind 127.0.0.1"
 
 func TestDeployAppEndToEnd(t *testing.T) {
+	t.Parallel()
 	tm := newTeam(t)
 	e, alice := tm.e, tm.alice
 	ag := tm.agent.Id
@@ -363,6 +367,7 @@ func (e *env) tool(agentID, tool string, args any) (string, error) {
 }
 
 func TestServiceTools(t *testing.T) {
+	t.Parallel()
 	tm := newTeam(t)
 	e := tm.e
 	ag := tm.agent.Id
@@ -400,6 +405,7 @@ func TestServiceTools(t *testing.T) {
 }
 
 func TestAppTools(t *testing.T) {
+	t.Parallel()
 	tm := newTeam(t)
 	e, alice := tm.e, tm.alice
 	ag := tm.agent.Id
@@ -515,6 +521,7 @@ func TestAppTools(t *testing.T) {
 }
 
 func TestAppSurvivesCreatorDeletion(t *testing.T) {
+	t.Parallel()
 	tm := newTeam(t)
 	e, alice := tm.e, tm.alice
 	ag := tm.agent.Id
@@ -532,6 +539,7 @@ func TestAppSurvivesCreatorDeletion(t *testing.T) {
 }
 
 func TestAppTakeOver(t *testing.T) {
+	t.Parallel()
 	tm := newTeam(t)
 	e, alice := tm.e, tm.alice
 	ag := tm.agent.Id
@@ -566,6 +574,7 @@ func TestAppTakeOver(t *testing.T) {
 }
 
 func TestAppNamesAndOwnerLimit(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	alice := e.login("alice", "Alice", "a@example.com")
 	expect(t, "not a DNS label", alice.do("POST", "/apps", gen.AppInput{Name: "My Site"}, nil), 400)
@@ -587,6 +596,7 @@ func TestAppNamesAndOwnerLimit(t *testing.T) {
 
 // Concurrent creates cannot overshoot the per-owner limit.
 func TestAppOwnerLimitConcurrent(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	alice := e.login("alice", "Alice", "a@example.com")
 	e.apps.Limits.MaxPerOwner = ptr(3)
@@ -612,6 +622,7 @@ func TestAppOwnerLimitConcurrent(t *testing.T) {
 }
 
 func TestDeployExposureRules(t *testing.T) {
+	t.Parallel()
 	tm := newTeam(t)
 	e, alice := tm.e, tm.alice
 	ag := tm.agent.Id
@@ -665,6 +676,7 @@ func TestDeployExposureRules(t *testing.T) {
 }
 
 func TestCloneAppAndTemplate(t *testing.T) {
+	t.Parallel()
 	tm := newTeam(t)
 	e, alice := tm.e, tm.alice
 	var app gen.App

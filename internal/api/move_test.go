@@ -87,10 +87,8 @@ func homeFile(t *testing.T, d *fake.Driver, agentID, name string) (string, bool)
 // An admin moves a user's sleeping machine to another node: its home goes
 // along, the old copy is removed, and it stays asleep there.
 func TestAdminMovesSleepingAgent(t *testing.T) {
-	e := newEnvWith(t, func(c *config.Config) { c.Auth.Admins = []string{"ops@example.com"} })
-	if e.edge == nil {
-		t.Skip("needs AGENTHOLD_TEST_NODE=remote")
-	}
+	t.Parallel()
+	e := newRemoteEnvWith(t, func(c *config.Config) { c.Auth.Admins = []string{"ops@example.com"} })
 	ops := e.login("ops", "Ops", "ops@example.com")
 	bob := e.login("bob", "Bob", "bob@example.com")
 	var ag gen.Agent
@@ -137,10 +135,8 @@ func TestAdminMovesSleepingAgent(t *testing.T) {
 // A running machine is stopped for the move and started on its new node; a
 // failed move leaves it running where it was.
 func TestMoveRunningAgent(t *testing.T) {
-	e := newEnvWith(t, func(c *config.Config) { c.Auth.Admins = []string{"ops@example.com"} })
-	if e.edge == nil {
-		t.Skip("needs AGENTHOLD_TEST_NODE=remote")
-	}
+	t.Parallel()
+	e := newRemoteEnvWith(t, func(c *config.Config) { c.Auth.Admins = []string{"ops@example.com"} })
 	ops := e.login("ops", "Ops", "ops@example.com")
 	var ag gen.Agent
 	expect(t, "create", ops.do("POST", "/agents", gen.AgentInput{Name: "runner", Harness: ptr("fake")}, &ag), 201)
@@ -160,8 +156,10 @@ func TestMoveRunningAgent(t *testing.T) {
 	}
 
 	// Hold the copy to see it in progress, then cancel it.
+	entered := make(chan struct{})
 	release := make(chan struct{})
 	e.driver.OnExport = func(ctx context.Context, _ sandbox.ID) error {
+		close(entered)
 		select {
 		case <-release:
 			return nil
@@ -170,6 +168,7 @@ func TestMoveRunningAgent(t *testing.T) {
 		}
 	}
 	expect(t, "move again", ops.do("POST", "/agents/"+ag.Id+"/move", gen.MoveAgentInput{NodeId: second.id}, nil), 202)
+	<-entered
 	expect(t, "second move meanwhile", ops.do("POST", "/agents/"+ag.Id+"/move", gen.MoveAgentInput{NodeId: second.id}, nil), 409)
 	if got := ops.agent(ag.Id); got.Move == nil || got.State != gen.SandboxStateStopping {
 		t.Fatalf("agent while moving = %+v", got)
@@ -187,6 +186,7 @@ func TestMoveRunningAgent(t *testing.T) {
 		t.Fatal("a cancelled move left a copy on the new node")
 	}
 
+	e.driver.OnExport = nil
 	close(release)
 	expect(t, "move for real", ops.do("POST", "/agents/"+ag.Id+"/move", gen.MoveAgentInput{NodeId: second.id}, nil), 202)
 	if mv := waitMove(t, ops, ag.Id); mv.State != gen.AgentMoveStateDone {

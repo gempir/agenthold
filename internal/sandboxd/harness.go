@@ -27,11 +27,15 @@ var (
 	// harnessStderrLine is the longest stderr line forwarded; the rest of a
 	// longer line is dropped (and the harness keeps being drained).
 	harnessStderrLine = 4096
-	// harnessDrain is how long output may keep flowing after the harness
+	// harnessDrainNs is how long output may keep flowing after the harness
 	// exited (helpers still holding its stdout), and how long a harness may
 	// live after closing its stdout.
-	harnessDrain = 2 * time.Second
+	harnessDrainNs atomic.Int64
 )
+
+func init() { harnessDrainNs.Store(int64(2 * time.Second)) }
+
+func harnessDrainDuration() time.Duration { return time.Duration(harnessDrainNs.Load()) }
 
 // harness runs the agent harness with its stdio bridged to the stream: data
 // frames in both directions carry raw ACP bytes, stderr lines and the exit
@@ -152,7 +156,7 @@ func (d *Daemon) harness(ctx context.Context, st net.Conn, o tunnel.Open) error 
 		<-stdoutDone
 		select {
 		case <-exited:
-		case <-time.After(harnessDrain):
+		case <-time.After(harnessDrainDuration()):
 			_ = writeJSON(tunnel.Stderr{Type: "stderr", Line: "agenthold: the harness closed its stdout but kept running, so it was stopped"})
 			stop()
 		}
@@ -165,7 +169,7 @@ func (d *Daemon) harness(ctx context.Context, st net.Conn, o tunnel.Open) error 
 	close(exited)
 	// Helpers that outlived the harness hold its pipes open: give them a
 	// moment to flush, then they go too.
-	drained := time.After(harnessDrain)
+	drained := time.After(harnessDrainDuration())
 	select {
 	case <-stdoutDone:
 	case <-drained:

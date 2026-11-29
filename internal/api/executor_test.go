@@ -154,6 +154,7 @@ func apiFakeExecutorBin(t *testing.T) string {
 }
 
 func TestExecutorAPIAndAgentSettings(t *testing.T) {
+	t.Parallel()
 	mgr := executor.New(executor.Config{
 		Binary:          apiFakeExecutorBin(t),
 		DataDir:         t.TempDir(),

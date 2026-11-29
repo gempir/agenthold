@@ -29,16 +29,18 @@ const (
 	// probeLimit bounds the models one probe describes (OpenCode can list
 	// hundreds); what is left is probed the next time the harness is idle.
 	probeLimit = 60
-	// probeIdle is how long the harness must have been idle before probing,
-	// so the probe does not compete with a turn that follows a turn.
-	probeIdle = 2 * time.Second
 	// probeRetry is how long a model that was tried is left alone, whatever
 	// came of it (answered with no options, refused, not listed).
 	probeRetry = 24 * time.Hour
 )
 
-// probeTimeout bounds one probe.
-var probeTimeout = 3 * time.Minute
+var (
+	// probeIdle is how long the harness must have been idle before probing,
+	// so the probe does not compete with a turn that follows a turn.
+	probeIdle = 2 * time.Second
+	// probeTimeout bounds one probe.
+	probeTimeout = 3 * time.Minute
+)
 
 // SetModelProbe turns the probe on: after a turn, once the harness is idle,
 // the models whose options are unknown are described (see above). It is off

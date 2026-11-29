@@ -8,6 +8,7 @@ import (
 )
 
 func TestParseVMStat(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name, input string
 		want        uint64

@@ -23,6 +23,7 @@ func (acceptAll) Authenticate(context.Context, string) (Peer, error) {
 // A node that predates download information rejects replies with fields it does not know, so the
 // controller only adds them for nodes that say they understand them (hello.nodeVersion).
 func TestWelcomeCarriesDownloadInfoOnlyForNodesThatAskedForIt(t *testing.T) {
+	t.Parallel()
 	id, err := NewIdentity("controller")
 	if err != nil {
 		t.Fatal(err)
@@ -138,6 +139,7 @@ func nodeState(t *testing.T, addr, fingerprint string) *State {
 }
 
 func TestNewNodeConnectsToOldController(t *testing.T) {
+	t.Parallel()
 	addr, fp, hellos := oldController(t, false)
 	s := nodeState(t, addr, fp)
 	conn, err := Connect(t.Context(), s)
@@ -154,6 +156,7 @@ func TestNewNodeConnectsToOldController(t *testing.T) {
 }
 
 func TestOldControllerThatNeverAnswersGetsAClearError(t *testing.T) {
+	t.Parallel()
 	addr, fp, _ := oldController(t, true)
 	_, err := Connect(t.Context(), nodeState(t, addr, fp))
 	if err == nil || !strings.Contains(err.Error(), "older release than this node") {

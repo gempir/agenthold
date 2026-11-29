@@ -70,6 +70,7 @@ func injectInto(a *egress.Agent, url, header, value string) *http.Request {
 }
 
 func TestProviderLoginConnectDeliverDisconnect(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	alice := e.login("alice", "Alice", "a@example.com")
 	const secret = "fake-real-secret-value-1234"
@@ -195,6 +196,7 @@ func hasAction(entries []gen.AuditEntry, action string) bool {
 }
 
 func TestSwitchingHarnessUsesTheOtherLogin(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	alice := e.login("alice", "Alice", "a@example.com")
 	expect(t, "claude", alice.connect("claude-code", "oauth-token", "sk-ant-oat01-real-claude-token-abcd"), 200)
@@ -240,6 +242,7 @@ func TestSwitchingHarnessUsesTheOtherLogin(t *testing.T) {
 // user's agents; sharing an agent lends the owner's login, never takes the
 // shared user's.
 func TestProviderLoginIsolation(t *testing.T) {
+	t.Parallel()
 	tm := newTeam(t)
 	e, ag := tm.e, tm.agent.Id
 	tm.share("bob")
@@ -301,6 +304,7 @@ func TestProviderLoginIsolation(t *testing.T) {
 // sandboxes get placeholders, and their own refresh requests are answered
 // without ever reaching the provider more than needed.
 func TestRotatingLoginRefreshedCentrally(t *testing.T) {
+	t.Parallel()
 	var calls atomic.Int32
 	var mu sync.Mutex
 	current := "R1"
@@ -420,6 +424,7 @@ func TestRotatingLoginRefreshedCentrally(t *testing.T) {
 
 // Old-style agents (signed in inside their sandbox) keep their login.
 func TestSandboxLoginKeepsWorking(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	alice := e.login("alice", "Alice", "a@example.com")
 	ag := e.fakeAgent(alice, "")

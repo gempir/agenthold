@@ -26,6 +26,7 @@ func waitImageBuildReady(t *testing.T, ops *client, imageID, buildID string) gen
 }
 
 func TestImagesAPIRBACAndCRUD(t *testing.T) {
+	t.Parallel()
 	e := newEnvWith(t, func(c *config.Config) { c.Auth.Admins = []string{"ops@example.com"} })
 	ops := e.login("ops", "Ops", "ops@example.com")
 	dev := e.login("dev", "Dev", "dev@example.com")
@@ -94,6 +95,7 @@ func TestImagesAPIRBACAndCRUD(t *testing.T) {
 }
 
 func TestAgentsAndAppsUseCustomImages(t *testing.T) {
+	t.Parallel()
 	e := newEnvWith(t, func(c *config.Config) { c.Auth.Admins = []string{"ops@example.com"} })
 	ops := e.login("ops", "Ops", "ops@example.com")
 	dev := e.login("dev", "Dev", "dev@example.com")

@@ -153,6 +153,7 @@ func withGitHub(t *testing.T, f *fixture, gh *fakeGitHub, secret string) *clock 
 }
 
 func TestGitHubDeviceFlow(t *testing.T) {
+	t.Parallel()
 	f := setup(t)
 	gh := newFakeGitHub(t)
 	c := withGitHub(t, f, gh, "shh")
@@ -257,6 +258,7 @@ func TestGitHubDeviceFlow(t *testing.T) {
 }
 
 func TestGitHubDeviceFlowDenied(t *testing.T) {
+	t.Parallel()
 	f := setup(t)
 	gh := newFakeGitHub(t)
 	c := withGitHub(t, f, gh, "")
@@ -282,6 +284,7 @@ func TestGitHubDeviceFlowDenied(t *testing.T) {
 }
 
 func TestGitHubDisabled(t *testing.T) {
+	t.Parallel()
 	f := setup(t)
 	if _, err := f.svc.StartGitHub(t.Context(), "usr_1"); !errors.Is(err, git.ErrGitHubDisabled) {
 		t.Fatalf("start without config: %v", err)
@@ -289,6 +292,7 @@ func TestGitHubDisabled(t *testing.T) {
 }
 
 func TestGitHubAppTokenRefresh(t *testing.T) {
+	t.Parallel()
 	f := setup(t)
 	gh := newFakeGitHub(t)
 	gh.expiring, gh.approved = true, true
@@ -329,6 +333,7 @@ func TestGitHubAppTokenRefresh(t *testing.T) {
 }
 
 func TestGitHubConfigValidation(t *testing.T) {
+	t.Parallel()
 	for name, gh := range map[string]config.GitHubConnect{
 		"http":        {ClientID: "x", URL: "http://github.example.com"},
 		"credentials": {ClientID: "x", URL: "https://u:p@github.example.com"},

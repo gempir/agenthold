@@ -12,6 +12,7 @@ import (
 )
 
 func TestRecordVisualAndGetVisualEvent(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	ctx := context.Background()
 
@@ -115,6 +116,7 @@ func TestRecordVisualAndGetVisualEvent(t *testing.T) {
 }
 
 func TestRecordMCPAppAndHistoryFold(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	ctx := context.Background()
 

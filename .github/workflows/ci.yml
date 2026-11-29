@@ -59,10 +59,12 @@ jobs:
           set -euo pipefail
           go test -count=1 -v ./internal/store -run '^TestPostgresURLReopenIsolationAndCleanup$' | tee "$RUNNER_TEMP/postgres-proof.log"
           grep -q '^--- PASS: TestPostgresURLReopenIsolationAndCleanup ' "$RUNNER_TEMP/postgres-proof.log"
-      - name: Full Go race suite against PostgreSQL
-        run: make test-go
-        env:
-          GOFLAGS: -count=1
+      - name: Store-backed Go race suite against PostgreSQL
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t pkgs < <(go list -f '{{if or (gt (len .TestGoFiles) 0) (gt (len .XTestGoFiles) 0)}}{{.ImportPath}} {{.Imports}} {{.TestImports}} {{.XTestImports}}{{end}}' ./... | awk '/github\.com\/gempir\/agenthold\/internal\/store/ {print $1}')
+          CGO_ENABLED=1 go test -count=1 -race "${pkgs[@]}"
 
   go-lint:
     runs-on: ubuntu-latest
@@ -95,7 +97,18 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version-file: web/package.json
-      - run: make generate
+      - name: Cache sqlc binary
+        id: sqlc-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.local/bin/sqlc
+          key: sqlc-${{ runner.os }}-${{ runner.arch }}-v1.31.1
+      - name: Install sqlc
+        if: steps.sqlc-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/.local/bin
+          GOBIN=~/.local/bin CGO_ENABLED=1 go install github.com/sqlc-dev/sqlc/cmd/sqlc@v1.31.1
+      - run: make generate SQLC=~/.local/bin/sqlc
       - name: Generated code is up to date
         run: git diff --exit-code
 

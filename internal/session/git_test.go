@@ -3,6 +3,7 @@ package session
 import "testing"
 
 func TestSessionCwd(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct{ home, rel, want string }{
 		{"", "", HomeDir},
 		{"/h", "", "/h"},
@@ -22,6 +23,7 @@ func TestSessionCwd(t *testing.T) {
 }
 
 func TestRelInHome(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		home, p, want string
 		ok            bool
@@ -41,6 +43,7 @@ func TestRelInHome(t *testing.T) {
 }
 
 func TestCommandDir(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct{ command, cwd, want string }{
 		{"cd /home/agent/agenthold && git status", "", "/home/agent/agenthold"},
 		{"cd ~/agenthold/web && bun test", "", "agenthold/web"},

@@ -12,6 +12,7 @@ import (
 )
 
 func TestWorkflowsAPIAndWebhookLifecycle(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	alice := e.login("alice-sub", "Alice", "alice@example.com")
 	bob := e.login("bob-sub", "Bob", "bob@example.com")

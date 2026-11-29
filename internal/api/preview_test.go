@@ -138,6 +138,7 @@ func (e *env) expose(c *client, agentID string, port int, access string) gen.Exp
 }
 
 func TestPreviewPrivateEndToEnd(t *testing.T) {
+	t.Parallel()
 	tm := newTeam(t)
 	e, alice, bob, dave := tm.e, tm.alice, tm.bob, tm.dave
 	ag := tm.agent
@@ -309,6 +310,7 @@ func (e *env) consent(t *testing.T, hc *http.Client, r pageResult) pageResult {
 func hostOf(u string) string { return strings.Split(strings.TrimPrefix(u, "http://"), ":")[0] }
 
 func TestPreviewAccessModes(t *testing.T) {
+	t.Parallel()
 	tm := newTeam(t)
 	e, alice, bob, dave := tm.e, tm.alice, tm.bob, tm.dave
 	app := startUpstream(t)
@@ -422,6 +424,7 @@ func TestPreviewAccessModes(t *testing.T) {
 // Every host under the suffix is answered by the preview router; none of
 // them reaches the API or the web app.
 func TestPreviewHostsUnderSuffix(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	alice := e.login("alice", "Alice", "a@example.com")
 	port := e.srv.URL[strings.LastIndex(e.srv.URL, ":"):]
@@ -461,6 +464,7 @@ func mustURL(s string) *url.URL {
 }
 
 func TestPreviewGateRedirects(t *testing.T) {
+	t.Parallel()
 	tm := newTeam(t)
 	e, alice := tm.e, tm.alice
 	app := startUpstream(t)
@@ -611,6 +615,7 @@ func TestPreviewGateRedirects(t *testing.T) {
 }
 
 func TestPreviewStripsHeaderVariants(t *testing.T) {
+	t.Parallel()
 	tm := newTeam(t)
 	e, alice := tm.e, tm.alice
 	app := startUpstream(t)
@@ -637,6 +642,7 @@ func TestPreviewStripsHeaderVariants(t *testing.T) {
 }
 
 func TestPreviewWakes(t *testing.T) {
+	t.Parallel()
 	tm := newTeam(t)
 	e, alice := tm.e, tm.alice
 	app := startUpstream(t)

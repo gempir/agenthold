@@ -12,6 +12,7 @@ import (
 )
 
 func TestThreadTools(t *testing.T) {
+	t.Parallel()
 	p, ag := newExposureService(t, "")
 	ctx := context.Background()
 	// A second agent of the same owner: its threads are not agt_1's.

@@ -16,6 +16,7 @@ import (
 )
 
 func TestMatch(t *testing.T) {
+	t.Parallel()
 	dot := NewHosts(".apps.example.com", "https://agents.example.com")
 	dash := NewHosts("-demo.agenthold.dev", "https://demo.agenthold.dev")
 	off := NewHosts("", "https://agents.example.com")
@@ -66,6 +67,7 @@ func TestMatch(t *testing.T) {
 }
 
 func TestNames(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		agent string
 		port  int
@@ -92,6 +94,7 @@ func TestNames(t *testing.T) {
 }
 
 func TestIdentityToken(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "preview", "identity.key")
 	s, err := LoadOrCreateSigner(path)
 	if err != nil {
@@ -168,6 +171,7 @@ func newFixture(t *testing.T) fixture {
 }
 
 func TestCreateNames(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	ctx := context.Background()
 	e1, err := f.svc.Create(ctx, CreateParams{Agent: f.agent, Port: 3000, CreatedBy: f.user})
@@ -212,6 +216,7 @@ func TestCreateNames(t *testing.T) {
 }
 
 func TestLimitPerAgent(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	ctx := context.Background()
 	for port := 1; port <= MaxPerAgent; port++ {
@@ -227,6 +232,7 @@ func TestLimitPerAgent(t *testing.T) {
 // A freed name goes back to its owner at once, to anybody else only after
 // the cooldown, so browsers that trusted it never meet a stranger's app.
 func TestNameCooldown(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	ctx := context.Background()
 	e, err := f.svc.Create(ctx, CreateParams{Agent: f.agent, Port: 1, Name: "shop", CreatedBy: f.user})
@@ -265,6 +271,7 @@ func TestNameCooldown(t *testing.T) {
 }
 
 func TestCodes(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	ctx := context.Background()
 	e, _ := f.svc.Create(ctx, CreateParams{Agent: f.agent, Port: 1, Name: "web", CreatedBy: f.user})
@@ -313,6 +320,7 @@ func TestCodes(t *testing.T) {
 }
 
 func TestSessions(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	ctx := context.Background()
 	e, _ := f.svc.Create(ctx, CreateParams{Agent: f.agent, Port: 1, Name: "web", CreatedBy: f.user})
@@ -370,6 +378,7 @@ func TestSessions(t *testing.T) {
 }
 
 func TestConsent(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	ctx := context.Background()
 	e, _ := f.svc.Create(ctx, CreateParams{Agent: f.agent, Port: 1, Access: Authenticated, CreatedBy: f.user})
@@ -388,6 +397,7 @@ func TestConsent(t *testing.T) {
 }
 
 func TestKeyFileModesAndRotation(t *testing.T) {
+	t.Parallel()
 	dir := filepath.Join(t.TempDir(), "preview")
 	path := filepath.Join(dir, "identity.key")
 	first, err := LoadOrCreateSigner(path)

@@ -20,6 +20,7 @@ func (c *client) agent(id string) gen.Agent {
 }
 
 func TestAgentLifecycleAndAccess(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	bob := e.login("bob", "Bob", "bob@example.com")
 	carol := e.login("carol", "Carol", "carol@example.com")
@@ -93,6 +94,7 @@ func TestAgentLifecycleAndAccess(t *testing.T) {
 func jsonUnmarshalTest(b []byte, v any) error { return json.Unmarshal(b, v) }
 
 func TestAgentResourceFloor(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	bob := e.login("bob", "Bob", "bob@example.com")
 

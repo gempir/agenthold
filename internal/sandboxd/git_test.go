@@ -68,6 +68,7 @@ func gitReq(t *testing.T, s *tunnel.Session, req tunnel.GitRequest) tunnel.GitRe
 }
 
 func TestGitStatusNoRepo(t *testing.T) {
+	t.Parallel()
 	requireGit(t)
 	s, home := setup(t)
 	r := gitReq(t, s, tunnel.GitRequest{Action: tunnel.GitStatus})
@@ -87,6 +88,7 @@ func TestGitStatusNoRepo(t *testing.T) {
 // A home inside some other repository (a temp dir in a checkout) is not a
 // repository of the sandbox.
 func TestGitIgnoresParentRepo(t *testing.T) {
+	t.Parallel()
 	requireGit(t)
 	// The test's temp dirs share a parent: make it a repository, so the
 	// home setup creates next is inside it.
@@ -118,6 +120,7 @@ func TestGitIgnoresParentRepo(t *testing.T) {
 }
 
 func TestGitFlow(t *testing.T) {
+	t.Parallel()
 	requireGit(t)
 	s, home := setup(t)
 	origin := newOrigin(t)
@@ -224,6 +227,7 @@ func TestGitFlow(t *testing.T) {
 }
 
 func TestGitCloneBranchAndPath(t *testing.T) {
+	t.Parallel()
 	requireGit(t)
 	s, _ := setup(t)
 	origin := newOrigin(t)
@@ -234,6 +238,7 @@ func TestGitCloneBranchAndPath(t *testing.T) {
 }
 
 func TestGitRemoteURLs(t *testing.T) {
+	t.Parallel()
 	requireGit(t)
 	s, home := setup(t)
 	repo := filepath.Join(home, "projects/r")
@@ -265,6 +270,7 @@ func TestGitRemoteURLs(t *testing.T) {
 }
 
 func TestGitRejectsBadInput(t *testing.T) {
+	t.Parallel()
 	requireGit(t)
 	s, home := setup(t)
 	repo := filepath.Join(home, "projects/r")
@@ -319,6 +325,7 @@ func TestGitRejectsBadInput(t *testing.T) {
 }
 
 func TestGitConfig(t *testing.T) {
+	t.Parallel()
 	requireGit(t)
 	s, home := setup(t)
 	gitReq(t, s, tunnel.GitRequest{Action: tunnel.GitConfig, AuthorName: `Ada "The" Lovelace\`, AuthorEmail: "ada@example.com"})
@@ -345,6 +352,7 @@ func TestGitConfig(t *testing.T) {
 }
 
 func TestGitPushAndWorktreeRemove(t *testing.T) {
+	t.Parallel()
 	requireGit(t)
 	s, home := setup(t)
 	origin := newOrigin(t)

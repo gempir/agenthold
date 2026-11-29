@@ -218,7 +218,7 @@ func TestServiceLogRotationAndFollow(t *testing.T) {
 	fastServices(t)
 	t.Cleanup(sandboxd.SetServiceLogMax(4096))
 	s, home := setupWith(t, func(c *sandboxd.Config) {
-		c.Services = []tunnel.ServiceSpec{{Name: "chatty", Command: "i=0; while true; do i=$((i+1)); echo line $i; sleep 0.002; done", Enabled: true}}
+		c.Services = []tunnel.ServiceSpec{{Name: "chatty", Command: "i=0; pad=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx; while true; do i=$((i+1)); echo \"line $i $pad\"; sleep 0.002; done", Enabled: true}}
 	})
 	dir := filepath.Join(home, sandboxd.ServiceLogDir, "chatty")
 	waitFor(t, "rotation", func() bool {

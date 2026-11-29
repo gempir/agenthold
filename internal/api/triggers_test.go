@@ -29,6 +29,7 @@ func (b bearer) RoundTrip(r *http.Request) (*http.Response, error) {
 }
 
 func TestTokenScriptCreatesAndPromptsAgent(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	alice := e.login("alice", "Alice", "a@example.com")
 	var tok gen.CreatedAPIToken
@@ -75,6 +76,7 @@ func TestTokenScriptCreatesAndPromptsAgent(t *testing.T) {
 }
 
 func TestScheduleWakesSleepingAgent(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	alice := e.login("alice", "Alice", "a@example.com")
 	ag := e.fakeAgent(alice, "")
@@ -126,6 +128,7 @@ func sign(key, body []byte) string {
 }
 
 func TestWebhookWakesSleepingAgent(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	alice := e.login("alice", "Alice", "a@example.com")
 	ag := e.fakeAgent(alice, "")

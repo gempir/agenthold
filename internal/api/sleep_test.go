@@ -21,6 +21,7 @@ func (e *env) tick() {
 }
 
 func TestIdleAgentSleepsAndWakesWithHistory(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	alice := e.login("alice", "Alice", "a@example.com")
 	ag := e.fakeAgent(alice, "") // idle timeout: 15 minutes
@@ -72,6 +73,7 @@ func TestIdleAgentSleepsAndWakesWithHistory(t *testing.T) {
 }
 
 func TestActivityKeepsAgentAwake(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	alice := e.login("alice", "Alice", "a@example.com")
 	ag := e.fakeAgent(alice, "")

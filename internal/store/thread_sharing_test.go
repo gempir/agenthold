@@ -8,6 +8,7 @@ import (
 )
 
 func TestThreadSharingQueries(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	s, err := Open(ctx, ":memory:")
 	if err != nil {

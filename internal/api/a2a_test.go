@@ -16,6 +16,7 @@ func (tm *team) newAgent(c *client, name string) gen.Agent {
 }
 
 func TestAgentDelegatesToAgent(t *testing.T) {
+	t.Parallel()
 	tm := newTeam(t)
 	e, alice := tm.e, tm.alice
 	planner := tm.agent // "shared", owned by alice
@@ -75,6 +76,7 @@ func TestAgentDelegatesToAgent(t *testing.T) {
 // TestAgentToAgentVisibility: an agent may address the agents its owner owns
 // or that are shared with its owner, nothing else.
 func TestAgentToAgentVisibility(t *testing.T) {
+	t.Parallel()
 	tm := newTeam(t)
 	e := tm.e
 	bobs := tm.newAgent(tm.bob, "bobs")
@@ -117,6 +119,7 @@ func TestAgentToAgentVisibility(t *testing.T) {
 }
 
 func TestLoopStoppedByDepthLimit(t *testing.T) {
+	t.Parallel()
 	tm := newTeam(t)
 	e, alice := tm.e, tm.alice
 	tm.newAgent(alice, "pong")

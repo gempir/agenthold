@@ -14,6 +14,7 @@ import (
 )
 
 func TestACPStoreRegistryAndCustomHarnesses(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 
 	// Point the ACP Store catalog at a local mock registry server.
@@ -204,6 +205,7 @@ func TestACPStoreRegistryAndCustomHarnesses(t *testing.T) {
 }
 
 func TestAntigravityInteractiveAuthFlow(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 
 	// Script mimicking `agy acp --login`: prints the Google OAuth URL, reads one

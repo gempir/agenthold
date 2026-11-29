@@ -51,7 +51,10 @@ type Options struct {
 	// Throttle is the least time between two updates of one message
 	// (default one second).
 	Throttle time.Duration
-	Now      func() time.Time
+	// PushRetry is the delay before retrying a refused Slack message update
+	// (default two seconds).
+	PushRetry time.Duration
+	Now       func() time.Time
 }
 
 // threadKey identifies a Slack thread.
@@ -128,6 +131,9 @@ func New(o Options) *Service {
 	}
 	if o.Throttle == 0 {
 		o.Throttle = time.Second
+	}
+	if o.PushRetry == 0 {
+		o.PushRetry = pushRetry
 	}
 	if o.HTTPClient == nil {
 		o.HTTPClient = http.DefaultClient

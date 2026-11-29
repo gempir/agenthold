@@ -19,6 +19,7 @@ import (
 )
 
 func TestOrgToolsRBACDeliveryAndEgressInjection(t *testing.T) {
+	t.Parallel()
 	e := newEnvWith(t, func(cfg *config.Config) {
 		cfg.Auth.Admins = []string{"admin@example.com"}
 		cfg.Auth.DefaultRole = config.RoleUser
@@ -153,6 +154,7 @@ func TestOrgToolsRBACDeliveryAndEgressInjection(t *testing.T) {
 }
 
 func TestOrgSkillsAutoDeliveryAndOverride(t *testing.T) {
+	t.Parallel()
 	e := newEnvWith(t, func(cfg *config.Config) {
 		cfg.Auth.Admins = []string{"admin@example.com"}
 		cfg.Auth.DefaultRole = config.RoleUser
@@ -205,6 +207,7 @@ func TestOrgSkillsAutoDeliveryAndOverride(t *testing.T) {
 }
 
 func TestOrgProviderLoginFallbackAndPersonalOverride(t *testing.T) {
+	t.Parallel()
 	e := newEnvWith(t, func(cfg *config.Config) {
 		cfg.Auth.Admins = []string{"admin@example.com"}
 		cfg.Auth.DefaultRole = config.RoleUser
@@ -288,6 +291,7 @@ func TestOrgProviderLoginFallbackAndPersonalOverride(t *testing.T) {
 }
 
 func TestOrgToolOneStepConnectAndPolicy(t *testing.T) {
+	t.Parallel()
 	mgr := executor.New(executor.Config{
 		Binary:          apiFakeExecutorBin(t),
 		DataDir:         t.TempDir(),
@@ -353,6 +357,7 @@ func TestOrgToolOneStepConnectAndPolicy(t *testing.T) {
 }
 
 func TestRequestSecretAndAccountConnectTools(t *testing.T) {
+	t.Parallel()
 	e := newEnvWith(t, func(cfg *config.Config) {
 		cfg.Auth.Admins = []string{"admin@example.com"}
 		cfg.Auth.DefaultRole = config.RoleUser

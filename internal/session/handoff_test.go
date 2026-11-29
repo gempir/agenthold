@@ -9,6 +9,7 @@ import (
 )
 
 func TestSelectHistoryPrioritizesLatestAndOriginalWithinBudget(t *testing.T) {
+	t.Parallel()
 	msgs := []HistoricalMessage{
 		{Role: "user", Kind: "user_message", Text: "Original goal: build auth system", Seq: 1, Status: "completed"},
 		{Role: "assistant", Kind: "assistant_message", Text: strings.Repeat("middle-a ", 200), Seq: 2, Status: "completed"},
@@ -38,6 +39,7 @@ func TestSelectHistoryPrioritizesLatestAndOriginalWithinBudget(t *testing.T) {
 }
 
 func TestFoldHistoryEventsCoalescesChunksAndTools(t *testing.T) {
+	t.Parallel()
 	mk := func(seq int64, typ string, payload any) db.AgentSessionEvent {
 		b, _ := json.Marshal(payload)
 		return db.AgentSessionEvent{SessionID: "ses_1", Seq: seq, Type: typ, Data: string(b)}
@@ -66,6 +68,7 @@ func TestFoldHistoryEventsCoalescesChunksAndTools(t *testing.T) {
 }
 
 func TestIsSlashCommand(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		in   string
 		want bool

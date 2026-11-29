@@ -113,6 +113,7 @@ func waitForRunStatus(t *testing.T, eng *workflows.Engine, runID, want string) w
 }
 
 func TestMultiStepAgentShellAskAndDurableRestart(t *testing.T) {
+	t.Parallel()
 	st := setupWorkflowStore(t)
 	agents := &fakeAgentRunner{}
 	shell := &fakeShellRunner{}
@@ -179,6 +180,7 @@ func TestMultiStepAgentShellAskAndDurableRestart(t *testing.T) {
 }
 
 func TestFailureResumeAndCancel(t *testing.T) {
+	t.Parallel()
 	st := setupWorkflowStore(t)
 	var step1Count, step2Count atomic.Int32
 	agents := &fakeAgentRunner{
@@ -261,6 +263,7 @@ func TestFailureResumeAndCancel(t *testing.T) {
 }
 
 func TestConcurrencyLimitQueueingAndPromotion(t *testing.T) {
+	t.Parallel()
 	st := setupWorkflowStore(t)
 	releaseFirst := make(chan struct{})
 	firstEntered := make(chan struct{})
@@ -318,6 +321,7 @@ func TestConcurrencyLimitQueueingAndPromotion(t *testing.T) {
 }
 
 func TestScheduleTickAndWebhookTrigger(t *testing.T) {
+	t.Parallel()
 	st := setupWorkflowStore(t)
 	now := time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)
 	token := "secret-workflow-hook-token"

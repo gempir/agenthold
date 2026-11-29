@@ -14,6 +14,7 @@ import (
 // agent's harness mid-thread triggers budgeted context handoff on the next
 // non-slash turn, while deferring handoff across slash commands just like T3 Code.
 func TestHarnessSwitchContextHandoffAndSlashDeferral(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	ctx := context.Background()
 

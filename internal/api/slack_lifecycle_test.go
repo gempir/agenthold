@@ -61,6 +61,7 @@ func (se *slackEnv) webPrompt(c *client, sessionID, text string) {
 // A thread shows its session as the person who bound it: once they lose
 // access to it, or disconnect Slack, it stops.
 func TestSlackThreadStopsWhenAccessEnds(t *testing.T) {
+	t.Parallel()
 	se := newSlackEnv(t)
 	alice := se.login("alice", "Alice", "a@example.com")
 	bob := se.login("bob", "Bob", "b@example.com")
@@ -118,6 +119,7 @@ func TestSlackThreadStopsWhenAccessEnds(t *testing.T) {
 // A restart mid-turn leaves the turn's message showing Stop: the next
 // process finishes it in place from the log.
 func TestSlackResumesTurnAfterRestart(t *testing.T) {
+	t.Parallel()
 	se := newSlackEnv(t)
 	alice := se.login("alice", "Alice", "a@example.com")
 	se.fakeAgent(alice, "")
@@ -161,6 +163,7 @@ func TestSlackResumesTurnAfterRestart(t *testing.T) {
 
 // One long chunk of answer is split over as many messages as it takes.
 func TestSlackLongAnswerSplits(t *testing.T) {
+	t.Parallel()
 	se := newSlackEnv(t)
 	alice := se.login("alice", "Alice", "a@example.com")
 	se.fakeAgent(alice, "")
@@ -200,6 +203,7 @@ func TestSlackLongAnswerSplits(t *testing.T) {
 
 // A final update Slack refuses is tried again.
 func TestSlackRetriesRefusedUpdate(t *testing.T) {
+	t.Parallel()
 	se := newSlackEnv(t)
 	alice := se.login("alice", "Alice", "a@example.com")
 	se.fakeAgent(alice, "")
@@ -220,6 +224,7 @@ func TestSlackRetriesRefusedUpdate(t *testing.T) {
 // An unlinked person writing in a thread is asked to link once an hour, not
 // for every message.
 func TestSlackLinkPromptOncePerThread(t *testing.T) {
+	t.Parallel()
 	se := newSlackEnv(t)
 	alice := se.login("alice", "Alice", "a@example.com")
 	se.fakeAgent(alice, "")

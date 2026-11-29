@@ -80,13 +80,23 @@ func machineOf(t *testing.T, o gen.AdminOverview, id string) gen.OverviewMachine
 
 func overviewEnv(t *testing.T) (*env, *client, *guestStats) {
 	t.Helper()
-	e := newEnvWith(t, func(c *config.Config) { c.Auth.Admins = []string{"ops@example.com"} })
+	return overviewEnvOn(t, newEnvWith(t, func(c *config.Config) { c.Auth.Admins = []string{"ops@example.com"} }))
+}
+
+func remoteOverviewEnv(t *testing.T) (*env, *client, *guestStats) {
+	t.Helper()
+	return overviewEnvOn(t, newRemoteEnvWith(t, func(c *config.Config) { c.Auth.Admins = []string{"ops@example.com"} }))
+}
+
+func overviewEnvOn(t *testing.T, e *env) (*env, *client, *guestStats) {
+	t.Helper()
 	g := newGuestStats()
 	e.setStats(g.read)
 	return e, e.login("ops", "Ops", "ops@example.com"), g
 }
 
 func TestOverviewIsAdminOnly(t *testing.T) {
+	t.Parallel()
 	e, ops, _ := overviewEnv(t)
 	dev := e.login("dev", "Dev", "dev@example.com")
 	expect(t, "user", dev.do("GET", "/admin/overview", nil, nil), 403)
@@ -95,6 +105,7 @@ func TestOverviewIsAdminOnly(t *testing.T) {
 }
 
 func TestOverviewShowsEveryOwnersMachines(t *testing.T) {
+	t.Parallel()
 	e, ops, g := overviewEnv(t)
 	alice := e.login("alice", "Alice", "alice@example.com")
 	bob := e.login("bob", "Bob", "bob@example.com")
@@ -171,6 +182,7 @@ func TestOverviewCPUShareNeedsTwoReadings(t *testing.T) {
 }
 
 func TestOverviewReadingsAreCached(t *testing.T) {
+	t.Parallel()
 	e, ops, g := overviewEnv(t)
 	ag := e.fakeAgent(ops, "")
 	for range 3 {
@@ -232,6 +244,7 @@ func TestOverviewHungMachineDoesNotSlowTheResponse(t *testing.T) {
 }
 
 func TestOverviewGuestWithoutUsageStats(t *testing.T) {
+	t.Parallel()
 	e, ops, g := overviewEnv(t)
 	e.setStats(func(context.Context, string) (tunnel.Stats, error) { return tunnel.Stats{Processes: 3}, nil })
 	_ = g
@@ -245,10 +258,8 @@ func TestOverviewGuestWithoutUsageStats(t *testing.T) {
 // The machines of an offline node are listed as unreachable without asking
 // them for anything.
 func TestOverviewOfflineNode(t *testing.T) {
-	e, ops, g := overviewEnv(t)
-	if e.edge == nil {
-		t.Skip("needs AGENTHOLD_TEST_NODE=remote")
-	}
+	t.Parallel()
+	e, ops, g := remoteOverviewEnv(t)
 	ag := e.fakeAgent(ops, "")
 	o := ops.overview()
 	if len(o.Nodes) != 1 || !o.Nodes[0].Online || o.Nodes[0].Name != "edge" || o.Nodes[0].Version == nil || *o.Nodes[0].Version == "" {
@@ -285,6 +296,7 @@ func TestOverviewOfflineNode(t *testing.T) {
 // tunnel; whatever it answers (the in-process one on macOS reports nothing
 // beyond processes), the machine keeps its row.
 func TestOverviewThroughTheTunnel(t *testing.T) {
+	t.Parallel()
 	e := newEnvWith(t, func(c *config.Config) { c.Auth.Admins = []string{"ops@example.com"} })
 	ops := e.login("ops", "Ops", "ops@example.com")
 	ag := e.fakeAgent(ops, "")

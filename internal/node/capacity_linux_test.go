@@ -11,6 +11,7 @@ import (
 )
 
 func TestParseMemAvailable(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name, input string
 		want        uint64
@@ -34,6 +35,7 @@ func TestParseMemAvailable(t *testing.T) {
 }
 
 func TestParseMemTotal(t *testing.T) {
+	t.Parallel()
 	got, err := parseMemTotal(strings.NewReader("MemTotal: 2048 kB\nMemAvailable: 12 kB\n"))
 	if err != nil || got != 2048*1024 {
 		t.Fatalf("got %d, %v", got, err)
@@ -47,6 +49,7 @@ func TestParseMemTotal(t *testing.T) {
 }
 
 func TestMemAvailableFallback(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	path := filepath.Join(dir, "meminfo")
 	calls := 0

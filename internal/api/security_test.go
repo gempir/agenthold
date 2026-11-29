@@ -12,6 +12,7 @@ import (
 )
 
 func TestTokensCannotMintTokens(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	alice := e.login("alice", "Alice", "a@example.com")
 	var tok gen.CreatedAPIToken
@@ -22,6 +23,7 @@ func TestTokensCannotMintTokens(t *testing.T) {
 // Downloads keep credentials out of reach of anyone without a terminal. Shared
 // users have a terminal, so they read what the owner reads; strangers nothing.
 func TestCredentialDownloads(t *testing.T) {
+	t.Parallel()
 	tm := newTeam(t)
 	tm.share("carol")
 	ag := tm.agent.Id
@@ -52,6 +54,7 @@ func TestCredentialDownloads(t *testing.T) {
 }
 
 func TestSecurityHeaders(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	res, err := http.Get(e.srv.URL + "/")
 	if err != nil {

@@ -3,7 +3,9 @@ package api_test
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net"
@@ -19,6 +21,8 @@ import (
 	"testing"
 	"testing/fstest"
 	"time"
+
+	"golang.org/x/crypto/argon2"
 
 	"github.com/gempir/agenthold/internal/acpstore"
 	"github.com/gempir/agenthold/internal/activity"
@@ -42,13 +46,13 @@ import (
 	"github.com/gempir/agenthold/internal/logins"
 	"github.com/gempir/agenthold/internal/node"
 	"github.com/gempir/agenthold/internal/node/enrollment"
-	"github.com/gempir/agenthold/internal/password"
 	"github.com/gempir/agenthold/internal/platform"
 	"github.com/gempir/agenthold/internal/preview"
 	"github.com/gempir/agenthold/internal/project"
 	"github.com/gempir/agenthold/internal/push"
 	"github.com/gempir/agenthold/internal/sandbox"
 	"github.com/gempir/agenthold/internal/sandbox/fake"
+	"github.com/gempir/agenthold/internal/sandboxd"
 	"github.com/gempir/agenthold/internal/scripts"
 	"github.com/gempir/agenthold/internal/secrets"
 	"github.com/gempir/agenthold/internal/server"
@@ -122,37 +126,70 @@ type clock struct {
 func (c *clock) Now() time.Time          { c.mu.Lock(); defer c.mu.Unlock(); return c.t }
 func (c *clock) Advance(d time.Duration) { c.mu.Lock(); c.t = c.t.Add(d); c.mu.Unlock() }
 
-// sandboxdBin runs the platform MCP server ("sandboxd mcp") for fake sandboxes: the agenthold
-// binary, named sandboxd so that it starts in that role.
-var sandboxdBin string
+var (
+	// sandboxdBin runs the platform MCP server ("sandboxd mcp") for fake sandboxes: the agenthold
+	// binary, named sandboxd so that it starts in that role.
+	sandboxdBin string
+	sharedCA    *egress.CA
+)
 
 func TestMain(m *testing.M) {
+	// Subprocess fake executor helper must not rebuild test binaries.
+	if os.Getenv("AGENTHOLD_API_FAKE_EXECUTOR") == "1" {
+		os.Exit(m.Run())
+	}
 	// The scripted ACP agent runs as each fake sandbox's harness.
 	dir, err := os.MkdirTemp("", "fakeagent")
 	if err != nil {
 		panic(err)
 	}
+	ca, err := egress.LoadOrCreateCA(dir)
+	if err != nil {
+		panic(err)
+	}
+	sharedCA = ca
 	bin := filepath.Join(dir, "fakeagent")
 	if out, err := exec.Command("go", "build", "-o", bin, "github.com/gempir/agenthold/internal/harness/fakeagent").CombinedOutput(); err != nil {
 		panic(string(out))
 	}
 	fakeharness.SetCommand(bin)
+	fakeharness.SetSlowStep(30 * time.Millisecond)
+	api.SetRoleRecheck(50 * time.Millisecond)
+	sandboxd.SetBrowserTiming(0, 0)
+	sandboxd.SetServiceTiming(50*time.Millisecond, 200*time.Millisecond, time.Second, 500*time.Millisecond)
+	apps.WaitPortPoll = 30 * time.Millisecond
 	sandboxdBin = filepath.Join(dir, "sandboxd")
 	if out, err := exec.Command("go", "build", "-o", sandboxdBin, "github.com/gempir/agenthold/cmd/agenthold").CombinedOutput(); err != nil {
 		panic(string(out))
 	}
+	goroutinesBefore := goroutines()
 	code := m.Run()
+	if code == 0 && !checkNoGoroutinesLeft(goroutinesBefore) {
+		code = 1
+	}
 	_ = os.RemoveAll(dir)
 	os.Exit(code)
 }
 
 func newEnv(t *testing.T) *env { return newEnvWith(t, nil) }
 
+func newRemoteEnv(t *testing.T) *env { return newRemoteEnvWith(t, nil) }
+
 // newEnvWith builds an environment; configure may change the configuration
 // (auth settings) before the server is built.
 func newEnvWith(t *testing.T, configure func(*config.Config)) *env {
 	t.Helper()
-	goroutinesBefore := goroutines()
+	return newEnvOpts(t, configure, os.Getenv("AGENTHOLD_TEST_NODE") == "remote")
+}
+
+// newRemoteEnvWith builds an environment whose agents run on a TLS-joined edge node.
+func newRemoteEnvWith(t *testing.T, configure func(*config.Config)) *env {
+	t.Helper()
+	return newEnvOpts(t, configure, true)
+}
+
+func newEnvOpts(t *testing.T, configure func(*config.Config), remote bool) *env {
+	t.Helper()
 	idp := authtest.NewIdP(t)
 	gh := authtest.NewGitHub(t)
 
@@ -184,7 +221,6 @@ func newEnvWith(t *testing.T, configure func(*config.Config)) *env {
 	}
 	cfg.Sandbox.Driver = "fake"
 	e := &env{t: t, srv: srv, idp: idp, github: gh, driver: fake.New(t.TempDir())}
-	noGoroutinesLeft(t, goroutinesBefore)
 	e.driver.RunSandboxd("127.0.0.1", nil)
 	var localNode *node.Local
 	e.hub = tunnel.NewHub(func(ctx context.Context, agentID, token string) error {
@@ -201,16 +237,13 @@ func newEnvWith(t *testing.T, configure func(*config.Config)) *env {
 	if err := tools.SyncOrgConfig(t.Context(), st, box, cfg.Org); err != nil {
 		t.Fatal(err)
 	}
-	ca, err := egress.LoadOrCreateCA(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	// AGENTHOLD_TEST_NODE=remote runs every API test against an edge node:
-	// the same fake node, joined over TLS and served over the node protocol.
+	ca := sharedCA
+	// When remote is set (via newRemoteEnv* or AGENTHOLD_TEST_NODE=remote),
+	// agents run on the same fake node, joined over TLS and served over the node protocol.
 	var n node.Node = localNode
 	var nodes api.NodeAdmin
 	var imgNodes images.NodeProvider = images.SingleNodeProvider{Local: localNode}
-	if os.Getenv("AGENTHOLD_TEST_NODE") == "remote" {
+	if remote {
 		e.edge = joinEdgeNode(t, st, localNode, ca)
 		n, nodes, imgNodes = e.edge.cluster, e.edge.cluster, e.edge.cluster
 	} else {
@@ -513,6 +546,7 @@ func (c *client) me() gen.User {
 }
 
 func TestPublicAndUnauthenticated(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	c := e.anon()
 	var providers []gen.AuthProvider
@@ -527,6 +561,7 @@ func TestPublicAndUnauthenticated(t *testing.T) {
 }
 
 func TestFirstLoginCreatesUser(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	alice := e.login("alice-sub", "Alice", "alice@example.com")
 	u := alice.me()
@@ -545,12 +580,21 @@ func TestFirstLoginCreatesUser(t *testing.T) {
 	}
 }
 
+// fastTestHash builds a valid argon2id PHC string with the minimum bounds
+// accepted by password.Parse (m=8192, t=1, p=1) so login/rate-limit API tests
+// do not spend seconds in OWASP production parameters under -race.
+func fastTestHash(pw string) string {
+	salt := []byte("0123456789abcdef")
+	key := argon2.IDKey([]byte(pw), salt, 1, 8*1024, 1, 32)
+	return fmt.Sprintf("$argon2id$v=%d$m=%d,t=%d,p=%d$%s$%s",
+		argon2.Version, 8*1024, 1, 1,
+		base64.RawStdEncoding.EncodeToString(salt),
+		base64.RawStdEncoding.EncodeToString(key))
+}
+
 func localEnv(t *testing.T, username, pw string) *env {
 	t.Helper()
-	hash, err := password.New(pw)
-	if err != nil {
-		t.Fatal(err)
-	}
+	hash := fastTestHash(pw)
 	return newEnvWith(t, func(c *config.Config) {
 		c.Auth.Local = &config.Local{Username: username, PasswordHash: hash}
 	})
@@ -562,6 +606,7 @@ func (e *env) localLogin(username, pw string) (*client, int) {
 }
 
 func TestLocalAdminLogin(t *testing.T) {
+	t.Parallel()
 	e := localEnv(t, "admin", "s3cret pw")
 	var providers []gen.AuthProvider
 	expect(t, "providers", e.anon().do("GET", "/auth/providers", nil, &providers), 200)
@@ -601,6 +646,7 @@ func TestLocalAdminLogin(t *testing.T) {
 }
 
 func TestLocalAdminLoginRateLimited(t *testing.T) {
+	t.Parallel()
 	e := localEnv(t, "admin", "pw")
 	limited := false
 	for i := 0; i < 12 && !limited; i++ {
@@ -622,6 +668,7 @@ func TestLocalAdminLoginRateLimited(t *testing.T) {
 }
 
 func TestNoSignInConfigured(t *testing.T) {
+	t.Parallel()
 	e := newEnvWith(t, func(c *config.Config) { c.Auth.Providers = nil })
 	var providers []gen.AuthProvider
 	expect(t, "providers", e.anon().do("GET", "/auth/providers", nil, &providers), 200)
@@ -633,6 +680,7 @@ func TestNoSignInConfigured(t *testing.T) {
 }
 
 func TestGitHubLogin(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.github.SignInAs(authtest.GitHubUser{ID: 4242, Login: "octo", Name: "", PrimaryEmail: "octo@example.com", EmailVerified: true})
 	c := e.anon()
@@ -652,6 +700,7 @@ func TestGitHubLogin(t *testing.T) {
 }
 
 func TestLoginRejectsBadStateAndOpenRedirect(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	c := e.anon()
 	res, err := c.http.Get(c.base + "/api/v1/auth/callback/oidc?code=x&state=forged")
@@ -678,6 +727,7 @@ func TestLoginRejectsBadStateAndOpenRedirect(t *testing.T) {
 }
 
 func TestLogout(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	alice := e.login("alice", "Alice", "a@example.com")
 	expect(t, "me", alice.do("GET", "/me", nil, nil), 200)

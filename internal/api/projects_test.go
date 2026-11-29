@@ -37,6 +37,7 @@ func (e *env) projectTool(agentID, sessionID, tool string, args any) (string, er
 }
 
 func TestProjects(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	alice := e.login("alice", "Alice", "a@example.com")
 	bob := e.login("bob", "Bob", "b@example.com")
@@ -191,6 +192,7 @@ func TestProjects(t *testing.T) {
 }
 
 func TestProjectTools(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	alice := e.login("alice", "Alice", "a@example.com")
 	ag := e.fakeAgent(alice, "")
@@ -226,6 +228,7 @@ func TestProjectTools(t *testing.T) {
 // A thread outside any project gets the user's home guide in the agent's
 // home; a file the agent's owner wrote there is left alone.
 func TestHomeGuide(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	alice := e.login("alice", "Alice", "a@example.com")
 	ag := e.fakeAgent(alice, "")

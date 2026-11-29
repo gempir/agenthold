@@ -15,6 +15,7 @@ import (
 )
 
 func TestPermissionModeRules(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		mode, kind string
 		auto       bool
@@ -42,6 +43,7 @@ func TestPermissionModeRules(t *testing.T) {
 }
 
 func TestPermissionModesInteractiveAndSnoozeAutoWake(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	ctx := context.Background()
 
@@ -190,6 +192,7 @@ doneReject:
 }
 
 func TestQueueAutoDrainCancelPauseAndSteer(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	ctx := context.Background()
 
@@ -342,6 +345,7 @@ afterResume:
 }
 
 func TestRewindAndSideChatHandoff(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	ctx := context.Background()
 

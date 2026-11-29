@@ -11,6 +11,7 @@ import (
 )
 
 func TestOnlyAdminsManageNodes(t *testing.T) {
+	t.Parallel()
 	e := newEnvWith(t, func(c *config.Config) { c.Auth.Admins = []string{"Ops@Example.com"} })
 	ops := e.login("ops", "Ops", "ops@example.com")
 	dev := e.login("dev", "Dev", "dev@example.com")
@@ -34,25 +35,30 @@ func TestOnlyAdminsManageNodes(t *testing.T) {
 		t.Fatalf("nodes = %+v", nodes)
 	}
 	expect(t, "bad ttl", ops.do("POST", "/nodes/join-tokens", gen.CreateNodeJoinToken{TtlMinutes: ptr(0)}, nil), 400)
-	var tok gen.NodeJoinToken
-	status := ops.do("POST", "/nodes/join-tokens", gen.CreateNodeJoinToken{Name: ptr("edge-2")}, &tok)
-	if e.edge == nil {
-		// A bare in-process node has no node listener.
-		expect(t, "token without edge support", status, 409)
-		return
+	// A bare in-process node has no node listener.
+	expect(t, "token without edge support", ops.do("POST", "/nodes/join-tokens", gen.CreateNodeJoinToken{Name: ptr("edge-2")}, nil), 409)
+}
+
+func TestRemoteNodeJoinTokenAndRemoveUnknown(t *testing.T) {
+	t.Parallel()
+	e := newRemoteEnvWith(t, func(c *config.Config) { c.Auth.Admins = []string{"Ops@Example.com"} })
+	ops := e.login("ops", "Ops", "ops@example.com")
+	var nodes []gen.NodeInfo
+	expect(t, "list", ops.do("GET", "/nodes", nil, &nodes), 200)
+	if len(nodes) != 1 || nodes[0].Local || !nodes[0].Online || nodes[0].Name != "edge" {
+		t.Fatalf("edge nodes = %+v", nodes)
 	}
-	expect(t, "token", status, 201)
+	var tok gen.NodeJoinToken
+	expect(t, "token", ops.do("POST", "/nodes/join-tokens", gen.CreateNodeJoinToken{Name: ptr("edge-2")}, &tok), 201)
 	if !strings.HasPrefix(tok.Token, "ahnode1_") || tok.Command != "agenthold node --join "+tok.Token {
 		t.Fatalf("token = %+v", tok)
-	}
-	if nodes[0].Local || !nodes[0].Online || nodes[0].Name != "edge" {
-		t.Fatalf("edge node = %+v", nodes[0])
 	}
 	expect(t, "remove unknown", ops.do("DELETE", "/nodes/nope", nil, nil), 404)
 }
 
 // Admins choose the node of a new agent; everybody else gets automatic placement.
 func TestAdminsPickTheNodeOfANewAgent(t *testing.T) {
+	t.Parallel()
 	e := newEnvWith(t, func(c *config.Config) { c.Auth.Admins = []string{"ops@example.com"} })
 	ops := e.login("ops", "Ops", "ops@example.com")
 	dev := e.login("dev", "Dev", "dev@example.com")
@@ -96,10 +102,8 @@ func TestAdminsPickTheNodeOfANewAgent(t *testing.T) {
 
 // A node that is offline cannot take a pinned agent, and automatic placement has nothing left to choose from.
 func TestPinnedAgentNeedsAnOnlineNode(t *testing.T) {
-	e := newEnvWith(t, func(c *config.Config) { c.Auth.Admins = []string{"ops@example.com"} })
-	if e.edge == nil {
-		t.Skip("needs AGENTHOLD_TEST_NODE=remote")
-	}
+	t.Parallel()
+	e := newRemoteEnvWith(t, func(c *config.Config) { c.Auth.Admins = []string{"ops@example.com"} })
 	ops := e.login("ops", "Ops", "ops@example.com")
 	var nodes []gen.NodeInfo
 	expect(t, "list", ops.do("GET", "/nodes", nil, &nodes), 200)
@@ -116,6 +120,7 @@ func TestPinnedAgentNeedsAnOnlineNode(t *testing.T) {
 }
 
 func TestLocalAdminIsAdmin(t *testing.T) {
+	t.Parallel()
 	e := localEnv(t, "root", "pw pw pw")
 	c, status := e.localLogin("root", "pw pw pw")
 	expect(t, "login", status, 204)
@@ -130,10 +135,8 @@ func TestLocalAdminIsAdmin(t *testing.T) {
 // The agent of a disconnected node is unreachable, not in error; operations
 // fail fast and everything works again once the node is back.
 func TestOfflineNodeMakesAgentUnreachable(t *testing.T) {
-	e := newEnvWith(t, func(c *config.Config) { c.Auth.Admins = []string{"ops@example.com"} })
-	if e.edge == nil {
-		t.Skip("needs AGENTHOLD_TEST_NODE=remote")
-	}
+	t.Parallel()
+	e := newRemoteEnvWith(t, func(c *config.Config) { c.Auth.Admins = []string{"ops@example.com"} })
 	ops := e.login("ops", "Ops", "ops@example.com")
 	var ag gen.Agent
 	expect(t, "create", ops.do("POST", "/agents", gen.AgentInput{Name: "edge agent", Harness: ptr("fake")}, &ag), 201)

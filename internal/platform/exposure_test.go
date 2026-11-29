@@ -43,6 +43,7 @@ func call(t *testing.T, p *Service, agentID, tool string, args map[string]any) (
 }
 
 func TestExposureTools(t *testing.T) {
+	t.Parallel()
 	p, ag := newExposureService(t, ".apps.example.com")
 	tools, _ := p.Call(context.Background(), ag, "", "_list_tools", nil)
 	if b, _ := json.Marshal(tools); !strings.Contains(string(b), `"expose_port"`) || !strings.Contains(string(b), `"unexpose"`) {
@@ -82,6 +83,7 @@ func TestExposureTools(t *testing.T) {
 }
 
 func TestExposureToolsDisabled(t *testing.T) {
+	t.Parallel()
 	p, ag := newExposureService(t, "")
 	tools, _ := p.Call(context.Background(), ag, "", "_list_tools", nil)
 	if b, _ := json.Marshal(tools); strings.Contains(string(b), "expose_port") {

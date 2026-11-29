@@ -13,6 +13,7 @@ import {
   EMPTY_GIT_DRAFT,
   DraftProjectPicker,
   gitStartArgs,
+  rememberProject,
   useGitDraft,
 } from '@/components/agent/GitMeta';
 import { HarnessMeta } from '@/components/agent/HarnessMeta';
@@ -104,7 +105,8 @@ export function NewChatPage() {
         backgroundSessions={backgroundSessions}
         onDismissBackground={() => setBackgroundSessions([])}
         onPermissionMode={setDraftPermissionMode}
-        onSend={(text, images, opts) =>
+        onSend={(text, images, opts) => {
+          if (!gitDraft.cwd) rememberProject(gitDraft.projectId);
           start.mutate(
             {
               agentId: chosen.agent.id,
@@ -125,8 +127,8 @@ export function NewChatPage() {
                 }
               },
             },
-          )
-        }
+          );
+        }}
         meta={
           <>
             <Menu

@@ -45,6 +45,15 @@ function readRecentProjects(): string[] {
   }
 }
 
+/** Remember the project a thread was started with; new threads default to it. */
+export function rememberProject(projectId: string) {
+  const next = [
+    projectId,
+    ...readRecentProjects().filter((id) => id && id !== projectId),
+  ];
+  writePref(RECENT_PROJECTS, JSON.stringify(next));
+}
+
 /** An explicit directory takes precedence over the last selected project. */
 export function useGitDraft(
   initialCwd?: string,
@@ -203,7 +212,8 @@ export function DraftProjectPicker({
   onDraft: (d: GitDraft) => void;
 }) {
   const projects = useQuery(projectsQuery);
-  const [recent, setRecent] = useState(readRecentProjects);
+  // Order is fixed while the picker is open; it only changes once a thread starts.
+  const [recent] = useState(readRecentProjects);
   const ranks = new Map(recent.map((id, index) => [id, index]));
   const list = [...(projects.data ?? [])].sort(
     (a, b) =>
@@ -212,9 +222,6 @@ export function DraftProjectPicker({
   );
 
   const pickProject = (projectId: string) => {
-    const next = [projectId, ...recent.filter((id) => id && id !== projectId)];
-    setRecent(next);
-    writePref(RECENT_PROJECTS, JSON.stringify(next));
     if (draft.cwd || draft.projectId !== projectId) {
       onDraft({ projectId, direct: false, cwd: '' });
     }
@@ -252,7 +259,7 @@ export function DraftProjectPicker({
         <div
           role="group"
           aria-label="Project"
-          className="flex min-w-0 flex-1 gap-2 overflow-x-auto p-1"
+          className="-ml-1 flex min-w-0 flex-1 gap-2 overflow-x-auto p-1"
         >
           {option('', 'No project')}
           {list.map((p) => option(p.id, p.name))}

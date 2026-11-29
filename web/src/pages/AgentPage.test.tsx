@@ -17,6 +17,7 @@ import {
   type Project,
   type Session,
 } from '@/api/queries';
+import { rememberProject } from '@/components/agent/GitMeta';
 import { AgentStateBadge } from '@/components/AgentStateBadge';
 import { mockApi, renderApp } from '@/test-utils';
 
@@ -1001,13 +1002,24 @@ it('lists projects by recency and restores the last explicit selection in a new 
     await projects.findByRole('button', { name: 'Backend' }),
   );
   await userEvent.click(projects.getByRole('button', { name: 'Docs' }));
+  // Picking does not reorder; only starting a thread does.
   expect(projects.getAllByRole('button').map((b) => b.textContent)).toEqual([
     'No project',
-    'Docs',
-    'Backend',
     'Agenthold',
+    'Backend',
+    'Docs',
   ]);
+  rememberProject('p3');
+  rememberProject('p2');
+  rememberProject('p3');
   await userEvent.click(screen.getByRole('radio', { name: 'Main checkout' }));
+  cleanup();
+  renderApp('/a/a1');
+  expect(
+    within(await screen.findByRole('group', { name: 'Project' }))
+      .getAllByRole('button')
+      .map((b) => b.textContent),
+  ).toEqual(['No project', 'Docs', 'Backend', 'Agenthold']);
   cleanup();
 
   renderApp('/a/a1');
@@ -1019,6 +1031,7 @@ it('lists projects by recency and restores the last explicit selection in a new 
   ).toBeVisible();
   expect(screen.getByRole('radio', { name: 'New worktree' })).toBeChecked();
   await userEvent.click(restored.getByRole('button', { name: 'No project' }));
+  rememberProject('');
   cleanup();
 
   renderApp('/a/a1');

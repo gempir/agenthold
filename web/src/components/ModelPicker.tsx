@@ -48,11 +48,13 @@ import {
 } from '@/lib/models';
 import { cn } from '@/lib/utils';
 
-/** A harness the agent can be switched to, with what is known of its models. */
+/** A harness a thread can use, with what is known of its models. */
 export interface HarnessChoice {
   id: string;
   name: string;
   iconUrl?: string;
+  /** Installed on the agent (default). Others must be installed before use. */
+  installed?: boolean;
   /** Its catalog: what it reported, or the built-in list; undefined while unknown. */
   catalog?: ModelCatalog;
 }
@@ -66,18 +68,21 @@ export interface DraftModelTarget {
 }
 
 /**
- * Lets the picker switch the harness: the other harnesses get their
- * own place in the rail, and picking one of their models asks to confirm.
- * When `scope` is `'thread'`, the switch applies only to the current thread.
+ * Lets the picker use another harness: the other harnesses get their own
+ * place in the rail, and picking one of their models uses it at once for this
+ * thread (or the thread being drafted). A harness the agent has not installed
+ * asks to install it first.
  */
 export interface HarnessSwitch {
   agentName: string;
   others: HarnessChoice[];
-  /** 'thread' switches only this thread; 'agent' (default) switches the agent default. */
-  scope?: 'thread' | 'agent';
-  /** Does the switch (rejects with the reason it could not). */
+  /** 'thread' moves a running thread (with context handoff); 'draft' chooses for a thread not started yet. */
+  scope?: 'thread' | 'draft';
+  /** Uses the harness (rejects with the reason it could not). */
   onSwitch: (harness: string, model: string) => Promise<unknown>;
-  /** A conversation is running: the harness cannot be stopped now. */
+  /** Installs a harness on the agent; absent when the user cannot. */
+  onInstall?: (harness: string) => Promise<unknown>;
+  /** The thread is running: it cannot change harness now. */
   busy?: boolean;
   /** Where to connect a login, shown with a missing-login warning. */
   loginLink?: ReactNode;
@@ -342,6 +347,7 @@ function PickerPanel({
   const { favorites, toggle: toggleFavorite } = useFavoriteModels();
   const [query, setQuery] = useState('');
   const [pending, setPending] = useState<{ harness: string; model: string }>();
+  const [switchError, setSwitchError] = useState<string>();
   const [activeKey, setActiveKey] = useState<string>();
   const input = useRef<HTMLInputElement>(null);
   const panel = useRef<HTMLDivElement>(null);
@@ -579,12 +585,26 @@ function PickerPanel({
     onChange({ model, options: keepOptions(catalog, model, value.options) });
   };
   const activate = (e: Entry, shiftKey = false) => {
-    if (multiSelect && shiftKey && onSelectedModelsChange) {
+    const installed =
+      e.kind !== 'other' || harnessOf(e.harness)?.installed !== false;
+    if (multiSelect && shiftKey && onSelectedModelsChange && installed) {
       toggleMulti(e);
       return;
     }
-    if (e.kind === 'other') setPending({ harness: e.harness, model: e.id });
-    else pick(entryModel(e));
+    if (e.kind !== 'other') {
+      pick(entryModel(e));
+    } else if (installed && harnessSwitch && !harnessSwitch.busy) {
+      setSwitchError(undefined);
+      harnessSwitch
+        .onSwitch(e.harness, e.id)
+        .then(onClose, (err) =>
+          setSwitchError(
+            err instanceof Error ? err.message : 'Could not use the harness',
+          ),
+        );
+    } else {
+      setPending({ harness: e.harness, model: e.id });
+    }
   };
   const setOption = (o: ModelOption, v: string) =>
     onChange({ model: value.model, options: { ...value.options, [o.id]: v } });
@@ -742,9 +762,11 @@ function PickerPanel({
       className="grid gap-1 px-2.5 pt-1.5 pb-2 text-xs text-muted-foreground"
     >
       <span>
-        {isThreadScope
-          ? `A model here switches this thread to ${viewed.name}.`
-          : `A model here switches ${harnessSwitch.agentName} to ${viewed.name} (all threads).`}
+        {viewed.installed === false
+          ? `${viewed.name} is not installed on ${harnessSwitch.agentName}: pick a model to install it.`
+          : isThreadScope
+            ? `A model here moves this thread to ${viewed.name}.`
+            : `A model here starts the new thread on ${viewed.name}.`}
         {!viewed.catalog?.models.length &&
           ` Its models show once ${harnessSwitch.agentName} has run on ${viewed.name}.`}
       </span>
@@ -752,6 +774,11 @@ function PickerPanel({
         <span className="flex items-start gap-1.5 text-warning">
           <TriangleAlert className="mt-0.5 size-3 shrink-0" aria-hidden />
           {loginProblem(viewed)}
+        </span>
+      )}
+      {switchError && (
+        <span role="alert" className="text-destructive">
+          {switchError}
         </span>
       )}
     </li>
@@ -928,10 +955,11 @@ function PickerPanel({
                         {s.label}
                         {q && s.harness !== current.id && harnessSwitch && (
                           <span className="tracking-normal normal-case">
-                            · switches{' '}
-                            {isThreadScope
-                              ? 'this thread'
-                              : harnessSwitch.agentName}
+                            {harnessOf(s.harness ?? '')?.installed === false
+                              ? '· needs install'
+                              : isThreadScope
+                                ? '· moves this thread'
+                                : '· for the new thread'}
                           </span>
                         )}
                       </li>
@@ -1084,9 +1112,9 @@ function RailTab({
 }
 
 /**
- * The question before a harness switch, in place of the reasoning column:
- * the harness is the agent's, so it applies to all its threads, and the model
- * starts over.
+ * What stands in the way of using a harness, in place of the reasoning
+ * column: it is not installed on the agent yet (install and use it), or this
+ * thread is running and cannot move now.
  */
 function SwitchConfirm({
   sw,
@@ -1104,52 +1132,65 @@ function SwitchConfirm({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   if (!target) return null;
+  const needsInstall = target.installed === false;
   const modelLabel = model
     ? modelName(target.catalog, model)
     : `${target.name}'s default model`;
   const problem = loginProblem(target);
+  const what = sw.scope === 'thread' ? 'this thread' : 'the new thread';
   const go = async () => {
     setBusy(true);
     setError(undefined);
     try {
+      if (needsInstall) await sw.onInstall?.(target.id);
       await sw.onSwitch(target.id, model);
       onDone();
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not switch the harness');
+      setError(e instanceof Error ? e.message : 'Could not use the harness');
       setBusy(false);
     }
   };
+  const cannotInstall = needsInstall && !sw.onInstall;
   return (
     <div
       role="group"
-      aria-label={`Switch to ${target.name}`}
+      aria-label={
+        needsInstall ? `Install ${target.name}` : `Use ${target.name}`
+      }
       className="grid gap-2 p-3"
     >
       <p className="flex items-center gap-2 font-medium">
         <HarnessIcon harness={target.id} iconUrl={target.iconUrl} />
         <span>
-          {sw.scope === 'thread'
-            ? `Switches this thread to ${target.name}`
-            : `Switches ${sw.agentName} to ${target.name} (all threads)`}
+          {needsInstall
+            ? `Install ${target.name} on ${sw.agentName}`
+            : `Use ${target.name} for ${what}`}
         </span>
       </p>
       <p className="text-xs text-muted-foreground">
-        Model: {modelLabel}. {target.name} starts on the next message, carrying
-        your conversation forward via automatic context handoff.
+        {needsInstall
+          ? `${sw.agentName}'s other threads keep their harness. `
+          : ''}
+        Model: {modelLabel}.
+        {sw.scope === 'thread' &&
+          ` ${target.name} starts on the next message, carrying your conversation forward via automatic context handoff.`}
       </p>
+      {cannotInstall && (
+        <p role="alert" className="text-xs text-warning">
+          Only {sw.agentName}'s owner can install harnesses.
+        </p>
+      )}
       {sw.busy && (
         <p role="alert" className="text-xs text-warning">
-          {sw.scope === 'thread'
-            ? 'This thread is still running. Switch once it has finished (or stop it).'
-            : 'A thread is still running. Switch once it has finished (or stop it): the harness restarts.'}
+          This thread is still running. Change its harness once it has finished
+          (or stop it).
         </p>
       )}
       {problem && (
         <p className="flex items-start gap-1.5 text-xs text-warning">
           <TriangleAlert className="mt-0.5 size-3 shrink-0" aria-hidden />
           <span>
-            {problem} {sw.loginLink} Or sign in inside the sandbox after
-            switching.
+            {problem} {sw.loginLink} Or sign in inside the sandbox afterwards.
           </span>
         </p>
       )}
@@ -1159,9 +1200,13 @@ function SwitchConfirm({
         </p>
       )}
       <div className="flex flex-wrap gap-2">
-        <Button size="sm" disabled={busy || sw.busy} onClick={go}>
+        <Button
+          size="sm"
+          disabled={busy || sw.busy || cannotInstall}
+          onClick={go}
+        >
           {busy && <Loader2 className="animate-spin" aria-hidden />}
-          {problem ? 'Switch anyway' : `Switch to ${target.name}`}
+          {needsInstall ? 'Install and use' : `Use ${target.name}`}
         </Button>
         <Button size="sm" variant="ghost" disabled={busy} onClick={onCancel}>
           Cancel

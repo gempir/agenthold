@@ -75,6 +75,9 @@ func (a *API) UpdateSessionSettings(ctx context.Context, req gen.UpdateSessionSe
 		if !ok {
 			return nil, badRequest("unknown harness " + h)
 		}
+		if err := a.requireInstalled(ctx, agent, ad.ID); err != nil {
+			return nil, err
+		}
 		if err := a.Sessions.SetSessionHarness(ctx, s.ID, ad.ID); err != nil {
 			if errors.Is(err, session.ErrBusy) {
 				return nil, errStatus(http.StatusConflict, err.Error())

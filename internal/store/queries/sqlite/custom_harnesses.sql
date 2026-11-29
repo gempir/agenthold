@@ -23,3 +23,13 @@ DELETE FROM custom_harnesses WHERE id = ? AND owner_id = ?;
 
 -- name: CountAgentsByHarness :one
 SELECT COUNT(*) FROM agents WHERE harness = ?;
+
+-- name: AddAgentHarness :exec
+INSERT INTO agent_harnesses (agent_id, harness, created_at) VALUES (?, ?, ?)
+ON CONFLICT (agent_id, harness) DO NOTHING;
+
+-- name: ListAgentHarnesses :many
+SELECT harness FROM agent_harnesses WHERE agent_id = ? ORDER BY created_at, harness;
+
+-- name: HasAgentHarness :one
+SELECT COUNT(*) FROM agent_harnesses WHERE agent_id = ? AND harness = ?;

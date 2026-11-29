@@ -146,6 +146,10 @@ func TestCrossHarnessSubthreadAndEgressLogins(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// A harness the agent has not installed is refused until it is.
+	expect(t, "codex not installed", alice.do("POST", "/sessions/"+parent.Id+"/subthreads", map[string]any{"harness": "codex"}, nil), 409)
+	expect(t, "install codex", alice.do("POST", "/agents/"+ag.Id+"/harnesses", map[string]any{"harness": "codex"}, nil), 200)
+
 	// Start a Codex sub-thread from the Claude Code parent thread via HTTP API.
 	var sub gen.Session
 	expect(t, "start codex subthread", alice.do("POST", "/sessions/"+parent.Id+"/subthreads", map[string]any{
@@ -166,5 +170,44 @@ func TestCrossHarnessSubthreadAndEgressLogins(t *testing.T) {
 	a := e.injections(ag.Id)
 	if len(a.Injections) != 2 {
 		t.Fatalf("with codex sub-thread: %d injections, want 2", len(a.Injections))
+	}
+}
+
+func TestAgentHarnessesInstallAndConcurrentThreads(t *testing.T) {
+	e := newEnv(t)
+	alice := e.login("alice", "Alice", "a@example.com")
+	bob := e.login("bob", "Bob", "b@example.com")
+
+	var ag gen.Agent
+	expect(t, "create", alice.do("POST", "/agents", gen.AgentInput{Name: "multi", Harnesses: &[]string{"codex", "claude-code"}}, &ag), 201)
+	if ag.Harness != "codex" || len(ag.Harnesses) != 2 || ag.Harnesses[0] != "codex" {
+		t.Fatalf("harness %q, installed %v", ag.Harness, ag.Harnesses)
+	}
+
+	// Threads on both installed harnesses, and two on the same one.
+	for _, h := range []string{"codex", "claude-code", "claude-code"} {
+		var s gen.Session
+		expect(t, "thread on "+h, alice.do("POST", "/agents/"+ag.Id+"/sessions", map[string]any{"harness": h}, &s), 201)
+		if s.Harness == nil || *s.Harness != h {
+			t.Fatalf("thread harness = %v, want %s", s.Harness, h)
+		}
+	}
+
+	// Not installed: refused, until the owner installs it.
+	expect(t, "opencode not installed", alice.do("POST", "/agents/"+ag.Id+"/sessions", map[string]any{"harness": "opencode"}, nil), 409)
+	expect(t, "unknown", alice.do("POST", "/agents/"+ag.Id+"/harnesses", map[string]any{"harness": "nope"}, nil), 400)
+	expect(t, "stranger", bob.do("POST", "/agents/"+ag.Id+"/harnesses", map[string]any{"harness": "opencode"}, nil), 404)
+	expect(t, "install", alice.do("POST", "/agents/"+ag.Id+"/harnesses", map[string]any{"harness": "opencode"}, &ag), 200)
+	expect(t, "install twice", alice.do("POST", "/agents/"+ag.Id+"/harnesses", map[string]any{"harness": "opencode"}, &ag), 200)
+	if len(ag.Harnesses) != 3 {
+		t.Fatalf("installed %v, want 3", ag.Harnesses)
+	}
+	expect(t, "thread on opencode", alice.do("POST", "/agents/"+ag.Id+"/sessions", map[string]any{"harness": "opencode"}, nil), 201)
+
+	// A clone keeps the installed set.
+	var clone gen.Agent
+	expect(t, "clone", alice.do("POST", "/agents/"+ag.Id+"/clone", map[string]any{"name": "multi2"}, &clone), 201)
+	if len(clone.Harnesses) != 3 {
+		t.Fatalf("clone installed %v, want 3", clone.Harnesses)
 	}
 }

@@ -12,8 +12,11 @@ import (
 
 	"github.com/gempir/agenthold/internal/acpstore"
 	"github.com/gempir/agenthold/internal/api/gen"
+	"github.com/gempir/agenthold/internal/audit"
+	"github.com/gempir/agenthold/internal/authz"
 	"github.com/gempir/agenthold/internal/harness"
 	"github.com/gempir/agenthold/internal/id"
+	"github.com/gempir/agenthold/internal/session"
 	"github.com/gempir/agenthold/internal/store/db"
 )
 
@@ -472,4 +475,75 @@ func mustJSON(v any, empty string) string {
 		return empty
 	}
 	return string(b)
+}
+
+// agentHarnessIDs lists the harnesses installed on an agent: its default
+// first, then the others in the order they were installed.
+func (a *API) agentHarnessIDs(ctx context.Context, ag db.Agent) ([]string, error) {
+	ids, err := a.Store.ListAgentHarnesses(ctx, ag.ID)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]string, 0, len(ids)+1)
+	if ag.Harness != "" {
+		out = append(out, ag.Harness)
+	}
+	for _, id := range ids {
+		if id != ag.Harness {
+			out = append(out, id)
+		}
+	}
+	return out, nil
+}
+
+// requireInstalled refuses a thread on a harness the agent has not installed.
+// The agent's default harness always counts as installed.
+func (a *API) requireInstalled(ctx context.Context, ag db.Agent, harnessID string) error {
+	if harnessID == "" || harnessID == ag.Harness {
+		return nil
+	}
+	n, err := a.Store.HasAgentHarness(ctx, db.HasAgentHarnessParams{AgentID: ag.ID, Harness: harnessID})
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return errStatus(http.StatusConflict, fmt.Sprintf("harness %q is not installed on this agent: install it first", harnessID))
+	}
+	return nil
+}
+
+// InstallAgentHarness implements gen.StrictServerInterface.
+func (a *API) InstallAgentHarness(ctx context.Context, req gen.InstallAgentHarnessRequestObject) (gen.InstallAgentHarnessResponseObject, error) {
+	acc, err := a.authz.Agent(ctx, me(ctx).ID, req.AgentId, authz.AgentConfigure)
+	if err != nil {
+		return nil, err
+	}
+	if req.Body == nil || strings.TrimSpace(req.Body.Harness) == "" {
+		return nil, badRequest("harness is required")
+	}
+	ag := acc.Row.Agent
+	if ag.Kind == "app" {
+		return nil, errStatus(http.StatusConflict, session.ErrNoHarness.Error())
+	}
+	h := strings.TrimSpace(req.Body.Harness)
+	if ok, err := a.ownerHasHarness(ctx, me(ctx).ID, h); err != nil {
+		return nil, err
+	} else if !ok {
+		if _, known, err := a.resolveAdapter(ctx, h); err != nil || !known {
+			return nil, badRequest("unknown harness " + h)
+		}
+	}
+	if err := a.Store.AddAgentHarness(ctx, db.AddAgentHarnessParams{AgentID: ag.ID, Harness: h, CreatedAt: a.Now().Unix()}); err != nil {
+		return nil, err
+	}
+	a.record(ctx, ag, audit.AgentUpdate, ag.Name, map[string]any{"installHarness": h})
+	infos, err := a.nodeInfos(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out, err := a.apiAgent(ctx, ag, acc.Row.Sandbox, acc.Role, infos)
+	if err != nil {
+		return nil, err
+	}
+	return gen.InstallAgentHarness200JSONResponse(out), nil
 }

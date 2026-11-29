@@ -1059,6 +1059,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/agents/{agentId}/harnesses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Install (activate) a harness on the agent so threads can use it. Threads choose their harness freely among
+         *     the installed ones. Owner only. Installing a harness that is already installed changes nothing.
+         */
+        post: operations["installAgentHarness"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/agents/{agentId}/harness": {
         parameters: {
             query?: never;
@@ -4409,7 +4432,10 @@ export interface components {
             imageRevision?: number;
             /** @description True when the machine's custom image has a newer ready revision. */
             imageUpdateAvailable?: boolean;
+            /** @description The harness new threads start on unless they choose another (always one of `harnesses`). */
             harness: string;
+            /** @description Harness ids installed on the agent. A thread can use any of them, several at once. */
+            harnesses: string[];
             cpus: number;
             /** Format: int64 */
             memoryMb: number;
@@ -4460,8 +4486,10 @@ export interface components {
             /** Format: int64 */
             memoryMb?: number;
             idleMinutes?: number;
-            /** @description Harness id (see /harnesses). Default claude-code. */
+            /** @description Default harness of new threads (see /harnesses); the first of `harnesses` when omitted. */
             harness?: string;
+            /** @description Harness ids to install on the agent. Default claude-code only. */
+            harnesses?: string[];
             model?: string;
             /** @enum {string} */
             permissionPolicy?: "auto-approve" | "ask";
@@ -8367,6 +8395,39 @@ export interface operations {
                 };
                 content?: never;
             };
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    installAgentHarness: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Harness id (see /harnesses). */
+                    harness: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The agent with its installed harnesses. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Agent"];
+                };
+            };
+            400: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
         };

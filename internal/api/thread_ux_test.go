@@ -16,6 +16,8 @@ func TestPerThreadHarnessAndSettingsWithoutMutatingAgent(t *testing.T) {
 	alice := e.login("alice", "Alice", "a@example.com")
 	ag := e.fakeAgent(alice, "")
 
+	expect(t, "install codex", alice.do("POST", "/agents/"+ag.Id+"/harnesses", map[string]any{"harness": "codex"}, nil), 200)
+
 	// Create session with custom harness and permissionMode.
 	var s1 gen.Session
 	expect(t, "create session with harness+perm", alice.do("POST", "/agents/"+ag.Id+"/sessions", map[string]any{
@@ -50,6 +52,7 @@ func TestPerThreadHarnessAndSettingsWithoutMutatingAgent(t *testing.T) {
 		t.Fatal("expected events from turn")
 	}
 
+	expect(t, "install claude", alice.do("POST", "/agents/"+ag.Id+"/harnesses", map[string]any{"harness": "claude-code"}, nil), 200)
 	var switched gen.Session
 	expect(t, "patch harness", alice.do("PATCH", "/sessions/"+s2.Id+"/harness", map[string]any{"harness": "claude-code"}, &switched), 200)
 	if switched.Harness == nil || *switched.Harness != "claude-code" {

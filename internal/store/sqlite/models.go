@@ -34,6 +34,12 @@ type Agent struct {
 	ExecutorApprovalMode string
 }
 
+type AgentHarness struct {
+	AgentID   string
+	Harness   string
+	CreatedAt int64
+}
+
 type AgentMcpServer struct {
 	AgentID  string
 	ServerID string

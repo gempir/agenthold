@@ -5,6 +5,7 @@ package db
 import "context"
 
 type Querier interface {
+	AddAgentHarness(ctx context.Context, arg AddAgentHarnessParams) error
 	AttachMCPServer(ctx context.Context, arg AttachMCPServerParams) error
 	AttachSecret(ctx context.Context, arg AttachSecretParams) error
 	AttachSkill(ctx context.Context, arg AttachSkillParams) error
@@ -180,6 +181,7 @@ type Querier interface {
 	GetWorkflow(ctx context.Context, id string) (Workflow, error)
 	GetWorkflowRun(ctx context.Context, id string) (WorkflowRun, error)
 	GetWorkflowStep(ctx context.Context, id string) (WorkflowStep, error)
+	HasAgentHarness(ctx context.Context, arg HasAgentHarnessParams) (int64, error)
 	HasAnySessionShareOnAgent(ctx context.Context, arg HasAnySessionShareOnAgentParams) (int64, error)
 	HasPreviewConsent(ctx context.Context, arg HasPreviewConsentParams) (int64, error)
 	InsertAudit(ctx context.Context, arg InsertAuditParams) error
@@ -190,6 +192,7 @@ type Querier interface {
 	ListActiveWorkflowRuns(ctx context.Context) ([]WorkflowRun, error)
 	ListAgentApps(ctx context.Context, createdByAgentID string) ([]Agent, error)
 	ListAgentAudit(ctx context.Context, arg ListAgentAuditParams) ([]AuditLog, error)
+	ListAgentHarnesses(ctx context.Context, agentID string) ([]string, error)
 	ListAgentMCPServers(ctx context.Context, agentID string) ([]McpServer, error)
 	ListAgentOwnMCPServers(ctx context.Context, agentID string) ([]McpServer, error)
 	ListAgentSchedules(ctx context.Context, agentID string) ([]Schedule, error)

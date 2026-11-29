@@ -1365,6 +1365,34 @@ paths:
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
 
+  /agents/{agentId}/harnesses:
+    parameters:
+      - $ref: "#/components/parameters/AgentId"
+    post:
+      operationId: installAgentHarness
+      tags: [sessions]
+      description: |
+        Install (activate) a harness on the agent so threads can use it. Threads choose their harness freely among
+        the installed ones. Owner only. Installing a harness that is already installed changes nothing.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [harness]
+              properties:
+                harness: { type: string, description: Harness id (see /harnesses). }
+      responses:
+        "200":
+          description: The agent with its installed harnesses.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Agent" }
+        "400": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+
   /agents/{agentId}/harness:
     parameters:
       - $ref: "#/components/parameters/AgentId"
@@ -5456,7 +5484,7 @@ components:
 
     Agent:
       type: object
-      required: [id, name, owner, harness, model, modelOptions, permissionPolicy, executorEnabled, executorApprovalMode, credentialsInSandbox, login, cpus, memoryMb, idleMinutes, state, stateError, stateChangedAt, needsRebuild, isTemplate, role, createdAt, updatedAt]
+      required: [id, name, owner, harness, harnesses, model, modelOptions, permissionPolicy, executorEnabled, executorApprovalMode, credentialsInSandbox, login, cpus, memoryMb, idleMinutes, state, stateError, stateChangedAt, needsRebuild, isTemplate, role, createdAt, updatedAt]
       properties:
         id: { type: string }
         name: { type: string }
@@ -5467,7 +5495,11 @@ components:
         imageName: { type: string, description: "Display name of the machine's image." }
         imageRevision: { type: integer, format: int64, description: "Pinned custom image revision (0 for built-in base)." }
         imageUpdateAvailable: { type: boolean, description: "True when the machine's custom image has a newer ready revision." }
-        harness: { type: string }
+        harness: { type: string, description: "The harness new threads start on unless they choose another (always one of `harnesses`)." }
+        harnesses:
+          type: array
+          items: { type: string }
+          description: Harness ids installed on the agent. A thread can use any of them, several at once.
         cpus: { type: number }
         memoryMb: { type: integer, format: int64 }
         idleMinutes: { type: integer }
@@ -5519,7 +5551,11 @@ components:
         cpus: { type: number }
         memoryMb: { type: integer, format: int64 }
         idleMinutes: { type: integer, minimum: 1, maximum: 10080 }
-        harness: { type: string, description: Harness id (see /harnesses). Default claude-code. }
+        harness: { type: string, description: "Default harness of new threads (see /harnesses); the first of `harnesses` when omitted." }
+        harnesses:
+          type: array
+          items: { type: string }
+          description: Harness ids to install on the agent. Default claude-code only.
         model: { type: string }
         permissionPolicy: { type: string, enum: [auto-approve, ask] }
         executorEnabled: { type: boolean, description: "Expose the owner's Executor accounts and apps to this agent via MCP. Default false." }

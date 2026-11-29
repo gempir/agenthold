@@ -99,6 +99,7 @@ export function AgentPage({
   const start = useStartChat();
   const settle = useSettle();
   const [gitDraft, setGitDraft] = useGitDraft(cwd);
+  const [draftHarness, setDraftHarness] = useState('');
   const [draftModel, setDraftModel] = useState<Choice>({
     model: '',
     options: {},
@@ -533,6 +534,8 @@ export function AgentPage({
               <>
                 <HarnessMeta
                   agent={a}
+                  draftHarness={draftHarness}
+                  onDraftHarness={setDraftHarness}
                   draft={draftModel}
                   onDraft={setDraftModel}
                   multiModels={draftMultiModels}
@@ -574,6 +577,7 @@ export function AgentPage({
                   text,
                   images,
                   model: draftModel,
+                  harness: draftHarness || undefined,
                   models:
                     draftMultiModels.length > 1 ? draftMultiModels : undefined,
                   permissionMode: draftPermissionMode,

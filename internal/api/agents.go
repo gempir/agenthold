@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -51,12 +52,16 @@ func (a *API) apiAgent(ctx context.Context, ag db.Agent, sb db.Sandbox, role aut
 			sleepsAt = &s
 		}
 	}
+	installed, err := a.agentHarnessIDs(ctx, ag)
+	if err != nil {
+		return gen.Agent{}, err
+	}
 	imgMeta := a.machineImageMeta(ctx, ag)
 	result := gen.Agent{
 		LastActivityAt: lastActivity, SleepsAt: sleepsAt,
 		Id: ag.ID, Name: ag.Name, Owner: apiUser(owner),
 		ImageId: &imgMeta.id, ImageName: &imgMeta.name, ImageRevision: &imgMeta.revision, ImageUpdateAvailable: &imgMeta.updateAvailable,
-		Harness: ag.Harness, Cpus: float32(ag.Cpus), MemoryMb: ag.MemoryMb, IdleMinutes: int(ag.IdleMinutes),
+		Harness: ag.Harness, Harnesses: installed, Cpus: float32(ag.Cpus), MemoryMb: ag.MemoryMb, IdleMinutes: int(ag.IdleMinutes),
 		State: gen.SandboxState(sb.State), StateError: sb.Error, StateChangedAt: ts(sb.StateChangedAt),
 		NeedsRebuild: a.Sandboxes.NeedsRebuild(ag, sb), Role: gen.AgentRole(role),
 		Model: ag.Model, ModelOptions: session.ParseOptions(ag.ModelOptions), PermissionPolicy: gen.AgentPermissionPolicyAutoApprove,
@@ -185,6 +190,17 @@ func (a *API) CreateAgent(ctx context.Context, req gen.CreateAgentRequestObject)
 	if b.Harness != nil {
 		s.harness = *b.Harness
 	}
+	var installs []string
+	if b.Harnesses != nil {
+		for _, h := range *b.Harnesses {
+			if h = strings.TrimSpace(h); h != "" && !slices.Contains(installs, h) {
+				installs = append(installs, h)
+			}
+		}
+	}
+	if s.harness == "" && len(installs) > 0 {
+		s.harness = installs[0]
+	}
 	if b.Model != nil {
 		s.model = *b.Model
 	}
@@ -204,6 +220,16 @@ func (a *API) CreateAgent(ctx context.Context, req gen.CreateAgentRequestObject)
 	}
 	if err := a.validateSettings(ctx, u.ID, "", &s); err != nil {
 		return nil, err
+	}
+	if !slices.Contains(installs, s.harness) {
+		installs = append([]string{s.harness}, installs...)
+	}
+	for _, h := range installs {
+		if ok, err := a.ownerHasHarness(ctx, u.ID, h); err != nil {
+			return nil, err
+		} else if !ok {
+			return nil, badRequest("unknown harness " + h)
+		}
 	}
 	var imageID string
 	var imageRev int64
@@ -250,6 +276,11 @@ func (a *API) CreateAgent(ctx context.Context, req gen.CreateAgentRequestObject)
 			PermissionPolicy: s.policy, LoginUserID: u.ID, CreatedAt: now, UpdatedAt: now,
 		}); err != nil {
 			return err
+		}
+		for _, h := range installs {
+			if err := q.AddAgentHarness(ctx, db.AddAgentHarnessParams{AgentID: agentID, Harness: h, CreatedAt: now}); err != nil {
+				return err
+			}
 		}
 		if execEnabled || execMode != executor.ApprovalModel {
 			if err := q.SetAgentExecutor(ctx, db.SetAgentExecutorParams{
@@ -443,6 +474,9 @@ func (a *API) UpdateAgent(ctx context.Context, req gen.UpdateAgentRequestObject)
 		switch {
 		case harnessChanged:
 			if err := q.SetAgentHarness(ctx, db.SetAgentHarnessParams{Harness: s.harness, Model: s.model, ModelOptions: session.EncodeOptions(options), UpdatedAt: now, ID: ag.ID}); err != nil {
+				return err
+			}
+			if err := q.AddAgentHarness(ctx, db.AddAgentHarnessParams{AgentID: ag.ID, Harness: s.harness, CreatedAt: now}); err != nil {
 				return err
 			}
 			if err := q.ResetSessionModels(ctx, ag.ID); err != nil {
@@ -695,6 +729,15 @@ func (a *API) CloneAgent(ctx context.Context, req gen.CloneAgentRequestObject) (
 		}
 		if err := q.SetAgentModel(ctx, db.SetAgentModelParams{Model: src.Model, ModelOptions: src.ModelOptions, UpdatedAt: now, ID: dstID}); err != nil {
 			return err
+		}
+		srcHarnesses, herr := q.ListAgentHarnesses(ctx, src.ID)
+		if herr != nil {
+			return herr
+		}
+		for _, h := range srcHarnesses {
+			if err := q.AddAgentHarness(ctx, db.AddAgentHarnessParams{AgentID: dstID, Harness: h, CreatedAt: now}); err != nil {
+				return err
+			}
 		}
 		if err := q.SetAgentExecutor(ctx, db.SetAgentExecutorParams{
 			ExecutorEnabled: src.ExecutorEnabled, ExecutorApprovalMode: executor.NormalizeApprovalMode(src.ExecutorApprovalMode), UpdatedAt: now, ID: dstID,

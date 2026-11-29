@@ -1,3 +1,4 @@
+import { useInstallHarness } from '@/components/agent/HarnessMeta';
 import { lazy, Suspense, useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
@@ -46,7 +47,7 @@ export function HarnessPanel({
   return (
     <section className="grid gap-3 rounded-lg border p-4">
       <div className="flex flex-wrap items-center gap-2">
-        <h2 className="text-sm font-semibold">Harness</h2>
+        <h2 className="text-sm font-semibold">Harnesses</h2>
         {agent.credentialsInSandbox && (
           <span className="inline-flex items-center gap-1 rounded-md border border-warning/25 bg-warning-soft px-2 py-0.5 text-xs text-warning">
             <TriangleAlert className="size-3" aria-hidden />
@@ -55,11 +56,16 @@ export function HarnessPanel({
         )}
       </div>
       {isOwner ? (
-        <HarnessForm key={agent.updatedAt} agent={agent} onSaved={onSaved} />
+        <>
+          <InstalledHarnesses agent={agent} />
+          <HarnessForm key={agent.updatedAt} agent={agent} onSaved={onSaved} />
+        </>
       ) : (
         <dl className="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-1 text-sm">
-          <dt className="text-muted-foreground">Harness</dt>
+          <dt className="text-muted-foreground">Default harness</dt>
           <dd>{agent.harness}</dd>
+          <dt className="text-muted-foreground">Installed</dt>
+          <dd>{agent.harnesses.join(', ')}</dd>
           <dt className="text-muted-foreground">Model</dt>
           <dd>
             <ModelSummary agent={agent} />
@@ -190,7 +196,9 @@ function HarnessForm({
   const [model, setModel] = useState<Choice>(() =>
     toChoice({ model: agent.model, options: agent.modelOptions }),
   );
-  const options = harnesses.data ?? [];
+  const all = harnesses.data ?? [];
+  // Only installed harnesses can be the default; the rest are installed below.
+  const options = all.filter((h) => agent.harnesses.includes(h.id));
   const models = useQuery(modelsQuery(agent.id));
   // The catalog is the saved harness's: another harness starts on its default.
   const harnessChanged = harness !== agent.harness;
@@ -224,7 +232,7 @@ function HarnessForm({
     >
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="grid gap-1 text-sm">
-          Harness
+          Default harness
           <Select value={harness} onChange={(e) => setHarness(e.target.value)}>
             {!options.some((h) => h.id === harness) && (
               <option value={harness}>{harness}</option>
@@ -269,10 +277,64 @@ function HarnessForm({
       <ErrorText error={save.error} />
       <div>
         <Button type="submit" disabled={save.isPending}>
-          Save harness
+          Save
         </Button>
       </div>
+      <p className="text-xs text-muted-foreground">
+        New threads start on the default harness. Each thread can use any
+        installed harness instead, several at once, from its model picker.
+      </p>
     </form>
+  );
+}
+
+/** The harnesses installed on the agent, and a way to install another. */
+function InstalledHarnesses({ agent }: { agent: Agent }) {
+  const all = useQuery(harnessesQuery).data ?? [];
+  const install = useInstallHarness(agent);
+  const [pick, setPick] = useState('');
+  const missing = all.filter((h) => !agent.harnesses.includes(h.id));
+  const target = pick || missing[0]?.id || '';
+  return (
+    <div className="grid gap-2 text-sm">
+      <span>Installed harnesses</span>
+      <ul className="flex flex-wrap gap-1.5">
+        {agent.harnesses.map((id) => (
+          <li
+            key={id}
+            className="rounded-md border px-2 py-0.5 text-xs text-muted-foreground"
+          >
+            {all.find((h) => h.id === id)?.name ?? id}
+          </li>
+        ))}
+      </ul>
+      {missing.length > 0 && (
+        <div className="flex items-center gap-2">
+          <Select
+            aria-label="Harness to install"
+            value={target}
+            onChange={(e) => setPick(e.target.value)}
+          >
+            {missing.map((h) => (
+              <option key={h.id} value={h.id}>
+                {h.name}
+              </option>
+            ))}
+          </Select>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={!target || install.isPending}
+            onClick={() =>
+              install.mutate(target, { onSuccess: () => setPick('') })
+            }
+          >
+            Install
+          </Button>
+        </div>
+      )}
+      <ErrorText error={install.error} />
+    </div>
   );
 }
 

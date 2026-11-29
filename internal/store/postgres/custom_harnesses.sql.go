@@ -9,6 +9,22 @@ import (
 	"context"
 )
 
+const addAgentHarness = `-- name: AddAgentHarness :exec
+INSERT INTO agent_harnesses (agent_id, harness, created_at) VALUES ($1, $2, $3)
+ON CONFLICT (agent_id, harness) DO NOTHING
+`
+
+type AddAgentHarnessParams struct {
+	AgentID   string
+	Harness   string
+	CreatedAt int64
+}
+
+func (q *Queries) AddAgentHarness(ctx context.Context, arg AddAgentHarnessParams) error {
+	_, err := q.db.ExecContext(ctx, addAgentHarness, arg.AgentID, arg.Harness, arg.CreatedAt)
+	return err
+}
+
 const countAgentsByHarness = `-- name: CountAgentsByHarness :one
 SELECT COUNT(*) FROM agents WHERE harness = $1
 `
@@ -118,6 +134,49 @@ func (q *Queries) GetCustomHarness(ctx context.Context, id string) (CustomHarnes
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const hasAgentHarness = `-- name: HasAgentHarness :one
+SELECT COUNT(*) FROM agent_harnesses WHERE agent_id = $1 AND harness = $2
+`
+
+type HasAgentHarnessParams struct {
+	AgentID string
+	Harness string
+}
+
+func (q *Queries) HasAgentHarness(ctx context.Context, arg HasAgentHarnessParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, hasAgentHarness, arg.AgentID, arg.Harness)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const listAgentHarnesses = `-- name: ListAgentHarnesses :many
+SELECT harness FROM agent_harnesses WHERE agent_id = $1 ORDER BY created_at, harness
+`
+
+func (q *Queries) ListAgentHarnesses(ctx context.Context, agentID string) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listAgentHarnesses, agentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var harness string
+		if err := rows.Scan(&harness); err != nil {
+			return nil, err
+		}
+		items = append(items, harness)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listCustomHarnessesByOwner = `-- name: ListCustomHarnessesByOwner :many

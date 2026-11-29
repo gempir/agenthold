@@ -16,6 +16,7 @@ const sampleAgent: Agent = {
   name: 'builder',
   owner: alice,
   harness: 'claude-code',
+  harnesses: ['claude-code'],
   model: 'claude-sonnet-4-6',
   modelOptions: {},
   permissionPolicy: 'ask',

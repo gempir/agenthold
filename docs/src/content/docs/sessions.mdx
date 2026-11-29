@@ -297,20 +297,28 @@ The default model also reaches the harness when it starts (`ANTHROPIC_MODEL` for
 OpenCode), so new conversations start on it. A model id from an old setting that the harness no longer lists stays
 and is shown as "custom" until it is changed.
 
-### Switching the harness from the picker
+### Harnesses: installed per agent, chosen per thread
 
-The harness is the agent's: all its conversations use it. The owner finds the other harnesses in the picker's
-rail: a harness that reported models (or has a built-in list) lists its default and its models, one that never ran on
-this agent only its default model. A dot on a harness's logo marks a missing login. Picking one asks to confirm in the
-reasoning column ("Switches demo2 to Codex (all threads)"); confirming changes the agent's harness and default model (the picked one, or the new
-harness's own), resets the models chosen in its conversations, and restarts the harness with the next message.
-Conversations keep their history and continue seamlessly on the new harness via automatic **Context Handoff**:
-the server transfers recent turns within a portable token budget and makes earlier omitted messages available via
-the `read_thread` platform MCP tool. The switch waits while a conversation is running (the API answers 409), and the picker warns when the new
-harness has no login it could start with (an account login that is not connected: connect it under Provider logins or
-sign in inside the sandbox); the harness settings do the same switch with a form. Users the agent is shared with see
-only the current harness's models, and `GET /agents/{id}/models?harness=<id>` is for those who may configure the
-agent: it returns the stored catalog or the built-in list of that harness, with the login the agent would have there.
+An agent has a set of **installed harnesses**, chosen when it is created ("Install harnesses" in the New agent dialog;
+Claude Code by default) and extended later from the picker or the agent's settings. Nothing is switched for the agent:
+every thread picks its own harness among the installed ones, and threads on different harnesses (or on the same one) run
+at the same time on the same agent. The agent's default harness is only what a new thread starts on.
+
+The picker's rail lists every harness: a harness that reported models (or has a built-in list) lists its default and its
+models, one that never ran on this agent only its default model. A dot on a harness's logo marks a missing login.
+
+- On a new thread, picking a model of another installed harness just chooses it for that thread; nothing else changes.
+- Inside a thread, it moves that thread to the harness. History continues seamlessly through automatic **Context
+  Handoff**: the server transfers recent turns within a portable token budget and makes earlier omitted messages
+  available via the `read_thread` platform MCP tool. A running thread cannot move (the API answers 409).
+- A harness the agent has not installed says so. Picking one of its models offers "Install and use" (owners only), which
+  installs it on the agent and uses it at once. The API refuses a thread on an uninstalled harness with 409; install with
+  `POST /agents/{id}/harnesses`. The picker also warns when the harness has no login it could start with (an account
+  login that is not connected: connect it under Provider logins or sign in inside the sandbox).
+
+Users the agent is shared with can use the installed harnesses. `GET /agents/{id}/models?harness=<id>` is for those who
+may configure the agent: it returns the stored catalog or the built-in list of that harness, with the login the agent
+would have there.
 
 ## Base image
 

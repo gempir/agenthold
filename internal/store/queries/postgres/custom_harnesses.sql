@@ -23,3 +23,13 @@ DELETE FROM custom_harnesses WHERE id = $1 AND owner_id = $2;
 
 -- name: CountAgentsByHarness :one
 SELECT COUNT(*) FROM agents WHERE harness = $1;
+
+-- name: AddAgentHarness :exec
+INSERT INTO agent_harnesses (agent_id, harness, created_at) VALUES ($1, $2, $3)
+ON CONFLICT (agent_id, harness) DO NOTHING;
+
+-- name: ListAgentHarnesses :many
+SELECT harness FROM agent_harnesses WHERE agent_id = $1 ORDER BY created_at, harness;
+
+-- name: HasAgentHarness :one
+SELECT COUNT(*) FROM agent_harnesses WHERE agent_id = $1 AND harness = $2;

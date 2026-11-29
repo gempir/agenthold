@@ -29,45 +29,43 @@ export function useHarnessName(id: string) {
   return harnesses.data?.find((h) => h.id === id)?.name ?? id;
 }
 
-/**
- * Moves the agent's default harness (used from agent settings and draft
- * single-harness switch). Inside an existing thread, HarnessMeta switches only
- * that thread via PATCH /sessions/{sessionId}/harness instead.
- */
-export function useSwitchHarness(agent: Agent) {
+/** Installs a harness on the agent so its threads can use it. */
+export function useInstallHarness(agent: Agent) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ harness, model }: { harness: string; model: string }) =>
+    mutationFn: (harness: string) =>
       unwrap(
-        api.PATCH('/agents/{agentId}', {
+        api.POST('/agents/{agentId}/harnesses', {
           params: { path: { agentId: agent.id } },
-          body: { harness, model, modelOptions: {} },
+          body: { harness },
         }),
       ),
     onSuccess: async (a) => {
       qc.setQueryData(agentQuery(a.id).queryKey, a);
-      await Promise.all([
-        qc.invalidateQueries({ queryKey: agentsQuery.queryKey }),
-        qc.invalidateQueries({ queryKey: modelsQuery(a.id).queryKey }),
-        qc.invalidateQueries({ queryKey: sessionsQuery(a.id).queryKey }),
-      ]);
+      await qc.invalidateQueries({ queryKey: agentsQuery.queryKey });
     },
   });
 }
 
 /**
- * The harness, model, and permission mode controls inside the composer footer:
- * - Inside a thread (`session` set): switches harness, model, and permission
+ * The harness, model, and permission mode controls inside the composer footer.
+ * Every thread chooses its own harness among those installed on the agent
+ * (several threads can run on different harnesses, or the same one, at once);
+ * one that is not installed yet offers to install it.
+ * - Inside a thread (`session` set): changes harness, model, and permission
  *   mode for THIS thread ONLY (`PATCH /sessions/{sessionId}/harness`,
  *   `PUT /sessions/{sessionId}/model`, `PATCH /sessions/{sessionId}/settings`).
- * - On a draft (`!session`): holds draft choices (including Shift-click
- *   multi-model selection) and applies them when the thread(s) start.
+ * - On a draft (`!session`): holds draft choices (harness, model, including
+ *   Shift-click multi-model selection) and applies them when the thread(s)
+ *   start.
  */
 export function HarnessMeta({
   agent,
   session,
   draft,
   onDraft,
+  draftHarness,
+  onDraftHarness,
   multiModels,
   onMultiModels,
   permissionMode,
@@ -78,6 +76,9 @@ export function HarnessMeta({
   session?: Session;
   draft?: Choice;
   onDraft?: (c: Choice) => void;
+  /** The harness chosen for the thread being drafted ('' = the agent's default). */
+  draftHarness?: string;
+  onDraftHarness?: (harness: string) => void;
   multiModels?: DraftModelTarget[];
   onMultiModels?: (models: DraftModelTarget[]) => void;
   permissionMode?: PermissionMode;
@@ -86,30 +87,30 @@ export function HarnessMeta({
 }) {
   const qc = useQueryClient();
   const harnesses = useQuery(harnessesQuery);
-  const effectiveHarness = session?.harness || agent.harness;
-  const pinnedHarness = !!session?.harness && session.harness !== agent.harness;
+  const effectiveHarness =
+    (session ? session.harness : draftHarness) || agent.harness;
+  const pinnedHarness = effectiveHarness !== agent.harness;
   const currentHarness = harnesses.data?.find((h) => h.id === effectiveHarness);
   const name = currentHarness?.name ?? effectiveHarness;
   const models = useQuery(
     modelsQuery(agent.id, pinnedHarness ? effectiveHarness : undefined),
   );
   const isOwner = agent.role === 'owner';
-  // Inside a thread, any user who can prompt can switch THIS thread's harness.
-  // On a draft, only owners see other harnesses (switching changes agent default).
-  const otherHarnesses =
-    session && canUse
-      ? (harnesses.data ?? []).filter((h) => h.id !== effectiveHarness)
-      : isOwner
-        ? (harnesses.data ?? []).filter((h) => h.id !== effectiveHarness)
-        : [];
+  // Any harness can be picked: the installed ones at once, the others after
+  // installing them (owners only; others see just what is installed).
+  const installed = new Set(agent.harnesses);
+  const otherHarnesses = canUse
+    ? (harnesses.data ?? []).filter(
+        (h) => h.id !== effectiveHarness && (isOwner || installed.has(h.id)),
+      )
+    : [];
   const otherModels = useQueries({
     queries: otherHarnesses.map((h) => ({
       ...modelsQuery(agent.id, h.id),
       enabled: isOwner,
     })),
   });
-  const sessions = useQuery(sessionsQuery(agent.id));
-  const switchAgentHarness = useSwitchHarness(agent);
+  const install = useInstallHarness(agent);
   const switchThreadHarness = useMutation({
     mutationFn: ({ harness, model }: { harness: string; model: string }) =>
       unwrap(
@@ -175,6 +176,7 @@ export function HarnessMeta({
     id: h.id,
     name: h.name,
     iconUrl: h.iconUrl,
+    installed: installed.has(h.id),
     catalog: otherModels[i]?.data,
   }));
   const err = setModel.error ?? setPerm.error;
@@ -209,11 +211,12 @@ export function HarnessMeta({
           others.length > 0
             ? {
                 agentName: agent.name,
-                scope: session ? 'thread' : 'agent',
+                scope: session ? 'thread' : 'draft',
                 others,
-                busy: session
-                  ? session.running
-                  : sessions.data?.some((s) => s.running),
+                busy: session ? session.running : false,
+                onInstall: isOwner
+                  ? (harness: string) => install.mutateAsync(harness)
+                  : undefined,
                 loginLink: (
                   <Link to="/settings/providers" className="underline">
                     Provider logins.
@@ -223,8 +226,8 @@ export function HarnessMeta({
                   if (session) {
                     await switchThreadHarness.mutateAsync({ harness, model });
                   } else {
-                    await switchAgentHarness.mutateAsync({ harness, model });
-                    onDraft?.({ model: '', options: {} });
+                    onDraftHarness?.(harness);
+                    onDraft?.({ model, options: {} });
                     onMultiModels?.([]);
                   }
                 },

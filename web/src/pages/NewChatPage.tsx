@@ -42,6 +42,7 @@ export function NewChatPage() {
   const start = useStartChat();
   const [picked, setPicked] = useState<string>();
   const [gitDraft, setGitDraft] = useGitDraft();
+  const [draftHarness, setDraftHarness] = useState('');
   const [draftModel, setDraftModel] = useState<Choice>({
     model: '',
     options: {},
@@ -114,6 +115,7 @@ export function NewChatPage() {
               text,
               images,
               model: draftModel,
+              harness: draftHarness || undefined,
               models:
                 draftMultiModels.length > 1 ? draftMultiModels : undefined,
               permissionMode: draftPermissionMode,
@@ -157,6 +159,7 @@ export function NewChatPage() {
                       onClick={() => {
                         setPicked(agent.id);
                         setDraftModel({ model: '', options: {} });
+                        setDraftHarness('');
                         setDraftMultiModels([]);
                         if (gitDraft.cwd) setGitDraft(EMPTY_GIT_DRAFT);
                         close();
@@ -188,6 +191,8 @@ export function NewChatPage() {
             </Menu>
             <HarnessMeta
               agent={chosen.agent}
+              draftHarness={draftHarness}
+              onDraftHarness={setDraftHarness}
               draft={draftModel}
               onDraft={setDraftModel}
               multiModels={draftMultiModels}

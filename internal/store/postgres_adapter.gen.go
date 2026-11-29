@@ -13,6 +13,10 @@ type postgresQueries struct{ q *postgres.Queries }
 
 var _ db.Querier = postgresQueries{}
 
+func (p postgresQueries) AddAgentHarness(ctx context.Context, arg db.AddAgentHarnessParams) error {
+	return p.q.AddAgentHarness(ctx, postgres.AddAgentHarnessParams(arg))
+}
+
 func (p postgresQueries) AttachMCPServer(ctx context.Context, arg db.AttachMCPServerParams) error {
 	return p.q.AttachMCPServer(ctx, postgres.AttachMCPServerParams(arg))
 }
@@ -824,6 +828,11 @@ func (p postgresQueries) GetWorkflowStep(ctx context.Context, id string) (db.Wor
 	return db.WorkflowStep(value), err
 }
 
+func (p postgresQueries) HasAgentHarness(ctx context.Context, arg db.HasAgentHarnessParams) (int64, error) {
+	value, err := p.q.HasAgentHarness(ctx, postgres.HasAgentHarnessParams(arg))
+	return value, err
+}
+
 func (p postgresQueries) HasAnySessionShareOnAgent(ctx context.Context, arg db.HasAnySessionShareOnAgentParams) (int64, error) {
 	value, err := p.q.HasAnySessionShareOnAgent(ctx, postgres.HasAnySessionShareOnAgentParams(arg))
 	return value, err
@@ -903,6 +912,18 @@ func (p postgresQueries) ListAgentAudit(ctx context.Context, arg db.ListAgentAud
 	result := make([]db.AuditLog, 0, len(value))
 	for _, row := range value {
 		result = append(result, db.AuditLog(row))
+	}
+	return result, nil
+}
+
+func (p postgresQueries) ListAgentHarnesses(ctx context.Context, agentID string) ([]string, error) {
+	value, err := p.q.ListAgentHarnesses(ctx, agentID)
+	if err != nil {
+		return nil, err
+	}
+	result := make([]string, 0, len(value))
+	for _, row := range value {
+		result = append(result, row)
 	}
 	return result, nil
 }

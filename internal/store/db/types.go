@@ -4,7 +4,9 @@ package db
 
 import "github.com/gempir/agenthold/internal/store/sqlite"
 
+type AddAgentHarnessParams = sqlite.AddAgentHarnessParams
 type Agent = sqlite.Agent
+type AgentHarness = sqlite.AgentHarness
 type AgentMcpServer = sqlite.AgentMcpServer
 type AgentModelCatalog = sqlite.AgentModelCatalog
 type AgentSecret = sqlite.AgentSecret
@@ -115,6 +117,7 @@ type GetSlackUserParams = sqlite.GetSlackUserParams
 type GetTokenUserParams = sqlite.GetTokenUserParams
 type GetTokenUserRow = sqlite.GetTokenUserRow
 type GitCredential = sqlite.GitCredential
+type HasAgentHarnessParams = sqlite.HasAgentHarnessParams
 type HasAnySessionShareOnAgentParams = sqlite.HasAnySessionShareOnAgentParams
 type HasPreviewConsentParams = sqlite.HasPreviewConsentParams
 type Identity = sqlite.Identity

@@ -20,6 +20,7 @@ import { AgentStateBadge } from '@/components/AgentStateBadge';
 import { ErrorText, Loading } from '@/components/Spinner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import {
   Dialog,
   DialogContent,
@@ -134,10 +135,15 @@ export function NewAgentDialog({ onClose }: { onClose: () => void }) {
   const limits = useQuery(sandboxLimitsQuery);
   const l = limits.data;
   const harnesses = useQuery(harnessesQuery);
-  // '' until the user picks one: the server's default harness.
-  const [picked, setHarness] = useState('');
-  const harness = picked || harnesses.data?.find((h) => h.default)?.id || '';
-  const [model, setModel] = useState('');
+  // Which harnesses to install. undefined until the user ticks one: only the
+  // server's default harness. Threads then pick any installed harness.
+  const [pickedHarnesses, setPickedHarnesses] = useState<string[]>();
+  const defaultHarness = harnesses.data?.find((h) => h.default)?.id;
+  const installs = pickedHarnesses ?? (defaultHarness ? [defaultHarness] : []);
+  const toggleHarness = (id: string, on: boolean) =>
+    setPickedHarnesses(
+      on ? [...installs, id] : installs.filter((x) => x !== id),
+    );
   const [name, setName] = useState('');
   // undefined until the user edits the field: the server's default.
   const [cpusEdit, setCpus] = useState<string>();
@@ -194,8 +200,7 @@ export function NewAgentDialog({ onClose }: { onClose: () => void }) {
                 cpus: cpusN,
                 memoryMb: memN,
                 idleMinutes: Number(idle),
-                ...(harness && { harness }),
-                ...(model.trim() && { model: model.trim() }),
+                ...(installs.length > 0 && { harnesses: installs }),
                 ...(imageId && { imageId }),
                 ...(pickNode && chosen && { nodeId: chosen.id }),
               },
@@ -293,29 +298,22 @@ export function NewAgentDialog({ onClose }: { onClose: () => void }) {
                   />
                 </label>
               </div>
-              <div className="grid grid-cols-2 gap-3">
-                <label className="grid gap-1 text-sm">
-                  Harness
-                  <Select
-                    value={harness}
-                    onChange={(e) => setHarness(e.target.value)}
-                  >
-                    {harnesses.data?.map((h) => (
-                      <option key={h.id} value={h.id}>
-                        {h.name}
-                      </option>
-                    ))}
-                  </Select>
-                </label>
-                <label className="grid gap-1 text-sm">
-                  Model (optional)
-                  <Input
-                    value={model}
-                    placeholder="default"
-                    onChange={(e) => setModel(e.target.value)}
-                  />
-                </label>
-              </div>
+              <fieldset className="grid gap-1.5 text-sm">
+                <legend className="mb-1">Install harnesses</legend>
+                {harnesses.data?.map((h) => (
+                  <label key={h.id} className="flex items-center gap-2">
+                    <Checkbox
+                      checked={installs.includes(h.id)}
+                      onChange={(e) => toggleHarness(h.id, e.target.checked)}
+                    />
+                    {h.name}
+                  </label>
+                ))}
+                <p className="text-xs text-muted-foreground">
+                  Every thread picks one of these; you can install more later
+                  from the thread's model picker.
+                </p>
+              </fieldset>
               {readyImages.length > 0 && (
                 <label className="grid gap-1 text-sm">
                   Image

@@ -244,6 +244,7 @@ it('toggles Executor settings on an agent Tools tab', async () => {
     name: 'builder',
     owner: me.user,
     harness: 'claude-code',
+    harnesses: ['claude-code'],
     model: '',
     modelOptions: {},
     permissionPolicy: 'ask',

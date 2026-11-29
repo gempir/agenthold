@@ -373,10 +373,12 @@ const codexCatalog: ModelCatalog = {
 
 function SwitchHarness({
   onSwitch = () => Promise.resolve(),
+  onInstall = () => Promise.resolve(),
   others,
   busy,
 }: {
   onSwitch?: (harness: string, model: string) => Promise<unknown>;
+  onInstall?: (harness: string) => Promise<unknown>;
   others?: HarnessChoice[];
   busy?: boolean;
 }) {
@@ -391,12 +393,14 @@ function SwitchHarness({
         agentName: 'demo2',
         busy,
         onSwitch,
+        onInstall,
         loginLink: <a href="/settings/providers">Provider logins.</a>,
         others: others ?? [
           { id: 'codex', name: 'Codex', catalog: codexCatalog },
           {
             id: 'opencode',
             name: 'OpenCode',
+            installed: false,
             // Never ran on this agent: nothing known of its models.
             catalog: undefined,
           },
@@ -423,7 +427,11 @@ it('gives each other harness a place in the rail: its models, or its default alo
     'aria-selected',
     'true',
   );
-  expect(within(list).getByText(/switches demo2 to Codex/)).toBeVisible();
+  expect(
+    within(list).getByText(
+      /moves this thread to Codex|starts the new thread on Codex/,
+    ),
+  ).toBeVisible();
   expect(
     within(list)
       .getAllByRole('option')
@@ -443,65 +451,102 @@ it('gives each other harness a place in the rail: its models, or its default alo
   expect(within(list).getAllByRole('option')).toHaveLength(3);
 });
 
-it('asks before switching the agent, then switches and closes', async () => {
+it('uses an installed harness at once, without asking', async () => {
   const onSwitch = vi.fn().mockResolvedValue(undefined);
   render(<SwitchHarness onSwitch={onSwitch} />);
   const user = userEvent.setup();
   await user.click(screen.getByRole('button', { name: /Model:/ }));
   await user.click(screen.getByRole('tab', { name: 'Codex' }));
   await user.click(screen.getByRole('option', { name: 'GPT-5 Mini' }));
-  // Nothing happened yet: the confirm names the agent and says all threads.
-  expect(onSwitch).not.toHaveBeenCalled();
-  expect(screen.getByRole('option', { name: 'GPT-5 Mini' })).toHaveAttribute(
-    'data-pending',
-    'true',
-  );
-  const confirm = screen.getByRole('group', { name: 'Switch to Codex' });
-  expect(confirm).toHaveTextContent('Switches demo2 to Codex (all threads)');
-  expect(confirm).toHaveTextContent('Model: GPT-5 Mini');
-  // The reasoning column made room for it.
-  expect(screen.queryByText('Reasoning')).toBeNull();
-  await user.click(
-    within(confirm).getByRole('button', { name: 'Switch to Codex' }),
-  );
   expect(onSwitch).toHaveBeenCalledWith('codex', 'gpt-5-mini');
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 });
 
-it('switches to a harness without known models on its default', async () => {
+it('offers to install a harness the agent lacks, then installs and uses it', async () => {
   const onSwitch = vi.fn().mockResolvedValue(undefined);
-  render(<SwitchHarness onSwitch={onSwitch} />);
+  const onInstall = vi.fn().mockResolvedValue(undefined);
+  render(<SwitchHarness onSwitch={onSwitch} onInstall={onInstall} />);
   const user = userEvent.setup();
   await user.click(screen.getByRole('button', { name: /Model:/ }));
   await user.click(screen.getByRole('tab', { name: 'OpenCode' }));
+  expect(screen.getByText(/OpenCode is not installed on demo2/)).toBeVisible();
   await user.click(screen.getByRole('option', { name: 'Default model' }));
-  const confirm = screen.getByRole('group', { name: 'Switch to OpenCode' });
+  expect(onSwitch).not.toHaveBeenCalled();
+  const confirm = screen.getByRole('group', { name: 'Install OpenCode' });
+  expect(confirm).toHaveTextContent('Install OpenCode on demo2');
   expect(confirm).toHaveTextContent("OpenCode's default model");
-  await user.click(within(confirm).getByRole('button', { name: /Switch to/ }));
+  // The reasoning column made room for it.
+  expect(screen.queryByText('Reasoning')).toBeNull();
+  await user.click(
+    within(confirm).getByRole('button', { name: 'Install and use' }),
+  );
+  expect(onInstall).toHaveBeenCalledWith('opencode');
   expect(onSwitch).toHaveBeenCalledWith('opencode', '');
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 });
 
-it('keeps the picker open with the error when the switch fails, and Escape backs out of the question first', async () => {
-  const onSwitch = vi.fn().mockRejectedValue(new Error('no login'));
-  render(<SwitchHarness onSwitch={onSwitch} />);
+it('keeps the picker open with the error when using a harness fails, and Escape backs out of the question first', async () => {
+  const onInstall = vi.fn().mockRejectedValue(new Error('no room'));
+  render(<SwitchHarness onInstall={onInstall} />);
   const user = userEvent.setup();
   await user.click(screen.getByRole('button', { name: /Model:/ }));
   await user.click(screen.getByRole('tab', { name: 'OpenCode' }));
   await user.click(screen.getByRole('option', { name: 'Default model' }));
-  await user.click(screen.getByRole('button', { name: 'Switch to OpenCode' }));
-  expect(await screen.findByRole('alert')).toHaveTextContent('no login');
+  await user.click(screen.getByRole('button', { name: 'Install and use' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('no room');
   expect(screen.getByRole('dialog')).toBeVisible();
   await user.keyboard('{Escape}');
-  expect(
-    screen.queryByRole('group', { name: 'Switch to OpenCode' }),
-  ).toBeNull();
+  expect(screen.queryByRole('group', { name: 'Install OpenCode' })).toBeNull();
   expect(screen.getByRole('dialog')).toBeVisible();
   expect(screen.getByText('Reasoning')).toBeVisible();
   await user.keyboard('{Escape}');
   expect(screen.queryByRole('dialog')).toBeNull();
 });
 
-it('warns when the new harness has no login and waits while a thread is running', async () => {
+it('shows an error when an installed harness cannot be used', async () => {
+  const onSwitch = vi.fn().mockRejectedValue(new Error('no login'));
+  render(<SwitchHarness onSwitch={onSwitch} />);
+  const user = userEvent.setup();
+  await user.click(screen.getByRole('button', { name: /Model:/ }));
+  await user.click(screen.getByRole('tab', { name: 'Codex' }));
+  await user.click(screen.getByRole('option', { name: 'GPT-5' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('no login');
+  expect(screen.getByRole('dialog')).toBeVisible();
+});
+
+it('only owners can install: others are told so', async () => {
+  render(
+    <ModelPicker
+      catalog={catalog}
+      value={{ model: 'opus', options: {} }}
+      defaultLabel="Agent default"
+      onChange={() => {}}
+      harnessSwitch={{
+        agentName: 'demo2',
+        onSwitch: () => Promise.resolve(),
+        others: [
+          {
+            id: 'codex',
+            name: 'Codex',
+            installed: false,
+            catalog: codexCatalog,
+          },
+        ],
+      }}
+    />,
+  );
+  const user = userEvent.setup();
+  await user.click(screen.getByRole('button', { name: /Model:/ }));
+  await user.click(screen.getByRole('tab', { name: 'Codex' }));
+  await user.click(screen.getByRole('option', { name: 'GPT-5' }));
+  const confirm = screen.getByRole('group', { name: 'Install Codex' });
+  expect(confirm).toHaveTextContent("Only demo2's owner can install");
+  expect(
+    within(confirm).getByRole('button', { name: 'Install and use' }),
+  ).toBeDisabled();
+});
+
+it('warns when the harness has no login and waits while a thread is running', async () => {
   render(
     <SwitchHarness
       busy
@@ -526,16 +571,16 @@ it('warns when the new harness has no login and waits while a thread is running'
   );
   await user.click(tab);
   await user.click(screen.getByRole('option', { name: 'GPT-5' }));
-  const confirm = screen.getByRole('group', { name: 'Switch to Codex' });
+  const confirm = screen.getByRole('group', { name: 'Use Codex' });
   expect(confirm).toHaveTextContent('No Codex login: your account has none');
   expect(
     within(confirm).getByRole('link', { name: 'Provider logins.' }),
   ).toBeVisible();
   expect(within(confirm).getByRole('alert')).toHaveTextContent(
-    'A thread is still running',
+    'This thread is still running',
   );
   expect(
-    within(confirm).getByRole('button', { name: 'Switch anyway' }),
+    within(confirm).getByRole('button', { name: 'Use Codex' }),
   ).toBeDisabled();
 });
 
@@ -549,16 +594,17 @@ it('searches every harness while there is a query, grouped by harness, and picks
   expect(within(list).getAllByRole('option')).toHaveLength(1);
   expect(within(list).getByRole('group', { name: 'Codex' })).toBeVisible();
   await user.keyboard('{Enter}');
-  expect(screen.getByRole('group', { name: 'Switch to Codex' })).toBeVisible();
-  await user.keyboard('{Escape}');
-  await user.clear(screen.getByRole('combobox'));
+  expect(onSwitch).toHaveBeenCalledWith('codex', 'gpt-5-mini');
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  await user.click(screen.getByRole('button', { name: /Model:/ }));
+  const relisted = screen.getByRole('listbox', { name: 'Models' });
   await user.type(screen.getByRole('combobox'), 'opencode');
-  expect(within(list).getAllByRole('option')).toHaveLength(1);
+  expect(within(relisted).getAllByRole('option')).toHaveLength(1);
   // A harness's name finds all its models.
   await user.clear(screen.getByRole('combobox'));
   await user.type(screen.getByRole('combobox'), 'codex');
   expect(
-    within(within(list).getByRole('group', { name: 'Codex' })).getAllByRole(
+    within(within(relisted).getByRole('group', { name: 'Codex' })).getAllByRole(
       'option',
     ),
   ).toHaveLength(3);
@@ -594,7 +640,7 @@ it('stars models into Favorites, across harnesses, and opens on them next time',
     }),
   );
   expect(onSwitch).not.toHaveBeenCalled();
-  expect(screen.queryByRole('group', { name: /Switch to/ })).toBeNull();
+  expect(screen.queryByRole('group', { name: /Use |Install / })).toBeNull();
   expect(JSON.parse(localStorage.getItem('agenthold.favoriteModels')!)).toEqual(
     [
       { harness: 'claude-code', model: 'sonnet', name: 'Sonnet 5.5' },
@@ -619,14 +665,11 @@ it('stars models into Favorites, across harnesses, and opens on them next time',
   ]);
   expect(rows[0]).toHaveTextContent('Claude Code');
   expect(rows[1]).toHaveTextContent('Codex');
-  // A favorite of the current harness is picked, another asks to switch.
+  // A favorite of the current harness is picked, another harness is used.
   await user.click(rows[0]);
   expect(screen.getByRole('button', { name: /Model:/ })).toHaveTextContent(
     'Sonnet 5.5',
   );
-  await user.click(rows[1]);
-  expect(screen.getByRole('group', { name: 'Switch to Codex' })).toBeVisible();
-  await user.keyboard('{Escape}');
   // Unstarring takes the row out of the list.
   await user.click(
     within(rows[1]).getByRole('button', {
@@ -738,6 +781,7 @@ it('uses per-thread wording when harnessSwitch scope is thread', async () => {
       harnessSwitch={{
         agentName: 'demo2',
         scope: 'thread',
+        busy: true,
         onSwitch,
         others: [{ id: 'codex', name: 'Codex', catalog: codexCatalog }],
       }}
@@ -746,9 +790,8 @@ it('uses per-thread wording when harnessSwitch scope is thread', async () => {
   const user = userEvent.setup();
   await user.click(screen.getByRole('button', { name: /Model:/ }));
   await user.click(screen.getByRole('tab', { name: 'Codex' }));
-  expect(screen.getByText(/switches this thread to Codex/)).toBeVisible();
+  expect(screen.getByText(/moves this thread to Codex/)).toBeVisible();
   await user.click(screen.getByRole('option', { name: 'GPT-5' }));
-  const confirm = screen.getByRole('group', { name: 'Switch to Codex' });
-  expect(confirm).toHaveTextContent('Switches this thread to Codex');
-  expect(confirm).not.toHaveTextContent('all threads');
+  const confirm = screen.getByRole('group', { name: 'Use Codex' });
+  expect(confirm).toHaveTextContent('Use Codex for this thread');
 });

@@ -120,6 +120,7 @@ const agent = (over: Partial<Agent> = {}): Agent => ({
   name: 'builder',
   owner: me.user,
   harness: 'claude-code',
+  harnesses: ['claude-code'],
   model: '',
   modelOptions: {},
   permissionPolicy: 'ask',

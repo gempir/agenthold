@@ -315,6 +315,9 @@ func (a *API) CreateSession(ctx context.Context, req gen.CreateSessionRequestObj
 			if !ok {
 				return nil, badRequest("unknown harness " + h)
 			}
+			if err := a.requireInstalled(ctx, acc.Row.Agent, ad.ID); err != nil {
+				return nil, err
+			}
 			effectiveHarness = ad.ID
 			if ad.ID != acc.Row.Agent.Harness {
 				opts.Harness = ad.ID
@@ -460,6 +463,9 @@ func (a *API) StartSubthread(ctx context.Context, req gen.StartSubthreadRequestO
 		}
 		if !ok {
 			return nil, badRequest("unknown harness " + harnessID)
+		}
+		if err := a.requireInstalled(ctx, agent, ad.ID); err != nil {
+			return nil, err
 		}
 		effectiveHarness = ad.ID
 		if ad.ID != agent.Harness {

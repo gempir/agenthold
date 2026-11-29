@@ -75,6 +75,7 @@ const agent = (login: Agent['login'], role: Agent['role']): Agent => ({
   name: 'builder',
   owner: me.user,
   harness: 'claude-code',
+  harnesses: ['claude-code'],
   model: '',
   modelOptions: {},
   permissionPolicy: 'ask',

@@ -115,6 +115,15 @@ func (m *Manager) Enqueue(ctx context.Context, sessionID, userID, userName, text
 	}
 
 	now := time.Now().UTC()
+	// created_at orders the queue (ids are random), so keep it strictly
+	// increasing per session even when two messages land in the same ms.
+	if existing, err := m.store.ListSessionQueuedMessages(ctx, sessionID); err == nil {
+		for _, e := range existing {
+			if e.CreatedAt >= now.UnixMilli() {
+				now = time.UnixMilli(e.CreatedAt + 1).UTC()
+			}
+		}
+	}
 	var steerVal int64
 	if steer {
 		steerVal = 1

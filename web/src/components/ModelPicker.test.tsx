@@ -320,6 +320,31 @@ it('keeps an unknown model from an old setting as custom', async () => {
   expect(custom).toHaveTextContent('custom');
 });
 
+it('offers only Default when Codex has no cached models', async () => {
+  const onChange = vi.fn();
+  render(
+    <Harness
+      cat={{
+        harness: 'codex',
+        source: 'fallback',
+        customModels: false,
+        switchable: true,
+        models: [{ id: '', name: 'Default' }],
+      }}
+      initial={{ model: 'gpt-5.5', options: { effort: 'high' } }}
+      onChange={onChange}
+    />,
+  );
+  const user = userEvent.setup();
+  await user.click(screen.getByRole('button', { name: /Model:/ }));
+  const list = screen.getByRole('listbox', { name: 'Models' });
+  const fallback = within(list).getByRole('option', { name: 'Default' });
+  expect(within(list).getAllByRole('option')).toEqual([fallback]);
+  await user.click(fallback);
+  expect(onChange).toHaveBeenCalledWith({ model: '', options: {} });
+  expect(screen.getByRole('button', { name: 'Model: Default' })).toBeVisible();
+});
+
 it('offers a typed id when the harness takes custom models', async () => {
   const onChange = vi.fn();
   render(

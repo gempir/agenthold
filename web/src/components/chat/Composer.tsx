@@ -670,7 +670,7 @@ export function Composer({
             else submitPrimary();
           }
         }}
-        className="block max-h-60 min-h-[7.5rem] w-full resize-none bg-transparent px-4 pt-3 pb-1 text-prose placeholder:text-subtle-foreground focus:outline-none"
+        className="block max-h-60 min-h-12 w-full resize-none bg-transparent px-4 pt-3 pb-1 text-prose placeholder:text-subtle-foreground focus:outline-none"
       />
 
       <FilePreview file={previewFile} onClose={() => setPreviewFile(null)} />

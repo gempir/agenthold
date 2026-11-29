@@ -1,7 +1,7 @@
 # agenthold
 
 agenthold is a self-hosted, multi-user platform for persistent AI agents. Each agent runs in its own
-Firecracker microVM with persistent disks and conversations. See [PLAN.md](PLAN.md) for the design.
+Firecracker microVM with persistent disks and conversations.
 
 ## Run
 

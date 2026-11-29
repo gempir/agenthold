@@ -4,9 +4,9 @@ description: "Git and the GitHub CLI in agents: connecting your GitHub account, 
 ---
 
 Agents work in git repositories the way a developer does. They clone, switch branches, create worktrees, push
-and open pull requests with the GitHub CLI, all inside their home directory. The sandbox never holds a
+and use the GitHub CLI, all inside their home directory. The sandbox never holds a
 credential for a git host. Your account holds the author identity and the tokens, and the egress proxy adds
-the tokens to requests as they leave the sandbox. An agent can push to a repository and open a pull request
+the tokens to requests as they leave the sandbox. An agent can push to a repository
 without ever seeing the token.
 
 ## Git and the GitHub CLI in the base image
@@ -29,7 +29,7 @@ The environment of every sandbox sets a few more variables:
 | --- | --- | --- |
 | `GIT_TERMINAL_PROMPT` | `0` | git fails instead of waiting for a username or password, so a missing credential shows up as an error, not a hang |
 | `GH_TOKEN`, `GH_ENTERPRISE_TOKEN` | `agenthold-proxy-github-token` | a marker, not a secret: `gh` needs a token before it sends anything, and the proxy replaces the marker (see [GitHub CLI](#github-cli)) |
-| `GH_PROMPT_DISABLED` | `1` | `gh` never asks interactive questions that an agent cannot answer. Pass flags instead, for example `gh pr create --title … --body …` |
+| `GH_PROMPT_DISABLED` | `1` | `gh` never asks interactive questions that an agent cannot answer. Pass flags instead |
 | `GH_NO_UPDATE_NOTIFIER`, `GH_NO_EXTENSION_UPDATE_NOTIFIER` | `1` | no update notices in agent output |
 
 A secret attached to the agent may set `GH_TOKEN` itself (see [precedence](#who-can-use-your-credentials)).
@@ -95,8 +95,6 @@ Remove a credential with `DELETE /api/v1/me/git/credentials/{credentialId}`.
 ```sh
 gh auth status                       # shows the connected account
 gh repo clone owner/repo
-gh pr create --fill                  # or --title … --body …
-gh pr checks --watch
 gh api repos/owner/repo/issues
 ```
 
@@ -104,7 +102,7 @@ gh api repos/owner/repo/issues
 `github.com`, the proxy replaces the whole header with that credential, so GitHub sees the owner's token. When
 there is none, the proxy answers the request itself with `401` and a message that says to connect GitHub in
 **Settings → Integrations → Git & GitHub**. GitHub itself would only answer "Bad credentials". Git over HTTPS uses the same credential, so
-`git push` and `gh pr create` act as the same account. `gh` uses HTTPS for git by default. Keep it that way: SSH
+`git push` and `gh` act as the same account. `gh` uses HTTPS for git by default. Keep it that way: SSH
 remotes get no credential from agenthold.
 
 Two cases need a change inside the sandbox:
@@ -123,7 +121,7 @@ Credentials belong to one user and only serve the agents that user **owns**:
 - The proxy adds your GitHub or HTTPS credential only to requests from agents whose owner is you. Other users'
   agents never get it, even on the same node.
 - **Sharing gives your access to whoever can prompt the agent.** Someone you share an agent with can ask it to
-  push, open pull requests or call the GitHub API, and those requests carry *your* token. Share agents that hold
+  push or call the GitHub API, and those requests carry *your* token. Share agents that hold
   credentials only with people you would trust with that access, or give the agent a narrower token (see below).
 - An [explicit secret](/egress/#secrets) attached to the agent for the same host wins over your account
   credential. Use one to give a single agent a narrower token, for example a fine-grained personal access token
@@ -167,7 +165,6 @@ git worktree add -b fix/login ../../.worktrees/app/fix-login origin/main
 cd ~/.worktrees/app/fix-login
 # … change, test, commit …
 git push                               # push.autoSetupRemote sets the upstream
-gh pr create --fill
 git -C ~/projects/app worktree remove ~/.worktrees/app/fix-login
 ```
 
@@ -194,7 +191,7 @@ is installed and to the permissions you give the app, and they expire.
 1. GitHub: Settings → Developer settings → GitHub Apps → New GitHub App (or the same under an organization).
 2. Homepage URL: your `public_url`. Callback URL: leave it empty. Turn off **Webhook**.
 3. Check **Enable Device Flow**. Leave **Expire user authorization tokens** on.
-4. Repository permissions: *Contents* read and write, *Pull requests* read and write, *Metadata* read, plus
+4. Repository permissions: *Contents* read and write, *Metadata* read, plus
    *Issues*, *Workflows* or *Actions* as your agents need them.
 5. Create the app, note its **Client ID** and generate a **client secret**. The secret lets agenthold refresh the
    expiring tokens and revoke them on disconnect. Without it, users reconnect when a token expires, after about

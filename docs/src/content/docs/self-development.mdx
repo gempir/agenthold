@@ -1,11 +1,10 @@
 ---
 title: "Developing agenthold in agenthold"
-description: "Use an agenthold agent to work on agenthold itself: the toolchain in the base image, GitHub access, one worktree per thread, tests that run without KVM, and pull requests with the GitHub CLI."
+description: "Use an agenthold agent to work on agenthold itself: the toolchain in the base image, GitHub access, one worktree per thread, and tests that run without KVM."
 ---
 
 The base image has everything needed to build and test agenthold without KVM, so an agent can work on agenthold
-itself, or on any Go and Bun project, the same way a developer does on a laptop: clone, branch, test, push and
-open a pull request.
+itself, or on any Go and Bun project, the same way a developer does on a laptop: clone, branch, test and push.
 
 ## What the base image provides
 
@@ -54,13 +53,7 @@ go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.12.2   # on
 make lint
 git commit -am "Fix the login redirect"
 git push              # the first push sets the upstream
-gh pr create --fill
-gh pr checks --watch
-gh pr merge --merge   # after required reviews and checks pass, if the repository allows merge commits
 ```
-
-Remind the agent to pass flags to `gh`: prompts are disabled in sandboxes (`GH_PROMPT_DISABLED=1`), so
-`gh pr create` without `--fill` or `--title` and `--body` fails instead of waiting.
 
 ## What does not run in an agent
 
@@ -72,5 +65,5 @@ Remind the agent to pass flags to `gh`: prompts are disabled in sandboxes (`GH_P
 - **`make dev`.** It runs the server with the Firecracker driver. For UI work, the web tests and the fake-driver
   browser tests in [Development](/development/) run without KVM.
 
-CI on GitHub runs the same `make test-go`, `make lint` and web checks on every pull request, and the demo host
+CI on GitHub runs the same `make test-go`, `make lint` and web checks on every push, and the demo host
 builds and publishes each new non-docs `main` commit after the Go tests pass.

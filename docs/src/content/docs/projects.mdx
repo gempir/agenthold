@@ -68,7 +68,7 @@ When a thread's work is done:
   is not clean or not on its default branch. A conflict aborts that source's merge and names the files. A full
   merge marks the thread's tasks done. Push the main checkout, or ask the agent to, to publish the result.
 - **Push branch** pushes the thread's branch of every repository that has commits on it and a remote, for
-  example to open a pull request.
+  example to publish it.
 - **Close workspace** removes the worktrees and branches and settles the thread. It refuses while there are
   uncommitted changes or commits that are not merged; **Discard** removes them anyway and hands the thread's
   tasks back (open). A thread that gets a new message after that starts a fresh workspace.

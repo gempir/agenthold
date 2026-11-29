@@ -92,14 +92,27 @@ func newClaudeProtoClient(c *harnessConn, proc *tunnel.Process, env map[string]s
 	}
 	p.spawn = func(ctx context.Context, dir string, extraArgs []string) (io.ReadWriteCloser, error) {
 		argv := append(slices.Clone(c.adapter.Command), extraArgs...)
-		pr, err := c.ts.StartHarnessInDir(ctx, argv, dir, env, func(line string) {
+		// The stream lives as long as the process, not as long as the request
+		// (a setup step) that spawned it: on a remote node a stream closes with
+		// the context it was opened with. ctx only bounds the opening.
+		sctx, scancel := context.WithCancel(c.m.ctx)
+		octx, ocancel := context.WithTimeout(ctx, openTimeout)
+		defer ocancel()
+		detach := context.AfterFunc(octx, scancel)
+		pr, err := c.ts.StartHarnessInDir(sctx, argv, dir, env, func(line string) {
 			c.m.lg.Debug("harness stderr", "agent", c.agentID, "line", line)
 			c.stderr(line)
 		})
+		detached := detach()
+		if err == nil && !detached {
+			_ = pr.Close() // opened just as the deadline or the cancel hit
+			err = octx.Err()
+		}
 		if err != nil {
+			scancel()
 			return nil, err
 		}
-		return &procRWC{proc: pr}, nil
+		return &procRWC{proc: pr, stop: scancel}, nil
 	}
 	if proc != nil {
 		p.initProc = p.attachProc(&procRWC{proc: proc}, "")

@@ -75,11 +75,20 @@ func newCodexProtoClient(c *harnessConn, proc *tunnel.Process) *codexProtoClient
 	return newCodexProtoClientRW(c, &procRWC{proc: proc})
 }
 
-type procRWC struct{ proc *tunnel.Process }
+type procRWC struct {
+	proc *tunnel.Process
+	stop context.CancelFunc // ends the context the stream was opened with
+}
 
 func (p *procRWC) Read(b []byte) (int, error)  { return p.proc.Stdout.Read(b) }
 func (p *procRWC) Write(b []byte) (int, error) { return p.proc.Write(b) }
-func (p *procRWC) Close() error                { return p.proc.Close() }
+func (p *procRWC) Close() error {
+	err := p.proc.Close()
+	if p.stop != nil {
+		p.stop()
+	}
+	return err
+}
 
 func newCodexProtoClientRW(c *harnessConn, rw io.ReadWriteCloser) *codexProtoClient {
 	p := &codexProtoClient{

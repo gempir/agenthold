@@ -274,11 +274,12 @@ func TestSlackReconfigureKeepsOneConnection(t *testing.T) {
 	}
 	wg.Wait()
 	expect(t, "configure", admin.do("PUT", "/admin/slack", tokens, nil), 200)
+	// The socket goroutine starts asynchronously; wait for it to settle.
+	waitUntil(t, "one Socket Mode connection after reconfiguring", 10*time.Second, func() bool { return connections() == 1 })
+	time.Sleep(100 * time.Millisecond)
 	if n := connections(); n != 1 {
 		t.Fatalf("%d Socket Mode connections after reconfiguring", n)
 	}
 	expect(t, "delete", admin.do("DELETE", "/admin/slack", nil, nil), 204)
-	if n := connections(); n != 0 {
-		t.Fatalf("%d Socket Mode connections after removal", n)
-	}
+	waitUntil(t, "no Socket Mode connections after removal", 10*time.Second, func() bool { return connections() == 0 })
 }

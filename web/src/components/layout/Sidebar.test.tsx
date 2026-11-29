@@ -106,6 +106,33 @@ function setup(sessions: Session[]) {
   return { calls };
 }
 
+it('shows an unsent new chat in the sidebar and reopens its composer', async () => {
+  const { calls } = setup([session()]);
+  const { router } = renderApp('/new');
+  const threads = await screen.findByRole('list', { name: 'Threads' });
+  const composer = await screen.findByRole('textbox', { name: 'Message' });
+  expect(within(threads).queryByRole('link', { name: /Draft/ })).toBeNull();
+
+  await userEvent.type(composer, '   ');
+  expect(within(threads).queryByRole('link', { name: /Draft/ })).toBeNull();
+  await userEvent.type(composer, 'Finish the write-up');
+  const draft = within(threads).getByRole('link', {
+    name: 'Finish the write-up Draft',
+  });
+  expect(draft).toHaveAttribute('href', '/new?agent=a1');
+  expect(calls.some((call) => call.key.startsWith('POST '))).toBe(false);
+
+  await userEvent.click(
+    within(threads).getByRole('link', { name: /Fix the build/ }),
+  );
+  await waitFor(() => expect(router.state.location.pathname).toBe('/a/a1'));
+  await userEvent.click(draft);
+  const reopened = await screen.findByDisplayValue(/Finish the write-up/);
+  expect(reopened).toHaveValue('   Finish the write-up');
+  await userEvent.clear(reopened);
+  expect(within(threads).queryByRole('link', { name: /Draft/ })).toBeNull();
+});
+
 it('shows active threads as cards and settles one from its hover button', async () => {
   const { calls } = setup([session(), settled(0)]);
   renderApp('/settings/threads');

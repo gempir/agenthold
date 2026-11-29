@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { useNavigate, useSearch } from '@tanstack/react-router';
 import { Bot, ChevronDown, Plus } from 'lucide-react';
 import { meQuery, type PermissionMode, type Session } from '@/api/queries';
 import { AgentStateDot } from '@/components/AgentStateBadge';
@@ -15,7 +16,7 @@ import {
   useGitDraft,
 } from '@/components/agent/GitMeta';
 import { HarnessMeta } from '@/components/agent/HarnessMeta';
-import { agentDraftKey, NEW_DRAFT_KEY } from '@/lib/drafts';
+import { agentDraftKey } from '@/lib/drafts';
 import type { Choice } from '@/lib/models';
 import { DEFAULT_COMPOSER_PLACEHOLDER } from '@/components/chat/Composer';
 import { DraftChat } from '@/components/chat/DraftChat';
@@ -40,7 +41,8 @@ export function NewChatPage() {
   const me = useQuery(meQuery);
   const index = useChatIndex();
   const start = useStartChat();
-  const [picked, setPicked] = useState<string>();
+  const { agent: picked } = useSearch({ from: '/app/new' });
+  const navigate = useNavigate();
   const [gitDraft, setGitDraft] = useGitDraft();
   const [draftHarness, setDraftHarness] = useState('');
   const [draftModel, setDraftModel] = useState<Choice>({
@@ -91,7 +93,7 @@ export function NewChatPage() {
   else
     body = (
       <DraftChat
-        draftKey={chosen ? agentDraftKey(chosen.agent.id) : NEW_DRAFT_KEY}
+        draftKey={agentDraftKey(chosen.agent.id)}
         agentId={chosen.agent.id}
         cwd={gitDraft.cwd || undefined}
         heading={greeting(me.data?.user.name)}
@@ -157,7 +159,11 @@ export function NewChatPage() {
                       key={agent.id}
                       active={agent.id === chosen.agent.id}
                       onClick={() => {
-                        setPicked(agent.id);
+                        void navigate({
+                          to: '/new',
+                          search: { agent: agent.id },
+                          replace: true,
+                        });
                         setDraftModel({ model: '', options: {} });
                         setDraftHarness('');
                         setDraftMultiModels([]);

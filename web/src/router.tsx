@@ -83,6 +83,9 @@ const indexRoute = createRoute({
 const newChatRoute = createRoute({
   getParentRoute: () => appRoute,
   path: '/new',
+  validateSearch: (s: Record<string, unknown>): { agent?: string } => ({
+    agent: str(s.agent),
+  }),
   component: NewChatPage,
 });
 

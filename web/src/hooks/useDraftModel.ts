@@ -49,7 +49,7 @@ export function rememberThreadModel(
 export function useDraftModel(agent: Agent | undefined, enabled = true) {
   // The draft keeps its own choice when browser storage is unavailable.
   const [picked, setPicked] = useState<SavedModel>();
-  const saved = picked && picked.agentId === agent?.id ? picked : readModel();
+  const saved = readModel() ?? picked;
   const harness = saved?.harness;
   const available =
     enabled &&

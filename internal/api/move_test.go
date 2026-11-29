@@ -156,8 +156,10 @@ func TestMoveRunningAgent(t *testing.T) {
 	}
 
 	// Hold the copy to see it in progress, then cancel it.
+	entered := make(chan struct{})
 	release := make(chan struct{})
 	e.driver.OnExport = func(ctx context.Context, _ sandbox.ID) error {
+		close(entered)
 		select {
 		case <-release:
 			return nil
@@ -166,6 +168,7 @@ func TestMoveRunningAgent(t *testing.T) {
 		}
 	}
 	expect(t, "move again", ops.do("POST", "/agents/"+ag.Id+"/move", gen.MoveAgentInput{NodeId: second.id}, nil), 202)
+	<-entered
 	expect(t, "second move meanwhile", ops.do("POST", "/agents/"+ag.Id+"/move", gen.MoveAgentInput{NodeId: second.id}, nil), 409)
 	if got := ops.agent(ag.Id); got.Move == nil || got.State != gen.SandboxStateStopping {
 		t.Fatalf("agent while moving = %+v", got)
@@ -183,6 +186,7 @@ func TestMoveRunningAgent(t *testing.T) {
 		t.Fatal("a cancelled move left a copy on the new node")
 	}
 
+	e.driver.OnExport = nil
 	close(release)
 	expect(t, "move for real", ops.do("POST", "/agents/"+ag.Id+"/move", gen.MoveAgentInput{NodeId: second.id}, nil), 202)
 	if mv := waitMove(t, ops, ag.Id); mv.State != gen.AgentMoveStateDone {

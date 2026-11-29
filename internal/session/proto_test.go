@@ -24,7 +24,7 @@ func TestCodexProtoClientLifecycleAndNativeHandoff(t *testing.T) {
 	var startApproval, startSandbox string
 	var resumeApproval, resumeSandbox string
 	var turnApproval, turnSandboxType string
-	var approvalDecision string
+	approvalDecisions := make(chan string, 1)
 
 	// Mock codex app-server peer.
 	go func() {
@@ -48,7 +48,7 @@ func TestCodexProtoClientLifecycleAndNativeHandoff(t *testing.T) {
 					Decision string `json:"decision"`
 				}
 				if json.Unmarshal(msg.Result, &r) == nil && r.Decision != "" {
-					approvalDecision = r.Decision
+					approvalDecisions <- r.Decision
 				}
 				continue
 			}
@@ -206,8 +206,13 @@ func TestCodexProtoClientLifecycleAndNativeHandoff(t *testing.T) {
 	if err := client.Cancel(ctx, sid); err != nil || !sawInterrupt {
 		t.Fatalf("Cancel: err=%v sawInterrupt=%v", err, sawInterrupt)
 	}
-	if approvalDecision != "acceptForSession" {
-		t.Fatalf("approvalDecision = %q, want acceptForSession", approvalDecision)
+	select {
+	case decision := <-approvalDecisions:
+		if decision != "acceptForSession" {
+			t.Fatalf("approvalDecision = %q, want acceptForSession", decision)
+		}
+	case <-ctx.Done():
+		t.Fatalf("waiting for approval decision: %v", ctx.Err())
 	}
 }
 

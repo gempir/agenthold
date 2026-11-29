@@ -69,6 +69,7 @@ func (c *controller) token(t *testing.T, name string, ttl time.Duration) enrollm
 }
 
 func TestJoinThenReconnectWithPinnedIdentity(t *testing.T) {
+	t.Parallel()
 	c := startController(t)
 	statePath := filepath.Join(t.TempDir(), "node", "state.json")
 	conn, state, err := enrollment.Join(t.Context(), statePath, c.token(t, "", time.Hour), "edge-1")
@@ -112,6 +113,7 @@ func TestJoinThenReconnectWithPinnedIdentity(t *testing.T) {
 }
 
 func TestTokenIsSingleUse(t *testing.T) {
+	t.Parallel()
 	c := startController(t)
 	tok := c.token(t, "named-by-admin", time.Hour)
 	conn, state, err := enrollment.Join(t.Context(), filepath.Join(t.TempDir(), "a.json"), tok, "proposed")
@@ -133,15 +135,16 @@ func TestTokenIsSingleUse(t *testing.T) {
 }
 
 func TestExpiredTokenIsRefused(t *testing.T) {
+	t.Parallel()
 	c := startController(t)
-	tok := c.token(t, "", time.Second)
-	time.Sleep(2100 * time.Millisecond) // expiry has second resolution
+	tok := c.token(t, "", -time.Second)
 	if _, _, err := enrollment.Join(t.Context(), filepath.Join(t.TempDir(), "s.json"), tok, "late"); !errors.Is(err, enrollment.ErrDenied) {
 		t.Fatalf("expired token: %v", err)
 	}
 }
 
 func TestNodePinsControllerCertificate(t *testing.T) {
+	t.Parallel()
 	c := startController(t)
 	tok := c.token(t, "", time.Hour)
 	impostor, err := enrollment.NewIdentity("impostor")
@@ -163,6 +166,7 @@ func TestNodePinsControllerCertificate(t *testing.T) {
 }
 
 func TestUnknownNodeCertificateIsRejected(t *testing.T) {
+	t.Parallel()
 	c := startController(t)
 	statePath := filepath.Join(t.TempDir(), "s.json")
 	conn, state, err := enrollment.Join(t.Context(), statePath, c.token(t, "", time.Hour), "n")
@@ -195,6 +199,7 @@ func TestUnknownNodeCertificateIsRejected(t *testing.T) {
 }
 
 func TestParseTokenRejectsGarbage(t *testing.T) {
+	t.Parallel()
 	for _, s := range []string{"", "ahnode1_", "ahnode1_!!!", "nope_eyJ9", "ahnode1_e30"} {
 		if _, err := enrollment.ParseToken(s); !errors.Is(err, enrollment.ErrInvalidToken) {
 			t.Errorf("ParseToken(%q) = %v", s, err)
@@ -211,6 +216,7 @@ func TestParseTokenRejectsGarbage(t *testing.T) {
 }
 
 func TestIdentityPersists(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "id.pem")
 	a, err := enrollment.LoadOrCreateIdentity(path, "x")
 	if err != nil {

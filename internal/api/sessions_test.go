@@ -112,6 +112,7 @@ func text(evs []gen.SessionEvent) string {
 }
 
 func TestChatEditsFilesAndResumesFromCursor(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	alice := e.login("alice", "Alice", "a@example.com")
 	ag := e.fakeAgent(alice, "")
@@ -188,6 +189,7 @@ func TestChatEditsFilesAndResumesFromCursor(t *testing.T) {
 }
 
 func TestAskPolicyAndAccess(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	alice := e.login("alice", "Alice", "a@example.com")
 	bob := e.login("bob", "Bob", "b@example.com")
@@ -216,6 +218,7 @@ func TestAskPolicyAndAccess(t *testing.T) {
 }
 
 func TestSessionSurvivesSleep(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	alice := e.login("alice", "Alice", "a@example.com")
 	ag := e.fakeAgent(alice, "")
@@ -249,6 +252,7 @@ func TestSessionSurvivesSleep(t *testing.T) {
 }
 
 func TestHarnessLoginThroughTerminal(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	alice := e.login("alice", "Alice", "a@example.com")
 	ag := e.fakeAgent(alice, "")
@@ -320,6 +324,7 @@ func TestHarnessLoginThroughTerminal(t *testing.T) {
 }
 
 func TestHarnessList(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	alice := e.login("alice", "Alice", "a@example.com")
 	var hs []gen.HarnessType
@@ -337,6 +342,7 @@ func TestHarnessList(t *testing.T) {
 }
 
 func TestPromptWithImages(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	alice := e.login("alice", "Alice", "a@example.com")
 	ag := e.fakeAgent(alice, "")

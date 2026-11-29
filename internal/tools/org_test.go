@@ -34,6 +34,7 @@ func (f *fakeExecutorSyncer) ImportCatalogApp(_ context.Context, _, entry, name 
 }
 
 func TestOrgToolsDeliverySyncAndSecretInjection(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	st, err := store.Open(ctx, ":memory:")
 	if err != nil {

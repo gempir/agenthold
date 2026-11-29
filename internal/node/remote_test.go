@@ -63,6 +63,7 @@ func remoteFixture(t *testing.T) (*Remote, *wireTestBackend, <-chan error) {
 }
 
 func TestRemoteLifecycleAndProxySnapshot(t *testing.T) {
+	t.Parallel()
 	r, b, _ := remoteFixture(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
@@ -121,6 +122,7 @@ func TestRemoteLifecycleAndProxySnapshot(t *testing.T) {
 }
 
 func TestRemoteStreamAndBackendCancellation(t *testing.T) {
+	t.Parallel()
 	r, b, _ := remoteFixture(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
@@ -167,6 +169,7 @@ func TestRemoteStreamAndBackendCancellation(t *testing.T) {
 }
 
 func TestRemoteGuestOriginatedStreams(t *testing.T) {
+	t.Parallel()
 	r, b, _ := remoteFixture(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
@@ -216,6 +219,7 @@ func TestRemoteGuestOriginatedStreams(t *testing.T) {
 }
 
 func TestNodeWireRejectsOversizedMessage(t *testing.T) {
+	t.Parallel()
 	var header [4]byte
 	binary.BigEndian.PutUint32(header[:], nodeWireLimit+1)
 	var req wireRequest

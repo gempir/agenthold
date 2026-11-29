@@ -87,10 +87,8 @@ func homeFile(t *testing.T, d *fake.Driver, agentID, name string) (string, bool)
 // An admin moves a user's sleeping machine to another node: its home goes
 // along, the old copy is removed, and it stays asleep there.
 func TestAdminMovesSleepingAgent(t *testing.T) {
-	e := newEnvWith(t, func(c *config.Config) { c.Auth.Admins = []string{"ops@example.com"} })
-	if e.edge == nil {
-		t.Skip("needs AGENTHOLD_TEST_NODE=remote")
-	}
+	t.Parallel()
+	e := newRemoteEnvWith(t, func(c *config.Config) { c.Auth.Admins = []string{"ops@example.com"} })
 	ops := e.login("ops", "Ops", "ops@example.com")
 	bob := e.login("bob", "Bob", "bob@example.com")
 	var ag gen.Agent
@@ -137,10 +135,8 @@ func TestAdminMovesSleepingAgent(t *testing.T) {
 // A running machine is stopped for the move and started on its new node; a
 // failed move leaves it running where it was.
 func TestMoveRunningAgent(t *testing.T) {
-	e := newEnvWith(t, func(c *config.Config) { c.Auth.Admins = []string{"ops@example.com"} })
-	if e.edge == nil {
-		t.Skip("needs AGENTHOLD_TEST_NODE=remote")
-	}
+	t.Parallel()
+	e := newRemoteEnvWith(t, func(c *config.Config) { c.Auth.Admins = []string{"ops@example.com"} })
 	ops := e.login("ops", "Ops", "ops@example.com")
 	var ag gen.Agent
 	expect(t, "create", ops.do("POST", "/agents", gen.AgentInput{Name: "runner", Harness: ptr("fake")}, &ag), 201)

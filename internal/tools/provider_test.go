@@ -11,6 +11,7 @@ import (
 )
 
 func TestProviderInjectsExecutorMCPServer(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	st, err := store.Open(ctx, ":memory:")
 	if err != nil {

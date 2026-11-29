@@ -68,6 +68,7 @@ func setup(t *testing.T) *fixture {
 }
 
 func TestConfig(t *testing.T) {
+	t.Parallel()
 	f := setup(t)
 	ctx := t.Context()
 	s, err := f.svc.GetSettings(ctx, f.user)
@@ -118,6 +119,7 @@ func TestConfig(t *testing.T) {
 }
 
 func TestBootFilesEmptyAndEscaped(t *testing.T) {
+	t.Parallel()
 	f := setup(t)
 	ctx := t.Context()
 	if err := f.st.CreateAgent(ctx, db.CreateAgentParams{ID: "agt_2", OwnerID: "usr_2", Name: "b", Image: "x", Harness: "fake", Cpus: 1, MemoryMb: 1024, CreatedAt: 1, UpdatedAt: 1}); err != nil {
@@ -172,6 +174,7 @@ func TestBootFilesEmptyAndEscaped(t *testing.T) {
 }
 
 func TestNormalizeHost(t *testing.T) {
+	t.Parallel()
 	for _, c := range [][2]string{
 		{"github.com", "github.com"},
 		{"GitLab.com", "gitlab.com"},
@@ -195,6 +198,7 @@ func TestNormalizeHost(t *testing.T) {
 }
 
 func TestCredentials(t *testing.T) {
+	t.Parallel()
 	f := setup(t)
 	ctx := t.Context()
 	gh, err := f.svc.UpsertCredential(ctx, "usr_1", "https://GitHub.com", "", " ghp_one ", "work")
@@ -284,6 +288,7 @@ func basic(user, token string) string {
 }
 
 func TestEgress(t *testing.T) {
+	t.Parallel()
 	f := setup(t)
 	ctx := t.Context()
 	for _, c := range [][3]string{{"github.com", "", "ghp"}, {"gitlab.com", "", "glpat"}, {"git.example.com", "me", "tok"}} {
@@ -350,6 +355,7 @@ func TestEgress(t *testing.T) {
 // Secrets attached to the agent win over account git credentials for the
 // same host.
 func TestDirectoryPrecedence(t *testing.T) {
+	t.Parallel()
 	f := setup(t)
 	ctx := t.Context()
 	if _, err := f.svc.UpsertCredential(ctx, "usr_1", "github.com", "", "ghp_account", ""); err != nil {
@@ -391,6 +397,7 @@ func TestDirectoryPrecedence(t *testing.T) {
 // The GitHub CLI's token marker: with no credential for api.github.com the
 // proxy answers gh itself (how to connect GitHub); with one it injects it.
 func TestDirectoryGitHubCLIMarker(t *testing.T) {
+	t.Parallel()
 	f := setup(t)
 	ctx := t.Context()
 	dir := &egress.Directory{Store: f.st, Box: f.box, Git: f.svc}

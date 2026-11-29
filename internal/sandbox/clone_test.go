@@ -57,6 +57,7 @@ func (f *fixture) starts(id string) int {
 }
 
 func TestCloneOfRunningSourceStopsAndRestartsIt(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	f.createAgent("ag_src", "img")
 	must(t, os.WriteFile(filepath.Join(f.home("ag_src"), "notes.txt"), []byte("hello"), 0o600))
@@ -85,6 +86,7 @@ func TestCloneOfRunningSourceStopsAndRestartsIt(t *testing.T) {
 }
 
 func TestCloneOfSleepingSourceLeavesItAsleep(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	f.createAgent("ag_src", "img")
 	must(t, f.m.Stop(t.Context(), "ag_src"))
@@ -98,6 +100,7 @@ func TestCloneOfSleepingSourceLeavesItAsleep(t *testing.T) {
 }
 
 func TestCloneNeedsARestingSource(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	f.createAgent("ag_src", "img")
 	start, err := f.provisionClone("ag_src", "ag_one")
@@ -131,6 +134,7 @@ func TestCloneNeedsARestingSource(t *testing.T) {
 }
 
 func TestFailedCloneGivesTheSourceBack(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	f.createAgent("ag_src", "img")
 	f.driver.FailNext("clone", errors.New("disk full"))
@@ -158,6 +162,7 @@ func TestFailedCloneGivesTheSourceBack(t *testing.T) {
 }
 
 func TestTemplateCannotStart(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	f.createAgent("ag_tpl", "img")
 	must(t, f.m.Stop(t.Context(), "ag_tpl"))
@@ -191,6 +196,7 @@ func (f *fixture) restart() *sandbox.Manager {
 // A crash before the copy began: the destination has no disks, the source is
 // held and still running. Reconcile runs the clone and boots the source again.
 func TestReconcileResumesACloneThatNeverStarted(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	f.createAgent("ag_src", "img")
 	must(t, os.WriteFile(filepath.Join(f.home("ag_src"), "notes.txt"), []byte("hello"), 0o600))
@@ -218,6 +224,7 @@ func TestReconcileResumesACloneThatNeverStarted(t *testing.T) {
 
 // A crash after the disks were copied and recorded, before the source came back.
 func TestReconcileFinishesACloneThatCopiedEverything(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	ctx := t.Context()
 	f.createAgent("ag_src", "img")
@@ -241,6 +248,7 @@ func TestReconcileFinishesACloneThatCopiedEverything(t *testing.T) {
 
 // A source that was asleep stays asleep through the same crash.
 func TestReconcileDoesNotWakeASourceThatWasAsleep(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	f.createAgent("ag_src", "img")
 	must(t, f.m.Stop(t.Context(), "ag_src"))
@@ -254,6 +262,7 @@ func TestReconcileDoesNotWakeASourceThatWasAsleep(t *testing.T) {
 
 // If the source disappeared meanwhile the clone ends in error, with a reason.
 func TestReconcileCloneWhoseSourceIsGone(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	f.createAgent("ag_src", "img")
 	_, err := f.provisionClone("ag_src", "ag_dst")
@@ -269,6 +278,7 @@ func TestReconcileCloneWhoseSourceIsGone(t *testing.T) {
 // Two reconciles at once (an edge node connecting twice) must run one clone:
 // the second job would stop a source the first already booted again.
 func TestConcurrentReconcilesRunOneClone(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	ctx := t.Context()
 	f.createAgent("ag_src", "img")
@@ -312,6 +322,7 @@ func TestConcurrentReconcilesRunOneClone(t *testing.T) {
 // The resume intent belongs to one clone. If the clone is gone and the source
 // found running, a later interrupted stop by the user must not boot it again.
 func TestResumeDoesNotOutliveItsClone(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	ctx := t.Context()
 	f.createAgent("ag_src", "img")
@@ -338,6 +349,7 @@ func TestResumeDoesNotOutliveItsClone(t *testing.T) {
 
 // A clone deleted before its job ran releases the source it was holding.
 func TestDeletedCloneReleasesItsSource(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	ctx := t.Context()
 	f.createAgent("ag_src", "img")
@@ -355,6 +367,7 @@ func TestDeletedCloneReleasesItsSource(t *testing.T) {
 // Shutdown cancels a copy in flight; the next start resumes it (the tested
 // path for an interrupted clone) instead of Close waiting for the copy.
 func TestCloseCancelsAnInFlightCopy(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	f.createAgent("ag_src", "img")
 	entered := make(chan struct{})
@@ -389,6 +402,7 @@ func TestCloseCancelsAnInFlightCopy(t *testing.T) {
 
 // A turn that began after the API's check is not killed by the clone.
 func TestCloneDoesNotStopAMachineThatIsWorking(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	f.createAgent("ag_src", "img")
 	f.m.SetBusy(func(id string) bool { return id == "ag_src" })
@@ -402,6 +416,7 @@ func TestCloneDoesNotStopAMachineThatIsWorking(t *testing.T) {
 
 // The clone's overlay is the source's, so is what it was built from.
 func TestCloneKeepsTheSourcesAppliedSpec(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	ctx := t.Context()
 	f.createAgent("ag_src", "img")
@@ -415,6 +430,7 @@ func TestCloneKeepsTheSourcesAppliedSpec(t *testing.T) {
 }
 
 func TestCloneableChecks(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	ctx := t.Context()
 	f.createAgent("ag_src", "img")
@@ -438,6 +454,7 @@ func TestCloneableChecks(t *testing.T) {
 // A pre-G1 edge node sends Status as JSON with Go field names; its BaseStale
 // must survive the trip. TODO(G1+1): remove with Status.BaseStale.
 func TestStatusFromPreG1Node(t *testing.T) {
+	t.Parallel()
 	var st sandbox.Status
 	if err := json.Unmarshal([]byte(`{"State":"running","GatewayIP":"10.0.0.1","BaseStale":true}`), &st); err != nil || !st.BaseStale {
 		t.Fatalf("status %+v %v", st, err)

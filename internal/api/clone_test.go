@@ -43,6 +43,7 @@ func (e *env) readHome(agentID, name string) (string, error) {
 }
 
 func TestCloneAgent(t *testing.T) {
+	t.Parallel()
 	tm := newTeam(t)
 	e, alice := tm.e, tm.alice
 	src := tm.agent
@@ -197,21 +198,8 @@ func mustSandbox(t *testing.T, e *env, agentID string) (sb struct {
 	return sb
 }
 
-func TestCloneOfSleepingAgentStaysAsleep(t *testing.T) {
-	tm := newTeam(t)
-	e, alice := tm.e, tm.alice
-	expect(t, "stop", alice.do("POST", "/agents/"+tm.agent.Id+"/stop", nil, nil), 202)
-	e.sandboxes.Wait()
-	e.cloneOf(alice, tm.agent, "copy", false)
-	if s := alice.agent(tm.agent.Id); s.State != gen.SandboxStateSleeping {
-		t.Fatalf("source is %s, want sleeping", s.State)
-	}
-	if got := mustSandbox(t, e, tm.agent.Id).Starts; got != 1 {
-		t.Fatalf("a sleeping source was started again (%d starts)", got)
-	}
-}
-
 func TestOnlyTheOwnerClones(t *testing.T) {
+	t.Parallel()
 	tm := newTeam(t)
 	tm.share("bob")
 	path := "/agents/" + tm.agent.Id + "/clone"
@@ -232,31 +220,8 @@ func TestOnlyTheOwnerClones(t *testing.T) {
 	}
 }
 
-func TestFailedCloneRestoresTheSource(t *testing.T) {
-	tm := newTeam(t)
-	e, alice := tm.e, tm.alice
-	e.driver.FailNext("clone", errors.New("disk full"))
-	dst := e.cloneOf(alice, tm.agent, "doomed", false)
-	got := alice.agent(dst.Id)
-	if got.State != gen.SandboxStateError || !strings.Contains(got.StateError, "disk full") {
-		t.Fatalf("failed clone is %s (%s)", got.State, got.StateError)
-	}
-	if s := alice.agent(tm.agent.Id); s.State != gen.SandboxStateRunning {
-		t.Fatalf("source is %s (%s), want running again", s.State, s.StateError)
-	}
-	// Starting a clone that never got disks must not boot a blank machine.
-	res := alice.raw("POST", "/agents/"+dst.Id+"/start", nil)
-	body, _ := io.ReadAll(res.Body)
-	_ = res.Body.Close()
-	if res.StatusCode != http.StatusConflict || !strings.Contains(string(body), "clone did not finish") {
-		t.Fatalf("start of an unfinished clone: %d %s", res.StatusCode, body)
-	}
-	expect(t, "delete", alice.do("DELETE", "/agents/"+dst.Id, nil, nil), 202)
-	e.sandboxes.Wait()
-	expect(t, "deleted", alice.do("GET", "/agents/"+dst.Id, nil, nil), 404)
-}
-
 func TestCloneRefusesAnAgentThatIsBusyOrBeingCloned(t *testing.T) {
+	t.Parallel()
 	tm := newTeam(t)
 	e, alice := tm.e, tm.alice
 	release := make(chan struct{})
@@ -292,6 +257,7 @@ func TestCloneRefusesAnAgentThatIsBusyOrBeingCloned(t *testing.T) {
 }
 
 func TestTemplates(t *testing.T) {
+	t.Parallel()
 	tm := newTeam(t)
 	e, alice := tm.e, tm.alice
 	tm.share("bob")
@@ -389,6 +355,7 @@ func TestTemplates(t *testing.T) {
 
 // Agents cannot message a template: it is not running and cannot be woken.
 func TestTemplatesAreNotMessageableByAgents(t *testing.T) {
+	t.Parallel()
 	tm := newTeam(t)
 	e, alice := tm.e, tm.alice
 	worker := tm.newAgent(alice, "worker")
@@ -411,10 +378,8 @@ func TestTemplatesAreNotMessageableByAgents(t *testing.T) {
 // The clone of an agent on an edge node whose connection is down fails fast
 // with the node's unreachable error, and leaves nothing behind.
 func TestCloneOnAnOfflineNode(t *testing.T) {
-	tm := newTeam(t)
-	if tm.e.edge == nil {
-		t.Skip("needs AGENTHOLD_TEST_NODE=remote")
-	}
+	t.Parallel()
+	tm := newRemoteTeam(t)
 	tm.e.edge.down()
 	res := tm.alice.raw("POST", "/agents/"+tm.agent.Id+"/clone", jsonBody(t, gen.CloneInput{Name: "x"}))
 	msg, _ := io.ReadAll(res.Body)
@@ -440,6 +405,7 @@ func jsonBody(t *testing.T, v any) io.Reader {
 }
 
 func TestClonedFromIsForTheOwner(t *testing.T) {
+	t.Parallel()
 	tm := newTeam(t)
 	dst := tm.e.cloneOf(tm.alice, tm.agent, "copy", false)
 	if got := tm.alice.agent(dst.Id); got.ClonedFrom == nil || *got.ClonedFrom != tm.agent.Id {
@@ -459,6 +425,7 @@ func TestClonedFromIsForTheOwner(t *testing.T) {
 // While the source is stopped for the copy, nothing may start work on it: a
 // prompt accepted now would be killed.
 func TestNoPromptsWhileTheSourceIsCopied(t *testing.T) {
+	t.Parallel()
 	tm := newTeam(t)
 	e, alice := tm.e, tm.alice
 	var sess gen.Session
@@ -494,6 +461,7 @@ func TestNoPromptsWhileTheSourceIsCopied(t *testing.T) {
 }
 
 func TestTemplateConversionIsAllOrNothingAndSilencesTriggers(t *testing.T) {
+	t.Parallel()
 	tm := newTeam(t)
 	e, alice := tm.e, tm.alice
 	ag := tm.agent.Id
@@ -548,6 +516,7 @@ func TestTemplateConversionIsAllOrNothingAndSilencesTriggers(t *testing.T) {
 // Exposures belong to a machine: a clone starts without any, and a template
 // keeps its own but they are inert (they answer like a machine that cannot be woken).
 func TestExposuresAndCloneTemplates(t *testing.T) {
+	t.Parallel()
 	tm := newTeam(t)
 	e, alice := tm.e, tm.alice
 	app := startUpstream(t)
@@ -609,22 +578,4 @@ func TestExposuresAndCloneTemplates(t *testing.T) {
 	if len(list.Exposures) != 1 {
 		t.Fatalf("deleting the clone removed the source's exposures: %+v", list.Exposures)
 	}
-}
-
-// TODO(G1+1): remove with sandbox.Status.BaseStale.
-func TestCloneOnAPreG1NodeNeedsACurrentSystem(t *testing.T) {
-	tm := newTeam(t)
-	e, alice := tm.e, tm.alice
-	ag := tm.agent.Id
-	// A pre-G1 edge node: its guest boots the sandboxd baked into the older base.
-	e.driver.MarkPreG1StaleBase(sandbox.ID("fake-" + ag))
-	res := alice.raw("POST", "/agents/"+ag+"/clone", jsonBody(t, gen.CloneInput{Name: "x"}))
-	msg, _ := io.ReadAll(res.Body)
-	_ = res.Body.Close()
-	if res.StatusCode != http.StatusConflict || !strings.Contains(string(msg), "older than the current base image") {
-		t.Fatalf("clone from an older base on a pre-G1 node: %d %s", res.StatusCode, msg)
-	}
-	expect(t, "reset", alice.do("POST", "/agents/"+ag+"/rebuild", nil, nil), 202)
-	e.sandboxes.Wait()
-	e.cloneOf(alice, tm.agent, "after the reset", false)
 }

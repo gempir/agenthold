@@ -11,6 +11,7 @@ import (
 )
 
 func TestSubthreadsShareWorktreeAndEmitEvents(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	alice := e.login("alice", "Alice", "a@example.com")
 	ag := e.fakeAgent(alice, "")
@@ -125,6 +126,7 @@ func TestSubthreadsShareWorktreeAndEmitEvents(t *testing.T) {
 }
 
 func TestCrossHarnessSubthreadAndEgressLogins(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	alice := e.login("alice", "Alice", "a@example.com")
 	expect(t, "claude login", alice.connect("claude-code", "oauth-token", "sk-ant-oat01-real-claude-token-abcd"), 200)
@@ -174,6 +176,7 @@ func TestCrossHarnessSubthreadAndEgressLogins(t *testing.T) {
 }
 
 func TestAgentHarnessesInstallAndConcurrentThreads(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	alice := e.login("alice", "Alice", "a@example.com")
 	bob := e.login("bob", "Bob", "b@example.com")

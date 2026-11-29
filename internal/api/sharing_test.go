@@ -23,7 +23,17 @@ type team struct {
 }
 
 func newTeam(t *testing.T) *team {
-	e := newEnv(t)
+	t.Helper()
+	return newTeamOn(t, newEnv(t))
+}
+
+func newRemoteTeam(t *testing.T) *team {
+	t.Helper()
+	return newTeamOn(t, newRemoteEnv(t))
+}
+
+func newTeamOn(t *testing.T, e *env) *team {
+	t.Helper()
 	tm := &team{e: e, ids: map[string]string{}, emails: map[string]string{}}
 	tm.alice = e.login("alice", "Alice", "a@example.com")
 	tm.bob = e.login("bob", "Bob", "b@example.com")
@@ -53,6 +63,7 @@ func (tm *team) unshare(who string) {
 // TestAccessMatrix checks the agent endpoints for the owner, a shared user
 // and a stranger, server-side.
 func TestAccessMatrix(t *testing.T) {
+	t.Parallel()
 	tm := newTeam(t)
 	tm.share("bob")
 	ag := tm.agent.Id
@@ -154,6 +165,7 @@ func TestAccessMatrix(t *testing.T) {
 }
 
 func TestShareByEmail(t *testing.T) {
+	t.Parallel()
 	tm := newTeam(t)
 	e, ag := tm.e, tm.agent.Id
 	path := "/agents/" + ag + "/shares"
@@ -229,6 +241,7 @@ func TestShareByEmail(t *testing.T) {
 }
 
 func TestSharedUserWatchesLiveSession(t *testing.T) {
+	t.Parallel()
 	tm := newTeam(t)
 	tm.share("bob")
 	tm.share("carol")

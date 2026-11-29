@@ -8,6 +8,7 @@ import (
 )
 
 func TestWorkflowsRunsAndStepsPersistence(t *testing.T) {
+	t.Parallel()
 	s, err := Open(t.Context(), ":memory:")
 	if err != nil {
 		t.Fatal(err)

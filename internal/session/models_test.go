@@ -38,6 +38,7 @@ func (e *env) catalog() Catalog {
 }
 
 func TestModelCatalogCaptured(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	if _, ok, _ := e.m.Catalog(context.Background(), agentID); ok {
 		t.Fatal("catalog before the harness ever ran")
@@ -60,6 +61,7 @@ func TestModelCatalogCaptured(t *testing.T) {
 }
 
 func TestAgentDefaultApplied(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.setAgentChoice(Choice{Model: "deep-1", Options: map[string]string{"effort": "max"}})
 	if r := e.ok("model"); r.text != "model=deep-1 effort=max fast=off" || len(r.notices) != 0 {
@@ -72,6 +74,7 @@ func TestAgentDefaultApplied(t *testing.T) {
 }
 
 func TestSessionChoiceSwitchesMidSession(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.ok("hello")
 	e.setSessionChoice(Choice{Model: "swift-1", Options: map[string]string{"effort": "high", "fast": "on"}})
@@ -93,6 +96,7 @@ func TestSessionChoiceSwitchesMidSession(t *testing.T) {
 }
 
 func TestChoiceSurvivesHarnessRestart(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.setSessionChoice(Choice{Model: "deep-1", Options: map[string]string{"effort": "low"}})
 	e.ok("hello")
@@ -103,6 +107,7 @@ func TestChoiceSurvivesHarnessRestart(t *testing.T) {
 }
 
 func TestModelSwitchRefused(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.setSessionChoice(Choice{Model: "broken-1"})
 	r := e.ok("model")
@@ -119,6 +124,7 @@ func TestModelSwitchRefused(t *testing.T) {
 }
 
 func TestUnknownModelAndOption(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	// An old free-text setting the harness does not list, and an effort the
 	// model does not have: the turn runs on what the harness has.
@@ -135,6 +141,7 @@ func TestUnknownModelAndOption(t *testing.T) {
 }
 
 func TestHarnessWithoutConfigOptions(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.script("no-config")
 	// The agent default reaches the harness through its environment.
@@ -163,6 +170,7 @@ func TestHarnessWithoutConfigOptions(t *testing.T) {
 }
 
 func TestChoiceNeverSetsMode(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	// A prompt-only user must not switch the harness's permission mode
 	// through a model choice: only effort and toggles are ever set.
@@ -176,6 +184,7 @@ func TestChoiceNeverSetsMode(t *testing.T) {
 }
 
 func TestClearingRevertsToHarnessDefaults(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.setSessionChoice(Choice{Model: "swift-1", Options: map[string]string{"effort": "low", "fast": "on"}})
 	if r := e.ok("model"); r.text != "model=swift-1 effort=low fast=on" {
@@ -224,6 +233,7 @@ func TestSetHangsKeepsTheTurn(t *testing.T) {
 }
 
 func TestCatalogBounded(t *testing.T) {
+	t.Parallel()
 	long := strings.Repeat("x", 300)
 	vals := acp.SessionConfigSelectOptionsUngrouped{}
 	for i := range 600 {
@@ -244,6 +254,7 @@ func TestCatalogBounded(t *testing.T) {
 }
 
 func TestModelProbeDescribesEveryModel(t *testing.T) {
+	setTimeout(t, &probeIdle, 100*time.Millisecond)
 	e := newEnv(t)
 	e.m.SetModelProbe(true)
 	e.ok("hello") // the harness has only described swift-1 (the current model)
@@ -281,6 +292,7 @@ func TestModelProbeDescribesEveryModel(t *testing.T) {
 }
 
 func TestModelProbeOffByDefault(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.ok("hello")
 	if err := e.m.ProbeModels(context.Background(), agentID); err != nil {
@@ -292,6 +304,7 @@ func TestModelProbeOffByDefault(t *testing.T) {
 }
 
 func TestModelProbeYieldsToTurns(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.ok("hello")
 	sub := e.startAndWait("slow 20")
@@ -309,6 +322,7 @@ func TestModelProbeYieldsToTurns(t *testing.T) {
 }
 
 func TestEffortInModelIdsIsSplit(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.script("effort-in-model")
 	e.ok("hello")
@@ -356,6 +370,7 @@ func TestEffortInModelIdsIsSplit(t *testing.T) {
 }
 
 func TestSplitVariantsNeedsTwoLevels(t *testing.T) {
+	t.Parallel()
 	mo := ConfigOption{ID: "model", Kind: KindModel, Type: "select", Current: "a/high", Values: []ConfigValue{
 		{Value: "a/high", Name: "A"}, {Value: "b/low", Name: "B"}, {Value: "b/medium", Name: "B"},
 	}}
@@ -393,6 +408,7 @@ func waitFor(t *testing.T, what string, cond func() bool) {
 }
 
 func TestUnchosenTogglesGoOffByName(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	// Claude Code lists fast mode as on, off, and every model has it here.
 	e.script("fast-on-first", "fast-everywhere")
@@ -423,6 +439,7 @@ func TestUnchosenTogglesGoOffByName(t *testing.T) {
 }
 
 func TestUltracodeIsNeverExposedOrSet(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.script("ultracode")
 	e.ok("hello")
@@ -449,6 +466,7 @@ func TestUltracodeIsNeverExposedOrSet(t *testing.T) {
 }
 
 func TestToggleKinds(t *testing.T) {
+	t.Parallel()
 	onOff := []ConfigValue{{Value: "on"}, {Value: "off"}}
 	for _, tc := range []struct {
 		o    ConfigOption
@@ -475,6 +493,7 @@ func TestToggleKinds(t *testing.T) {
 }
 
 func TestEffortWithAgentDefaultModelOnVariantHarness(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.script("effort-in-model")
 	// The effort of the default model (no model chosen) is not dropped.
@@ -492,6 +511,7 @@ func TestEffortWithAgentDefaultModelOnVariantHarness(t *testing.T) {
 }
 
 func TestProbeRemembersEveryModelItTried(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.ok("hello")
 	sessions := func() int {
@@ -535,6 +555,7 @@ func TestProbeRemembersEveryModelItTried(t *testing.T) {
 }
 
 func TestProbeOnlyForAdaptersThatAllowIt(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.ok("hello")
 	e.m.mu.Lock()
@@ -553,6 +574,7 @@ func TestProbeOnlyForAdaptersThatAllowIt(t *testing.T) {
 }
 
 func TestProbeDoesNotReplaceTheReportedState(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.ok("hello") // the session is on swift-1
 	if err := e.m.ProbeModels(context.Background(), agentID); err != nil {
@@ -580,6 +602,7 @@ func TestProbeDoesNotReplaceTheReportedState(t *testing.T) {
 }
 
 func TestRefusal(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		err  error
 		want string

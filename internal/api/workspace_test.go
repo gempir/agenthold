@@ -15,6 +15,7 @@ import (
 )
 
 func TestGitDiffCommitsAndCommit(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	alice := e.login("alice", "Alice", "a@example.com")
 	bob := e.login("bob", "Bob", "b@example.com")
@@ -97,6 +98,7 @@ func TestGitDiffCommitsAndCommit(t *testing.T) {
 }
 
 func TestFileViewerEditorAndSearch(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	alice := e.login("alice", "Alice", "a@example.com")
 	bob := e.login("bob", "Bob", "b@example.com")
@@ -168,6 +170,7 @@ const scriptsJSON = `{
 }`
 
 func TestProjectScripts(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	alice := e.login("alice", "Alice", "a@example.com")
 	ag := e.fakeAgent(alice, "")
@@ -270,6 +273,7 @@ func TestProjectScripts(t *testing.T) {
 }
 
 func TestProjectThreadRunsWorktreeScripts(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	alice := e.login("alice", "Alice", "a@example.com")
 	ag := e.fakeAgent(alice, "")
@@ -297,6 +301,7 @@ func TestProjectThreadRunsWorktreeScripts(t *testing.T) {
 }
 
 func TestSubthreadWorktreeIsolation(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	alice := e.login("alice", "Alice", "a@example.com")
 	ag := e.fakeAgent(alice, "")

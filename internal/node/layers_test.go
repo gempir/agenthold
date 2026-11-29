@@ -42,6 +42,7 @@ func makeTestLayer(t *testing.T, ref string, raw []byte) (LayerArtifact, []byte)
 }
 
 func TestLayerStoreSaveInstallResolve(t *testing.T) {
+	t.Parallel()
 	ctrl := NewLayerStore(t.TempDir())
 	edge := NewLayerStore(t.TempDir())
 
@@ -88,6 +89,7 @@ func TestLayerStoreSaveInstallResolve(t *testing.T) {
 }
 
 func TestBuildScripts(t *testing.T) {
+	t.Parallel()
 	runSh, setupSh, envDropIn := BuildScripts(
 		[]string{"ripgrep", "python3-venv"},
 		"echo hello-build",
@@ -109,6 +111,7 @@ func TestBuildScripts(t *testing.T) {
 }
 
 func TestRemoteLayerTransport(t *testing.T) {
+	t.Parallel()
 	r, b, _ := remoteFixture(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()

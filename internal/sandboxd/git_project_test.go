@@ -11,6 +11,7 @@ import (
 )
 
 func TestGitInit(t *testing.T) {
+	t.Parallel()
 	requireGit(t)
 	s, home := setup(t)
 
@@ -57,6 +58,7 @@ func TestGitInit(t *testing.T) {
 }
 
 func TestGitChangesMergeAndBranchDelete(t *testing.T) {
+	t.Parallel()
 	requireGit(t)
 	s, home := setup(t)
 	origin := newOrigin(t)

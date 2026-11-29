@@ -12,6 +12,7 @@ import (
 )
 
 func TestGetSessionVisualEndpoint(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	alice := e.login("alice", "Alice", "a@example.com")
 	bob := e.login("bob", "Bob", "b@example.com")

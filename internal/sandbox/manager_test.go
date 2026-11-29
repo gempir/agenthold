@@ -83,6 +83,7 @@ func (f *fixture) expectPhase(id string, want sandbox.Phase) {
 }
 
 func TestLifecycleKeepsHome(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	ctx := t.Context()
 	f.createAgent("ag_1", "debian:12")
@@ -140,6 +141,7 @@ func TestLifecycleKeepsHome(t *testing.T) {
 }
 
 func TestCreateFailureCanBeRetried(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	f.driver.FailNext("create", errors.New("image not found"))
 	f.createAgent("ag_1", "nope")
@@ -152,6 +154,7 @@ func TestCreateFailureCanBeRetried(t *testing.T) {
 }
 
 func TestStartFailureThenRetry(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	f.createAgent("ag_1", "img")
 	must(t, f.m.Stop(t.Context(), "ag_1"))
@@ -164,6 +167,7 @@ func TestStartFailureThenRetry(t *testing.T) {
 }
 
 func TestReconcileAfterRestart(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	ctx := t.Context()
 	f.createAgent("ag_run", "img")
@@ -196,6 +200,7 @@ func TestReconcileAfterRestart(t *testing.T) {
 }
 
 func TestConcurrentStartsOnlyOneWins(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	f.createAgent("ag_1", "img")
 	must(t, f.m.Stop(t.Context(), "ag_1"))

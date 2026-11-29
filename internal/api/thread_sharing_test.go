@@ -25,6 +25,7 @@ import (
 )
 
 func TestThreadLevelSharingAuthzAndDiscovery(t *testing.T) {
+	t.Parallel()
 	tm := newTeam(t)
 	ag := tm.agent.Id
 
@@ -121,6 +122,7 @@ func TestThreadLevelSharingAuthzAndDiscovery(t *testing.T) {
 }
 
 func TestGuestLinksApprovalQueueAndRevocation(t *testing.T) {
+	t.Parallel()
 	tm := newTeam(t)
 	ag := tm.agent.Id
 	var sess gen.Session
@@ -241,6 +243,7 @@ func TestGuestLinksApprovalQueueAndRevocation(t *testing.T) {
 }
 
 func TestPresenceReviewCommentsAndHandoff(t *testing.T) {
+	t.Parallel()
 	tm := newTeam(t)
 	ag := tm.agent.Id
 	var sess gen.Session
@@ -350,6 +353,7 @@ func TestPresenceReviewCommentsAndHandoff(t *testing.T) {
 }
 
 func TestPerCallerExecutorRouting(t *testing.T) {
+	t.Parallel()
 	tm := newTeam(t)
 	ag := tm.agent.Id
 	var sess gen.Session

@@ -118,6 +118,7 @@ func (f *clusterFixture) agent(id, nodeID string) {
 }
 
 func TestPlacementPicksMostFreeNodeAndAgentsStay(t *testing.T) {
+	t.Parallel()
 	f := newClusterFixture(t, nil)
 	small := f.addEdge("node_small", 1<<30)
 	big := f.addEdge("node_big", 8<<30)
@@ -165,6 +166,7 @@ func TestPlacementPicksMostFreeNodeAndAgentsStay(t *testing.T) {
 }
 
 func TestPlaceOnPinsAgentToTheChosenNode(t *testing.T) {
+	t.Parallel()
 	f := newClusterFixture(t, nil)
 	small := f.addEdge("node_small", 1<<30)
 	big := f.addEdge("node_big", 8<<30)
@@ -202,6 +204,7 @@ func TestPlaceOnPinsAgentToTheChosenNode(t *testing.T) {
 }
 
 func TestPlaceOnRefusesUnusableNodes(t *testing.T) {
+	t.Parallel()
 	f := newClusterFixture(t, nil)
 	small := f.addEdge("node_small", 1<<30)
 	gone := f.addEdge("node_gone", 8<<30)
@@ -229,6 +232,7 @@ func TestPlaceOnRefusesUnusableNodes(t *testing.T) {
 }
 
 func TestNoNodeMeansNoCapacity(t *testing.T) {
+	t.Parallel()
 	f := newClusterFixture(t, nil)
 	if _, err := f.c.Place(t.Context()); !errors.Is(err, sandbox.ErrNoCapacity) {
 		t.Fatalf("place without nodes: %v", err)
@@ -236,6 +240,7 @@ func TestNoNodeMeansNoCapacity(t *testing.T) {
 }
 
 func TestDisconnectedNodeFailsFastAndReconnects(t *testing.T) {
+	t.Parallel()
 	f := newClusterFixture(t, nil)
 	e := f.addEdge("node_e", 1<<30)
 	f.agent("ag", e.id)
@@ -291,6 +296,7 @@ func TestDisconnectedNodeFailsFastAndReconnects(t *testing.T) {
 }
 
 func TestSecretsOnlyReachTheirNode(t *testing.T) {
+	t.Parallel()
 	f := newClusterFixture(t, nil)
 	a := f.addEdge("node_a", 1<<30)
 	b := f.addEdge("node_b", 1<<30)
@@ -321,6 +327,7 @@ func TestSecretsOnlyReachTheirNode(t *testing.T) {
 }
 
 func TestRemoveNode(t *testing.T) {
+	t.Parallel()
 	f := newClusterFixture(t, nil)
 	e := f.addEdge("node_r", 1<<30)
 	f.agent("ag", e.id)
@@ -343,6 +350,7 @@ func TestRemoveNode(t *testing.T) {
 }
 
 func TestLocalNodeRowFollowsConfiguration(t *testing.T) {
+	t.Parallel()
 	st, err := store.Open(t.Context(), ":memory:")
 	if err != nil {
 		t.Fatal(err)
@@ -377,6 +385,7 @@ func TestLocalNodeRowFollowsConfiguration(t *testing.T) {
 // A node that connects and hangs up before it answers the setup call (`agenthold node` does this
 // to ask its controller where it serves downloads from) must not disturb the node it belongs to.
 func TestConnectAndImmediateCloseChangesNothing(t *testing.T) {
+	t.Parallel()
 	f := newClusterFixture(t, nil)
 	f.addEdge("e1", 8<<30)
 	ca, err := egress.LoadOrCreateCA(t.TempDir()) // from now on connections must complete the CA setup call
@@ -415,6 +424,7 @@ func TestConnectAndImmediateCloseChangesNothing(t *testing.T) {
 // What a node reported is kept, so an offline node (and a restarted
 // controller) still shows its version, memory and disk.
 func TestNodeInfoIsPersisted(t *testing.T) {
+	t.Parallel()
 	f := newClusterFixture(t, nil)
 	f.version = "v1.2.3"
 	e := f.addEdge("node_e", 1<<30)

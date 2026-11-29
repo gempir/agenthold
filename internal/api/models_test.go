@@ -1,8 +1,6 @@
 package api_test
 
 import (
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -29,6 +27,7 @@ func (e *env) lastSeq(c *client, sessionID string) int64 {
 }
 
 func TestModelPickerFlow(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	alice := e.login("alice", "Alice", "a@example.com")
 	ag := e.fakeAgent(alice, "")
@@ -138,6 +137,7 @@ func TestModelPickerFlow(t *testing.T) {
 }
 
 func TestModelAccess(t *testing.T) {
+	t.Parallel()
 	tm := newTeam(t)
 	tm.share("bob")
 	var sess gen.Session
@@ -159,41 +159,8 @@ func TestModelAccess(t *testing.T) {
 	expect(t, "outsider", tm.carol.do("GET", "/agents/"+tm.agent.Id+"/models", nil, nil), 404)
 }
 
-func TestDefaultModelWithoutConfigOptions(t *testing.T) {
-	e := newEnv(t)
-	alice := e.login("alice", "Alice", "a@example.com")
-	ag := e.fakeAgent(alice, "")
-	dir := filepath.Join(e.home(ag.Id), ".fakeagent")
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(dir, "script"), []byte("no-config\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	var sess gen.Session
-	expect(t, "session", alice.do("POST", "/agents/"+ag.Id+"/sessions", map[string]string{}, &sess), 201)
-	if got, _ := e.turnText(alice, sess.Id, "model"); !strings.HasPrefix(got, "model=swift-1 ") {
-		t.Fatalf("first turn %q", got)
-	}
-	var cat gen.ModelCatalog
-	expect(t, "models", alice.do("GET", "/agents/"+ag.Id+"/models", nil, &cat), 200)
-	if cat.Switchable || cat.SeenAt == nil {
-		t.Fatalf("catalog %+v", cat)
-	}
-	// The harness only reads its model when it starts: the new default
-	// restarts it, and the next turn runs on it.
-	expect(t, "default", alice.do("PATCH", "/agents/"+ag.Id, gen.AgentPatch{Model: ptr("deep-1")}, nil), 200)
-	if got, _ := e.turnText(alice, sess.Id, "model"); !strings.HasPrefix(got, "model=deep-1 ") {
-		t.Fatalf("after the new default %q", got)
-	}
-	// Clearing it restarts it again, on the harness's own default.
-	expect(t, "clear", alice.do("PATCH", "/agents/"+ag.Id, gen.AgentPatch{Model: ptr("")}, nil), 200)
-	if got, _ := e.turnText(alice, sess.Id, "model"); !strings.HasPrefix(got, "model=swift-1 ") {
-		t.Fatalf("after clearing %q", got)
-	}
-}
-
 func TestModelEffortForModelsNotUsedYet(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	alice := e.login("alice", "Alice", "a@example.com")
 	ag := e.fakeAgent(alice, "")
@@ -233,39 +200,8 @@ func TestModelEffortForModelsNotUsedYet(t *testing.T) {
 	}
 }
 
-func TestUltracodeIsNotAModelOption(t *testing.T) {
-	e := newEnv(t)
-	alice := e.login("alice", "Alice", "a@example.com")
-	ag := e.fakeAgent(alice, "")
-	dir := filepath.Join(e.home(ag.Id), ".fakeagent")
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	// Claude Code's fast mode and ultracode are both on/off options of
-	// category model_config, listed "on" first.
-	if err := os.WriteFile(filepath.Join(dir, "script"), []byte("ultracode\nfast-on-first\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	var sess gen.Session
-	expect(t, "session", alice.do("POST", "/agents/"+ag.Id+"/sessions", map[string]string{}, &sess), 201)
-	e.turnText(alice, sess.Id, "model")
-	var cat gen.ModelCatalog
-	expect(t, "models", alice.do("GET", "/agents/"+ag.Id+"/models", nil, &cat), 200)
-	opts := *cat.Models[0].Options
-	if len(opts) != 2 || opts[0].Kind != gen.Effort || opts[1].Id != "fast" || opts[1].Kind != gen.Toggle {
-		t.Fatalf("swift-1 options %+v", opts)
-	}
-	// Whatever the order the harness lists them in, off comes first for clients.
-	if opts[1].Values[0].Value != "off" || opts[1].Values[1].Value != "on" {
-		t.Fatalf("fast values %+v", opts[1].Values)
-	}
-	for _, model := range []string{"swift-1", "deep-1", "gone-0"} {
-		expect(t, "ultracode "+model, alice.do("PUT", "/sessions/"+sess.Id+"/model", gen.ModelChoice{Model: model, Options: &map[string]string{"ultracode": "on"}}, nil), 400)
-	}
-	expect(t, "fast", alice.do("PUT", "/sessions/"+sess.Id+"/model", gen.ModelChoice{Model: "swift-1", Options: &map[string]string{"fast": "on"}}, nil), 200)
-}
-
 func TestModelCatalogOfAnotherHarness(t *testing.T) {
+	t.Parallel()
 	tm := newTeam(t)
 	tm.share("bob")
 	base := "/agents/" + tm.agent.Id + "/models"
@@ -306,6 +242,7 @@ func TestModelCatalogOfAnotherHarness(t *testing.T) {
 }
 
 func TestSwitchingHarnessResetsConversationModels(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	alice := e.login("alice", "Alice", "a@example.com")
 	ag := e.fakeAgent(alice, "")

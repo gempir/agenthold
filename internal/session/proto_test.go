@@ -14,6 +14,7 @@ import (
 )
 
 func TestCodexProtoClientLifecycleAndNativeHandoff(t *testing.T) {
+	t.Parallel()
 	cli, srv := net.Pipe()
 	defer cli.Close()
 	defer srv.Close()
@@ -211,6 +212,7 @@ func TestCodexProtoClientLifecycleAndNativeHandoff(t *testing.T) {
 }
 
 func TestClaudeProtoClientLifecycle(t *testing.T) {
+	t.Parallel()
 	var permMode string
 	canUseToolBehavior := make(chan string, 1)
 	mockPeer := func() io.ReadWriteCloser {
@@ -378,6 +380,7 @@ func TestClaudeProtoClientLifecycle(t *testing.T) {
 }
 
 func TestPickAllowPrefersAllowAlways(t *testing.T) {
+	t.Parallel()
 	opts := []acp.PermissionOption{
 		{OptionId: "once", Name: "Allow once", Kind: acp.PermissionOptionKindAllowOnce},
 		{OptionId: "always", Name: "Allow always", Kind: acp.PermissionOptionKindAllowAlways},

@@ -762,8 +762,9 @@ func (t *thread) push(ctx context.Context, tv *turnView, force bool) time.Durati
 			tv.fails = 0
 			return 0
 		}
-		tv.retryAt = time.Now().Add(pushRetry)
-		return pushRetry
+		retry := t.s.o.PushRetry
+		tv.retryAt = time.Now().Add(retry)
+		return retry
 	}
 	tv.pushed, tv.dirty, tv.fails, tv.retryAt = time.Now(), false, 0, time.Time{}
 	return 0

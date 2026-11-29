@@ -462,12 +462,16 @@ func (a *agent) Prompt(_ context.Context, p acp.PromptRequest) (acp.PromptRespon
 		answer = "I ran it."
 	case len(fields) == 2 && fields[0] == "slow":
 		n, _ := strconv.Atoi(fields[1])
+		step := 200 * time.Millisecond
+		if ms, err := strconv.Atoi(os.Getenv("FAKEAGENT_SLOW_MS")); err == nil && ms > 0 {
+			step = time.Duration(ms) * time.Millisecond
+		}
 		for i := 1; i <= n; i++ {
 			select {
 			case <-ctx.Done():
 				a.record(string(sid), turn{"agent", "(cancelled)"})
 				return acp.PromptResponse{StopReason: acp.StopReasonCancelled}, nil
-			case <-time.After(200 * time.Millisecond):
+			case <-time.After(step):
 			}
 			_ = a.say(ctx, sid, fmt.Sprintf("chunk %d ", i))
 		}

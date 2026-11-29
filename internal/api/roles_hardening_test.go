@@ -61,6 +61,7 @@ func (e *env) dialWS(c *client, path string) *websocket.Conn {
 }
 
 func TestDisabledClosesTerminal(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	alice := e.login("alice", "Alice", "a@example.com")
 	ag := e.agentFor(alice, "term")
@@ -81,6 +82,7 @@ func TestDisabledClosesTerminal(t *testing.T) {
 }
 
 func TestDisabledClosesSessionStream(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	alice := e.login("alice", "Alice", "a@example.com")
 	id := alice.me().Id
@@ -93,6 +95,7 @@ func TestDisabledClosesSessionStream(t *testing.T) {
 }
 
 func TestDisabledClosesServiceLogStream(t *testing.T) {
+	t.Parallel()
 	tm := newTeam(t)
 	e, alice := tm.e, tm.alice
 	ag := tm.agent.Id
@@ -104,6 +107,7 @@ func TestDisabledClosesServiceLogStream(t *testing.T) {
 }
 
 func TestDisabledClosesPreviewWebSocket(t *testing.T) {
+	t.Parallel()
 	tm := newTeam(t)
 	e, alice := tm.e, tm.alice
 	app := startUpstream(t)
@@ -138,21 +142,8 @@ func TestDisabledClosesPreviewWebSocket(t *testing.T) {
 	}
 }
 
-func TestAdminEmailDoesNotOpenGitHubAllowList(t *testing.T) {
-	e := roleEnv(t, func(c *config.Config) {
-		c.Auth.Admins = []string{"boss@example.com"}
-		c.Auth.Providers[1].GitHubAllowedIDs = []string{"1"}
-	})
-	if _, ok := e.githubLogin(authtest.GitHubUser{ID: 2, Login: "boss", PrimaryEmail: "boss@example.com", EmailVerified: true}); ok {
-		t.Fatal("an auth.admins e-mail got past github_allowed_ids")
-	}
-	c, ok := e.githubLogin(authtest.GitHubUser{ID: 1, Login: "boss1", PrimaryEmail: "boss@example.com", EmailVerified: true})
-	if !ok || c.meFull().Role != gen.RoleAdmin {
-		t.Fatal("an allowed id with an admin e-mail is not Admin")
-	}
-}
-
 func TestSessionMaxAge(t *testing.T) {
+	t.Parallel()
 	e := roleEnv(t, func(c *config.Config) {
 		c.Auth.DefaultRole = config.RoleUser
 		c.Auth.SessionMaxAge = 48 * time.Hour
@@ -176,6 +167,7 @@ func TestSessionMaxAge(t *testing.T) {
 }
 
 func TestRoleMappingChangeSignsOut(t *testing.T) {
+	t.Parallel()
 	e := roleEnv(t, func(c *config.Config) {
 		c.Auth.Providers[0].RoleAttributePath = "contains(roles[*], 'x') && 'Admin'"
 		c.Auth.Providers[0].DefaultRole = config.RoleUser

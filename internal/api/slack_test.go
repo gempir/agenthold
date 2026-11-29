@@ -219,7 +219,7 @@ func newSlackEnvWith(t *testing.T, socket bool) *slackEnv {
 func (se *slackEnv) newService(noSocket bool) *slackapp.Service {
 	svc := slackapp.New(slackapp.Options{
 		Store: se.store, Box: se.box, API: se.api, Auth: se.auth, Sessions: se.sessions, PublicURL: se.srv.URL,
-		APIURL: se.fake.srv.URL + "/api/", NoSocket: noSocket, Throttle: 20 * time.Millisecond, Now: se.clock.Now,
+		APIURL: se.fake.srv.URL + "/api/", NoSocket: noSocket, Throttle: 20 * time.Millisecond, PushRetry: 30 * time.Millisecond, Now: se.clock.Now,
 	})
 	se.t.Cleanup(svc.Close)
 	if err := svc.Start(se.t.Context()); err != nil {
@@ -298,6 +298,7 @@ func (se *slackEnv) thread(channel, ts string) db.SlackThread {
 }
 
 func TestSlackAdminEndpoints(t *testing.T) {
+	t.Parallel()
 	se := newSlackEnv(t)
 	alice := se.login("alice", "Alice", "a@example.com")
 	admin := se.login("admin", "Admin", "admin@example.com")
@@ -349,6 +350,7 @@ func TestSlackAdminEndpoints(t *testing.T) {
 }
 
 func TestSlackLinking(t *testing.T) {
+	t.Parallel()
 	se := newSlackEnv(t)
 	alice := se.login("alice", "Alice", "a@example.com")
 	ag := se.fakeAgent(alice, "")
@@ -429,6 +431,7 @@ func (se *slackEnv) waitIdle(sessionID string) {
 }
 
 func TestSlackMentionThreadAndMirror(t *testing.T) {
+	t.Parallel()
 	se := newSlackEnv(t)
 	alice := se.login("alice", "Alice", "a@example.com")
 	ag := se.fakeAgent(alice, "")
@@ -497,6 +500,7 @@ func TestSlackMentionThreadAndMirror(t *testing.T) {
 }
 
 func TestSlackStopAndQueue(t *testing.T) {
+	t.Parallel()
 	se := newSlackEnv(t)
 	alice := se.login("alice", "Alice", "a@example.com")
 	se.fakeAgent(alice, "")
@@ -524,6 +528,7 @@ func TestSlackStopAndQueue(t *testing.T) {
 }
 
 func TestSlackAutoApprovesTools(t *testing.T) {
+	t.Parallel()
 	se := newSlackEnv(t)
 	alice := se.login("alice", "Alice", "a@example.com")
 	se.fakeAgent(alice, "ask")
@@ -575,6 +580,7 @@ func (se *slackEnv) submitModel(user, sessionID, model string, opts map[string]s
 }
 
 func TestSlackModelModal(t *testing.T) {
+	t.Parallel()
 	se := newSlackEnv(t)
 	alice := se.login("alice", "Alice", "a@example.com")
 	bob := se.login("bob", "Bob", "b@example.com")
@@ -642,6 +648,7 @@ func TestSlackModelModal(t *testing.T) {
 }
 
 func TestSlackModelModalBeforeReport(t *testing.T) {
+	t.Parallel()
 	se := newSlackEnv(t)
 	alice := se.login("alice", "Alice", "a@example.com")
 	bob := se.login("bob", "Bob", "b@example.com")
@@ -672,6 +679,7 @@ func TestSlackModelModalBeforeReport(t *testing.T) {
 }
 
 func TestSlackAgentPickerAndDefault(t *testing.T) {
+	t.Parallel()
 	se := newSlackEnv(t)
 	alice := se.login("alice", "Alice", "a@example.com")
 	var a1, a2 gen.Agent

@@ -310,6 +310,11 @@ func (p *Page) Scroll(_ context.Context, x, y, dx, dy float64) error {
 	return nil
 }
 
+var (
+	screenshotCacheMu sync.Mutex
+	screenshotCache   = map[[2]int]string{}
+)
+
 // Screenshot implements sandboxd.BrowserPage: a PNG of the viewport's size.
 func (p *Page) Screenshot(context.Context) (string, error) {
 	p.mu.Lock()
@@ -319,12 +324,23 @@ func (p *Page) Screenshot(context.Context) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	key := [2]int{w, h}
+	screenshotCacheMu.Lock()
+	cached, ok := screenshotCache[key]
+	screenshotCacheMu.Unlock()
+	if ok {
+		return cached, nil
+	}
 	img := image.NewUniform(color.RGBA{R: 30, G: 60, B: 90, A: 255})
 	var buf bytes.Buffer
 	if err := png.Encode(&buf, &sized{img, image.Rect(0, 0, w, h)}); err != nil {
 		return "", err
 	}
-	return base64.StdEncoding.EncodeToString(buf.Bytes()), nil
+	encoded := base64.StdEncoding.EncodeToString(buf.Bytes())
+	screenshotCacheMu.Lock()
+	screenshotCache[key] = encoded
+	screenshotCacheMu.Unlock()
+	return encoded, nil
 }
 
 type sized struct {

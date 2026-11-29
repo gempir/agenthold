@@ -430,6 +430,8 @@ var (
 	DeployTimeout = 15 * time.Minute
 	// RelayIdle ends a copy that moved no bytes for that long.
 	RelayIdle = 60 * time.Second
+	// WaitPortPoll is the interval between readiness checks during deploy.
+	WaitPortPoll = 250 * time.Millisecond
 )
 
 // relayOverhead is what tar adds to the file contents at most: headers,
@@ -519,7 +521,7 @@ func (m *Manager) waitPort(ctx context.Context, app *tunnel.Session, port int, t
 		select {
 		case <-ctx.Done():
 			return false
-		case <-time.After(250 * time.Millisecond):
+		case <-time.After(WaitPortPoll):
 		}
 	}
 }

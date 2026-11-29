@@ -29,6 +29,7 @@ func countAction(entries []gen.AuditEntry, action string) int {
 }
 
 func TestSettleSessions(t *testing.T) {
+	t.Parallel()
 	tm := newTeam(t)
 	tm.share("bob")
 	ag := tm.agent.Id
@@ -99,6 +100,7 @@ func TestSettleSessions(t *testing.T) {
 }
 
 func TestUserSettings(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	alice := e.login("alice", "Alice", "a@example.com")
 	var s gen.UserSettings
@@ -120,6 +122,7 @@ func TestUserSettings(t *testing.T) {
 }
 
 func TestUserGuides(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	alice := e.login("alice", "Alice", "a@example.com")
 	var s gen.UserSettings

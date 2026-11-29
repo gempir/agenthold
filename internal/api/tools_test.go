@@ -21,6 +21,7 @@ func newSessionText(t *testing.T, e *env, c *client, agentID, prompt string) str
 }
 
 func TestMCPServersAndSkills(t *testing.T) {
+	t.Parallel()
 	tm := newTeam(t)
 	e, alice, bob := tm.e, tm.alice, tm.bob
 	ag := tm.agent.Id

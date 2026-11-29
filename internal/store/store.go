@@ -20,7 +20,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/pressly/goose/v3"
-	_ "modernc.org/sqlite" // cgo-free SQLite driver
+	sqliteDriver "modernc.org/sqlite" // cgo-free SQLite driver
 
 	"github.com/gempir/agenthold/internal/store/db"
 	"github.com/gempir/agenthold/internal/store/postgres"
@@ -148,12 +148,99 @@ func openSQLite(ctx context.Context, path string) (*Store, error) {
 		_ = sqlDB.Close()
 		return nil, fmt.Errorf("open SQLite database: %w", err)
 	}
-	if err = migrate(ctx, sqlDB, SQLite); err != nil {
+	if path == ":memory:" {
+		if err = restoreSQLiteTemplate(ctx, sqlDB); err != nil {
+			_ = sqlDB.Close()
+			return nil, err
+		}
+	} else if err = migrate(ctx, sqlDB, SQLite); err != nil {
 		_ = sqlDB.Close()
 		return nil, err
 	}
 	qdb := sqlite.New(sqlDB)
 	return &Store{DB: sqlDB, engine: SQLite, Queries: db.New(qdb, func(tx *sql.Tx) db.Querier { return qdb.WithTx(tx) })}, nil
+}
+
+// sqliteMemoryTemplate holds a once-migrated in-memory SQLite database so
+// private :memory: stores clone its pages via SQLite's online backup API
+// instead of re-running every migration on each test.
+var sqliteMemoryTemplate struct {
+	once sync.Once
+	mu   sync.Mutex
+	db   *sql.DB
+	uri  string
+	err  error
+}
+
+type sqliteRestorer interface {
+	NewRestore(srcURI string) (*sqliteDriver.Backup, error)
+}
+
+func restoreSQLiteTemplate(ctx context.Context, dst *sql.DB) error {
+	sqliteMemoryTemplate.once.Do(func() {
+		uri := "file:agenthold_sqlite_template?mode=memory&cache=shared&_pragma=foreign_keys(1)"
+		tpl, err := sql.Open("sqlite", uri)
+		if err != nil {
+			sqliteMemoryTemplate.err = err
+			return
+		}
+		tpl.SetMaxOpenConns(1)
+		if err := tpl.PingContext(context.Background()); err != nil {
+			_ = tpl.Close()
+			sqliteMemoryTemplate.err = fmt.Errorf("open SQLite template: %w", err)
+			return
+		}
+		if err := migrate(context.Background(), tpl, SQLite); err != nil {
+			_ = tpl.Close()
+			sqliteMemoryTemplate.err = err
+			return
+		}
+		sqliteMemoryTemplate.db = tpl
+		sqliteMemoryTemplate.uri = uri
+	})
+	if sqliteMemoryTemplate.err != nil {
+		return sqliteMemoryTemplate.err
+	}
+	conn, err := dst.Conn(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = conn.Close() }()
+	return conn.Raw(func(driverConn any) error {
+		restorer, ok := driverConn.(sqliteRestorer)
+		if !ok {
+			return errors.New("sqlite driver connection does not support NewRestore")
+		}
+		sqliteMemoryTemplate.mu.Lock()
+		defer sqliteMemoryTemplate.mu.Unlock()
+		b, err := restorer.NewRestore(sqliteMemoryTemplate.uri)
+		if err != nil {
+			return fmt.Errorf("restore SQLite template: %w", err)
+		}
+		_, stepErr := b.Step(-1)
+		finErr := b.Finish()
+		return errors.Join(stepErr, finErr)
+	})
+}
+
+// pgAdminPools shares one tiny admin pool per test PostgreSQL URL so parallel
+// tests creating isolated schemas do not each hold an extra connection open.
+var (
+	pgAdminMu    sync.Mutex
+	pgAdminPools = map[string]*sql.DB{}
+)
+
+func pgAdminDB(location string, cfg *pgx.ConnConfig) *sql.DB {
+	pgAdminMu.Lock()
+	defer pgAdminMu.Unlock()
+	if db, ok := pgAdminPools[location]; ok {
+		return db
+	}
+	admin := stdlib.OpenDB(*cfg)
+	admin.SetMaxOpenConns(2)
+	admin.SetMaxIdleConns(1)
+	pgAdminPools[location] = admin
+	return admin
 }
 
 func openPostgres(ctx context.Context, location string, isolated bool) (*Store, error) {
@@ -171,23 +258,26 @@ func openPostgres(ctx context.Context, location string, isolated bool) (*Store, 
 			return nil, err
 		}
 		schema := "agenthold_test_" + hex.EncodeToString(nonce[:])
-		admin := stdlib.OpenDB(*cfg)
-		admin.SetMaxOpenConns(1)
+		admin := pgAdminDB(location, cfg)
 		quoted := pgx.Identifier{schema}.Sanitize()
 		if _, err = admin.ExecContext(ctx, "CREATE SCHEMA "+quoted); err != nil {
-			_ = admin.Close()
 			return nil, fmt.Errorf("create isolated PostgreSQL schema: %w", err)
 		}
 		cleanup = func(ctx context.Context) error {
 			_, err := admin.ExecContext(ctx, "DROP SCHEMA "+quoted+" CASCADE")
-			return errors.Join(err, admin.Close())
+			return err
 		}
 		cfg = cfg.Copy()
 		cfg.RuntimeParams["search_path"] = quoted
 	}
 	sqlDB := stdlib.OpenDB(*cfg)
-	sqlDB.SetMaxOpenConns(8)
-	sqlDB.SetMaxIdleConns(2)
+	if isolated {
+		sqlDB.SetMaxOpenConns(3)
+		sqlDB.SetMaxIdleConns(1)
+	} else {
+		sqlDB.SetMaxOpenConns(8)
+		sqlDB.SetMaxIdleConns(2)
+	}
 	sqlDB.SetConnMaxIdleTime(5 * time.Minute)
 	s := &Store{DB: sqlDB, engine: PostgreSQL, cleanup: cleanup}
 	if err = sqlDB.PingContext(ctx); err != nil {

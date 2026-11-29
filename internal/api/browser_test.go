@@ -25,6 +25,7 @@ func browserSites() map[string]browsertest.Site {
 }
 
 func TestBrowserAPI(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	drv := browsertest.New(browserSites())
 	e.driver.SetBrowser(drv)
@@ -113,6 +114,7 @@ func TestBrowserAPI(t *testing.T) {
 }
 
 func TestBrowserPlatformTools(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	drv := browsertest.New(browserSites())
 	e.driver.SetBrowser(drv)

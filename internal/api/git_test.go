@@ -104,6 +104,7 @@ func sessionGit(s gen.Session) (project, branch, repoPath string) {
 }
 
 func TestGitSettings(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	alice := e.login("alice", "Alice", "a@example.com")
 	bob := e.login("bob", "Bob", "b@example.com")
@@ -189,6 +190,7 @@ func (e *env) egressInjection(agentID, host string) string {
 }
 
 func TestGitRepos(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	alice := e.login("alice", "Alice", "a@example.com")
 	bob := e.login("bob", "Bob", "b@example.com")
@@ -330,6 +332,7 @@ func TestGitRepos(t *testing.T) {
 }
 
 func TestGitSessionInRepository(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	alice := e.login("alice", "Alice", "a@example.com")
 	ag := e.fakeAgent(alice, "")
@@ -395,6 +398,7 @@ func TestGitSessionInRepository(t *testing.T) {
 }
 
 func TestGitSessionInNewWorktree(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	alice := e.login("alice", "Alice", "a@example.com")
 	ag := e.fakeAgent(alice, "")
@@ -433,6 +437,7 @@ func TestGitSessionInNewWorktree(t *testing.T) {
 }
 
 func TestGitSessionDetectsTheRepositoryItWorksIn(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	alice := e.login("alice", "Alice", "a@example.com")
 	ag := e.fakeAgent(alice, "")
@@ -455,6 +460,7 @@ func TestGitSessionDetectsTheRepositoryItWorksIn(t *testing.T) {
 }
 
 func TestGitSessionDetectsTheRepositoryAShellCommandWorksIn(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	alice := e.login("alice", "Alice", "a@example.com")
 	ag := e.fakeAgent(alice, "")
@@ -476,6 +482,7 @@ func TestGitSessionDetectsTheRepositoryAShellCommandWorksIn(t *testing.T) {
 }
 
 func TestGitUpdateSession(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	alice := e.login("alice", "Alice", "a@example.com")
 	bob := e.login("bob", "Bob", "b@example.com")
@@ -548,6 +555,7 @@ func TestGitUpdateSession(t *testing.T) {
 // browser never sees the device code or the token, and the connected token
 // is injected for the user's agents.
 func TestGitHubConnect(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	alice := e.login("alice", "Alice", "a@example.com")
 	bob := e.login("bob", "Bob", "b@example.com")

@@ -45,6 +45,8 @@ func TestMain(m *testing.M) {
 		panic(string(out))
 	}
 	fake.SetCommand(fakeBin)
+	fake.SetSlowStep(30 * time.Millisecond)
+	sandboxd.SetHarnessDrain(150 * time.Millisecond)
 	code := m.Run()
 	_ = os.RemoveAll(dir)
 	os.Exit(code)
@@ -311,6 +313,7 @@ func setTimeout(t *testing.T, v *time.Duration, d time.Duration) {
 }
 
 func TestTurn(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	if r := e.ok("hello"); r.text != "echo: hello" {
 		t.Fatalf("text %q", r.text)
@@ -331,47 +334,51 @@ func TestHarnessMissing(t *testing.T) {
 }
 
 func TestHarnessExitsAtStart(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.script("start exit 3")
 	e.failed("hello", "exited with code 3", "scripted exit at start")
 }
 
 func TestHarnessKilledAtStart(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.script("start kill")
 	e.failed("hello", "was killed (signal 9")
 }
 
 func TestInitializeHangs(t *testing.T) {
-	setTimeout(t, &setupIdle, 500*time.Millisecond)
+	setTimeout(t, &setupIdle, 150*time.Millisecond)
 	e := newEnv(t)
 	e.script("initialize hang")
-	e.failed("hello", "did not answer initialize and showed no activity for 500ms", "send the message again")
+	e.failed("hello", "did not answer initialize and showed no activity for 150ms", "send the message again")
 	e.waitDead(e.pids()[0])
 }
 
 func TestInitializeError(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.script("initialize error")
 	e.failed("hello", "refused initialize", "scripted failure at initialize")
 }
 
 func TestSessionNewHangs(t *testing.T) {
-	setTimeout(t, &setupIdle, 500*time.Millisecond)
+	setTimeout(t, &setupIdle, 150*time.Millisecond)
 	e := newEnv(t)
 	e.script("session/new hang")
-	e.failed("hello", "did not answer session/new and showed no activity for 500ms")
+	e.failed("hello", "did not answer session/new and showed no activity for 150ms")
 	e.waitDead(e.pids()[0])
 }
 
 func TestSessionNewError(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.script("session/new error")
 	e.failed("hello", "could not start a session", "scripted failure at session/new")
 }
 
 func TestSessionLoadHangsFallsBack(t *testing.T) {
-	setTimeout(t, &setupIdle, 500*time.Millisecond)
+	setTimeout(t, &setupIdle, 150*time.Millisecond)
 	e := newEnv(t)
 	e.ok("remember me")
 	e.m.Disconnect(agentID) // like a sleep: the next turn starts a new process
@@ -385,34 +392,35 @@ func TestSessionLoadHangsFallsBack(t *testing.T) {
 }
 
 func TestSlowButAliveSetup(t *testing.T) {
-	setTimeout(t, &setupIdle, 500*time.Millisecond)
+	setTimeout(t, &setupIdle, 150*time.Millisecond)
 	e := newEnv(t)
 	// Each step takes three times the idle limit, writing stderr all along.
-	e.script("initialize slow 1.5", "session/new slow 1.5")
+	e.script("initialize slow 0.45", "session/new slow 0.45")
 	e.ok("remember me")
 	e.m.Disconnect(agentID)
-	e.script("session/load slow 1.5")
+	e.script("session/load slow 0.45")
 	if r := e.ok("hello"); len(r.notices) != 0 {
 		t.Fatalf("a slow load was not waited for: notices %q", r.notices)
 	}
 }
 
 func TestQuietSetupTimesOut(t *testing.T) {
-	setTimeout(t, &setupIdle, 500*time.Millisecond)
+	setTimeout(t, &setupIdle, 150*time.Millisecond)
 	e := newEnv(t)
-	e.script("session/new quiet 1.5")
-	e.failed("hello", "did not answer session/new and showed no activity for 500ms")
+	e.script("session/new quiet 0.5")
+	e.failed("hello", "did not answer session/new and showed no activity for 150ms")
 }
 
 func TestSetupCap(t *testing.T) {
-	setTimeout(t, &setupIdle, 500*time.Millisecond)
-	setTimeout(t, &setupCap, time.Second)
+	setTimeout(t, &setupIdle, 150*time.Millisecond)
+	setTimeout(t, &setupCap, 350*time.Millisecond)
 	e := newEnv(t)
-	e.script("session/new slow 3")
-	e.failed("hello", "was still working on session/new after 1s, the limit")
+	e.script("session/new slow 1")
+	e.failed("hello", "was still working on session/new after 350ms, the limit")
 }
 
 func TestSessionLostAfterRestart(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.ok("remember me")
 	e.m.Disconnect(agentID)
@@ -433,6 +441,7 @@ func (e *env) restores() []string {
 }
 
 func TestSessionLoad(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.ok("remember me")
 	e.m.Disconnect(agentID)
@@ -445,6 +454,7 @@ func TestSessionLoad(t *testing.T) {
 }
 
 func TestSessionResumePreferred(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.script("resume")
 	e.ok("remember me")
@@ -461,6 +471,7 @@ func TestSessionResumePreferred(t *testing.T) {
 // An idle session is closed in the harness, and the next prompt resumes it
 // in the same harness process; a recently used session is left alone.
 func TestIdleSessionClosedThenResumed(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.script("resume")
 	e.ok("remember me")
@@ -485,6 +496,7 @@ func TestIdleSessionClosedThenResumed(t *testing.T) {
 }
 
 func TestSessionResumeFailsFallsBackToLoad(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.script("resume", "session/resume error")
 	e.ok("remember me")
@@ -498,9 +510,9 @@ func TestSessionResumeFailsFallsBackToLoad(t *testing.T) {
 }
 
 func TestSessionResumeHangsFallsBackToLoad(t *testing.T) {
-	setTimeout(t, &setupIdle, 500*time.Millisecond)
+	setTimeout(t, &setupIdle, 150*time.Millisecond)
 	e := newEnv(t)
-	e.script("resume", "session/resume quiet 5")
+	e.script("resume", "session/resume quiet 1")
 	e.ok("remember me")
 	e.m.Disconnect(agentID)
 	if r := e.ok("hello"); len(r.notices) != 0 {
@@ -512,6 +524,7 @@ func TestSessionResumeHangsFallsBackToLoad(t *testing.T) {
 }
 
 func TestSessionResumeOnlyFails(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.script("resume", "no-load", "session/resume error")
 	e.ok("remember me")
@@ -526,6 +539,7 @@ func TestSessionResumeOnlyFails(t *testing.T) {
 }
 
 func TestSessionResumeOnly(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.script("resume", "no-load")
 	e.ok("remember me")
@@ -539,6 +553,7 @@ func TestSessionResumeOnly(t *testing.T) {
 }
 
 func TestSessionWithoutLoad(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.script("no-load")
 	e.ok("remember me")
@@ -549,6 +564,7 @@ func TestSessionWithoutLoad(t *testing.T) {
 }
 
 func TestLoginRequired(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.script("require-login")
 	e.expectError(e.turn("hello"), "not signed in")
@@ -559,25 +575,28 @@ func TestLoginRequired(t *testing.T) {
 }
 
 func TestAutoAuthenticate(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.script("session/new auth")
 	e.ok("hello")
 }
 
 func TestAutoAuthenticateFails(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.script("session/new auth", "authenticate error")
 	e.expectError(e.turn("hello"), "not signed in")
 }
 
 func TestAuthenticateHangs(t *testing.T) {
-	setTimeout(t, &setupIdle, 500*time.Millisecond)
+	setTimeout(t, &setupIdle, 150*time.Millisecond)
 	e := newEnv(t)
 	e.script("session/new auth", "authenticate hang")
-	e.failed("hello", "did not answer authenticate and showed no activity for 500ms")
+	e.failed("hello", "did not answer authenticate and showed no activity for 150ms")
 }
 
 func TestExitMidTurn(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	r := e.failed("exit 4", "Scripted test agent exited with code 4", "scripted exit at prompt")
 	if !strings.Contains(r.text, "about to exit") {
@@ -586,16 +605,19 @@ func TestExitMidTurn(t *testing.T) {
 }
 
 func TestExitZeroMidTurn(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.failed("exit 0", "exited unexpectedly")
 }
 
 func TestKilledMidTurn(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.failed("kill", "was killed (signal 9; it may have run out of memory)")
 }
 
 func TestPromptError(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.failed("error", "failed the prompt", "scripted failure at prompt")
 	if n := len(e.pids()); n != 1 {
@@ -604,6 +626,7 @@ func TestPromptError(t *testing.T) {
 }
 
 func TestUsageLimitError(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	// The harness's own message, not the JSON-RPC error around it.
 	const msg = "You've hit your usage limit. Try again at Nov 22nd, 2026 11:30 AM."
@@ -620,6 +643,7 @@ func TestUsageLimitError(t *testing.T) {
 }
 
 func TestGarbageOutput(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	if r := e.ok("garbage"); r.text != "echo: garbage" {
 		t.Fatalf("text %q", r.text)
@@ -627,11 +651,13 @@ func TestGarbageOutput(t *testing.T) {
 }
 
 func TestOversizedLine(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.failed("bigline", "stopped speaking ACP")
 }
 
 func TestHugeStderr(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.ok("stderr 3000000")
 	// A failure afterwards shows a bounded stderr tail.
@@ -642,6 +668,7 @@ func TestHugeStderr(t *testing.T) {
 }
 
 func TestStdoutClosed(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	r := e.failed("closestdout", "was stopped by the sandbox", "closed its stdout")
 	// sandboxd's own kill is not mistaken for the OOM killer.
@@ -651,6 +678,7 @@ func TestStdoutClosed(t *testing.T) {
 }
 
 func TestHelperKeepsStdoutOpen(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	sub := e.start("spawn")
 	e.expectError(e.wait(sub, 10*time.Second), "exited unexpectedly")
@@ -664,6 +692,7 @@ func TestHelperKeepsStdoutOpen(t *testing.T) {
 }
 
 func TestConcurrentPrompts(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	sub := e.start("slow 5")
 	if err := e.m.Prompt(context.Background(), e.sid, "u_1", "U", "two", nil); !errors.Is(err, ErrBusy) {
@@ -689,6 +718,7 @@ func TestConcurrentPrompts(t *testing.T) {
 }
 
 func TestCancel(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	sub := e.startAndWait("slow 50")
 	if err := e.m.Cancel(context.Background(), e.sid); err != nil {
@@ -704,14 +734,14 @@ func TestCancel(t *testing.T) {
 }
 
 func TestCancelIgnored(t *testing.T) {
-	setTimeout(t, &cancelGrace, 300*time.Millisecond)
+	setTimeout(t, &cancelGrace, 100*time.Millisecond)
 	e := newEnv(t)
 	sub := e.startAndWait("hang")
 	if err := e.m.Cancel(context.Background(), e.sid); err != nil {
 		t.Fatal(err)
 	}
 	r := e.wait(sub, 5*time.Second)
-	if r.stop != "cancelled" || len(r.errs) != 0 || len(r.notices) != 1 || !strings.Contains(r.notices[0], "did not stop within 300ms") {
+	if r.stop != "cancelled" || len(r.errs) != 0 || len(r.notices) != 1 || !strings.Contains(r.notices[0], "did not stop within 100ms") {
 		t.Fatalf("stop %q errors %q notices %q", r.stop, r.errs, r.notices)
 	}
 	e.waitDead(e.pids()[0])
@@ -719,6 +749,7 @@ func TestCancelIgnored(t *testing.T) {
 }
 
 func TestCancelWhileStarting(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.script("initialize hang")
 	sub := e.start("hello")
@@ -737,6 +768,7 @@ func TestCancelWhileStarting(t *testing.T) {
 }
 
 func TestCancelRacesTurnEnd(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.ok("warm up")
 	for range 20 {
@@ -751,6 +783,7 @@ func TestCancelRacesTurnEnd(t *testing.T) {
 }
 
 func TestTunnelDropsMidTurn(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	sub := e.startAndWait("slow 50")
 	e.hub.Disconnect(agentID)
@@ -760,6 +793,7 @@ func TestTunnelDropsMidTurn(t *testing.T) {
 }
 
 func TestSandboxStopsMidTurn(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	sub := e.startAndWait("hang")
 	e.m.Disconnect(agentID)
@@ -768,6 +802,7 @@ func TestSandboxStopsMidTurn(t *testing.T) {
 }
 
 func TestServerShutdownMidTurn(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	sub := e.startAndWait("hang")
 	e.m.Close()
@@ -778,6 +813,7 @@ func TestServerShutdownMidTurn(t *testing.T) {
 }
 
 func TestServerCrashMidTurn(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	ctx := context.Background()
 	s2, err := e.m.Create(ctx, agentID, "u_1", "")
@@ -825,6 +861,7 @@ func TestServerCrashMidTurn(t *testing.T) {
 }
 
 func TestLegacyAskPolicyStillAutoApproves(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	if err := e.st.SetPermissionPolicy(context.Background(), db.SetPermissionPolicyParams{PermissionPolicy: PolicyAsk, UpdatedAt: 1, ID: agentID}); err != nil {
 		t.Fatal(err)
@@ -856,16 +893,18 @@ func hungOpen(ctx context.Context, _ string, _ func(string)) (*tunnel.Session, e
 }
 
 func TestHarnessOpenHangs(t *testing.T) {
-	setTimeout(t, &openTimeout, 300*time.Millisecond)
+	setTimeout(t, &openTimeout, 150*time.Millisecond)
+	setTimeout(t, &exitWait, 150*time.Millisecond)
 	e := newEnv(t)
 	wake := e.m.wake
 	e.m.SetWaker(hungOpen)
-	e.expectError(e.turn("hello"), "the sandbox did not open the harness within 300ms")
+	e.expectError(e.turn("hello"), "the sandbox did not open the harness within 150ms")
 	e.m.SetWaker(wake)
 	e.ok("again") // the startup lock was released
 }
 
 func TestCancelWhileOpenHangs(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	wake := e.m.wake
 	e.m.SetWaker(hungOpen)
@@ -886,6 +925,7 @@ func TestCancelWhileOpenHangs(t *testing.T) {
 }
 
 func TestCancelWhileWaitingForStartup(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.script("initialize hang")
 	first := e.start("first")
@@ -915,6 +955,7 @@ func TestCancelWhileWaitingForStartup(t *testing.T) {
 }
 
 func TestPermissionAfterCancel(t *testing.T) {
+	t.Parallel()
 	for _, policy := range []string{PolicyAsk, PolicyAutoApprove} {
 		t.Run(policy, func(t *testing.T) {
 			e := newEnv(t)
@@ -951,10 +992,10 @@ func (e *env) second() *env {
 }
 
 func TestCancelIgnoredWhileOthersRun(t *testing.T) {
-	setTimeout(t, &cancelGrace, 300*time.Millisecond)
+	setTimeout(t, &cancelGrace, 100*time.Millisecond)
 	e := newEnv(t)
 	other := e.second()
-	busy := other.startAndWait("slow 15") // 3 s of output
+	busy := other.startAndWait("slow 15")
 	stuck := e.startAndWait("hang")
 	if err := e.m.Cancel(context.Background(), e.sid); err != nil {
 		t.Fatal(err)
@@ -976,8 +1017,8 @@ func TestCancelIgnoredWhileOthersRun(t *testing.T) {
 }
 
 func TestSetupTimeoutWhileOthersRun(t *testing.T) {
-	setTimeout(t, &setupIdle, 500*time.Millisecond)
-	setTimeout(t, &cancelGrace, 300*time.Millisecond)
+	setTimeout(t, &setupIdle, 150*time.Millisecond)
+	setTimeout(t, &cancelGrace, 100*time.Millisecond)
 	e := newEnv(t)
 	other := e.second()
 	busy := other.startAndWait("hang") // a live turn, silent
@@ -999,6 +1040,7 @@ func TestSetupTimeoutWhileOthersRun(t *testing.T) {
 }
 
 func TestUpdateCounter(t *testing.T) {
+	t.Parallel()
 	var seen atomic.Int64
 	stream := `{"jsonrpc":"2.0","method":"session/update","params":{"x":1}}` + "\n" +
 		`{"jsonrpc":"2.0","id":1,"method":"session/update","params":{}}` + "\n" + // a request, not a notification
@@ -1017,6 +1059,7 @@ func TestUpdateCounter(t *testing.T) {
 }
 
 func TestObserveSeesEveryAppend(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	var mu sync.Mutex
 	var got []Event
@@ -1040,6 +1083,7 @@ func TestObserveSeesEveryAppend(t *testing.T) {
 }
 
 func TestWarmPreconnectsRunningAgent(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	ctx := t.Context()
 	now := time.Now().Unix()

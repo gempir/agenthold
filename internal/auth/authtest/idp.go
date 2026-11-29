@@ -53,10 +53,23 @@ type IdP struct {
 	key    *rsa.PrivateKey
 }
 
+var (
+	sharedIdPKeyOnce sync.Once
+	sharedIdPKey     *rsa.PrivateKey
+	sharedIdPKeyErr  error
+)
+
+func testIdPKey() (*rsa.PrivateKey, error) {
+	sharedIdPKeyOnce.Do(func() {
+		sharedIdPKey, sharedIdPKeyErr = rsa.GenerateKey(rand.Reader, 2048)
+	})
+	return sharedIdPKey, sharedIdPKeyErr
+}
+
 // NewIdP starts a fake OIDC provider.
 func NewIdP(t testing.TB) *IdP {
 	t.Helper()
-	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	key, err := testIdPKey()
 	if err != nil {
 		t.Fatal(err)
 	}

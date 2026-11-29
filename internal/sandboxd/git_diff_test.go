@@ -43,6 +43,7 @@ func write(t *testing.T, p, content string) {
 }
 
 func TestGitDiffModes(t *testing.T) {
+	t.Parallel()
 	requireGit(t)
 	s, home := setup(t)
 	repo := filepath.Join(home, "projects", "demo")
@@ -168,6 +169,7 @@ func TestGitDiffModes(t *testing.T) {
 
 // A branch diff shows only what the branch changed since it forked.
 func TestGitDiffBranchOnlyBranchChanges(t *testing.T) {
+	t.Parallel()
 	requireGit(t)
 	s, home := setup(t)
 	repo := filepath.Join(home, "r")
@@ -186,6 +188,7 @@ func TestGitDiffBranchOnlyBranchChanges(t *testing.T) {
 }
 
 func TestGitDiffFreshRepo(t *testing.T) {
+	t.Parallel()
 	requireGit(t)
 	s, home := setup(t)
 	repo := filepath.Join(home, "fresh")
@@ -212,6 +215,7 @@ func TestGitDiffFreshRepo(t *testing.T) {
 }
 
 func TestGitDiffLargeFileTruncated(t *testing.T) {
+	t.Parallel()
 	requireGit(t)
 	s, home := setup(t)
 	repo := filepath.Join(home, "big")

@@ -12,6 +12,7 @@ import (
 )
 
 func TestPushSubscriptionsCRUD(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	alice := e.login("push-a", "Alice", "push-a@example.com")
 	bob := e.login("push-b", "Bob", "push-b@example.com")

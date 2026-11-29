@@ -17,7 +17,7 @@ import (
 // roleRecheck is how often a long-lived connection (terminal, log and
 // session streams, proxied preview WebSockets) re-reads its user: a role
 // checked only when the connection opened would outlive a downgrade.
-const roleRecheck = 2 * time.Second
+var roleRecheck = 2 * time.Second
 
 // stillAllowed reports whether userID may still use this agenthold: the user
 // exists and is not Disabled. A database error counts as allowed (the next

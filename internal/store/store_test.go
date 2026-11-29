@@ -8,6 +8,7 @@ import (
 )
 
 func TestOpenMigratesAndReopens(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "agenthold.db")
 	s, err := Open(t.Context(), path)
 	if err != nil {
@@ -32,6 +33,7 @@ func TestOpenMigratesAndReopens(t *testing.T) {
 // Shared agents show up for the shared user; strangers see nothing; users
 // are found for sharing by verified email only, case-insensitively.
 func TestSharesAndEmailLookup(t *testing.T) {
+	t.Parallel()
 	s, err := Open(t.Context(), ":memory:")
 	if err != nil {
 		t.Fatal(err)

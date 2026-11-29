@@ -14,6 +14,7 @@ import (
 )
 
 func TestCapacity(t *testing.T) {
+	t.Parallel()
 	n := NewLocal(fake.New(t.TempDir()), nil)
 	if _, err := n.Capacity(context.Background()); err == nil {
 		t.Fatal("unconfigured data directory accepted")

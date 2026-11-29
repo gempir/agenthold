@@ -16,6 +16,7 @@ import (
 )
 
 func TestInstallSkillsSkipsEmptyManifestWrite(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	hub := tunnel.NewHub(func(context.Context, string, string) error { return nil }, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	srv := httptest.NewServer(hub)

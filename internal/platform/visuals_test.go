@@ -13,6 +13,7 @@ import (
 )
 
 func TestVisualAndMCPAppTools(t *testing.T) {
+	t.Parallel()
 	p, ag := newExposureService(t, "")
 	p.Sessions = session.NewManager(p.Store, nil, nil)
 	t.Cleanup(p.Sessions.Close)

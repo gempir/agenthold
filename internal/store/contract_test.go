@@ -18,6 +18,7 @@ import (
 // This contract runs unchanged on both engines. AGENTHOLD_TEST_POSTGRES selects
 // an isolated PostgreSQL schema for the same API/fake-driver test fixtures.
 func TestEngineContract(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	s, err := Open(ctx, ":memory:")
 	if err != nil {
@@ -180,6 +181,7 @@ func TestSQLiteURLAndSnapshot(t *testing.T) {
 }
 
 func TestDatabaseLocations(t *testing.T) {
+	t.Parallel()
 	for _, input := range []string{"", "mysql://localhost/db", "postgres:malformed", "sqlite:", "sqlite://remote/db", "sqlite:file.db?mode=ro"} {
 		if _, _, err := parseLocation(input); err == nil {
 			t.Errorf("accepted %q", input)
@@ -194,6 +196,7 @@ func TestDatabaseLocations(t *testing.T) {
 
 // The role columns (migration 00008) and their queries, on both engines.
 func TestRoleColumnsContract(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	s, err := Open(ctx, ":memory:")
 	if err != nil {

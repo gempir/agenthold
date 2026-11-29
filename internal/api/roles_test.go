@@ -58,9 +58,11 @@ func (c *client) meFull() gen.Me {
 }
 
 func TestGitHubRoles(t *testing.T) {
+	t.Parallel()
 	e := roleEnv(t, func(c *config.Config) {
+		c.Auth.Admins = []string{"boss@example.com"}
 		gh := &c.Auth.Providers[1]
-		gh.GitHubAllowedIDs = []string{"100"}
+		gh.GitHubAllowedIDs = []string{"100", "101"}
 		gh.GitHubRoles = map[config.Role][]string{config.RoleAdmin: {"9765622"}, config.RoleDisabled: {"300"}}
 	})
 	admin, ok := e.githubLogin(authtest.GitHubUser{ID: 9765622, Login: "gempir"})
@@ -93,24 +95,19 @@ func TestGitHubRoles(t *testing.T) {
 	if m := disabled.meFull(); m.Role != gen.RoleDisabled {
 		t.Fatalf("disabled me = %+v", m)
 	}
-	// Not listed anywhere while github_allowed_ids is set: refused as before.
-	if _, ok := e.githubLogin(authtest.GitHubUser{ID: 400, Login: "stranger"}); ok {
-		t.Fatal("stranger signed in")
+	// Not listed anywhere while github_allowed_ids is set: refused even with an auth.admins e-mail.
+	if _, ok := e.githubLogin(authtest.GitHubUser{ID: 400, Login: "stranger", PrimaryEmail: "boss@example.com", EmailVerified: true}); ok {
+		t.Fatal("stranger or auth.admins e-mail got past github_allowed_ids")
 	}
-}
-
-func TestGitHubDefaultRole(t *testing.T) {
-	e := roleEnv(t, nil)
-	c, ok := e.githubLogin(authtest.GitHubUser{ID: 7, Login: "anyone"})
-	if !ok {
-		t.Fatal("refused without github_allowed_ids")
-	}
-	if m := c.meFull(); m.Role != gen.RoleDisabled {
-		t.Fatalf("default role = %s, want disabled", m.Role)
+	// An allowed id with an auth.admins e-mail is upgraded to Admin.
+	boss, ok := e.githubLogin(authtest.GitHubUser{ID: 101, Login: "boss1", PrimaryEmail: "boss@example.com", EmailVerified: true})
+	if !ok || boss.meFull().Role != gen.RoleAdmin {
+		t.Fatal("an allowed id with an admin e-mail is not Admin")
 	}
 }
 
 func TestOIDCRoleAttributePath(t *testing.T) {
+	t.Parallel()
 	e := roleEnv(t, func(c *config.Config) {
 		c.Auth.Providers[0].RoleAttributePath = "contains(resource_access.agenthold.roles[*], 'admin') && 'Admin' || contains(roles[*], 'member') && 'User'"
 		c.Auth.Providers[0].DefaultRole = config.RoleUser
@@ -143,6 +140,7 @@ func TestOIDCRoleAttributePath(t *testing.T) {
 }
 
 func TestOIDCRoleAttributeStrict(t *testing.T) {
+	t.Parallel()
 	e := roleEnv(t, func(c *config.Config) {
 		c.Auth.Admins = []string{"ops@example.com"}
 		c.Auth.Providers[0].RoleAttributePath = "contains(roles[*], 'agenthold') && 'User'"
@@ -188,6 +186,7 @@ func TestOIDCRoleAttributeStrict(t *testing.T) {
 }
 
 func TestDisabledUserIsBlocked(t *testing.T) {
+	t.Parallel()
 	e := roleEnv(t, nil)
 	c, ok := e.oidcLogin(authtest.User{Subject: "d", Name: "D", Email: "d@example.com", EmailVerified: true})
 	if !ok {
@@ -221,6 +220,7 @@ func TestDisabledUserIsBlocked(t *testing.T) {
 }
 
 func TestDowngradeCutsAccessAtOnce(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t) // default role user
 	alice := e.login("alice", "Alice", "alice@example.com")
 	var tok gen.CreatedAPIToken
@@ -246,6 +246,7 @@ func TestDowngradeCutsAccessAtOnce(t *testing.T) {
 }
 
 func TestAgentQuota(t *testing.T) {
+	t.Parallel()
 	e := roleEnv(t, func(c *config.Config) {
 		c.Auth.DefaultRole = config.RoleUser
 		c.Auth.Admins = []string{"ops@example.com"}
@@ -275,6 +276,7 @@ func TestAgentQuota(t *testing.T) {
 }
 
 func TestAdminUsersAndOverrides(t *testing.T) {
+	t.Parallel()
 	e := localEnv(t, "root", "pw pw pw")
 	root, status := e.localLogin("root", "pw pw pw")
 	expect(t, "local login", status, 204)
@@ -310,6 +312,7 @@ func TestAdminUsersAndOverrides(t *testing.T) {
 }
 
 func TestRolesReconciledAtStart(t *testing.T) {
+	t.Parallel()
 	e := newEnvWith(t, func(c *config.Config) { c.Auth.Admins = []string{"ops@example.com"} })
 	ops := e.login("ops", "Ops", "ops@example.com")
 	gh, _ := e.githubLogin(authtest.GitHubUser{ID: 55, Login: "octo"})

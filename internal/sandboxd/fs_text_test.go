@@ -8,6 +8,7 @@ import (
 )
 
 func TestReadWriteText(t *testing.T) {
+	t.Parallel()
 	s, home := setup(t)
 	write(t, filepath.Join(home, "src", "main.go"), "package main\n\nfunc main() {}\n")
 	write(t, filepath.Join(home, "img.png"), "\x89PNG\r\n\x1a\n\x00\x00\x00")
@@ -94,6 +95,7 @@ func TestReadWriteText(t *testing.T) {
 }
 
 func TestSearchFiles(t *testing.T) {
+	t.Parallel()
 	requireGit(t)
 	s, home := setup(t)
 	for _, p := range []string{

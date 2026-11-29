@@ -72,6 +72,7 @@ func (e *settleEnv) days(user string, d int64) {
 }
 
 func TestSettleAndUnsettle(t *testing.T) {
+	t.Parallel()
 	e := newSettleEnv(t)
 	ctx := context.Background()
 	e.session("ses_1", "usr_owner", 100)
@@ -104,6 +105,7 @@ func TestSettleAndUnsettle(t *testing.T) {
 }
 
 func TestAutoSettle(t *testing.T) {
+	t.Parallel()
 	e := newSettleEnv(t)
 	ctx := context.Background()
 	const t0 = int64(1_000_000)
@@ -169,6 +171,7 @@ func TestAutoSettle(t *testing.T) {
 
 // A candidate that saw a turn after it was listed stays active.
 func TestAutoSettleRechecks(t *testing.T) {
+	t.Parallel()
 	e := newSettleEnv(t)
 	ctx := context.Background()
 	e.session("ses_1", "usr_owner", 0)

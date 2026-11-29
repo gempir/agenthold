@@ -22,6 +22,7 @@ import {
   type HarnessChoice,
 } from '@/components/ModelPicker';
 import { PermissionModePicker } from '@/components/agent/PermissionModePicker';
+import { rememberThreadModel } from '@/hooks/useDraftModel';
 import { choiceLabel, toChoice, type Choice } from '@/lib/models';
 
 export function useHarnessName(id: string) {
@@ -65,7 +66,6 @@ export function HarnessMeta({
   draft,
   onDraft,
   draftHarness,
-  onDraftHarness,
   multiModels,
   onMultiModels,
   permissionMode,
@@ -75,10 +75,9 @@ export function HarnessMeta({
   agent: Agent;
   session?: Session;
   draft?: Choice;
-  onDraft?: (c: Choice) => void;
+  onDraft?: (harness: string, choice: Choice) => void;
   /** The harness chosen for the thread being drafted ('' = the agent's default). */
   draftHarness?: string;
-  onDraftHarness?: (harness: string) => void;
   multiModels?: DraftModelTarget[];
   onMultiModels?: (models: DraftModelTarget[]) => void;
   permissionMode?: PermissionMode;
@@ -140,15 +139,19 @@ export function HarnessMeta({
       });
   const setModel = useMutation({
     scope: { id: `session-model:${session?.id ?? ''}` },
-    mutationFn: (c: Choice) =>
+    mutationFn: ({ choice }: { harness: string; choice: Choice }) =>
       unwrap(
         api.PUT('/sessions/{sessionId}/model', {
           params: { path: { sessionId: session!.id } },
-          body: { model: c.model, options: c.options },
+          body: { model: choice.model, options: choice.options },
         }),
       ),
-    onSuccess: () =>
-      qc.invalidateQueries({ queryKey: ['agents', agent.id, 'sessions'] }),
+    onSuccess: (_session, { harness, choice }) => {
+      rememberThreadModel(agent.id, harness, choice);
+      return qc.invalidateQueries({
+        queryKey: ['agents', agent.id, 'sessions'],
+      });
+    },
   });
   const setPerm = useMutation({
     mutationFn: (mode: PermissionMode) =>
@@ -163,7 +166,7 @@ export function HarnessMeta({
   });
   const value = session
     ? setModel.isPending && setModel.variables
-      ? setModel.variables
+      ? setModel.variables.choice
       : toChoice(session.model)
     : (draft ?? { model: '', options: {} });
   const effectivePermission: PermissionMode = session
@@ -220,18 +223,23 @@ export function HarnessMeta({
                   </Link>
                 ),
                 onSwitch: async (harness, model) => {
+                  const choice = { model, options: {} };
                   if (session) {
                     await switchThreadHarness.mutateAsync({ harness, model });
+                    rememberThreadModel(agent.id, harness, choice);
                   } else {
-                    onDraftHarness?.(harness);
-                    onDraft?.({ model, options: {} });
+                    onDraft?.(harness, choice);
                     onMultiModels?.([]);
                   }
                 },
               }
             : undefined
         }
-        onChange={(c) => (session ? setModel.mutate(c) : onDraft?.(c))}
+        onChange={(c) =>
+          session
+            ? setModel.mutate({ harness: effectiveHarness, choice: c })
+            : onDraft?.(effectiveHarness, c)
+        }
         footerEnd={
           session || onPermissionMode ? (
             <PermissionModePicker

@@ -16,13 +16,13 @@ import {
 } from '@/components/agent/GitMeta';
 import { HarnessMeta } from '@/components/agent/HarnessMeta';
 import { agentDraftKey, NEW_DRAFT_KEY } from '@/lib/drafts';
-import type { Choice } from '@/lib/models';
 import { DEFAULT_COMPOSER_PLACEHOLDER } from '@/components/chat/Composer';
 import { DraftChat } from '@/components/chat/DraftChat';
 import { Crumb, TopBar } from '@/components/layout/TopBar';
 import { useShell } from '@/components/layout/shell';
 import { useChatIndex } from '@/hooks/useChatIndex';
 import { useStartChat } from '@/hooks/useStartChat';
+import { useDraftModel } from '@/hooks/useDraftModel';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import { accessOf } from '@/pages/AgentPage';
 
@@ -42,11 +42,6 @@ export function NewChatPage() {
   const start = useStartChat();
   const [picked, setPicked] = useState<string>();
   const [gitDraft, setGitDraft, resolvingProject] = useGitDraft();
-  const [draftHarness, setDraftHarness] = useState('');
-  const [draftModel, setDraftModel] = useState<Choice>({
-    model: '',
-    options: {},
-  });
   const [draftMultiModels, setDraftMultiModels] = useState<DraftModelTarget[]>(
     [],
   );
@@ -57,6 +52,8 @@ export function NewChatPage() {
 
   const candidates = index.agents.filter((x) => accessOf(x.agent).canUse);
   const chosen = candidates.find((x) => x.agent.id === picked) ?? candidates[0];
+  const { draftHarness, draftModel, resolvingModel, pickDraftModel } =
+    useDraftModel(chosen?.agent);
 
   let body;
   if (index.loading) body = <Loading />;
@@ -98,7 +95,7 @@ export function NewChatPage() {
         sub="What should we work on?"
         notice={<AgentNotice agent={chosen.agent} canUse />}
         placeholder={DEFAULT_COMPOSER_PLACEHOLDER}
-        disabled={resolvingProject}
+        disabled={resolvingProject || resolvingModel}
         pending={start.isPending}
         pendingLabel={
           gitDraft.projectId && !gitDraft.direct
@@ -159,8 +156,6 @@ export function NewChatPage() {
                       active={agent.id === chosen.agent.id}
                       onClick={() => {
                         setPicked(agent.id);
-                        setDraftModel({ model: '', options: {} });
-                        setDraftHarness('');
                         setDraftMultiModels([]);
                         if (gitDraft.cwd) setGitDraft(EMPTY_GIT_DRAFT);
                         close();
@@ -193,9 +188,8 @@ export function NewChatPage() {
             <HarnessMeta
               agent={chosen.agent}
               draftHarness={draftHarness}
-              onDraftHarness={setDraftHarness}
               draft={draftModel}
-              onDraft={setDraftModel}
+              onDraft={pickDraftModel}
               multiModels={draftMultiModels}
               onMultiModels={setDraftMultiModels}
               permissionMode={draftPermissionMode}

@@ -64,8 +64,8 @@ import { Crumb, CrumbSep, TopBar } from '@/components/layout/TopBar';
 import { readPref, writePref } from '@/components/layout/shell';
 import { useSettle } from '@/hooks/useSettle';
 import { useStartChat } from '@/hooks/useStartChat';
+import { useDraftModel } from '@/hooks/useDraftModel';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
-import type { Choice } from '@/lib/models';
 
 const ChatView = lazy(() => import('@/components/chat/ChatView'));
 
@@ -100,12 +100,9 @@ export function AgentPage({
   const navigate = useNavigate();
   const start = useStartChat();
   const settle = useSettle();
+  const { draftHarness, draftModel, resolvingModel, pickDraftModel } =
+    useDraftModel(q.data, !sessionId);
   const [gitDraft, setGitDraft, resolvingProject] = useGitDraft(cwd);
-  const [draftHarness, setDraftHarness] = useState('');
-  const [draftModel, setDraftModel] = useState<Choice>({
-    model: '',
-    options: {},
-  });
   const [draftMultiModels, setDraftMultiModels] = useState<DraftModelTarget[]>(
     [],
   );
@@ -539,9 +536,8 @@ export function AgentPage({
               <HarnessMeta
                 agent={a}
                 draftHarness={draftHarness}
-                onDraftHarness={setDraftHarness}
                 draft={draftModel}
-                onDraft={setDraftModel}
+                onDraft={pickDraftModel}
                 multiModels={draftMultiModels}
                 onMultiModels={setDraftMultiModels}
                 permissionMode={draftPermissionMode}
@@ -551,7 +547,9 @@ export function AgentPage({
             }
             notice={notice}
             readOnly={!access.canUse}
-            disabled={a.state === 'unreachable' || resolvingProject}
+            disabled={
+              a.state === 'unreachable' || resolvingProject || resolvingModel
+            }
             placeholder={
               a.state === 'sleeping'
                 ? 'Send a message to wake the agent…'

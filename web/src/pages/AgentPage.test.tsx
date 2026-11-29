@@ -685,6 +685,60 @@ it('a draft picks another installed harness without touching the agent', async (
   expect(calls.some((c) => c.key === 'PATCH /agents/a1')).toBe(false);
 });
 
+it('restores the last picked harness, model, and effort on the global new-thread page', async () => {
+  const builder = agent({
+    role: 'owner',
+    state: 'running',
+    harnesses: ['claude-code', 'codex'],
+  });
+  mockApi({
+    'GET /me': me,
+    'GET /agents': [builder],
+    'GET /agents/a1': builder,
+    'GET /agents/a1/sessions': [],
+    'GET /harnesses': harnessTypes,
+    'GET /agents/a1/models': claudeModels,
+    'GET /agents/a1/models?harness=codex': {
+      ...codexModels,
+      source: 'harness',
+      defaultModel: 'gpt-5',
+      models: [
+        {
+          id: 'gpt-5',
+          name: 'GPT-5',
+          options: [
+            {
+              id: 'effort',
+              name: 'Effort',
+              kind: 'effort',
+              values: [{ value: 'high', name: 'High' }],
+            },
+          ],
+        },
+      ],
+    },
+  });
+  renderApp('/a/a1');
+  const user = userEvent.setup();
+  await user.click(
+    await screen.findByRole('button', { name: /Model for this conversation/ }),
+  );
+  await user.click(await screen.findByRole('tab', { name: 'Codex' }));
+  await user.click(await screen.findByRole('option', { name: 'GPT-5' }));
+  await user.click(await screen.findByRole('radio', { name: 'High' }));
+  cleanup();
+
+  renderApp('/new');
+  const restored = await screen.findByRole('button', {
+    name: 'Model for this conversation: GPT-5 · High',
+  });
+  expect(restored).toHaveAttribute('title', 'Codex');
+  await user.click(restored);
+  expect(
+    await screen.findByRole('radio', { name: 'High', checked: true }),
+  ).toBeVisible();
+});
+
 it('installs a harness the agent lacks, then uses it for the draft', async () => {
   let installed = false;
   const { calls } = mockApi({

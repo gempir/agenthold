@@ -1,3 +1,4 @@
+import { AGENT_HOME } from '@/lib/files';
 import { useState, type ReactNode } from 'react';
 import { Link } from '@tanstack/react-router';
 import { ArrowUpRight, Check, X } from 'lucide-react';
@@ -152,7 +153,7 @@ export function DraftChat({
         uploadedChips = uploaded.map((u) => ({
           id: `uploaded:${u.id}`,
           kind: 'file',
-          path: u.path,
+          path: `${AGENT_HOME}/${u.path}`,
           label: u.name,
           size: u.size,
         }));

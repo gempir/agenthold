@@ -11,6 +11,7 @@ import (
 
 	acp "github.com/coder/acp-go-sdk"
 
+	"github.com/gempir/agenthold/internal/harness"
 	"github.com/gempir/agenthold/internal/store/db"
 )
 
@@ -57,6 +58,26 @@ func TestModelCatalogCaptured(t *testing.T) {
 	}
 	if c.Harness != "fake" || time.Since(c.SeenAt) > time.Minute {
 		t.Fatalf("catalog %s %v", c.Harness, c.SeenAt)
+	}
+}
+
+func TestPinnedHarnessPublishesCatalog(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.ok("model")
+
+	conn := newHarnessConn(e.m, agentID, &harness.Adapter{ID: "codex"}, nil)
+	e.m.observeOptions(conn, "", []ConfigOption{{
+		ID: "model", Kind: KindModel, Type: "select", Current: "gpt-test",
+		Values: []ConfigValue{{Value: "gpt-test", Name: "GPT Test"}},
+	}}, nil, true)
+	if got := e.catalog().Harness; got != "fake" {
+		t.Fatalf("primary catalog harness = %q", got)
+	}
+	c, ok := e.m.SharedCatalog(t.Context(), "codex")
+	mo, hasModel := c.ModelOption()
+	if !ok || !hasModel || mo.Current != "gpt-test" {
+		t.Fatalf("shared Codex catalog = %+v", c)
 	}
 }
 

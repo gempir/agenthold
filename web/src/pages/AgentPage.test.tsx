@@ -1,5 +1,6 @@
 import { stubGlobal } from '@/test-setup';
 import {
+  act,
   fireEvent,
   waitFor,
   render,
@@ -578,6 +579,73 @@ const opencodeModels = {
   ],
   login: { source: 'sandbox', connected: false, mine: true },
 };
+
+it('shows the reported Codex models in an open picker after the first turn', async () => {
+  const streams: FakeSocket[] = [];
+  stubGlobal(
+    'WebSocket',
+    class extends FakeSocket {
+      constructor(url: string) {
+        super(url);
+        if (url.includes('/sessions/s1/')) streams.push(this);
+      }
+    },
+  );
+  let completed = false;
+  mockApi({
+    'GET /me': me,
+    'GET /harnesses': harnessTypes,
+    'GET /agents/a1': agent({
+      role: 'owner',
+      state: 'running',
+      harnesses: ['claude-code', 'codex'],
+    }),
+    'GET /agents/a1/sessions': [session({ harness: 'codex' })],
+    'GET /agents/a1/models': claudeModels,
+    'GET /agents/a1/models?harness=codex': () => ({
+      body: completed
+        ? {
+            ...codexModels,
+            source: 'harness',
+            defaultModel: 'gpt-test',
+            models: [
+              { id: 'gpt-test', name: 'GPT Test' },
+              { id: 'gpt-test-mini', name: 'GPT Test Mini' },
+            ],
+          }
+        : codexModels,
+    }),
+    'GET /agents/a1/models?harness=opencode': opencodeModels,
+    'GET /sessions/s1/queue': [],
+  });
+  renderApp('/a/a1?s=s1');
+  await userEvent.click(
+    await screen.findByRole('button', {
+      name: 'Model for this conversation: Default',
+    }),
+  );
+  expect(await screen.findByRole('option', { name: 'Default' })).toBeVisible();
+  await waitFor(() => expect(streams[0]?.onmessage).toBeDefined());
+
+  completed = true;
+  act(() => {
+    streams[0]?.onmessage?.({
+      data: JSON.stringify({
+        seq: 1,
+        type: 'turn_end',
+        data: { stopReason: 'end_turn' },
+      }),
+    });
+  });
+
+  expect(await screen.findByRole('option', { name: 'GPT Test' })).toBeVisible();
+  expect(screen.getByRole('option', { name: 'GPT Test Mini' })).toBeVisible();
+  expect(
+    screen.getByRole('button', {
+      name: 'Model for this conversation: GPT Test',
+    }),
+  ).toBeVisible();
+});
 
 it('a draft picks another installed harness without touching the agent', async () => {
   const { calls } = mockApi({

@@ -53,7 +53,7 @@ import { useLogout } from '@/hooks/useLogout';
 import { UndoToast, type UndoAction } from '@/components/layout/UndoToast';
 import { useSettle } from '@/hooks/useSettle';
 import { getTheme, setTheme, type Theme } from '@/lib/theme';
-import { useHasDraft } from '@/lib/drafts';
+import { agentDraftKey, useDraft, useHasDraft } from '@/lib/drafts';
 import { relTime, useNow } from '@/lib/time';
 import { cn } from '@/lib/utils';
 
@@ -302,11 +302,14 @@ export function Sidebar() {
             <ErrorText error={index.error ?? settle.error} />
             <ErrorText error={actionError} />
             <ul aria-label="Threads" className="grid gap-0.5">
-              {topActive.length === 0 && (
-                <li className="px-2.5 py-2 text-xs text-subtle-foreground">
-                  No active threads.
-                </li>
+              {index.agents.map(({ agent }) =>
+                agent.role === 'owner' || agent.role === 'shared' ? (
+                  <DraftRow key={agent.id} agent={agent} query={q} />
+                ) : null,
               )}
+              <li className="hidden px-2.5 py-2 text-xs text-subtle-foreground only:block">
+                No active threads.
+              </li>
               {topActive.map(renderThread)}
             </ul>
           </div>
@@ -394,6 +397,38 @@ export function Sidebar() {
         appsCount={apps.data?.length ?? 0}
       />
     </nav>
+  );
+}
+
+function DraftRow({ agent, query }: { agent: Agent; query: string }) {
+  const [text] = useDraft(agentDraftKey(agent.id));
+  const preview = text.trim().replace(/\s+/g, ' ');
+  if (
+    !preview ||
+    ![preview, agent.name, 'Draft'].some((value) =>
+      value.toLowerCase().includes(query),
+    )
+  )
+    return null;
+
+  return (
+    <li>
+      <Link
+        to="/new"
+        search={{ agent: agent.id }}
+        activeOptions={{ exact: true }}
+        activeProps={{ className: 'bg-selected' }}
+        title={`Draft · ${agent.name}`}
+        className="flex min-w-0 items-center gap-2 rounded-md px-2 py-1.5 hover:bg-hover"
+      >
+        <PenLine
+          className="size-3.5 shrink-0 text-muted-foreground"
+          aria-hidden
+        />
+        <span className="min-w-0 flex-1 truncate text-sm">{preview}</span>
+        <span className="shrink-0 text-xs text-muted-foreground">Draft</span>
+      </Link>
+    </li>
   );
 }
 

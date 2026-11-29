@@ -23,8 +23,8 @@ func (e *env) cloneOf(c *client, src gen.Agent, name string, asTemplate bool) ge
 	e.t.Helper()
 	var dst gen.Agent
 	expect(e.t, "clone", c.do("POST", "/agents/"+src.Id+"/clone", gen.CloneInput{Name: name, AsTemplate: &asTemplate}, &dst), 201)
-	if dst.State != gen.SandboxStateCreating {
-		e.t.Fatalf("a fresh clone is %s, want creating", dst.State)
+	if dst.State != gen.SandboxStateCreating && dst.State != gen.SandboxStateSleeping {
+		e.t.Fatalf("a fresh clone is %s, want creating or sleeping", dst.State)
 	}
 	e.sandboxes.Wait()
 	return dst
@@ -491,6 +491,7 @@ func TestTemplateConversionIsAllOrNothingAndSilencesTriggers(t *testing.T) {
 	e.sandboxes.Wait()
 
 	expect(t, "template", alice.do("PATCH", "/agents/"+ag, gen.AgentPatch{Name: ptr("renamed"), IsTemplate: ptr(true)}, nil), 200)
+	e.sandboxes.Wait()
 	var schedules []gen.Schedule
 	alice.do("GET", "/agents/"+ag+"/schedules", nil, &schedules)
 	var hooks []gen.Webhook

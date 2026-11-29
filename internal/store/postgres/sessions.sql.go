@@ -177,7 +177,7 @@ func (q *Queries) EnqueueSessionMessage(ctx context.Context, arg EnqueueSessionM
 }
 
 const getAgentSession = `-- name: GetAgentSession :one
-SELECT id, agent_id, acp_session_id, title, status, created_by, created_at, updated_at, origin_agent_id, origin_session_id, model, model_options, cwd, git_project, git_branch, git_repo_path, settled_at, settled_by, unsettled_at, acp_harness, handoff_seq, project_id, project_branch, harness, pinned_at, snoozed_until, permission_mode, parent_kind FROM agent_sessions WHERE id = $1
+SELECT id, agent_id, acp_session_id, title, status, created_by, created_at, updated_at, origin_agent_id, origin_session_id, model, model_options, cwd, git_project, git_branch, git_repo_path, settled_at, settled_by, unsettled_at, acp_harness, handoff_seq, project_id, project_branch, harness, pinned_at, snoozed_until, permission_mode, parent_kind, last_turn_failed FROM agent_sessions WHERE id = $1
 `
 
 func (q *Queries) GetAgentSession(ctx context.Context, id string) (AgentSession, error) {
@@ -212,6 +212,7 @@ func (q *Queries) GetAgentSession(ctx context.Context, id string) (AgentSession,
 		&i.SnoozedUntil,
 		&i.PermissionMode,
 		&i.ParentKind,
+		&i.LastTurnFailed,
 	)
 	return i, err
 }
@@ -306,7 +307,7 @@ func (q *Queries) InsertSessionEvent(ctx context.Context, arg InsertSessionEvent
 }
 
 const linkedSessions = `-- name: LinkedSessions :many
-SELECT id, agent_id, acp_session_id, title, status, created_by, created_at, updated_at, origin_agent_id, origin_session_id, model, model_options, cwd, git_project, git_branch, git_repo_path, settled_at, settled_by, unsettled_at, acp_harness, handoff_seq, project_id, project_branch, harness, pinned_at, snoozed_until, permission_mode, parent_kind FROM agent_sessions WHERE agent_id = $1 AND origin_agent_id = $2 ORDER BY updated_at DESC
+SELECT id, agent_id, acp_session_id, title, status, created_by, created_at, updated_at, origin_agent_id, origin_session_id, model, model_options, cwd, git_project, git_branch, git_repo_path, settled_at, settled_by, unsettled_at, acp_harness, handoff_seq, project_id, project_branch, harness, pinned_at, snoozed_until, permission_mode, parent_kind, last_turn_failed FROM agent_sessions WHERE agent_id = $1 AND origin_agent_id = $2 ORDER BY updated_at DESC
 `
 
 type LinkedSessionsParams struct {
@@ -353,6 +354,7 @@ func (q *Queries) LinkedSessions(ctx context.Context, arg LinkedSessionsParams) 
 			&i.SnoozedUntil,
 			&i.PermissionMode,
 			&i.ParentKind,
+			&i.LastTurnFailed,
 		); err != nil {
 			return nil, err
 		}
@@ -368,7 +370,7 @@ func (q *Queries) LinkedSessions(ctx context.Context, arg LinkedSessionsParams) 
 }
 
 const listAgentSessions = `-- name: ListAgentSessions :many
-SELECT id, agent_id, acp_session_id, title, status, created_by, created_at, updated_at, origin_agent_id, origin_session_id, model, model_options, cwd, git_project, git_branch, git_repo_path, settled_at, settled_by, unsettled_at, acp_harness, handoff_seq, project_id, project_branch, harness, pinned_at, snoozed_until, permission_mode, parent_kind FROM agent_sessions WHERE agent_id = $1 ORDER BY updated_at DESC
+SELECT id, agent_id, acp_session_id, title, status, created_by, created_at, updated_at, origin_agent_id, origin_session_id, model, model_options, cwd, git_project, git_branch, git_repo_path, settled_at, settled_by, unsettled_at, acp_harness, handoff_seq, project_id, project_branch, harness, pinned_at, snoozed_until, permission_mode, parent_kind, last_turn_failed FROM agent_sessions WHERE agent_id = $1 ORDER BY updated_at DESC
 `
 
 func (q *Queries) ListAgentSessions(ctx context.Context, agentID string) ([]AgentSession, error) {
@@ -409,6 +411,7 @@ func (q *Queries) ListAgentSessions(ctx context.Context, agentID string) ([]Agen
 			&i.SnoozedUntil,
 			&i.PermissionMode,
 			&i.ParentKind,
+			&i.LastTurnFailed,
 		); err != nil {
 			return nil, err
 		}
@@ -471,7 +474,7 @@ func (q *Queries) ListAutoSettleCandidates(ctx context.Context, now int64) ([]Li
 }
 
 const listChildSessions = `-- name: ListChildSessions :many
-SELECT id, agent_id, acp_session_id, title, status, created_by, created_at, updated_at, origin_agent_id, origin_session_id, model, model_options, cwd, git_project, git_branch, git_repo_path, settled_at, settled_by, unsettled_at, acp_harness, handoff_seq, project_id, project_branch, harness, pinned_at, snoozed_until, permission_mode, parent_kind FROM agent_sessions WHERE origin_session_id = $1 ORDER BY created_at ASC
+SELECT id, agent_id, acp_session_id, title, status, created_by, created_at, updated_at, origin_agent_id, origin_session_id, model, model_options, cwd, git_project, git_branch, git_repo_path, settled_at, settled_by, unsettled_at, acp_harness, handoff_seq, project_id, project_branch, harness, pinned_at, snoozed_until, permission_mode, parent_kind, last_turn_failed FROM agent_sessions WHERE origin_session_id = $1 ORDER BY created_at ASC
 `
 
 // Sub-threads started from a parent session, oldest first.
@@ -513,6 +516,7 @@ func (q *Queries) ListChildSessions(ctx context.Context, originSessionID string)
 			&i.SnoozedUntil,
 			&i.PermissionMode,
 			&i.ParentKind,
+			&i.LastTurnFailed,
 		); err != nil {
 			return nil, err
 		}
@@ -644,7 +648,7 @@ func (q *Queries) MarkCredentialsInSandbox(ctx context.Context, id string) error
 }
 
 const markSessionRunning = `-- name: MarkSessionRunning :exec
-UPDATE agent_sessions SET status = 'running', updated_at = $1, settled_at = NULL, settled_by = '', snoozed_until = NULL WHERE id = $2
+UPDATE agent_sessions SET status = 'running', last_turn_failed = FALSE, updated_at = $1, settled_at = NULL, settled_by = '', snoozed_until = NULL WHERE id = $2
 `
 
 type MarkSessionRunningParams struct {
@@ -723,7 +727,7 @@ func (q *Queries) ResetSessionModels(ctx context.Context, agentID string) error 
 }
 
 const searchUserSessionEvents = `-- name: SearchUserSessionEvents :many
-SELECT agent_sessions.id, agent_sessions.agent_id, agent_sessions.acp_session_id, agent_sessions.title, agent_sessions.status, agent_sessions.created_by, agent_sessions.created_at, agent_sessions.updated_at, agent_sessions.origin_agent_id, agent_sessions.origin_session_id, agent_sessions.model, agent_sessions.model_options, agent_sessions.cwd, agent_sessions.git_project, agent_sessions.git_branch, agent_sessions.git_repo_path, agent_sessions.settled_at, agent_sessions.settled_by, agent_sessions.unsettled_at, agent_sessions.acp_harness, agent_sessions.handoff_seq, agent_sessions.project_id, agent_sessions.project_branch, agent_sessions.harness, agent_sessions.pinned_at, agent_sessions.snoozed_until, agent_sessions.permission_mode, agent_sessions.parent_kind, agents.name AS agent_name, agent_session_events.seq AS event_seq, agent_session_events.type AS event_type, agent_session_events.data AS event_data
+SELECT agent_sessions.id, agent_sessions.agent_id, agent_sessions.acp_session_id, agent_sessions.title, agent_sessions.status, agent_sessions.created_by, agent_sessions.created_at, agent_sessions.updated_at, agent_sessions.origin_agent_id, agent_sessions.origin_session_id, agent_sessions.model, agent_sessions.model_options, agent_sessions.cwd, agent_sessions.git_project, agent_sessions.git_branch, agent_sessions.git_repo_path, agent_sessions.settled_at, agent_sessions.settled_by, agent_sessions.unsettled_at, agent_sessions.acp_harness, agent_sessions.handoff_seq, agent_sessions.project_id, agent_sessions.project_branch, agent_sessions.harness, agent_sessions.pinned_at, agent_sessions.snoozed_until, agent_sessions.permission_mode, agent_sessions.parent_kind, agent_sessions.last_turn_failed, agents.name AS agent_name, agent_session_events.seq AS event_seq, agent_session_events.type AS event_type, agent_session_events.data AS event_data
 FROM agent_session_events
 JOIN agent_sessions ON agent_sessions.id = agent_session_events.session_id
 JOIN agents ON agents.id = agent_sessions.agent_id
@@ -787,6 +791,7 @@ func (q *Queries) SearchUserSessionEvents(ctx context.Context, arg SearchUserSes
 			&i.AgentSession.SnoozedUntil,
 			&i.AgentSession.PermissionMode,
 			&i.AgentSession.ParentKind,
+			&i.AgentSession.LastTurnFailed,
 			&i.AgentName,
 			&i.EventSeq,
 			&i.EventType,
@@ -806,7 +811,7 @@ func (q *Queries) SearchUserSessionEvents(ctx context.Context, arg SearchUserSes
 }
 
 const searchUserSessionsByMetadata = `-- name: SearchUserSessionsByMetadata :many
-SELECT agent_sessions.id, agent_sessions.agent_id, agent_sessions.acp_session_id, agent_sessions.title, agent_sessions.status, agent_sessions.created_by, agent_sessions.created_at, agent_sessions.updated_at, agent_sessions.origin_agent_id, agent_sessions.origin_session_id, agent_sessions.model, agent_sessions.model_options, agent_sessions.cwd, agent_sessions.git_project, agent_sessions.git_branch, agent_sessions.git_repo_path, agent_sessions.settled_at, agent_sessions.settled_by, agent_sessions.unsettled_at, agent_sessions.acp_harness, agent_sessions.handoff_seq, agent_sessions.project_id, agent_sessions.project_branch, agent_sessions.harness, agent_sessions.pinned_at, agent_sessions.snoozed_until, agent_sessions.permission_mode, agent_sessions.parent_kind, agents.name AS agent_name, CAST(COALESCE(projects.name, '') AS TEXT) AS project_name
+SELECT agent_sessions.id, agent_sessions.agent_id, agent_sessions.acp_session_id, agent_sessions.title, agent_sessions.status, agent_sessions.created_by, agent_sessions.created_at, agent_sessions.updated_at, agent_sessions.origin_agent_id, agent_sessions.origin_session_id, agent_sessions.model, agent_sessions.model_options, agent_sessions.cwd, agent_sessions.git_project, agent_sessions.git_branch, agent_sessions.git_repo_path, agent_sessions.settled_at, agent_sessions.settled_by, agent_sessions.unsettled_at, agent_sessions.acp_harness, agent_sessions.handoff_seq, agent_sessions.project_id, agent_sessions.project_branch, agent_sessions.harness, agent_sessions.pinned_at, agent_sessions.snoozed_until, agent_sessions.permission_mode, agent_sessions.parent_kind, agent_sessions.last_turn_failed, agents.name AS agent_name, CAST(COALESCE(projects.name, '') AS TEXT) AS project_name
 FROM agent_sessions
 JOIN agents ON agents.id = agent_sessions.agent_id
 LEFT JOIN projects ON projects.id = agent_sessions.project_id
@@ -871,6 +876,7 @@ func (q *Queries) SearchUserSessionsByMetadata(ctx context.Context, arg SearchUs
 			&i.AgentSession.SnoozedUntil,
 			&i.AgentSession.PermissionMode,
 			&i.AgentSession.ParentKind,
+			&i.AgentSession.LastTurnFailed,
 			&i.AgentName,
 			&i.ProjectName,
 		); err != nil {
@@ -1115,6 +1121,20 @@ type SetSessionStatusParams struct {
 
 func (q *Queries) SetSessionStatus(ctx context.Context, arg SetSessionStatusParams) error {
 	_, err := q.db.ExecContext(ctx, setSessionStatus, arg.Status, arg.UpdatedAt, arg.ID)
+	return err
+}
+
+const setSessionTurnFailed = `-- name: SetSessionTurnFailed :exec
+UPDATE agent_sessions SET last_turn_failed = $1 WHERE id = $2
+`
+
+type SetSessionTurnFailedParams struct {
+	LastTurnFailed bool
+	ID             string
+}
+
+func (q *Queries) SetSessionTurnFailed(ctx context.Context, arg SetSessionTurnFailedParams) error {
+	_, err := q.db.ExecContext(ctx, setSessionTurnFailed, arg.LastTurnFailed, arg.ID)
 	return err
 }
 

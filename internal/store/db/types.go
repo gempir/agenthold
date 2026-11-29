@@ -230,6 +230,7 @@ type SetSessionPermissionModeParams = sqlite.SetSessionPermissionModeParams
 type SetSessionProjectParams = sqlite.SetSessionProjectParams
 type SetSessionQueuedMessageSteerParams = sqlite.SetSessionQueuedMessageSteerParams
 type SetSessionStatusParams = sqlite.SetSessionStatusParams
+type SetSessionTurnFailedParams = sqlite.SetSessionTurnFailedParams
 type SetSlackThreadCursorParams = sqlite.SetSlackThreadCursorParams
 type SetSlackThreadHeaderParams = sqlite.SetSlackThreadHeaderParams
 type SetUserGuidesParams = sqlite.SetUserGuidesParams

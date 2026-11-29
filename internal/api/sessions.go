@@ -139,6 +139,10 @@ func (a *API) apiSessionWith(ctx context.Context, s db.AgentSession, agentHarnes
 		CreatedBy: apiUser(u), CreatedAt: ts(s.CreatedAt), UpdatedAt: ts(s.UpdatedAt),
 		PermissionMode: &pm, ParentKind: &pk, QueuedCount: &qc,
 	}
+	if s.LastTurnFailed {
+		f := true
+		out.LastTurnFailed = &f
+	}
 	if s.PinnedAt.Valid {
 		p := ts(s.PinnedAt.Int64)
 		out.PinnedAt = &p

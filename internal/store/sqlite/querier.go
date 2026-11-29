@@ -363,6 +363,7 @@ type Querier interface {
 	SetSessionProject(ctx context.Context, arg SetSessionProjectParams) error
 	SetSessionQueuedMessageSteer(ctx context.Context, arg SetSessionQueuedMessageSteerParams) (int64, error)
 	SetSessionStatus(ctx context.Context, arg SetSessionStatusParams) error
+	SetSessionTurnFailed(ctx context.Context, arg SetSessionTurnFailedParams) error
 	SetSlackThreadCursor(ctx context.Context, arg SetSlackThreadCursorParams) error
 	SetSlackThreadHeader(ctx context.Context, arg SetSlackThreadHeaderParams) error
 	SetUserGuides(ctx context.Context, arg SetUserGuidesParams) error

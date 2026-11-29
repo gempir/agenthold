@@ -766,6 +766,11 @@ func (m *Manager) PromptWith(ctx context.Context, sessionID, userID, userName, t
 		if err := m.store.SetSessionStatus(lctx, db.SetSessionStatusParams{Status: "idle", UpdatedAt: time.Now().Unix(), ID: sessionID}); err != nil {
 			m.lg.Warn("session status", "session", sessionID, "err", err)
 		}
+		if failed := err != nil && !cancelled; failed {
+			if err := m.store.SetSessionTurnFailed(lctx, db.SetSessionTurnFailedParams{LastTurnFailed: true, ID: sessionID}); err != nil {
+				m.lg.Warn("session turn failed flag", "session", sessionID, "err", err)
+			}
+		}
 		release()
 		_ = m.log.append(lctx, sessionID, EventTurnEnd, "", end)
 		if !cancelled {

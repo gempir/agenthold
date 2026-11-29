@@ -2027,6 +2027,10 @@ func (p postgresQueries) SetSessionStatus(ctx context.Context, arg db.SetSession
 	return p.q.SetSessionStatus(ctx, postgres.SetSessionStatusParams(arg))
 }
 
+func (p postgresQueries) SetSessionTurnFailed(ctx context.Context, arg db.SetSessionTurnFailedParams) error {
+	return p.q.SetSessionTurnFailed(ctx, postgres.SetSessionTurnFailedParams(arg))
+}
+
 func (p postgresQueries) SetSlackThreadCursor(ctx context.Context, arg db.SetSlackThreadCursorParams) error {
 	return p.q.SetSlackThreadCursor(ctx, postgres.SetSlackThreadCursorParams(arg))
 }

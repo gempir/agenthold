@@ -6090,6 +6090,7 @@ components:
           description: Number of follow-up messages currently waiting in this session's queue.
         title: { type: string }
         running: { type: boolean }
+        lastTurnFailed: { type: boolean, description: "The last turn ended in an error (cleared when the next turn starts); absent otherwise." }
         cwd: { type: string, description: "Working directory relative to the agent's home directory." }
         git:
           $ref: "#/components/schemas/SessionGit"

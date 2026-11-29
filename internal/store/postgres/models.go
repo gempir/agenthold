@@ -88,6 +88,7 @@ type AgentSession struct {
 	SnoozedUntil    sql.NullInt64
 	PermissionMode  string
 	ParentKind      string
+	LastTurnFailed  bool
 }
 
 type AgentSessionEvent struct {

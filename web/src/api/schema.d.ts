@@ -4955,6 +4955,8 @@ export interface components {
             queuedCount?: number;
             title: string;
             running: boolean;
+            /** @description The last turn ended in an error (cleared when the next turn starts); absent otherwise. */
+            lastTurnFailed?: boolean;
             /** @description Working directory relative to the agent's home directory. */
             cwd?: string;
             /** @description The git project and branch this session is on; absent when not in a git repository. */

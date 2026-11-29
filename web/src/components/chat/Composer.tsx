@@ -13,7 +13,6 @@ import {
   Bot,
   FileCode2,
   FileText,
-  ListPlus,
   MessageSquare,
   MessageSquareQuote,
   Paperclip,
@@ -162,7 +161,7 @@ export function Composer({
   const shiftPasteRef = useRef(false);
   const [viewing, setViewing] = useState<number | null>(null);
   const [dragging, setDragging] = useState(false);
-  const [followUpMode, setFollowUpMode] = useFollowUpMode();
+  const [followUpMode] = useFollowUpMode();
 
   // Autocomplete menu state
   const [caret, setCaret] = useState(0);
@@ -755,34 +754,6 @@ export function Composer({
           {meta}
         </div>
         <div className="ml-auto flex shrink-0 items-center gap-1.5">
-          {running && (
-            <button
-              type="button"
-              aria-label={`Follow-up mode: ${followUpMode === 'steer' ? 'Steer' : 'Queue'}`}
-              title={
-                followUpMode === 'steer'
-                  ? 'Enter steers the running turn · Cmd/Ctrl+Enter queues instead. Click to switch.'
-                  : 'Enter queues for after this turn · Cmd/Ctrl+Enter steers now. Click to switch.'
-              }
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() =>
-                setFollowUpMode(followUpMode === 'queue' ? 'steer' : 'queue')
-              }
-              className={cn(
-                'inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-md border px-2 text-2xs font-medium transition-colors hover:bg-hover',
-                followUpMode === 'steer'
-                  ? 'border-warning/30 bg-warning-soft text-warning'
-                  : 'border-input text-muted-foreground hover:text-foreground',
-              )}
-            >
-              {followUpMode === 'steer' ? (
-                <Zap className="size-3" aria-hidden />
-              ) : (
-                <ListPlus className="size-3" aria-hidden />
-              )}
-              <span>{followUpMode === 'steer' ? 'Steer' : 'Queue'}</span>
-            </button>
-          )}
           {running && onStop && (
             <button
               type="button"

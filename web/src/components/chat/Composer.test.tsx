@@ -1,4 +1,10 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, it, vi } from 'bun:test';
 import { useState } from 'react';
@@ -186,13 +192,11 @@ it('allows queuing and steering while running, with Cmd+Enter sending the opposi
     expect.objectContaining({ opts: { mode: 'steer' } }),
   );
 
-  // Toggle follow-up mode pill to Steer
-  await user.click(
-    screen.getByRole('button', { name: 'Follow-up mode: Queue' }),
-  );
+  // The follow-up mode is a settings preference, not a composer control.
   expect(
-    screen.getByRole('button', { name: 'Follow-up mode: Steer' }),
-  ).toBeVisible();
+    screen.queryByRole('button', { name: /Follow-up mode/ }),
+  ).not.toBeInTheDocument();
+  act(() => setFollowUpMode('steer'));
   await user.keyboard('{Enter}');
   expect(onSubmit).toHaveBeenLastCalledWith(
     expect.objectContaining({ opts: { mode: 'steer' } }),

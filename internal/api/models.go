@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/gempir/agenthold/internal/api/gen"
 	"github.com/gempir/agenthold/internal/authz"
+	"github.com/gempir/agenthold/internal/harness"
 	"github.com/gempir/agenthold/internal/session"
 	"github.com/gempir/agenthold/internal/store/db"
 )
@@ -51,8 +53,9 @@ func (a *API) catalog(ctx context.Context, agent db.Agent) (catalog, error) {
 		c.api.Source, c.api.Switchable = gen.Harness, true
 		seen := rep.SeenAt
 		c.api.SeenAt = &seen
+		c.api.DefaultModel = opt(cmp.Or(rep.Defaults[mo.ID], mo.Current))
 		for _, v := range mo.Values {
-			m := gen.CatalogModel{Id: v.Value, Name: v.Name, Description: opt(v.Description), Group: opt(v.Group)}
+			m := gen.CatalogModel{Id: v.Value, Name: fullName(ad, v), Description: opt(v.Description), Group: opt(v.Group)}
 			if opts, ok := rep.ByModel[v.Value]; ok {
 				list := apiModelOptions(opts)
 				m.Options = &list
@@ -76,10 +79,27 @@ func (a *API) catalog(ctx context.Context, agent db.Agent) (catalog, error) {
 		seen := rep.SeenAt
 		c.api.SeenAt = &seen
 	}
+	if len(ad.FallbackModels) > 0 {
+		c.api.DefaultModel = opt(ad.FallbackModels[0].ID)
+	}
 	for _, m := range ad.FallbackModels {
 		c.api.Models = append(c.api.Models, gen.CatalogModel{Id: m.ID, Name: m.Name, Description: opt(m.Description), Group: opt(m.Group)})
 	}
 	return c, nil
+}
+
+// fullName is the name the picker shows for a reported model: harnesses report
+// aliases ("Opus") where agenthold's list knows the version ("Opus 5.5").
+func fullName(ad *harness.Adapter, v session.ConfigValue) string {
+	hasDigit := func(s string) bool { return strings.ContainsAny(s, "0123456789") }
+	if !hasDigit(v.Name) {
+		for _, f := range ad.FallbackModels {
+			if f.ID == v.Value && f.ID != "default" && hasDigit(f.Name) && strings.HasPrefix(f.Name, v.Name) {
+				return f.Name
+			}
+		}
+	}
+	return v.Name
 }
 
 // provisionalEfforts merges the effort options the harness reported for

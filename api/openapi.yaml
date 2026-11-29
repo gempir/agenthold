@@ -5487,6 +5487,9 @@ components:
         customModels:
           type: boolean
           description: The harness accepts model ids it does not list (OpenCode's provider/model).
+        defaultModel:
+          type: string
+          description: The id of the model the harness uses when none is chosen (the one a fresh session starts on).
         models:
           type: array
           items: { $ref: "#/components/schemas/CatalogModel" }

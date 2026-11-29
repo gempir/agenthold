@@ -4521,6 +4521,8 @@ export interface components {
             switchable: boolean;
             /** @description The harness accepts model ids it does not list (OpenCode's provider/model). */
             customModels: boolean;
+            /** @description The id of the model the harness uses when none is chosen (the one a fresh session starts on). */
+            defaultModel?: string;
             models: components["schemas"]["CatalogModel"][];
             /** @description Which login the agent has on this harness (its own, or the one asked for with `harness`). */
             login?: components["schemas"]["AgentLogin"];

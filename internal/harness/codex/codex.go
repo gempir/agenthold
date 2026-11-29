@@ -25,8 +25,14 @@ func init() {
 		SecretPresets:   []string{"openai"},
 		CredentialPaths: []string{".codex/auth.json"},
 		SkillsDir:       ".codex/skills",
-		// No fallback models: Codex's list comes from model/list on the app
-		// server and depends on the login (ChatGPT plan or API key).
+		// Codex's real list comes from model/list on the app server and
+		// depends on the login (ChatGPT plan or API key); until it has
+		// reported, the picker shows these. The first is the default.
+		FallbackModels: []harness.Model{
+			{ID: "gpt-5.5", Name: "GPT-5.5", Description: "Newest flagship model", Group: "OpenAI"},
+			{ID: "gpt-5.4", Name: "GPT-5.4", Group: "OpenAI"},
+			{ID: "gpt-5.4-mini", Name: "GPT-5.4 Mini", Description: "Faster and cheaper", Group: "OpenAI"},
+		},
 		TerminalLogins: map[string][]string{
 			"chatgpt-device": {"codex", "login", "--device-auth"},
 		},

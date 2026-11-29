@@ -267,7 +267,6 @@ function HarnessForm({
                   iconUrl: options.find((h) => h.id === agent.harness)?.iconUrl,
                 }}
                 defaultLabel="Harness default"
-                defaultDescription="Whatever the harness is configured to use"
                 className="w-full"
               />
             </div>

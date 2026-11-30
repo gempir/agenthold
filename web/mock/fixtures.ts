@@ -460,6 +460,11 @@ export const conversation: Event[] = [
     'bun test GitMeta',
     'git status',
   ].map((c) => bash(c, 'completed', 'ok')),
+  tool('ScheduleWakeup', 'other', 'completed', {
+    delaySeconds: 480,
+    reason: 'watching the CI run',
+    prompt: 'check CI',
+  }),
   say(
     'Moving the "recent project" update from selection to thread start, then fixing alignment and the cursor.',
   ),

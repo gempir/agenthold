@@ -4,9 +4,6 @@ import {
   Check,
   ChevronRight,
   Copy,
-  Circle,
-  Loader2,
-  X,
   FileText,
   Globe,
   Lightbulb,
@@ -34,47 +31,12 @@ const ICONS: Record<ToolKind, LucideIcon> = {
   other: Wrench,
 };
 
-const COMMAND_STATUS_CLASSES = {
+const STATUS_CLASSES = {
   pending: 'text-subtle-foreground',
   in_progress: 'text-subtle-foreground motion-safe:animate-pulse',
   completed: 'text-success/60',
   failed: 'text-destructive/60',
 } satisfies Record<ToolCall['status'], string>;
-
-function StatusGlyph({ status }: { status: string }) {
-  const label = status.replace('_', ' ');
-  if (status === 'in_progress')
-    return (
-      <Loader2
-        role="img"
-        aria-label={label}
-        className="size-3.5 shrink-0 animate-spin text-info"
-      />
-    );
-  if (status === 'failed')
-    return (
-      <X
-        role="img"
-        aria-label={label}
-        className="size-3.5 shrink-0 text-destructive"
-      />
-    );
-  if (status === 'completed')
-    return (
-      <Check
-        role="img"
-        aria-label={label}
-        className="size-3.5 shrink-0 text-subtle-foreground"
-      />
-    );
-  return (
-    <Circle
-      role="img"
-      aria-label={label}
-      className="size-3 shrink-0 text-subtle-foreground"
-    />
-  );
-}
 
 export function DiffView({
   path,
@@ -166,6 +128,31 @@ function toolDetail(tool: ToolCall): string {
   return '';
 }
 
+function formatDelay(seconds: number): string {
+  if (seconds < 90) return `${Math.round(seconds)}s`;
+  if (seconds < 90 * 60) return `${Math.round(seconds / 60)} min`;
+  return `${Math.round((seconds / 3600) * 10) / 10} h`;
+}
+
+/** Extra context for the row's tooltip, such as why and when an agent wakes up again. */
+function toolHint(tool: ToolCall): string {
+  const input = tool.rawInput;
+  if (!input || typeof input !== 'object') return '';
+  const o = input as Record<string, unknown>;
+  const parts: string[] = [];
+  if (o.stop === true) parts.push('Stops the loop');
+  else if (typeof o.delaySeconds === 'number')
+    parts.push(`Wakes up in ${formatDelay(o.delaySeconds)}`);
+  for (const k of ['reason', 'description']) {
+    const v = o[k];
+    if (typeof v === 'string' && v.trim()) {
+      parts.push(v.replace(/\s+/g, ' ').trim());
+      break;
+    }
+  }
+  return parts.join(' · ');
+}
+
 /** The full, unabridged command of a shell tool call, for copying. */
 function rawCommand(tool: ToolCall): string {
   const input = tool.rawInput;
@@ -225,6 +212,7 @@ export function ToolCard({
   );
   const locations = tool.locations.filter((l) => !diffPaths.has(l.path));
   const detail = toolDetail(tool);
+  const hint = toolHint(tool);
   const hasBody = tool.content.length > 0 || locations.length > 0;
   const command = isCommand ? rawCommand(tool) || detail || tool.title : '';
   return (
@@ -237,20 +225,16 @@ export function ToolCard({
           onClick={() => setOpen((o) => !o)}
           className="group flex h-6 w-full min-w-0 flex-1 items-center gap-2 overflow-hidden rounded-md text-left text-xs text-subtle-foreground enabled:hover:text-foreground"
         >
-          {isCommand ? (
-            <Icon
-              role="img"
-              aria-label={tool.status.replace('_', ' ')}
-              className={cn(
-                'size-3.5 shrink-0',
-                COMMAND_STATUS_CLASSES[tool.status],
-              )}
-            />
-          ) : (
-            <Icon className="size-3.5 shrink-0" aria-hidden />
-          )}
+          <Icon
+            role="img"
+            aria-label={tool.status.replace('_', ' ')}
+            className={cn('size-3.5 shrink-0', STATUS_CLASSES[tool.status])}
+          />
           <span
-            title={detail ? `${tool.title}: ${detail}` : tool.title}
+            title={
+              (detail ? `${tool.title}: ${detail}` : tool.title) +
+              (hint ? `\n${hint}` : '')
+            }
             className="min-w-0 truncate"
           >
             <span className="text-muted-foreground group-enabled:group-hover:text-foreground">
@@ -262,7 +246,6 @@ export function ToolCard({
               </span>
             )}
           </span>
-          {!isCommand && <StatusGlyph status={tool.status} />}
           {hasBody && (
             <ChevronRight
               className={`size-3.5 shrink-0 opacity-50 transition-[rotate,opacity] duration-300 ease-(--ease-spring) group-hover:opacity-100 ${open ? 'rotate-90' : ''}`}

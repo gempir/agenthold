@@ -31,6 +31,17 @@ it('shows the tool input when hovering the row', async () => {
   expect(screen.queryByRole('tooltip')).toBeNull();
 });
 
+it('keeps the tool input open while it scrolls, and closes when the page does', async () => {
+  render(<ToolCard tool={call} />);
+  const row = screen.getByTestId('tool-call').firstElementChild!;
+  fireEvent.pointerEnter(row, { pointerType: 'mouse' });
+  await act(() => new Promise((r) => setTimeout(r, 400)));
+  fireEvent.scroll(screen.getByRole('tooltip'));
+  expect(screen.getByRole('tooltip')).toBeVisible();
+  fireEvent.scroll(window);
+  expect(screen.queryByRole('tooltip')).toBeNull();
+});
+
 it('formats input fields', () => {
   expect(formatToolInput({ a: 'x\ny', b: { c: 1 } })).toEqual([
     { key: 'a', value: 'x\ny' },

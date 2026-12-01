@@ -63,13 +63,7 @@ const fixed: Record<string, () => unknown> = {
   '/version': () => ({ version: 'v0.0.0-mock', commit: 'mock' }),
   '/me': () => fx.me,
   '/me/settings': () => ({}),
-  '/me/provider-logins': () =>
-    fx.harnesses.map((h) => ({
-      provider: h.id,
-      name: h.name,
-      kinds: [],
-      agents: [],
-    })),
+  '/me/provider-logins': () => fx.providerLogins,
   '/agents': () => fx.agents,
   '/apps': () => fx.apps,
   '/harnesses': () => fx.harnesses,
@@ -121,6 +115,13 @@ async function handle(req: Request): Promise<Response> {
   }
 
   const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+  if (path.endsWith('/sign-in'))
+    return json({
+      flowId: 'af_mock',
+      status: 'waiting_for_code',
+      authorizationUrl:
+        'https://accounts.google.com/o/oauth2/auth?redirect_uri=https%3A%2F%2Fantigravity.google%2Foauth-callback&response_type=code&state=mock',
+    });
   const [, kind, id, action] = path.split('/');
   const s = kind === 'sessions' && fx.sessions.find((x) => x.id === id);
   if (kind === 'agents' && action === 'sessions') {

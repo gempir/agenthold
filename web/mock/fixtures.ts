@@ -214,6 +214,59 @@ export const harnesses: S['HarnessType'][] = [
   },
 ];
 
+const kind = (
+  id: string,
+  name: string,
+  description: string,
+  over: Partial<S['ProviderLoginKind']> = {},
+): S['ProviderLoginKind'] => ({
+  id,
+  name,
+  description,
+  inputLabel: 'API key',
+  multiline: false,
+  signIn: false,
+  ...over,
+});
+
+export const providerLogins: S['ProviderLoginInfo'][] = [
+  {
+    provider: 'claude-code',
+    name: 'Claude Code',
+    kinds: [
+      kind('oauth-token', 'Claude subscription', 'A long-lived token.', {
+        command: 'claude setup-token',
+        inputLabel: 'Token (sk-ant-oat…)',
+      }),
+    ],
+    agents: [{ id: 'a1', name: 'creator' }],
+    login: {
+      kind: 'oauth-token',
+      label: 'Token …a1b2',
+      status: 'ok',
+      statusMessage: '',
+      connectedAt: ago(4000),
+      lastUsedAt: ago(5),
+    },
+  },
+  {
+    provider: 'antigravity',
+    name: 'Antigravity',
+    kinds: [
+      kind(
+        'google',
+        'Google account',
+        "Your Google AI plan (or the free tier). Sign in with Google in your browser through Antigravity's own login, then paste the code Google shows. Agents that use it get the sign-in inside their sandbox.",
+        { signIn: true, inputLabel: '' },
+      ),
+      kind('api-key', 'Gemini API key', 'An API key from Google AI Studio.', {
+        inputLabel: 'API key (AIza…)',
+      }),
+    ],
+    agents: [],
+  },
+];
+
 export const projects: S['Project'][] = [
   'agenthold',
   'pullrequest.review',

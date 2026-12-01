@@ -12,6 +12,7 @@ import {
   type ProviderLoginInfo,
 } from '@/api/queries';
 import { AcpStoreSection } from '@/components/AcpStoreSection';
+import { BrowserSignIn } from '@/components/BrowserSignIn';
 import { SettingsHeader } from '@/components/layout/SettingsLayout';
 import { ErrorText, Loading } from '@/components/Spinner';
 import { Badge } from '@/components/ui/badge';
@@ -201,6 +202,66 @@ function ConnectForm({
     },
   });
   const field = `credential-${info.provider}`;
+  const chooser = (
+    <label className="grid gap-1 text-sm">
+      Sign in with
+      <Select value={kindId} onChange={(e) => setKindId(e.target.value)}>
+        {info.kinds.map((k) => (
+          <option key={k.id} value={k.id}>
+            {k.name}
+          </option>
+        ))}
+      </Select>
+    </label>
+  );
+  if (kind?.signIn) {
+    const path = { params: { path: { provider: info.provider } } };
+    return (
+      <div className="grid gap-3 border-t pt-3">
+        {chooser}
+        <p className="text-sm text-muted-foreground">{kind.description}</p>
+        <BrowserSignIn
+          label="Sign in with Google"
+          title={`Sign in to ${info.name} with Google`}
+          variant="default"
+          start={() =>
+            unwrap(
+              api.POST('/me/provider-logins/{provider}/sign-in', {
+                ...path,
+                body: {},
+              }),
+            )
+          }
+          submit={(flowId, code) =>
+            unwrap(
+              api.POST('/me/provider-logins/{provider}/sign-in/submit', {
+                ...path,
+                body: { flowId, code },
+              }),
+            )
+          }
+          cancel={(flowId) =>
+            unwrap(
+              api.POST('/me/provider-logins/{provider}/sign-in/cancel', {
+                ...path,
+                body: { flowId },
+              }),
+            )
+          }
+          onCompleted={() => {
+            void qc.invalidateQueries({ queryKey: ['me'] });
+            void qc.invalidateQueries({ queryKey: ['agents'] });
+          }}
+          onDone={onDone}
+        />
+        <p className="text-xs text-muted-foreground">
+          {info.name}'s own login runs in one of your sandboxes with a throwaway
+          home. The sign-in is stored encrypted on this server and copied into
+          the sandboxes of agents that use it.
+        </p>
+      </div>
+    );
+  }
   return (
     <form
       className="grid gap-3 border-t pt-3"
@@ -209,16 +270,7 @@ function ConnectForm({
         connect.mutate();
       }}
     >
-      <label className="grid gap-1 text-sm">
-        Sign in with
-        <Select value={kindId} onChange={(e) => setKindId(e.target.value)}>
-          {info.kinds.map((k) => (
-            <option key={k.id} value={k.id}>
-              {k.name}
-            </option>
-          ))}
-        </Select>
-      </label>
+      {chooser}
       {kind && (
         <p className="text-sm text-muted-foreground">{kind.description}</p>
       )}

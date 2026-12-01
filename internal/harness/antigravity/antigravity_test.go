@@ -32,7 +32,7 @@ func TestEnvironmentPinsTheVersion(t *testing.T) {
 	}
 }
 
-// advertised is what agy 1.5.14 answered to initialize with terminal auth.
+// advertised is what agy 1.5.14 and 1.5.21 answered to initialize with terminal auth.
 const advertised = `[
  {"id": "oauth-personal", "name": "Log in with Google", "description": "Log in with your Google account"},
  {"id": "oauth-business", "name": "Log in with Gemini Enterprise", "description": "Log in with your Gemini Enterprise account"},
@@ -128,5 +128,52 @@ func TestAuthorizationURLAndLoginResponse(t *testing.T) {
 	}
 	if _, err := ValidateLoginResponse(parsed, CodeRedirectURI+"?state=wrong&code=xyz"); err == nil {
 		t.Fatal("mismatched state accepted")
+	}
+}
+
+func TestGoogleAccountLogin(t *testing.T) {
+	l := logins{}
+	k, ok := harness.FindKind(l, KindGoogle)
+	if !ok || !k.SignIn {
+		t.Fatalf("google kind %+v", k)
+	}
+	file := `{"token":{"refresh_token":"1//r"},"account":{"email":"me@example.com"}}`
+	c, err := l.ParseLogin(t.Context(), nil, KindGoogle, file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(c.Secret) != file || c.Label != "Google account me@example.com" {
+		t.Fatalf("credential %+v", c)
+	}
+	// Not JSON (the format is agy's): kept as it is, with a plain label.
+	if c, err := l.ParseLogin(t.Context(), nil, KindGoogle, "opaque\x00bytes"); err != nil || c.Label != "Google account" {
+		t.Fatalf("opaque: %+v %v", c, err)
+	}
+	for _, bad := range []string{"", "  \n", strings.Repeat("x", maxTokenFile+1), harness.Placeholder("", "s")} {
+		if _, err := l.ParseLogin(t.Context(), nil, KindGoogle, bad); err == nil {
+			t.Fatalf("%.20q accepted", bad)
+		}
+	}
+	d, err := l.Deliver(c, "seed")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !d.InSandbox || string(d.Files[TokenFile]) != file || len(d.Env) != 0 || len(d.Injections) != 0 {
+		t.Fatalf("delivery %+v", d)
+	}
+	if !slices.Contains(l.ManagedFiles(), TokenFile) {
+		t.Fatal("token file not managed")
+	}
+}
+
+// What `agy acp --login` 1.5.21 prints: the URL alone on an indented line.
+func TestExtractAuthorizationURLFromLoginOutput(t *testing.T) {
+	line := "  https://accounts.google.com/o/oauth2/auth?access_type=offline&client_id=1071006060591-x.apps.googleusercontent.com&code_challenge=abc&code_challenge_method=S256&prompt=consent&redirect_uri=https%3A%2F%2Fantigravity.google%2Foauth-callback&response_type=code&scope=openid&state=qlO0eCJIciIVu8RaAEGnMw"
+	got, ok := ExtractAuthorizationURL(line)
+	if !ok || got.State != "qlO0eCJIciIVu8RaAEGnMw" {
+		t.Fatalf("got %+v %v", got, ok)
+	}
+	if _, ok := ExtractAuthorizationURL("Then paste the authorization code, or the full URL of the page you land on, and press Enter:"); ok {
+		t.Fatal("prompt taken for a URL")
 	}
 }

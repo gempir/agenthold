@@ -386,6 +386,14 @@ func (s *Service) delivery(ctx context.Context, ag db.Agent) (*db.ProviderLogin,
 	}
 }
 
+// DeliveredSuffix names the marker file written next to a delivered file
+// that holds a real credential: it lets Prepare remove that file when the
+// agent stops using the login, and tells it apart from a sign-in made
+// inside the sandbox.
+const DeliveredSuffix = ".agenthold-login"
+
+const deliveredNote = "The file next to this one was written by agenthold from an account login. It is replaced when the harness starts and removed when the agent stops using the login.\n"
+
 // Prepare runs before an agent's harness starts: it writes the login's
 // files into the sandbox (or removes ones left from an earlier login) and
 // returns the environment to add to the harness.
@@ -409,7 +417,10 @@ func (s *Service) Prepare(ctx context.Context, ag db.Agent, ts *tunnel.Session) 
 	for p := range managed {
 		var cur bytes.Buffer
 		exists := ts.ReadFile(ctx, p, nil, &cur) == nil
-		ours := bytes.Contains(cur.Bytes(), []byte(harness.PlaceholderMarker))
+		// A delivered file holding a real credential (InSandbox) has no
+		// placeholder; a marker file next to it says it is the platform's.
+		marked := ts.ReadFile(ctx, p+DeliveredSuffix, nil, io.Discard) == nil
+		ours := marked || bytes.Contains(cur.Bytes(), []byte(harness.PlaceholderMarker))
 		content, deliver := d.Files[p]
 		switch {
 		case deliver:
@@ -422,8 +433,27 @@ func (s *Service) Prepare(ctx context.Context, ag db.Agent, ts *tunnel.Session) 
 			if err := ts.WriteFile(ctx, p, 0o600, bytes.NewReader(content)); err != nil {
 				return nil, fmt.Errorf("write %s: %w", p, err)
 			}
+			if bytes.Contains(content, []byte(harness.PlaceholderMarker)) {
+				if marked {
+					_ = ts.Remove(ctx, p+DeliveredSuffix, false)
+				}
+			} else if !marked {
+				if err := ts.WriteFile(ctx, p+DeliveredSuffix, 0o600, strings.NewReader(deliveredNote)); err != nil {
+					return nil, fmt.Errorf("mark %s: %w", p, err)
+				}
+			}
 		case exists && ours:
 			_ = ts.Remove(ctx, p, false)
+			if marked {
+				_ = ts.Remove(ctx, p+DeliveredSuffix, false)
+			}
+		case marked:
+			_ = ts.Remove(ctx, p+DeliveredSuffix, false)
+		}
+	}
+	if d.InSandbox {
+		if err := s.Store.MarkCredentialsInSandbox(ctx, ag.ID); err != nil {
+			return nil, err
 		}
 	}
 	if l == nil && orgLogin == nil {

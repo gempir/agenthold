@@ -98,6 +98,7 @@ between these harnesses needs no new sign-in.
 | Codex | **ChatGPT login:** the `auth.json` that `codex login` writes (run it with a temporary `CODEX_HOME`, the page shows the command) | `~/.codex/auth.json` with placeholder tokens; the proxy puts the access token into requests to `chatgpt.com/backend-api/` | by the server, see below |
 | Codex | **ChatGPT access token** (`at-…`, if your ChatGPT workspace issues them) | `CODEX_ACCESS_TOKEN` placeholder, swapped for `auth.openai.com` (whoami only) and `chatgpt.com/backend-api/` | none |
 | Codex | **API key** | `OPENAI_API_KEY` placeholder (and an `auth.json` naming it), swapped for `api.openai.com` | none |
+| Antigravity | **Google account** (Google AI plan or free tier): **Sign in with Google** on the provider logins page runs agy's own login, `agy acp --login` (its ACP terminal-auth method), with a throwaway home in one of your sandboxes; you open Google's page and paste back the code | the token file agy wrote, copied to `~/.gemini/antigravity-cli/antigravity-oauth-token` (next to a `.agenthold-login` marker) when the harness starts and removed when the agent stops using the login; the real credential is in the sandbox (the agent is marked "credentials inside sandbox"); the server then signs in with `oauth-personal` | by agy in each sandbox (Google does not rotate refresh tokens) |
 | Antigravity | **Gemini API key** (Google AI Studio) | `GEMINI_API_KEY` placeholder, swapped in `x-goog-api-key` for `generativelanguage.googleapis.com`; the server then signs in with the `gemini-api-key` method on its own | none |
 
 The real values are encrypted at rest with the master key, never returned by the API and never enter the
@@ -222,7 +223,9 @@ Signing in:
   `provider/model`, for example `anthropic/claude-sonnet-5-5`.
 - **Codex:** an account login (ChatGPT login, ChatGPT access token or API key); with an API key the server signs
   in with it on its own.
-- **Antigravity:** an account login (Gemini API key or Vertex AI / Agent Platform API key), or interactive Google account sign-in right from **Agent Settings → Harness → Sign in with Google**
+- **Antigravity:** an account login (Google account, Gemini API key or Vertex AI / Agent Platform API key; the Google
+  account is connected with **Sign in with Google**, `POST /me/provider-logins/antigravity/sign-in` / `submit` /
+  `cancel`), or a Google sign-in of one sandbox only, from **Agent Settings → Harness → Sign in with Google**
   (`POST /agents/{agentId}/harness/auth/start` / `submit` / `cancel`). Clicking **Sign in with Google** runs
   `agy acp --disable-telemetry --login` inside the sandbox, opens a validated Google OAuth URL in your browser, and
   exchanges the pasted authorization code or callback URL. The adapter sets `SSH_CONNECTION` and

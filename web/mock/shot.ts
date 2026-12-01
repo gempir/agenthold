@@ -4,6 +4,7 @@
  *   bun run shot '/a/a1?s=s1'                        both themes, desktop
  *   bun run shot /new --size 390x844 --theme light   one theme, phone
  *   bun run shot '/a/a1?s=s1' --click '[aria-label="Thread details"]'
+ *   bun run shot '/a/a1?s=s1' --hover '[data-testid=tool-call] >> nth=3'
  *
  * Saved to test-results/shots/ unless --out names a directory.
  */
@@ -16,6 +17,7 @@ const { values: opt, positionals } = parseArgs({
     size: { type: 'string', default: '1440x860' },
     theme: { type: 'string' },
     click: { type: 'string', multiple: true, default: [] },
+    hover: { type: 'string' },
     out: { type: 'string', default: 'test-results/shots' },
     base: { type: 'string', default: 'http://localhost:5173' },
     wait: { type: 'string', default: '1200' },
@@ -43,6 +45,10 @@ for (const path of positionals.length ? positionals : ['/'])
     for (const selector of opt.click) {
       await page.locator(selector).first().click();
       await page.waitForTimeout(500);
+    }
+    if (opt.hover) {
+      await page.locator(opt.hover).first().hover();
+      await page.waitForTimeout(800);
     }
     const name = path.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '');
     const file = `${opt.out}/${name || 'home'}-${theme}-${opt.size}.png`;

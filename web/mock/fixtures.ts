@@ -475,6 +475,15 @@ export const conversation: Event[] = [
     'bun test GitMeta',
     'git status',
   ].map((c) => bash(c, 'completed', 'ok')),
+  tool('ToolSearch', 'other', 'completed', {
+    query: 'select:mcp__agenthold__schedule_wakeup',
+    max_results: 1,
+  }),
+  tool('mcp__agenthold__schedule_wakeup', 'other', 'completed', {
+    delay_seconds: 300,
+    reason: 'Say hi again',
+    prompt: 'Wake up and say hi to the user again.',
+  }),
   tool('ScheduleWakeup', 'other', 'completed', {
     delaySeconds: 480,
     reason: 'watching the CI run',

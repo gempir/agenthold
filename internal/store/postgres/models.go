@@ -30,8 +30,6 @@ type Agent struct {
 	ModelOptions         string
 	ImageID              string
 	ImageRevision        int64
-	ExecutorEnabled      int64
-	ExecutorApprovalMode string
 }
 
 type AgentHarness struct {
@@ -40,23 +38,11 @@ type AgentHarness struct {
 	CreatedAt int64
 }
 
-type AgentMcpServer struct {
-	AgentID  string
-	ServerID string
-}
-
 type AgentModelCatalog struct {
 	AgentID string
 	Harness string
 	Data    string
 	SeenAt  int64
-}
-
-type AgentSecret struct {
-	AgentID   string
-	SecretID  string
-	EnvVar    string
-	CreatedAt int64
 }
 
 type AgentSession struct {
@@ -104,11 +90,6 @@ type AgentShare struct {
 	AgentID   string
 	UserID    string
 	CreatedAt int64
-}
-
-type AgentSkill struct {
-	AgentID string
-	SkillID string
 }
 
 type ApiToken struct {
@@ -212,7 +193,6 @@ type Image struct {
 	AptPackages string
 	SetupScript string
 	EnvJson     string
-	SecretIds   string
 	IsDefault   int64
 	LatestRev   int64
 	CreatedBy   string
@@ -249,21 +229,6 @@ type LoginState struct {
 	ExpiresAt  int64
 }
 
-type McpServer struct {
-	ID        string
-	OwnerID   string
-	AgentID   string
-	Name      string
-	Transport string
-	Command   string
-	Args      string
-	Env       string
-	Url       string
-	Headers   string
-	CreatedAt int64
-	UpdatedAt int64
-}
-
 type Node struct {
 	ID                 string
 	Name               string
@@ -296,33 +261,6 @@ type OrgProviderLogin struct {
 	EncryptedPayload []byte
 	Enabled          int64
 	UpdatedBy        sql.NullString
-	UpdatedAt        int64
-}
-
-type OrgSkill struct {
-	ID               string
-	Name             string
-	Description      string
-	Content          string
-	EnabledByDefault int64
-	CreatedAt        int64
-	UpdatedAt        int64
-}
-
-type OrgTool struct {
-	ID               string
-	Slug             string
-	Name             string
-	Description      string
-	Kind             string
-	AuthMode         string
-	ConfigJson       string
-	EncryptedSecret  []byte
-	SecretHostsJson  string
-	EnabledByDefault int64
-	AllowedRolesJson string
-	CreatedBy        sql.NullString
-	CreatedAt        int64
 	UpdatedAt        int64
 }
 
@@ -438,17 +376,6 @@ type Schedule struct {
 	LastError string
 }
 
-type Secret struct {
-	ID          string
-	OwnerID     string
-	Name        string
-	Ciphertext  []byte
-	Rule        string
-	Placeholder string
-	CreatedAt   int64
-	UpdatedAt   int64
-}
-
 type Service struct {
 	AgentID   string
 	Name      string
@@ -521,16 +448,6 @@ type SessionShare struct {
 	Role      string
 	CreatedBy string
 	CreatedAt int64
-}
-
-type Skill struct {
-	ID          string
-	OwnerID     string
-	Name        string
-	Description string
-	Content     string
-	CreatedAt   int64
-	UpdatedAt   int64
 }
 
 type SlackChannelAgent struct {
@@ -606,12 +523,6 @@ type UserGitConfig struct {
 	AuthorName  string
 	AuthorEmail string
 	UpdatedAt   int64
-}
-
-type UserToolPreference struct {
-	UserID    string
-	OrgToolID string
-	Enabled   int64
 }
 
 type Webhook struct {

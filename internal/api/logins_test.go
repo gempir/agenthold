@@ -223,19 +223,6 @@ func TestSwitchingHarnessUsesTheOtherLogin(t *testing.T) {
 			t.Fatalf("%s: %q", h.harness, r.Header.Get(h.header))
 		}
 	}
-
-	// An API key secret attached to the agent for its harness wins.
-	var sec gen.Secret
-	expect(t, "secret", alice.do("POST", "/secrets", map[string]any{"name": "k", "value": "sk-other", "preset": "openai"}, &sec), 201)
-	expect(t, "attach", alice.do("PUT", "/agents/"+ag.Id+"/secrets/"+sec.Id, map[string]any{"envVar": "OPENAI_API_KEY"}, nil), 200)
-	if got := alice.agent(ag.Id).Login; got.Source != "secret" {
-		t.Fatalf("with secret: %+v", got)
-	}
-	for _, inj := range e.injections(ag.Id).Injections {
-		if strings.HasPrefix(inj.SecretID, "login:") {
-			t.Fatal("account login injected although a secret overrides it")
-		}
-	}
 }
 
 // TestProviderLoginIsolation: one user's login is never used by another

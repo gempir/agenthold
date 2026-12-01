@@ -33,8 +33,6 @@ const agent = (over: Partial<Agent> = {}): Agent => ({
   model: '',
   modelOptions: {},
   permissionPolicy: 'ask',
-  executorEnabled: true,
-  executorApprovalMode: 'model',
   credentialsInSandbox: false,
   login: { source: 'sandbox', connected: false, mine: false },
   cpus: 2,
@@ -387,9 +385,9 @@ it('toggles the agent panel with its threads and manage links', async () => {
   expect(router.state.location.search).toEqual({ s: 's1', panel: 'overview' });
   const list = within(panel).getByRole('list', { name: 'Threads' });
   expect(within(list).getByText('Fix the build')).toBeVisible();
-  expect(within(panel).getByRole('link', { name: /Secrets/ })).toHaveAttribute(
+  expect(within(panel).getByRole('link', { name: /Triggers/ })).toHaveAttribute(
     'href',
-    '/a/a1/settings?tab=secrets',
+    '/a/a1/settings?tab=triggers',
   );
   await userEvent.click(
     within(panel).getByRole('button', { name: 'Close panel' }),

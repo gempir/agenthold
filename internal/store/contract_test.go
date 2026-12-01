@@ -99,14 +99,14 @@ func TestEngineContract(t *testing.T) {
 		t.Fatalf("64-bit timestamp: %+v %v", events, err)
 	}
 	cipher := []byte{0, 255, 128, '\n', 'x'}
-	if err = s.CreateSecret(ctx, db.CreateSecretParams{ID: "secret", OwnerID: user.ID, Name: "TOKEN", Ciphertext: cipher, Rule: "{}", Placeholder: "ph-private"}); err != nil {
+	if err = s.CreateProviderLogin(ctx, db.CreateProviderLoginParams{ID: "login", UserID: user.ID, Provider: "codex", Kind: "api-key", Ciphertext: cipher, Seed: "seed-private"}); err != nil {
 		t.Fatal(err)
 	}
-	secret, err := s.GetSecret(ctx, "secret")
-	if err != nil || !bytes.Equal(secret.Ciphertext, cipher) {
-		t.Fatalf("binary value: %+v %v", secret, err)
+	login, err := s.GetProviderLoginByID(ctx, "login")
+	if err != nil || !bytes.Equal(login.Ciphertext, cipher) {
+		t.Fatalf("binary value: %+v %v", login, err)
 	}
-	err = s.CreateSecret(ctx, db.CreateSecretParams{ID: "duplicate", OwnerID: user.ID, Name: "TOKEN", Ciphertext: []byte{}, Rule: "{}", Placeholder: "ph-other"})
+	err = s.CreateProviderLogin(ctx, db.CreateProviderLoginParams{ID: "duplicate", UserID: user.ID, Provider: "claude-code", Kind: "api-key", Ciphertext: []byte{}, Seed: "seed-private"})
 	if !IsUniqueViolation(fmt.Errorf("wrapped: %w", err)) {
 		t.Fatalf("unique error classification: %v", err)
 	}

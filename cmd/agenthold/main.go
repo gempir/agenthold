@@ -28,11 +28,9 @@ import (
 	"github.com/gempir/agenthold/internal/apps"
 	"github.com/gempir/agenthold/internal/audit"
 	"github.com/gempir/agenthold/internal/auth"
-	"github.com/gempir/agenthold/internal/authz"
 	"github.com/gempir/agenthold/internal/config"
 	"github.com/gempir/agenthold/internal/dl"
 	"github.com/gempir/agenthold/internal/egress"
-	"github.com/gempir/agenthold/internal/executor"
 	"github.com/gempir/agenthold/internal/git"
 	_ "github.com/gempir/agenthold/internal/harness/antigravity"
 	_ "github.com/gempir/agenthold/internal/harness/claude"
@@ -174,14 +172,11 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	if err := tools.SyncOrgConfig(ctx, st, box, cfg.Org); err != nil {
-		return fmt.Errorf("sync org config: %w", err)
-	}
 	ca, err := egress.LoadOrCreateCA(filepath.Join(cfg.DataDir, "egress"))
 	if err != nil {
 		return fmt.Errorf("egress CA: %w", err)
 	}
-	directory := &egress.Directory{Store: st, Box: box, Log: logger}
+	directory := &egress.Directory{Store: st, Log: logger}
 	auditLog := &audit.Log{Store: st, Log: logger}
 	// Account logins: delivered to harnesses, injected by the proxy, refreshed here.
 	loginSvc := &logins.Service{Store: st, Box: box, Audit: auditLog, Log: logger, Invalidate: directory.Invalidate}
@@ -252,7 +247,6 @@ func run() error {
 		Store:             st,
 		DataDir:           cfg.DataDir,
 		Nodes:             cluster,
-		Box:               box,
 		ExplicitProxyPort: cfg.Egress.ExplicitPort,
 		Log:               logger,
 	})
@@ -328,7 +322,7 @@ func run() error {
 	go gitSvc.Run(ctx)
 	runner := &trigger.Runner{Store: st, Sessions: sessions, Audit: auditLog}
 	go (&trigger.Scheduler{Runner: runner, Log: logger}).Run(ctx)
-	platformTools := tools.Provider{Store: st, PlatformCommand: sandbox.SandboxdDir + "/sandboxd"}
+	platformTools := tools.Provider{PlatformCommand: sandbox.SandboxdDir + "/sandboxd"}
 	if driverName == "fake" {
 		// Runs on this machine: the server's own binary needs the explicit subcommand.
 		platformTools.PlatformCommand = cfg.Sandbox.SandboxdPath
@@ -338,52 +332,6 @@ func run() error {
 	}
 	previewSvc := &preview.Service{Store: st, Hosts: preview.NewHosts(cfg.Preview.HostSuffix, cfg.PublicURL)}
 
-	var bundledExec runtimeassets.ExecutorPaths
-	if !cfg.Executor.Disabled {
-		if bundledExec, err = runtimeassets.PrepareExecutor(ctx, cfg.DataDir); err != nil {
-			logger.Error("extract bundled executor runtime", "err", err)
-		}
-	}
-	execBin, execVer := executor.DiscoverBinary(cfg.Executor.Binary, bundledExec.Binary, bundledExec.Version)
-	execDashboardOrigin := cfg.Executor.PublicURL
-	if execDashboardOrigin == "" && previewSvc.Enabled() {
-		execDashboardOrigin = previewSvc.Hosts.Origin("executor")
-	}
-	executorMgr := executor.New(executor.Config{
-		Disabled:          cfg.Executor.Disabled,
-		Binary:            execBin,
-		Version:           execVer,
-		DataDir:           cfg.DataDir,
-		MasterKey:         key,
-		DashboardOrigin:   execDashboardOrigin,
-		IdleTimeout:       cfg.Executor.EffectiveIdleTimeout(),
-		AllowPrivateFetch: cfg.Executor.AllowPrivateFetch,
-		HasRunningAgents: func(ctx context.Context, userID string) bool {
-			rows, err := st.ListUserAgents(ctx, userID)
-			if err != nil {
-				return false
-			}
-			for _, r := range rows {
-				if r.Agent.OwnerID == userID && sandbox.Phase(r.Sandbox.State) == sandbox.PhaseRunning {
-					return true
-				}
-			}
-			return false
-		},
-		Log:   logger,
-		Audit: auditLog,
-	})
-	defer executorMgr.Close()
-	go executorMgr.Run(ctx)
-	if executorMgr.Available() {
-		logger.Info("executor runtime ready", "binary", execBin, "dashboard_origin", execDashboardOrigin)
-	} else if !cfg.Executor.Disabled {
-		logger.Info("executor runtime binary not found; accounts integration unavailable until installed or built as release binary")
-	}
-	platformTools.ExecutorAvailable = executorMgr.Available
-	platformTools.Executor = executorMgr
-	platformTools.ActiveUser = sessions.ActiveUserID
-	platformTools.Log = logger
 	sessions.SetTools(platformTools)
 	var identity *preview.Signer
 	if previewSvc.Enabled() {
@@ -401,7 +349,6 @@ func run() error {
 	appsMgr.Preview = previewSvc
 	platformSvc := &platform.Service{
 		Store: st, Sessions: sessions, Audit: auditLog, Log: logger, Preview: previewSvc, Apps: appsMgr, Projects: projects,
-		Executor: executorMgr,
 	}
 	go func() {
 		for {
@@ -411,46 +358,7 @@ func run() error {
 			}
 			go func() {
 				defer stream.Close()
-				switch info.Open.Op {
-				case tunnel.OpExecutor:
-					authorize := func(checkCtx context.Context) (string, error) {
-						row, err := st.GetAgentWithSandbox(checkCtx, info.AgentID)
-						if err != nil {
-							return "", errors.New("agent not found")
-						}
-						if info.NodeID != "" && row.Sandbox.NodeID != info.NodeID {
-							return "", errors.New("agent is not placed on this node")
-						}
-						if row.Agent.Kind == apps.KindApp || row.Agent.ExecutorEnabled == 0 {
-							return "", errors.New("executor disabled for this agent")
-						}
-						owner, err := st.GetUser(checkCtx, row.Agent.OwnerID)
-						if err != nil || authz.UserRole(owner) == config.RoleDisabled {
-							return "", errors.New("agent owner is disabled")
-						}
-						return row.Agent.ExecutorApprovalMode, nil
-					}
-					row, err := st.GetAgentWithSandbox(ctx, info.AgentID)
-					if err != nil {
-						return
-					}
-					mode, err := authorize(ctx)
-					if err != nil {
-						return
-					}
-					executorMgr.BridgeMCP(ctx, executor.BridgeOptions{
-						UserID:       row.Agent.OwnerID,
-						AgentID:      row.Agent.ID,
-						SessionID:    info.Open.Session,
-						ApprovalMode: mode,
-						Authorize:    authorize,
-						ResolveUser: func(checkCtx context.Context) (string, error) {
-							return api.ResolveExecutorCaller(checkCtx, st, sessions, row.Agent.ID, info.Open.Session)
-						},
-					}, stream)
-				default:
-					platformSvc.Handle(ctx, info.AgentID, stream, info.Open)
-				}
+				platformSvc.Handle(ctx, info.AgentID, stream, info.Open)
 			}()
 		}
 	}()
@@ -476,11 +384,11 @@ func run() error {
 
 	apiSrv := api.New(api.Deps{
 		Push: pushSvc, Store: st, Auth: authSvc, PublicURL: cfg.PublicURL, Sandboxes: sandboxes, Node: cluster, Nodes: cluster, Limits: cfg.Sandbox,
-		Box: box, Egress: directory, Sessions: sessions, Idle: sleeper, Audit: auditLog, Triggers: runner, Logins: loginSvc, Git: gitSvc, Executor: executorMgr,
+		Box: box, Egress: directory, Sessions: sessions, Idle: sleeper, Audit: auditLog, Triggers: runner, Logins: loginSvc, Git: gitSvc,
 		Projects: projects,
 		Preview:  previewSvc, Identity: identity, Apps: appsMgr, Images: imageMgr, Activity: activityLog,
 		ACPStore: acpCatalog, Harnesses: harnessResolver,
-		ShowTestHarness: cfg.TestHarness || driverName == "fake", UserMaxAgents: cfg.Auth.UserMaxAgents, Org: cfg.Org,
+		ShowTestHarness: cfg.TestHarness || driverName == "fake", UserMaxAgents: cfg.Auth.UserMaxAgents,
 	})
 	sessions.SetWaker(apiSrv.Wake)
 	appsMgr.Wake = apiSrv.Wake
@@ -518,7 +426,7 @@ func run() error {
 
 	srv := &http.Server{
 		Addr:              cfg.Listen,
-		Handler:           apiSrv.ExecutorHostHandler(apiSrv.PreviewHandler(server.New(srvCfg))),
+		Handler:           apiSrv.PreviewHandler(server.New(srvCfg)),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 

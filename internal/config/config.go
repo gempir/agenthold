@@ -50,84 +50,11 @@ type Config struct {
 	Apps Apps `yaml:"apps"`
 	// Git configures account-level git integrations.
 	Git Git `yaml:"git"`
-	// Executor configures the built-in Executor runtime for managing user accounts and tools.
-	Executor Executor `yaml:"executor"`
-	// Org configures organization-wide tools, skills, and policies.
-	Org Org `yaml:"org"`
-}
-
-// Org configures organization-provided MCP tools, skills, and tool policies.
-type Org struct {
-	// AllowUserCustomMCP controls whether non-admin users may create custom
-	// MCP servers (default true).
-	AllowUserCustomMCP *bool `yaml:"allow_user_custom_mcp"`
-	// Tools declaratively seeds/upserts organization tools on server start.
-	Tools []OrgToolConfig `yaml:"tools"`
-	// Skills declaratively seeds/upserts organization skills on server start.
-	Skills []OrgSkillConfig `yaml:"skills"`
-}
-
-// UserCustomMCPAllowed reports whether non-admin users may create custom MCP servers.
-func (o Org) UserCustomMCPAllowed() bool {
-	return o.AllowUserCustomMCP == nil || *o.AllowUserCustomMCP
-}
-
-// OrgToolConfig is one declarative organization tool entry in config.yaml.
-type OrgToolConfig struct {
-	Slug              string            `yaml:"slug"`
-	Name              string            `yaml:"name"`
-	Description       string            `yaml:"description"`
-	Kind              string            `yaml:"kind"`      // mcp_http | mcp_stdio | executor_app
-	AuthMode          string            `yaml:"auth_mode"` // none | org_shared | user_oauth
-	URL               string            `yaml:"url"`
-	Headers           map[string]string `yaml:"headers"`
-	Command           string            `yaml:"command"`
-	Args              []string          `yaml:"args"`
-	Env               map[string]string `yaml:"env"`
-	ExecutorCatalogID string            `yaml:"executor_catalog_id"`
-	Secret            string            `yaml:"secret"`
-	SecretHosts       []string          `yaml:"secret_hosts"`
-	EnabledByDefault  *bool             `yaml:"enabled_by_default"`
-	AllowedRoles      []string          `yaml:"allowed_roles"`
-}
-
-// OrgSkillConfig is one declarative organization skill entry in config.yaml.
-type OrgSkillConfig struct {
-	Name             string `yaml:"name"`
-	Description      string `yaml:"description"`
-	Content          string `yaml:"content"`
-	EnabledByDefault *bool  `yaml:"enabled_by_default"`
-}
-
-// Executor configures the embedded Executor runtime that manages user accounts,
-// apps and OAuth connections without exposing credentials to agent sandboxes.
-type Executor struct {
-	// Disabled turns the Executor integration off.
-	Disabled bool `yaml:"disabled"`
-	// Binary overrides the path to the executor executable. Release builds
-	// extract their embedded Executor automatically; development builds look
-	// in build/runtime/executor/executor and on PATH. AGENTHOLD_EXECUTOR_BINARY overrides.
-	Binary string `yaml:"binary"`
-	// PublicURL is an optional dedicated origin (for example https://executor.example.com)
-	// where Agenthold serves the full Executor dashboard and OAuth2 callbacks.
-	// When empty and preview.host_suffix is set, Agenthold automatically serves
-	// Executor at <scheme>://executor<preview.host_suffix>.
-	PublicURL string `yaml:"public_url"`
-	// IdleTimeout stops a user's Executor process after this long without
-	// requests or running agents. Default 30m; 0 keeps it running while the server runs.
-	IdleTimeout *time.Duration `yaml:"idle_timeout"`
-	// AllowPrivateFetch enables custom MCP server / custom app imports and deploys
-	// in Executor. Default false restricts Executor to official catalog apps because
-	// Executor's embedded workerd runtime allows private-network fetches for app code.
-	AllowPrivateFetch bool `yaml:"allow_private_fetch"`
-}
-
-// EffectiveIdleTimeout returns the idle timeout (default 30m, 0 disables idle shutdown).
-func (e Executor) EffectiveIdleTimeout() time.Duration {
-	if e.IdleTimeout == nil {
-		return 30 * time.Minute
-	}
-	return *e.IdleTimeout
+	// Executor and Org configured integrations that were removed (the
+	// Executor runtime, organization tools and skills). They are accepted and
+	// ignored so existing config files keep loading.
+	Executor yaml.Node `yaml:"executor"`
+	Org      yaml.Node `yaml:"org"`
 }
 
 // Git configures account-level git integrations.
@@ -618,8 +545,6 @@ func applyEnv(cfg *Config) {
 	set(&cfg.Preview.HostSuffix, "AGENTHOLD_PREVIEW_HOST_SUFFIX")
 	set(&cfg.Sandbox.Firecracker.BaseURL, "AGENTHOLD_FIRECRACKER_BASE_URL")
 	set(&cfg.Sandbox.Firecracker.AssetsURL, "AGENTHOLD_FIRECRACKER_ASSETS_URL")
-	set(&cfg.Executor.Binary, "AGENTHOLD_EXECUTOR_BINARY")
-	set(&cfg.Executor.PublicURL, "AGENTHOLD_EXECUTOR_PUBLIC_URL")
 	if cfg.DevProxy == "off" { // serve the embedded build even if the file sets a dev proxy
 		cfg.DevProxy = ""
 	}
@@ -779,9 +704,6 @@ func ApplyDefaults(cfg *Config) {
 			}
 		}
 		gh.APIURL = strings.TrimRight(gh.APIURL, "/")
-	}
-	if cfg.Executor.PublicURL != "" {
-		cfg.Executor.PublicURL = strings.TrimRight(strings.TrimSpace(cfg.Executor.PublicURL), "/")
 	}
 	for i := range cfg.Auth.Providers {
 		p := &cfg.Auth.Providers[i]
@@ -954,64 +876,6 @@ func (c *Config) Validate() error {
 		}
 		if strings.ContainsAny(gh.ClientID, " \t\r\n") {
 			errs = append(errs, errors.New("git.github.client_id: must not contain whitespace"))
-		}
-	}
-	if c.Executor.PublicURL != "" {
-		if u, err := url.Parse(c.Executor.PublicURL); err != nil || u.Host == "" || (u.Scheme != "https" && u.Scheme != "http") || u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Path != "" && u.Path != "/") {
-			errs = append(errs, fmt.Errorf("executor.public_url: want an origin URL without path, query or credentials, got %q", c.Executor.PublicURL))
-		}
-	}
-	if c.Executor.IdleTimeout != nil && *c.Executor.IdleTimeout < 0 {
-		errs = append(errs, errors.New("executor.idle_timeout: must not be negative"))
-	}
-	seenToolSlugs := map[string]bool{}
-	for i, t := range c.Org.Tools {
-		prefix := fmt.Sprintf("org.tools[%d]", i)
-		slug := strings.TrimSpace(t.Slug)
-		switch {
-		case slug == "":
-			errs = append(errs, fmt.Errorf("%s.slug: required", prefix))
-		case seenToolSlugs[slug]:
-			errs = append(errs, fmt.Errorf("%s.slug: duplicate slug %q", prefix, slug))
-		default:
-			seenToolSlugs[slug] = true
-		}
-		if strings.TrimSpace(t.Name) == "" {
-			errs = append(errs, fmt.Errorf("%s.name: required", prefix))
-		}
-		switch t.Kind {
-		case "mcp_http", "mcp_stdio", "executor_app":
-		default:
-			errs = append(errs, fmt.Errorf("%s.kind: want mcp_http, mcp_stdio or executor_app, got %q", prefix, t.Kind))
-		}
-		switch t.AuthMode {
-		case "", "none", "org_shared", "user_oauth":
-		default:
-			errs = append(errs, fmt.Errorf("%s.auth_mode: want none, org_shared or user_oauth, got %q", prefix, t.AuthMode))
-		}
-		for _, r := range t.AllowedRoles {
-			if _, ok := ParseRole(r); !ok {
-				errs = append(errs, fmt.Errorf("%s.allowed_roles: unknown role %q", prefix, r))
-			}
-		}
-	}
-	seenSkillNames := map[string]bool{}
-	for i, sk := range c.Org.Skills {
-		prefix := fmt.Sprintf("org.skills[%d]", i)
-		name := strings.TrimSpace(sk.Name)
-		switch {
-		case name == "":
-			errs = append(errs, fmt.Errorf("%s.name: required", prefix))
-		case seenSkillNames[name]:
-			errs = append(errs, fmt.Errorf("%s.name: duplicate name %q", prefix, name))
-		default:
-			seenSkillNames[name] = true
-		}
-		if strings.TrimSpace(sk.Description) == "" {
-			errs = append(errs, fmt.Errorf("%s.description: required", prefix))
-		}
-		if strings.TrimSpace(sk.Content) == "" {
-			errs = append(errs, fmt.Errorf("%s.content: required", prefix))
 		}
 	}
 	return errors.Join(errs...)

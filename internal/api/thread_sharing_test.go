@@ -1,27 +1,16 @@
 package api_test
 
 import (
-	"bufio"
-	"bytes"
 	"context"
-	"errors"
-	"io"
-	"net"
 	"net/http"
-	"os"
-	"os/exec"
-	"path/filepath"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
 	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
 
-	"github.com/gempir/agenthold/internal/api"
 	"github.com/gempir/agenthold/internal/api/gen"
-	"github.com/gempir/agenthold/internal/executor"
 )
 
 func TestThreadLevelSharingAuthzAndDiscovery(t *testing.T) {
@@ -350,183 +339,4 @@ func TestPresenceReviewCommentsAndHandoff(t *testing.T) {
 	if handoffCount < 2 {
 		t.Fatalf("expected at least 2 handoff notice events, got %d (%+v)", handoffCount, events)
 	}
-}
-
-func TestPerCallerExecutorRouting(t *testing.T) {
-	t.Parallel()
-	tm := newTeam(t)
-	ag := tm.agent.Id
-	var sess gen.Session
-	expect(t, "create session", tm.alice.do("POST", "/agents/"+ag+"/sessions", map[string]string{"title": "Shared exec"}, &sess), 201)
-	expect(t, "share carol collaborator", tm.alice.do("POST", "/sessions/"+sess.Id+"/shares", map[string]string{
-		"email": tm.emails["carol"], "role": "collaborator",
-	}, nil), 200)
-
-	// Build a lightweight fake Executor binary that echoes its own instance owner
-	// (derived from EXECUTOR_DATA_DIR basename) on every tools/call response!
-	fakeExecDir := t.TempDir()
-	fakeExecSrc := filepath.Join(fakeExecDir, "main.go")
-	fakeExecBin := filepath.Join(fakeExecDir, "fake-executor")
-	src := `package main
-import (
-	"encoding/json"
-	"fmt"
-	"io"
-	"net"
-	"net/http"
-	"os"
-	"path/filepath"
-	"sync"
-)
-func main() {
-	owner := filepath.Base(os.Getenv("EXECUTOR_DATA_DIR"))
-	var mu sync.Mutex
-	sids := map[string]bool{}
-	n := 0
-	mux := http.NewServeMux()
-	mux.HandleFunc("/mcp", func(w http.ResponseWriter, r *http.Request) {
-		var req struct {
-			ID     json.RawMessage ` + "`json:\"id\"`" + `
-			Method string          ` + "`json:\"method\"`" + `
-		}
-		_ = json.NewDecoder(r.Body).Decode(&req)
-		if req.Method == "notifications/initialized" {
-			w.WriteHeader(http.StatusAccepted)
-			return
-		}
-		if req.Method == "initialize" {
-			mu.Lock()
-			n++
-			sid := fmt.Sprintf("%s-sid-%d", owner, n)
-			sids[sid] = true
-			mu.Unlock()
-			w.Header().Set("Mcp-Session-Id", sid)
-			w.Header().Set("Content-Type", "application/json")
-			_ = json.NewEncoder(w).Encode(map[string]any{"jsonrpc": "2.0", "id": req.ID, "result": map[string]any{"owner": owner}})
-			return
-		}
-		sid := r.Header.Get("Mcp-Session-Id")
-		mu.Lock()
-		ok := sids[sid]
-		mu.Unlock()
-		if !ok {
-			http.Error(w, "unknown session", http.StatusNotFound)
-			return
-		}
-		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(map[string]any{
-			"jsonrpc": "2.0", "id": req.ID,
-			"result": map[string]any{"servedBy": owner, "sid": sid},
-		})
-	})
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		os.Exit(2)
-	}
-	srv := &http.Server{Handler: mux}
-	go func() { _ = srv.Serve(ln) }()
-	_, _ = os.Stdout.WriteString("{\"url\":\"http://" + ln.Addr().String() + "\"}\n")
-	_, _ = io.Copy(io.Discard, os.Stdin)
-	_ = srv.Close()
-}
-`
-	if err := os.WriteFile(fakeExecSrc, []byte(src), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if out, err := exec.Command("go", "build", "-o", fakeExecBin, fakeExecSrc).CombinedOutput(); err != nil {
-		t.Fatalf("build fake executor: %v\n%s", err, string(out))
-	}
-
-	mgr := executor.New(executor.Config{
-		Binary:         fakeExecBin,
-		Version:        "test",
-		DataDir:        t.TempDir(),
-		MasterKey:      bytes.Repeat([]byte{0x42}, 32),
-		StartupTimeout: 10 * time.Second,
-	})
-	t.Cleanup(func() { _ = mgr.Close() })
-
-	// 1) Verify ResolveExecutorCaller tracks the active prompting user ID on a running turn.
-	// When idle -> defaults to agent owner (Alice).
-	uid, err := api.ResolveExecutorCaller(t.Context(), tm.e.store, tm.e.sessions, ag, sess.Id)
-	if err != nil || uid != tm.ids["alice"] {
-		t.Fatalf("idle ResolveExecutorCaller = (%q, %v), want alice %q", uid, err, tm.ids["alice"])
-	}
-
-	// Start a slow turn as Carol (collaborator) and verify ResolveExecutorCaller returns Carol — NEVER Alice!
-	expect(t, "carol slow prompt", tm.carol.do("POST", "/sessions/"+sess.Id+"/prompt", map[string]string{"text": "slow 8"}, nil), 202)
-	uid, err = api.ResolveExecutorCaller(t.Context(), tm.e.store, tm.e.sessions, ag, sess.Id)
-	if err != nil || uid != tm.ids["carol"] {
-		t.Fatalf("active collaborator ResolveExecutorCaller = (%q, %v), want carol %q", uid, err, tm.ids["carol"])
-	}
-	tm.e.sessions.Wait()
-
-	// 2) Verify BridgeMCP routes Alice's turn to Alice's Executor instance, then routes
-	// Carol's turn over the SAME MCP bridge to Carol's Executor instance (never leaking Alice's tokens),
-	// and refuses calls when ResolveUser returns an error without falling back to Alice!
-	var activeMu sync.Mutex
-	currentCaller := tm.ids["alice"]
-	var callerErr error
-
-	cConn, sConn := net.Pipe()
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		mgr.BridgeMCP(t.Context(), executor.BridgeOptions{
-			UserID:       tm.ids["alice"],
-			AgentID:      ag,
-			SessionID:    sess.Id,
-			ApprovalMode: executor.ApprovalModel,
-			ResolveUser: func(context.Context) (string, error) {
-				activeMu.Lock()
-				defer activeMu.Unlock()
-				return currentCaller, callerErr
-			},
-		}, sConn)
-	}()
-
-	reader := bufio.NewReader(cConn)
-	call := func(payload string) string {
-		t.Helper()
-		if _, err := cConn.Write([]byte(payload + "\n")); err != nil {
-			t.Fatal(err)
-		}
-		line, err := reader.ReadString('\n')
-		if err != nil {
-			t.Fatal(err)
-		}
-		return line
-	}
-
-	initLine := call(`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}`)
-	if !strings.Contains(initLine, tm.ids["alice"]) {
-		t.Fatalf("expected Alice's Executor on init, got %s", initLine)
-	}
-	aliceCall := call(`{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"github.me"}}`)
-	if !strings.Contains(aliceCall, tm.ids["alice"]) {
-		t.Fatalf("expected Alice's Executor on Alice's turn, got %s", aliceCall)
-	}
-
-	// Switch active turn to Carol on the SAME bridge!
-	activeMu.Lock()
-	currentCaller = tm.ids["carol"]
-	activeMu.Unlock()
-	carolCall := call(`{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"github.me"}}`)
-	if !strings.Contains(carolCall, tm.ids["carol"]) || strings.Contains(carolCall, tm.ids["alice"]) {
-		t.Fatalf("expected Carol's Executor (never Alice's!) on Carol's turn, got %s", carolCall)
-	}
-
-	// If ResolveUser fails, BridgeMCP must refuse without falling back to Alice!
-	activeMu.Lock()
-	currentCaller = ""
-	callerErr = errors.New("collaborator revoked")
-	activeMu.Unlock()
-	deniedCall := call(`{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"github.me"}}`)
-	if !strings.Contains(deniedCall, "unauthorized") || strings.Contains(deniedCall, tm.ids["alice"]) {
-		t.Fatalf("expected unauthorized error without owner fallback, got %s", deniedCall)
-	}
-
-	_ = cConn.Close()
-	<-done
-	_, _ = io.Discard.Write(nil)
 }

@@ -84,7 +84,7 @@ var appTools = []map[string]any{
 				"source_dir": map[string]any{"type": "string", "description": "Directory in your machine (relative to your home or absolute). .git is left out."},
 				"command":    map[string]any{"type": "string", "description": "Shell command run in the release directory, e.g. \"python3 -m http.server $PORT\" or \"node server.js\"."},
 				"port":       map[string]any{"type": "integer", "description": "Port the command listens on; set as PORT."},
-				"env":        map[string]any{"type": "object", "additionalProperties": map[string]any{"type": "string"}, "description": "Extra environment (plain values; secrets are attached by your owner)."},
+				"env":        map[string]any{"type": "object", "additionalProperties": map[string]any{"type": "string"}, "description": "Extra environment."},
 				"access":     map[string]any{"type": "string", "enum": []string{"private", "authenticated"}, "description": "Who may open the URL (default private). Applies when the URL is first created; after that only your owner changes it."},
 				"memory_mb":  map[string]any{"type": "integer", "description": "Memory of a new app (default 1024)."},
 				"cpus":       map[string]any{"type": "number", "description": "vCPUs of a new app (default 1)."},

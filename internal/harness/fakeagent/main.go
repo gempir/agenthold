@@ -507,15 +507,7 @@ func (a *agent) Prompt(_ context.Context, p acp.PromptRequest) (acp.PromptRespon
 		a.mu.Lock()
 		servers := a.mcp[string(sid)]
 		a.mu.Unlock()
-		var skills []string
-		if entries, err := os.ReadDir(filepath.Join(a.dir, "skills")); err == nil {
-			for _, e := range entries {
-				if b, err := os.ReadFile(filepath.Join(a.dir, "skills", e.Name(), "SKILL.md")); err == nil && e.IsDir() {
-					skills = append(skills, e.Name()+"("+strconv.Itoa(len(b))+")")
-				}
-			}
-		}
-		answer = "mcp=[" + strings.Join(servers, " | ") + "] skills=[" + strings.Join(skills, ",") + "]"
+		answer = "mcp=[" + strings.Join(servers, " | ") + "]"
 	case len(fields) == 1 && fields[0] == "model":
 		answer = a.describeConfig(string(sid))
 	case len(fields) == 1 && fields[0] == "ultracode":

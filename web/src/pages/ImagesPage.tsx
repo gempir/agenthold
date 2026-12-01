@@ -23,7 +23,6 @@ import {
   type ImageBuild,
   type ImageInput,
 } from '@/api/queries';
-import { secretsQuery } from '@/components/SecretsPanel';
 import { ErrorText, Loading } from '@/components/Spinner';
 import { SettingsHeader } from '@/components/layout/SettingsLayout';
 import { Badge } from '@/components/ui/badge';
@@ -108,7 +107,6 @@ export function ImagesPage() {
             aptPackages: image.aptPackages,
             setupScript: image.setupScript,
             env: image.env,
-            secretIds: image.secretIds,
             isDefault,
           },
         }),
@@ -370,7 +368,6 @@ function ImageEditorDialog({
   onClose: () => void;
   onSaved: (image: CustomImage, startBuild: boolean) => void | Promise<void>;
 }) {
-  const secrets = useQuery(secretsQuery).data ?? [];
   const [name, setName] = useState(initial?.name ?? '');
   const [description, setDescription] = useState(initial?.description ?? '');
   const [aptRaw, setAptRaw] = useState((initial?.aptPackages ?? []).join(' '));
@@ -380,9 +377,6 @@ function ImageEditorDialog({
       const entries = Object.entries(initial?.env ?? {});
       return entries.map(([key, value]) => ({ key, value }));
     },
-  );
-  const [secretIds, setSecretIds] = useState<string[]>(
-    initial?.secretIds ?? [],
   );
   const [isDefault, setIsDefault] = useState(initial?.isDefault ?? false);
   const [buildAfter, setBuildAfter] = useState(false);
@@ -413,15 +407,9 @@ function ImageEditorDialog({
       aptPackages: parsePackages(aptRaw),
       setupScript,
       env,
-      secretIds,
       isDefault,
     });
   };
-
-  const toggleSecret = (id: string) =>
-    setSecretIds((prev) =>
-      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
-    );
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
@@ -556,29 +544,6 @@ function ImageEditorDialog({
               <code>PATH</code> entries support <code>$PATH</code> expansion.
             </span>
           </div>
-
-          {secrets.length > 0 && (
-            <fieldset className="grid gap-1.5">
-              <legend className="text-sm font-medium">
-                Build-time secrets (optional)
-              </legend>
-              <span className="text-xs text-muted-foreground">
-                Injected on the wire by the egress proxy only during builds,
-                never written into the resulting image.
-              </span>
-              <div className="mt-1 grid gap-1.5 rounded-lg border border-border p-2.5">
-                {secrets.map((s) => (
-                  <label key={s.id} className="flex items-center gap-2 text-sm">
-                    <Checkbox
-                      checked={secretIds.includes(s.id)}
-                      onChange={() => toggleSecret(s.id)}
-                    />
-                    <span className="font-mono text-xs">{s.name}</span>
-                  </label>
-                ))}
-              </div>
-            </fieldset>
-          )}
 
           <label className="flex items-center gap-2 text-sm">
             <Checkbox

@@ -34,11 +34,9 @@ var harnessOps = map[string]bool{
 	"ListSessions": true, "CreateSession": true,
 	"ListSchedules": true, "CreateSchedule": true, "ListWebhooks": true, "CreateWebhook": true,
 	"UseMyLogins": true, "StopUsingLogins": true,
-	"ListAgentMCPServers": true, "CreateAgentMCPServer": true, "AttachMCPServer": true, "DetachMCPServer": true,
-	"ListAgentSkills": true, "AttachSkill": true, "DetachSkill": true,
 }
 
-var errAppNoHarness = errStatus(http.StatusConflict, "this machine is an app: it runs services, not a harness, so it has no sessions, schedules, webhooks, logins, MCP servers or skills")
+var errAppNoHarness = errStatus(http.StatusConflict, "this machine is an app: it runs services, not a harness, so it has no sessions, schedules, webhooks or logins")
 
 // machineKinds applies the agent/app rule of the API (see the OpenAPI
 // description) to operations under /agents/{agentId}.
@@ -86,7 +84,7 @@ func (a *API) apiApp(ctx context.Context, ag db.Agent, sb db.Sandbox, role authz
 		CreatedAt:  ts(ag.CreatedAt), UpdatedAt: ts(ag.UpdatedAt),
 	}
 	out.Links.Services, out.Links.Exposures, out.Links.Files = base+"/services", base+"/exposures", base+"/files"
-	out.Links.Terminal, out.Links.Shares, out.Links.Secrets, out.Links.Audit = base+"/terminal", base+"/shares", base+"/secrets", base+"/audit"
+	out.Links.Terminal, out.Links.Shares, out.Links.Audit = base+"/terminal", base+"/shares", base+"/audit"
 	if ag.CreatedByAgentID != "" {
 		name := ""
 		if c, err := a.Store.GetAgent(ctx, ag.CreatedByAgentID); err == nil {

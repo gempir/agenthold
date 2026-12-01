@@ -1,6 +1,6 @@
 -- name: CreateImage :exec
-INSERT INTO images (id, name, description, apt_packages, setup_script, env_json, secret_ids, is_default, latest_rev, created_by, created_at, updated_at)
-VALUES (sqlc.arg(id), sqlc.arg(name), sqlc.arg(description), sqlc.arg(apt_packages), sqlc.arg(setup_script), sqlc.arg(env_json), sqlc.arg(secret_ids), sqlc.arg(is_default), 0, sqlc.arg(created_by), sqlc.arg(created_at), sqlc.arg(updated_at));
+INSERT INTO images (id, name, description, apt_packages, setup_script, env_json, is_default, latest_rev, created_by, created_at, updated_at)
+VALUES (sqlc.arg(id), sqlc.arg(name), sqlc.arg(description), sqlc.arg(apt_packages), sqlc.arg(setup_script), sqlc.arg(env_json), sqlc.arg(is_default), 0, sqlc.arg(created_by), sqlc.arg(created_at), sqlc.arg(updated_at));
 
 -- name: GetImage :one
 SELECT * FROM images WHERE id = sqlc.arg(id);
@@ -17,7 +17,7 @@ SELECT * FROM images WHERE is_default = 1 LIMIT 1;
 -- name: UpdateImage :exec
 UPDATE images
 SET name = sqlc.arg(name), description = sqlc.arg(description), apt_packages = sqlc.arg(apt_packages),
-    setup_script = sqlc.arg(setup_script), env_json = sqlc.arg(env_json), secret_ids = sqlc.arg(secret_ids),
+    setup_script = sqlc.arg(setup_script), env_json = sqlc.arg(env_json),
     updated_at = sqlc.arg(updated_at)
 WHERE id = sqlc.arg(id);
 

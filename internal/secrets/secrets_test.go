@@ -95,13 +95,11 @@ func TestInjectionApply(t *testing.T) {
 	}
 }
 
-func TestPresetsAndValidation(t *testing.T) {
-	for _, p := range Presets {
-		if err := p.Rule.Validate(); err != nil {
-			t.Errorf("preset %s: %v", p.ID, err)
-		}
+func TestRuleValidation(t *testing.T) {
+	gh := Rule{Hosts: []string{"github.com", "api.github.com"}, Header: "Authorization", Template: `Basic {{base64 (print "x-access-token:" .Value)}}`}
+	if err := gh.Validate(); err != nil {
+		t.Fatal(err)
 	}
-	gh := Presets[2].Rule
 	v, err := gh.Render("ghp_x")
 	if err != nil || v != "Basic eC1hY2Nlc3MtdG9rZW46Z2hwX3g=" {
 		t.Fatalf("github render = %q %v", v, err)

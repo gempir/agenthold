@@ -8,7 +8,6 @@ import {
   ExternalLink,
   FolderOpen,
   Gauge,
-  KeyRound,
   Settings2,
   Share2,
   SquareTerminal,
@@ -24,7 +23,6 @@ import {
   type App,
 } from '@/api/queries';
 import { ActivityTab } from '@/components/ActivityTab';
-import { AgentSecretsTab } from '@/components/AgentSecretsTab';
 import { AgentStateBadge, AgentStateDot } from '@/components/AgentStateBadge';
 import { FilesTab } from '@/components/FilesTab';
 import { PreviewTab } from '@/components/PreviewTab';
@@ -49,13 +47,7 @@ const TerminalTab = lazy(() =>
 );
 
 export type AppSection =
-  | 'overview'
-  | 'files'
-  | 'terminal'
-  | 'secrets'
-  | 'sharing'
-  | 'settings'
-  | 'activity';
+  'overview' | 'files' | 'terminal' | 'sharing' | 'settings' | 'activity';
 
 const SECTIONS: {
   id: AppSection;
@@ -81,12 +73,6 @@ const SECTIONS: {
     label: 'Terminal',
     hint: 'A shell in the app machine',
     icon: SquareTerminal,
-  },
-  {
-    id: 'secrets',
-    label: 'Secrets',
-    hint: 'Credentials the egress proxy injects for this app',
-    icon: KeyRound,
   },
   { id: 'sharing', label: 'Sharing', hint: 'Who can use it', icon: Share2 },
   {
@@ -284,8 +270,6 @@ function Section({ app, section }: { app: App; section: AppSection }) {
           <TerminalTab agentId={app.id} />
         </Suspense>
       );
-    case 'secrets':
-      return <AgentSecretsTab agentId={app.id} isOwner={owner} />;
     case 'sharing':
       return <SharingTab agentId={app.id} isOwner={owner} />;
     case 'settings':
@@ -466,8 +450,7 @@ function ManagedBy({ app, owner }: { app: App; owner: boolean }) {
           ) : (
             'a deleted agent'
           )}
-          : it can deploy to, run commands in, and read logs of this app,
-          including with secrets attached here.
+          : it can deploy to, run commands in, and read logs of this app.
         </span>
       </p>
       {owner && (

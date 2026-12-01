@@ -80,11 +80,6 @@ func (a *API) ShareAgent(ctx context.Context, req gen.ShareAgentRequestObject) (
 	if err := a.Store.ShareAgent(ctx, db.ShareAgentParams{AgentID: ag.ID, UserID: target.ID, CreatedAt: now}); err != nil {
 		return nil, err
 	}
-	// Cancel existing streams so the next Executor call re-establishes with
-	// per-caller identity routing; Executor stays enabled safely for all users.
-	if a.Executor != nil {
-		a.Executor.CancelAgentStreams(ag.ID)
-	}
 	sh, err := a.Store.GetShare(ctx, db.GetShareParams{AgentID: ag.ID, UserID: target.ID})
 	if err != nil {
 		return nil, err

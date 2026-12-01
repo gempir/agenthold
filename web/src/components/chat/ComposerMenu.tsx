@@ -1,24 +1,11 @@
 import { useContext, useEffect, useMemo, useState } from 'react';
 import { QueryClientContext, useQuery } from '@tanstack/react-query';
-import {
-  Bot,
-  FileCode2,
-  Folder,
-  MessageSquare,
-  Sparkles,
-  Terminal,
-} from 'lucide-react';
-import {
-  agentSkillsQuery,
-  fileSearchQuery,
-  harnessesQuery,
-  modelsQuery,
-  skillsQuery,
-} from '@/api/queries';
+import { Bot, FileCode2, Folder, MessageSquare, Terminal } from 'lucide-react';
+import { fileSearchQuery, harnessesQuery, modelsQuery } from '@/api/queries';
 import { useChatIndex } from '@/hooks/useChatIndex';
 import { cn } from '@/lib/utils';
 
-export type TriggerKind = '@' | '$' | '/';
+export type TriggerKind = '@' | '/';
 
 export interface ComposerTrigger {
   kind: TriggerKind;
@@ -30,7 +17,7 @@ export interface ComposerTrigger {
 }
 
 /**
- * Detects an active `@`, `$`, or `/` autocomplete trigger immediately before
+ * Detects an active `@` or `/` autocomplete trigger immediately before
  * the caret position.
  */
 export function detectComposerTrigger(
@@ -45,7 +32,7 @@ export function detectComposerTrigger(
   const token = before.slice(start);
   if (!token) return null;
   const first = token[0];
-  if (first === '@' || first === '$') {
+  if (first === '@') {
     // Must be at start of string or preceded by whitespace.
     if (start > 0 && !/\s/.test(before[start - 1])) return null;
     const query = token.slice(1);
@@ -175,13 +162,6 @@ export type ComposerMenuItem =
     }
   | {
       id: string;
-      kind: 'skill';
-      group: 'Skills';
-      name: string;
-      description: string;
-    }
-  | {
-      id: string;
       kind: 'command';
       group: 'Commands';
       command: SlashCommandDef;
@@ -217,7 +197,7 @@ const BUILTIN_HARNESS_HINTS: {
   },
 ];
 
-function useQueriedAtAndDollarItems({
+function useQueriedAtItems({
   trigger,
   agentId,
   cwd,
@@ -230,7 +210,6 @@ function useQueriedAtAndDollarItems({
 }): { items: ComposerMenuItem[]; loading: boolean } {
   const debouncedQ = useDebounced(trigger.query, 100);
   const isAt = trigger.kind === '@';
-  const isDollar = trigger.kind === '$';
 
   const files = useQuery({
     ...fileSearchQuery(agentId ?? '', debouncedQ, cwd, 8),
@@ -245,14 +224,6 @@ function useQueriedAtAndDollarItems({
     enabled: isAt && !!agentId,
   });
   const index = useChatIndex();
-  const librarySkills = useQuery({
-    ...skillsQuery,
-    enabled: isDollar,
-  });
-  const agentSkills = useQuery({
-    ...agentSkillsQuery(agentId ?? ''),
-    enabled: isDollar && !!agentId,
-  });
 
   const q = trigger.query.trim().toLowerCase();
 
@@ -333,48 +304,18 @@ function useQueriedAtAndDollarItems({
       return out;
     }
 
-    if (isDollar) {
-      const seen = new Set<string>();
-      const combined = [
-        ...(agentSkills.data ?? []),
-        ...(librarySkills.data ?? []),
-      ];
-      const out: ComposerMenuItem[] = [];
-      for (const s of combined) {
-        if (seen.has(s.name)) continue;
-        seen.add(s.name);
-        const hay = `${s.name} ${s.description}`.toLowerCase();
-        if (q && !hay.includes(q)) continue;
-        out.push({
-          id: `skill:${s.name}`,
-          kind: 'skill',
-          group: 'Skills',
-          name: s.name,
-          description: s.description,
-        });
-      }
-      return out.slice(0, 12);
-    }
-
     return [];
   }, [
     isAt,
-    isDollar,
     files.data,
     index.chats,
     sessionId,
     q,
     harnesses.data,
     models.data,
-    agentSkills.data,
-    librarySkills.data,
   ]);
 
-  const loading =
-    (isAt && !!agentId && files.isFetching && items.length === 0) ||
-    (isDollar &&
-      (librarySkills.isFetching || agentSkills.isFetching) &&
-      items.length === 0);
+  const loading = isAt && !!agentId && files.isFetching && items.length === 0;
 
   return { items, loading };
 }
@@ -406,7 +347,7 @@ function filterSlashCommands(query: string): ComposerMenuItem[] {
 
 /**
  * Floating autocomplete menu above the composer for `@` (files, threads,
- * harnesses/models), `$` (skills), and `/` (commands).
+ * harnesses/models) and `/` (commands).
  */
 export function ComposerMenu({
   trigger,
@@ -508,7 +449,7 @@ function QueriedComposerMenu({
   onSelect: (item: ComposerMenuItem) => void;
   onItemsResolved: (items: ComposerMenuItem[]) => void;
 }) {
-  const { items, loading } = useQueriedAtAndDollarItems({
+  const { items, loading } = useQueriedAtItems({
     trigger,
     agentId,
     cwd,
@@ -561,19 +502,13 @@ function ComposerMenuList({
   const emptyText =
     trigger.kind === '@'
       ? 'No matching files, threads, or models'
-      : trigger.kind === '$'
-        ? 'No matching skills'
-        : 'No matching commands';
+      : 'No matching commands';
 
   return (
     <div
       role="listbox"
       aria-label={
-        trigger.kind === '@'
-          ? 'Context suggestions'
-          : trigger.kind === '$'
-            ? 'Skill suggestions'
-            : 'Slash commands'
+        trigger.kind === '@' ? 'Context suggestions' : 'Slash commands'
       }
       className="absolute right-0 bottom-full left-0 z-30 mb-2 max-h-72 overflow-y-auto material rounded-xl border border-border p-1.5 text-sm text-popover-foreground "
     >
@@ -649,21 +584,6 @@ function ComposerMenuList({
                       {item.detail && (
                         <span className="shrink-0 font-mono text-2xs text-muted-foreground">
                           {item.detail}
-                        </span>
-                      )}
-                    </>
-                  ) : item.kind === 'skill' ? (
-                    <>
-                      <Sparkles
-                        className="size-3.5 shrink-0 text-warning"
-                        aria-hidden
-                      />
-                      <span className="shrink-0 font-mono text-xs font-medium">
-                        ${item.name}
-                      </span>
-                      {item.description && (
-                        <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
-                          {item.description}
                         </span>
                       )}
                     </>

@@ -11,7 +11,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net/netip"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -30,18 +29,16 @@ import (
 // BuildLayerOptions configures an ephemeral Firecracker microVM used to build
 // a custom image delta layer on top of the node's base image.
 type BuildLayerOptions struct {
-	BuildID        string
-	BootFiles      map[string][]byte
-	Env            map[string]string
-	CPUs           float64
-	MemoryMB       int64
-	DiskGB         int64
-	TunnelPort     int
-	SetToken       func(ctx context.Context, agentID, hash string) error
-	WaitSession    func(ctx context.Context, agentID string) (*tunnel.Session, error)
-	RegisterEgress func(agentID string, subnet netip.Prefix)
-	RemoveEgress   func(agentID string)
-	OnLog          func(line string)
+	BuildID     string
+	BootFiles   map[string][]byte
+	Env         map[string]string
+	CPUs        float64
+	MemoryMB    int64
+	DiskGB      int64
+	TunnelPort  int
+	SetToken    func(ctx context.Context, agentID, hash string) error
+	WaitSession func(ctx context.Context, agentID string) (*tunnel.Session, error)
+	OnLog       func(line string)
 }
 
 // BuildLayerOutput holds the sealed, shrunk, and zstd-compressed ext4 layer
@@ -120,19 +117,6 @@ func (d *Driver) BuildLayer(ctx context.Context, opts BuildLayerOptions) (BuildL
 		defer cancel()
 		_ = d.Destroy(c, id, sandbox.DestroyOpts{})
 	}()
-
-	st, err := d.Status(ctx, id)
-	if err != nil {
-		return BuildLayerOutput{}, fmt.Errorf("builder sandbox status: %w", err)
-	}
-	if opts.RegisterEgress != nil && st.Subnet.IsValid() {
-		opts.RegisterEgress(buildAgentID, st.Subnet)
-		defer func() {
-			if opts.RemoveEgress != nil {
-				opts.RemoveEgress(buildAgentID)
-			}
-		}()
-	}
 
 	var rawTok [32]byte
 	if _, err := rand.Read(rawTok[:]); err != nil {

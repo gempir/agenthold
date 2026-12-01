@@ -9,7 +9,6 @@ import (
 	acp "github.com/coder/acp-go-sdk"
 
 	"github.com/gempir/agenthold/internal/harness"
-	"github.com/gempir/agenthold/internal/secrets"
 )
 
 func adapter(t *testing.T) *harness.Adapter {
@@ -29,24 +28,6 @@ func TestEnvironmentPinsTheVersion(t *testing.T) {
 	for k, v := range env {
 		if strings.Contains(strings.ToLower(k), "key") {
 			t.Fatalf("the adapter's environment carries %s=%q", k, v)
-		}
-	}
-}
-
-// The secret preset is the variable agy reads, sent where agy sends it.
-func TestGeminiPresetMatchesTheHarness(t *testing.T) {
-	a := adapter(t)
-	for _, id := range a.SecretPresets {
-		i := slices.IndexFunc(secrets.Presets, func(p secrets.Preset) bool { return p.ID == id })
-		if i < 0 {
-			t.Fatalf("secret preset %q does not exist", id)
-		}
-		p := secrets.Presets[i]
-		if p.EnvVar != "GEMINI_API_KEY" || !p.Rule.MatchHost(GeminiAPIHost) || !strings.EqualFold(p.Rule.Header, "x-goog-api-key") {
-			t.Fatalf("preset %+v", p)
-		}
-		if err := p.Rule.Validate(); err != nil {
-			t.Fatal(err)
 		}
 	}
 }

@@ -1,8 +1,6 @@
 import {
   Activity,
   Cpu,
-  KeyRound,
-  Plug,
   Server,
   Settings2,
   Share2,
@@ -11,14 +9,7 @@ import {
 } from 'lucide-react';
 
 export type AgentSection =
-  | 'general'
-  | 'harness'
-  | 'services'
-  | 'secrets'
-  | 'tools'
-  | 'triggers'
-  | 'sharing'
-  | 'activity';
+  'general' | 'harness' | 'services' | 'triggers' | 'sharing' | 'activity';
 
 export interface Access {
   canUse: boolean;
@@ -52,20 +43,6 @@ export const AGENT_SECTIONS: {
     label: 'Services',
     hint: 'Commands kept running in the machine (dev servers, workers)',
     icon: Server,
-    show: () => true,
-  },
-  {
-    id: 'secrets',
-    label: 'Secrets',
-    hint: 'Credentials the egress proxy injects for this agent',
-    icon: KeyRound,
-    show: () => true,
-  },
-  {
-    id: 'tools',
-    label: 'Tools',
-    hint: 'MCP servers and skills',
-    icon: Plug,
     show: () => true,
   },
   {

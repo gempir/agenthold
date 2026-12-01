@@ -73,7 +73,7 @@ as JSON.
 
 ## Permissions
 
-Every agent runs inside its own isolated Firecracker microVM sandbox (with egress filtering and secret injection outside
+Every agent runs inside its own isolated Firecracker microVM sandbox (with egress filtering and credential injection outside
 the VM), so the sandbox itself is the safety boundary. All harness-level permission prompts and inner sandboxes are
 turned off so agents can work autonomously without pausing for tool approvals:
 
@@ -82,9 +82,6 @@ turned off so agents can work autonomously without pausing for tool approvals:
 - **Antigravity (`agy`)** launches with `--dangerously-skip-permissions`.
 - **OpenCode** sets `"permission": "allow"` in `OPENCODE_CONFIG_CONTENT`.
 - **ACP Store and custom ACP harnesses** have any `session/request_permission` callbacks auto-approved immediately (preferring `allow_always`) and recorded in the event log.
-
-External OAuth and API tool calls exposed through [Executor](/executor/) keep their own separate approval mode
-(`model`, `automatic`, or `browser`).
 
 ## Signing in a harness
 
@@ -123,21 +120,13 @@ created it. Only you can make an agent use your logins (**Use my logins**), and 
 Everyone who can prompt that agent (users it is shared with, schedules, webhooks, other agents) then uses your
 login through it, which is why the choice is explicit and visible. You can stop it at any time (**Stop using**),
 also from the settings page, which lists the agents using your logins. Your login is only delivered while you can
-still see the agent. An API key secret
-attached to the agent for its harness (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`) takes precedence
-over the account login.
+still see the agent.
 
 Connecting, disconnecting and refresh failures are recorded in your account's audit entries; using a
 login (once per harness start), attaching and detaching it are recorded on the agent.
 
 Changes take effect without a system reset: the proxy picks them up within seconds, and the harness restarts with the
 new login once its running turns have finished.
-
-### API keys as secrets
-
-API keys can also go through the egress proxy as ordinary secrets: create a secret (for example the Anthropic
-preset), attach it to the agent with an environment variable (`ANTHROPIC_API_KEY`), and reset the system. The sandbox only
-ever sees a placeholder.
 
 ### Signing in inside one sandbox
 
@@ -154,10 +143,9 @@ until their owner chooses **Use my logins**.
 
 An adapter (`internal/harness/<name>`) is one `harness.Adapter` value: how to start the harness in ACP mode, the npm
 package of `images/harnesses/package.json` that installs it (or, for a native binary, its pin in
-`images/harnesses/versions.env`), which environment it needs (never secret values), which
-secret presets fit it, where it keeps logins and skills, terminal commands for login methods the harness advertises
-without one, and login methods the server may call on its own when the harness asks for authentication (such as an
-API key provided as a secret). Harnesses whose login can live on the account set `Login`, an `AccountLoginer` (what
+`images/harnesses/versions.env`), which environment it needs (never secret values), where it keeps logins,
+terminal commands for login methods the harness advertises without one, and login methods the server may call on
+its own when the harness asks for authentication (such as an API key from an account login). Harnesses whose login can live on the account set `Login`, an `AccountLoginer` (what
 can be connected, how it is validated, and how it reaches the harness as placeholders, files and proxy injections),
 which also implements `Refresher` for expiring logins. Nothing outside `internal/harness` knows about a particular
 harness. Versions are pinned in `images/harnesses/package.json` (npm) and `images/harnesses/versions.env` (native
@@ -227,22 +215,21 @@ process group instead.
 
 Signing in:
 
-- **Claude Code:** an account login (subscription token from `claude setup-token`, or an API key), an Anthropic
-  API key secret as `ANTHROPIC_API_KEY`, or `claude /login` in the agent's terminal.
-- **OpenCode:** works without a login with OpenCode's free models. `opencode auth login` in the terminal, or
-  provider API keys as secrets (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `OPENROUTER_API_KEY`). The model is
+- **Claude Code:** an account login (subscription token from `claude setup-token`, or an API key), or
+  `claude /login` in the agent's terminal.
+- **OpenCode:** works without a login with OpenCode's free models, or with
+  `opencode auth login` in the terminal. The model is
   `provider/model`, for example `anthropic/claude-sonnet-5-5`.
-- **Codex:** an account login (ChatGPT login, ChatGPT access token or API key), or an OpenAI API key secret as
-  `OPENAI_API_KEY`; the server then signs in with the key on its own.
-- **Antigravity:** an account login (Gemini API key or Vertex AI / Agent Platform API key), a Gemini API key secret
-  as `GEMINI_API_KEY`, or interactive Google account sign-in right from **Agent Settings → Harness → Sign in with Google**
+- **Codex:** an account login (ChatGPT login, ChatGPT access token or API key); with an API key the server signs
+  in with it on its own.
+- **Antigravity:** an account login (Gemini API key or Vertex AI / Agent Platform API key), or interactive Google account sign-in right from **Agent Settings → Harness → Sign in with Google**
   (`POST /agents/{agentId}/harness/auth/start` / `submit` / `cancel`). Clicking **Sign in with Google** runs
   `agy acp --disable-telemetry --login` inside the sandbox, opens a validated Google OAuth URL in your browser, and
   exchanges the pasted authorization code or callback URL. The adapter sets `SSH_CONNECTION` and
   `AGY_ACP_FORCE_FILE_STORAGE=1` so `agy` stores the token in `~/.gemini/antigravity-cli/antigravity-oauth-token` on the
   persistent home volume (marking the agent "credentials inside sandbox").
 - **OpenCode** has no account logins: it supports many providers with its own login file, which does not fit one
-  login per harness. Use secrets or its terminal login.
+  login per harness. Use its terminal login.
 
 ## Choosing models
 
@@ -290,7 +277,7 @@ reported options, and cannot type ids; before the agent's first conversation the
 | --- | --- | --- | --- | --- |
 | Claude Code | the account (subscription or API key) and Claude Code's settings | per model (low to max) | on models that support it, not on every plan | `default`, `opus`, `sonnet`, `haiku` (aliases) |
 | Codex | the login (ChatGPT plan or API key) | per model | on models that support it | none: start a conversation to load the list |
-| OpenCode | the providers configured in the sandbox (secrets, `opencode auth login`, config) | per model variant | no | none, but any `provider/model` id can be typed |
+| OpenCode | the providers configured in the sandbox (`opencode auth login`, config) | per model variant | no | none, but any `provider/model` id can be typed |
 | Antigravity | the login (Gemini API key, Google or enterprise sign-in); Claude models are offered only to the ACP clients Google names (JetBrains, Zed, Xcode, Android Studio), so not here | per model (`thought_level`, low to xhigh) | no | `gemini-4-neon`, `gemini-4-carbon`, `gemini-4-hydrogen`, `gemini-4-argon`, `gemini-3.8-flash` |
 
 The default model also reaches the harness when it starts (`ANTHROPIC_MODEL` for Claude Code, the `model` setting for

@@ -2,7 +2,10 @@ package api
 
 import (
 	"context"
+	"crypto/rand"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -459,11 +462,12 @@ func (a *API) resolveGuestLink(ctx context.Context, r *http.Request) (db.Session
 	return link, sess, ag, nil
 }
 
-// isGuestVisibleEvent filters out internal secret/account connection prompts so
-// unauthenticated guests never see secret or OAuth connection internals.
+// isGuestVisibleEvent filters out the secret and account connection prompts
+// that older histories may still hold (the features were removed), so
+// unauthenticated guests never see them.
 func isGuestVisibleEvent(typ string) bool {
 	switch typ {
-	case session.EventSecretRequest, session.EventSecretRequestResolved, session.EventAccountConnectRequest:
+	case "secret_request", "secret_request_resolved", "account_connect_request":
 		return false
 	default:
 		return true
@@ -1001,4 +1005,15 @@ func (a *API) recordMentionHandoffs(ctx context.Context, sess db.AgentSession, a
 			"to":      map[string]string{"id": target.ID, "name": target.Name, "email": target.Email},
 		})
 	}
+}
+
+func randomHexToken(nBytes int) string {
+	b := make([]byte, nBytes)
+	_, _ = rand.Read(b)
+	return hex.EncodeToString(b)
+}
+
+func sha256Hex(s string) string {
+	h := sha256.Sum256([]byte(s))
+	return hex.EncodeToString(h[:])
 }

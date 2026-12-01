@@ -5,7 +5,7 @@ description: "The trust model and boundaries around agents and credentials."
 
 Agents execute code and may encounter hostile prompts or content. Users authenticate and can access only
 agents they own or that have been shared with them. The host, its operator and any node are trusted: the
-node runs as root and holds decrypted secrets in memory for the agents it hosts.
+node runs as root and holds decrypted credentials in memory for the agents it hosts.
 
 Each agent runs in a Firecracker microVM with a separate guest kernel and disks. The jailer constrains the
 VMM, and host nftables rules direct guest traffic through the egress proxy and DNS forwarder while blocking
@@ -13,10 +13,10 @@ access to other guests and unrelated host services. A fresh boot token authentic
 KVM, Firecracker, the host kernel and the node as part of the trusted computing base; isolation is not a
 promise that vulnerabilities cannot occur. See [host hardening](/hardening/) and [sandboxes](/sandboxes/).
 
-Secret values are encrypted at rest and delivered to the node's proxy, which injects them only for configured
-destinations. Sandboxes receive placeholders. A destination that echoes requests can reveal an injected
-secret, and account credentials explicitly saved through a terminal remain readable inside that sandbox.
-See [egress and secrets](/egress/).
+Provider logins and git credentials are encrypted at rest and delivered to the node's proxy, which injects them
+only for their own hosts. Sandboxes receive placeholders. A destination that echoes requests can reveal an
+injected credential, and account credentials explicitly saved through a terminal remain readable inside that sandbox.
+See [egress and credentials](/egress/).
 
 All agents can reach public internet destinations. An agent can exfiltrate data it can read, and prompt
 injection can cause it to act on hostile content. The system does not prevent either. Share agents and

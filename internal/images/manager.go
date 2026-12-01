@@ -26,7 +26,6 @@ import (
 	"github.com/gempir/agenthold/internal/egress"
 	"github.com/gempir/agenthold/internal/id"
 	"github.com/gempir/agenthold/internal/node"
-	"github.com/gempir/agenthold/internal/secrets"
 	"github.com/gempir/agenthold/internal/store"
 	"github.com/gempir/agenthold/internal/store/db"
 )
@@ -100,7 +99,6 @@ type Recipe struct {
 	AptPackages []string          `json:"aptPackages"`
 	SetupScript string            `json:"setupScript"`
 	Env         map[string]string `json:"env"`
-	SecretIDs   []string          `json:"secretIds"`
 	IsDefault   *bool             `json:"isDefault,omitempty"`
 }
 
@@ -109,7 +107,6 @@ type ImageSummary struct {
 	Row         db.Image
 	AptPackages []string
 	Env         map[string]string
-	SecretIDs   []string
 	ReadyArches []string
 	Building    bool
 	AgentCount  int64
@@ -121,7 +118,6 @@ type Config struct {
 	Store             *store.Store
 	DataDir           string
 	Nodes             NodeProvider
-	Box               *secrets.Box
 	ExplicitProxyPort int
 	Log               *slog.Logger
 	Now               func() time.Time
@@ -251,17 +247,6 @@ func ValidateRecipe(r *Recipe) error {
 		cleanEnv[k] = v
 	}
 	r.Env = cleanEnv
-	seenSec := map[string]bool{}
-	secs := make([]string, 0, len(r.SecretIDs))
-	for _, s := range r.SecretIDs {
-		s = strings.TrimSpace(s)
-		if s == "" || seenSec[s] {
-			continue
-		}
-		seenSec[s] = true
-		secs = append(secs, s)
-	}
-	r.SecretIDs = secs
 	return nil
 }
 
@@ -270,12 +255,8 @@ func (m *Manager) Create(ctx context.Context, userID string, r Recipe) (ImageSum
 	if err := ValidateRecipe(&r); err != nil {
 		return ImageSummary{}, err
 	}
-	if err := m.verifySecrets(ctx, userID, r.SecretIDs); err != nil {
-		return ImageSummary{}, err
-	}
 	aptJSON, _ := json.Marshal(r.AptPackages)
 	envJSON, _ := json.Marshal(r.Env)
-	secJSON, _ := json.Marshal(r.SecretIDs)
 	now := m.Now().Unix()
 	imgID := id.New("img")
 	isDef := int64(0)
@@ -296,7 +277,7 @@ func (m *Manager) Create(ctx context.Context, userID string, r Recipe) (ImageSum
 		return q.CreateImage(ctx, db.CreateImageParams{
 			ID: imgID, Name: r.Name, Description: r.Description,
 			AptPackages: string(aptJSON), SetupScript: r.SetupScript,
-			EnvJson: string(envJSON), SecretIds: string(secJSON),
+			EnvJson:   string(envJSON),
 			IsDefault: isDef, CreatedBy: userID, CreatedAt: now, UpdatedAt: now,
 		})
 	})
@@ -311,12 +292,8 @@ func (m *Manager) Update(ctx context.Context, userID, imageID string, r Recipe) 
 	if err := ValidateRecipe(&r); err != nil {
 		return ImageSummary{}, err
 	}
-	if err := m.verifySecrets(ctx, userID, r.SecretIDs); err != nil {
-		return ImageSummary{}, err
-	}
 	aptJSON, _ := json.Marshal(r.AptPackages)
 	envJSON, _ := json.Marshal(r.Env)
-	secJSON, _ := json.Marshal(r.SecretIDs)
 	now := m.Now().Unix()
 	err := m.Store.Tx(ctx, func(q *db.Queries) error {
 		if _, err := q.GetImage(ctx, imageID); errors.Is(err, sql.ErrNoRows) {
@@ -332,7 +309,7 @@ func (m *Manager) Update(ctx context.Context, userID, imageID string, r Recipe) 
 		if err := q.UpdateImage(ctx, db.UpdateImageParams{
 			ID: imageID, Name: r.Name, Description: r.Description,
 			AptPackages: string(aptJSON), SetupScript: r.SetupScript,
-			EnvJson: string(envJSON), SecretIds: string(secJSON),
+			EnvJson:   string(envJSON),
 			UpdatedAt: now,
 		}); err != nil {
 			return err
@@ -443,11 +420,6 @@ func summarizeImage(row db.Image, builds []db.ImageBuild, agentCount int64) Imag
 	}
 	env := map[string]string{}
 	_ = json.Unmarshal([]byte(row.EnvJson), &env)
-	var secs []string
-	_ = json.Unmarshal([]byte(row.SecretIds), &secs)
-	if secs == nil {
-		secs = []string{}
-	}
 	var readyArches []string
 	building := false
 	var latest *db.ImageBuild
@@ -470,7 +442,6 @@ func summarizeImage(row db.Image, builds []db.ImageBuild, agentCount int64) Imag
 		Row:         row,
 		AptPackages: apt,
 		Env:         env,
-		SecretIDs:   secs,
 		ReadyArches: readyArches,
 		Building:    building,
 		AgentCount:  agentCount,
@@ -503,16 +474,9 @@ func (m *Manager) StartBuild(ctx context.Context, userID, imageID string) ([]db.
 	}
 	slices.Sort(arches)
 
-	egressCfg, buildEnv, err := m.resolveBuildSecrets(ctx, userID, img.SecretIDs)
-	if err != nil {
-		return nil, err
-	}
+	var buildEnv map[string]string
 	if m.ExplicitProxyPort > 0 {
-		merged := egress.SandboxEnv(strconv.Itoa(m.ExplicitProxyPort))
-		for k, v := range buildEnv {
-			merged[k] = v
-		}
-		buildEnv = merged
+		buildEnv = egress.SandboxEnv(strconv.Itoa(m.ExplicitProxyPort))
 	}
 
 	recipeSnap, _ := json.Marshal(map[string]any{
@@ -520,7 +484,6 @@ func (m *Manager) StartBuild(ctx context.Context, userID, imageID string) ([]db.
 		"aptPackages": img.AptPackages,
 		"setupScript": img.Row.SetupScript,
 		"env":         img.Env,
-		"secretCount": len(img.SecretIDs),
 	})
 
 	now := m.Now().Unix()
@@ -562,13 +525,13 @@ func (m *Manager) StartBuild(ctx context.Context, userID, imageID string) ([]db.
 		m.wg.Add(1)
 		go func(build db.ImageBuild, cn node.ConnectedNode) {
 			defer m.wg.Done()
-			m.runBuild(build, img, cn, egressCfg, buildEnv)
+			m.runBuild(build, img, cn, buildEnv)
 		}(b, target)
 	}
 	return created, nil
 }
 
-func (m *Manager) runBuild(build db.ImageBuild, img ImageSummary, target node.ConnectedNode, egressCfg *node.AgentConfig, buildEnv map[string]string) {
+func (m *Manager) runBuild(build db.ImageBuild, img ImageSummary, target node.ConnectedNode, buildEnv map[string]string) {
 	ctx, cancel := context.WithTimeout(m.ctx, 30*time.Minute)
 	defer cancel()
 
@@ -588,17 +551,16 @@ func (m *Manager) runBuild(build db.ImageBuild, img ImageSummary, target node.Co
 	lb.WriteLine(fmt.Sprintf("==> Building %s rev %d (%s) on node %s", img.Row.Name, build.Revision, build.Arch, target.ID))
 
 	req := node.LayerBuildRequest{
-		BuildID:      build.ID,
-		ImageID:      build.ImageID,
-		Revision:     build.Revision,
-		AptPackages:  img.AptPackages,
-		SetupScript:  img.Row.SetupScript,
-		Env:          img.Env,
-		EgressConfig: egressCfg,
-		BuildEnv:     buildEnv,
-		CPUs:         2,
-		MemoryMB:     2048,
-		DiskGB:       8,
+		BuildID:     build.ID,
+		ImageID:     build.ImageID,
+		Revision:    build.Revision,
+		AptPackages: img.AptPackages,
+		SetupScript: img.Row.SetupScript,
+		Env:         img.Env,
+		BuildEnv:    buildEnv,
+		CPUs:        2,
+		MemoryMB:    2048,
+		DiskGB:      8,
 	}
 	res, artifactStream, err := target.Host.BuildLayer(ctx, req, lb.WriteLine)
 	if err != nil {
@@ -771,54 +733,6 @@ func (m *Manager) PrepareLayers(ctx context.Context, nodeID string, agent db.Age
 		return fmt.Errorf("push layer to node %s: %w", nodeID, err)
 	}
 	return nil
-}
-
-func (m *Manager) verifySecrets(ctx context.Context, userID string, ids []string) error {
-	for _, sid := range ids {
-		s, err := m.Store.GetSecret(ctx, sid)
-		if errors.Is(err, sql.ErrNoRows) || (err == nil && s.OwnerID != userID) {
-			return fmt.Errorf("%w: unknown secret %q", ErrValidation, sid)
-		}
-		if err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-func (m *Manager) resolveBuildSecrets(ctx context.Context, userID string, ids []string) (*node.AgentConfig, map[string]string, error) {
-	if len(ids) == 0 || m.Box == nil {
-		return nil, nil, nil
-	}
-	var injections []secrets.Injection
-	env := map[string]string{}
-	for _, sid := range ids {
-		s, err := m.Store.GetSecret(ctx, sid)
-		if err != nil {
-			return nil, nil, fmt.Errorf("load build secret %s: %w", sid, err)
-		}
-		if s.OwnerID != userID {
-			return nil, nil, fmt.Errorf("build secret %s is not owned by the caller", sid)
-		}
-		var rule secrets.Rule
-		if err := json.Unmarshal([]byte(s.Rule), &rule); err != nil {
-			return nil, nil, fmt.Errorf("parse build secret %s rule: %w", s.Name, err)
-		}
-		val, err := m.Box.Open(s.Ciphertext, []byte(s.ID))
-		if err != nil {
-			return nil, nil, fmt.Errorf("decrypt build secret %s: %w", s.Name, err)
-		}
-		if envKeyRe.MatchString(s.Name) {
-			env[s.Name] = s.Placeholder
-		}
-		injections = append(injections, secrets.Injection{
-			SecretID:    s.ID,
-			Rule:        rule,
-			Value:       string(val),
-			Placeholder: s.Placeholder,
-		})
-	}
-	return &node.AgentConfig{Injections: injections}, env, nil
 }
 
 // FakeLayerBuilder returns a fast deterministic node.LayerBuilder for the fake

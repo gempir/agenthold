@@ -83,9 +83,6 @@ func TestAccessMatrix(t *testing.T) {
 		{"list files", "GET", "/agents/" + ag + "/files", nil, false},
 		{"access list", "GET", "/agents/" + ag + "/shares", nil, false},
 		{"harness state", "GET", "/agents/" + ag + "/harness", nil, false},
-		{"agent mcp servers", "GET", "/agents/" + ag + "/mcp-servers", nil, false},
-		{"agent skills", "GET", "/agents/" + ag + "/skills", nil, false},
-		{"agent secrets", "GET", "/agents/" + ag + "/secrets", nil, false},
 		{"schedules", "GET", "/agents/" + ag + "/schedules", nil, false},
 		{"create session", "POST", "/agents/" + ag + "/sessions", map[string]string{}, false},
 		{"prompt", "POST", "/sessions/" + sess.Id + "/prompt", map[string]string{"text": "hi"}, false},
@@ -94,7 +91,6 @@ func TestAccessMatrix(t *testing.T) {
 		{"patch agent", "PATCH", "/agents/" + ag, gen.AgentPatch{IdleMinutes: ptr(20)}, true},
 		{"share", "POST", "/agents/" + ag + "/shares", gen.ShareInput{Email: tm.emails["carol"]}, true},
 		{"audit", "GET", "/agents/" + ag + "/audit", nil, true},
-		{"agent mcp server", "POST", "/agents/" + ag + "/mcp-servers", gen.MCPServerInput{Name: "m", Transport: "stdio", Command: ptr("true")}, true},
 		{"use my logins", "PUT", "/agents/" + ag + "/login", nil, true},
 		{"clone", "POST", "/agents/" + ag + "/clone", gen.CloneInput{Name: "copy"}, true},
 	}

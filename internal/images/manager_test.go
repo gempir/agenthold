@@ -209,7 +209,7 @@ func TestManagerStartMarksStaleBuildsFailed(t *testing.T) {
 	t.Cleanup(func() { _ = st.Close() })
 	now := time.Now().Unix()
 	if err := st.CreateImage(t.Context(), db.CreateImageParams{
-		ID: "img_stale", Name: "stale", AptPackages: "[]", EnvJson: "{}", SecretIds: "[]", CreatedAt: now, UpdatedAt: now,
+		ID: "img_stale", Name: "stale", AptPackages: "[]", EnvJson: "{}", CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
 		t.Fatal(err)
 	}

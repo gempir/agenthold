@@ -134,10 +134,6 @@ var (
 )
 
 func TestMain(m *testing.M) {
-	// Subprocess fake executor helper must not rebuild test binaries.
-	if os.Getenv("AGENTHOLD_API_FAKE_EXECUTOR") == "1" {
-		os.Exit(m.Run())
-	}
 	// The scripted ACP agent runs as each fake sandbox's harness.
 	dir, err := os.MkdirTemp("", "fakeagent")
 	if err != nil {
@@ -234,9 +230,6 @@ func newEnvOpts(t *testing.T, configure func(*config.Config), remote bool) *env 
 	localNode.SetDataDir(nodeDataDir)
 	localNode.SetLayerBuilder(images.FakeLayerBuilder(nodeDataDir))
 	box, _ := secrets.NewBox(bytes.Repeat([]byte{1}, secrets.KeySize))
-	if err := tools.SyncOrgConfig(t.Context(), st, box, cfg.Org); err != nil {
-		t.Fatal(err)
-	}
 	ca := sharedCA
 	// When remote is set (via newRemoteEnv* or AGENTHOLD_TEST_NODE=remote),
 	// agents run on the same fake node, joined over TLS and served over the node protocol.
@@ -250,10 +243,10 @@ func newEnvOpts(t *testing.T, configure func(*config.Config), remote bool) *env 
 		localNode.SetCA(ca)
 	}
 	e.images = images.NewManager(images.Config{
-		Store: st, DataDir: t.TempDir(), Nodes: imgNodes, Box: box, ExplicitProxyPort: 15002,
+		Store: st, DataDir: t.TempDir(), Nodes: imgNodes, ExplicitProxyPort: 15002,
 	})
 	e.apps = &apps.Manager{Store: st, Node: n, Audit: &audit.Log{Store: st}, Limits: cfg.Apps}
-	e.directory = &egress.Directory{Store: st, Box: box}
+	e.directory = &egress.Directory{Store: st}
 	e.git = &git.Service{Store: st, Box: box, Audit: &audit.Log{Store: st}, Invalidate: e.directory.Invalidate}
 	e.directory.Git = e.git
 	e.activity = activity.New()
@@ -288,7 +281,7 @@ func newEnvOpts(t *testing.T, configure func(*config.Config), remote bool) *env 
 	e.projects = &project.Service{Store: st, Machine: project.NodeMachine(n), Sessions: e.sessions, Scripts: &scripts.Runner{Apps: e.apps}}
 	e.sessions.SetWorkspaces(e.projects)
 	e.logins.Restart = e.sessions.Restart
-	e.sessions.SetTools(tools.Provider{Store: st, PlatformCommand: sandboxdBin})
+	e.sessions.SetTools(tools.Provider{PlatformCommand: sandboxdBin})
 	e.preview = &preview.Service{Store: st, Hosts: preview.NewHosts(".apps.test", srv.URL)}
 	if e.identity, err = preview.LoadOrCreateSigner(filepath.Join(t.TempDir(), "identity.key")); err != nil {
 		t.Fatal(err)
@@ -332,7 +325,7 @@ func newEnvOpts(t *testing.T, configure func(*config.Config), remote bool) *env 
 		Box: box, Egress: e.directory, Sessions: e.sessions, Idle: e.sleeper, Audit: &audit.Log{Store: st}, ShowTestHarness: true,
 		Triggers: &trigger.Runner{Store: st, Sessions: e.sessions, Audit: &audit.Log{Store: st}}, Logins: e.logins, Git: e.git, Projects: e.projects,
 		Preview: e.preview, Identity: e.identity, Apps: e.apps, Images: e.images, Activity: e.activity, UserMaxAgents: cfg.Auth.UserMaxAgents,
-		Org: cfg.Org, ACPStore: e.acpStore, Harnesses: resolver, Now: e.clock.Now,
+		ACPStore: e.acpStore, Harnesses: resolver, Now: e.clock.Now,
 	})
 	e.api, e.auth, e.box = a, authSvc, box
 	e.sessions.SetWaker(a.Wake)

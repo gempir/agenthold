@@ -281,13 +281,6 @@ func (h *localHost) firecrackerLayerBuilder(d *firecracker.Driver, hub *tunnel.H
 			},
 			OnLog: onLog,
 		}
-		if req.EgressConfig != nil && len(req.EgressConfig.Injections) > 0 {
-			injections := req.EgressConfig.Injections
-			opts.RegisterEgress = func(agentID string, subnet netip.Prefix) {
-				h.node.SetEphemeralAgent(agentID, subnet, injections)
-			}
-			opts.RemoveEgress = h.node.RemoveEphemeralAgent
-		}
 
 		out, err := d.BuildLayer(ctx, opts)
 		if err != nil {

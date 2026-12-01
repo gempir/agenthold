@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { Plus } from 'lucide-react';
 import { AgentsSection, NewAgentDialog } from '@/components/AgentsSection';
-import { SecretsPanel } from '@/components/SecretsPanel';
 import { SettingsHeader } from '@/components/layout/SettingsLayout';
 import { Button } from '@/components/ui/button';
 
@@ -21,19 +20,6 @@ export function AgentsSettingsPage() {
       </SettingsHeader>
       <AgentsSection showHeader={false} />
       {open && <NewAgentDialog onClose={() => setOpen(false)} />}
-    </>
-  );
-}
-
-/** Account settings: your secrets, attachable to agents you own. */
-export function SecretsSettingsPage() {
-  return (
-    <>
-      <SettingsHeader
-        title="Secrets"
-        description="Credentials the egress proxy injects for your agents"
-      />
-      <SecretsPanel />
     </>
   );
 }

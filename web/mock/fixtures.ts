@@ -49,8 +49,6 @@ const agent = (
   model: '',
   modelOptions: {},
   permissionPolicy: 'ask',
-  executorEnabled: true,
-  executorApprovalMode: 'model',
   credentialsInSandbox: false,
   isTemplate: false,
   login: { source: 'account', connected: true, mine: true },
@@ -201,7 +199,6 @@ export const harnesses: S['HarnessType'][] = [
     default: true,
     source: 'builtin',
     protocol: 'claude',
-    secretPresets: [],
   },
   {
     id: 'codex',
@@ -210,7 +207,6 @@ export const harnesses: S['HarnessType'][] = [
     default: false,
     source: 'builtin',
     protocol: 'codex',
-    secretPresets: [],
   },
 ];
 
@@ -250,7 +246,6 @@ const app = (id: string, name: string, state: S['SandboxState']): S['App'] => ({
     files: '',
     terminal: '',
     shares: '',
-    secrets: '',
     audit: '',
   },
   createdAt: ago(9000),

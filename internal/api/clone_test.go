@@ -50,18 +50,8 @@ func TestCloneAgent(t *testing.T) {
 	tm.share("bob")
 	ag := src.Id
 
-	// What a clone copies: settings, attachments, disks. What it does not:
+	// What a clone copies: settings, disks. What it does not:
 	// shares, sessions, schedules, webhooks.
-	var sec gen.Secret
-	expect(t, "secret", alice.do("POST", "/secrets", gen.SecretInput{Name: "Claude key", Value: "sk-ant-real", Preset: ptr("anthropic")}, &sec), 201)
-	expect(t, "attach secret", alice.do("PUT", "/agents/"+ag+"/secrets/"+sec.Id, map[string]string{"envVar": "ANTHROPIC_API_KEY"}, nil), 200)
-	var lib gen.MCPServer
-	expect(t, "library mcp", alice.do("POST", "/mcp-servers", gen.MCPServerInput{Name: "docs", Transport: "http", Url: ptr("https://docs.example.com/mcp")}, &lib), 201)
-	expect(t, "attach mcp", alice.do("PUT", "/agents/"+ag+"/mcp-servers/"+lib.Id, nil, nil), 204)
-	expect(t, "own mcp", alice.do("POST", "/agents/"+ag+"/mcp-servers", gen.MCPServerInput{Name: "local", Transport: "stdio", Command: ptr("true")}, nil), 201)
-	var skill gen.Skill
-	expect(t, "skill", alice.do("POST", "/skills", gen.SkillInput{Name: "notes", Description: "Write notes", Content: "# Notes"}, &skill), 201)
-	expect(t, "attach skill", alice.do("PUT", "/agents/"+ag+"/skills/"+skill.Id, nil, nil), 204)
 	expect(t, "patch", alice.do("PATCH", "/agents/"+ag, gen.AgentPatch{IdleMinutes: ptr(42), MemoryMb: ptr(int64(2048))}, nil), 200)
 	expect(t, "session", alice.do("POST", "/agents/"+ag+"/sessions", map[string]string{}, nil), 201)
 	expect(t, "schedule", alice.do("POST", "/agents/"+ag+"/schedules", gen.ScheduleInput{Name: "nightly", Cron: "@daily", Prompt: "go"}, nil), 201)
@@ -70,8 +60,7 @@ func TestCloneAgent(t *testing.T) {
 	if err := e.store.MarkCredentialsInSandbox(t.Context(), ag); err != nil {
 		t.Fatal(err)
 	}
-	// Changes that are not applied yet (the attached secret's variable, the
-	// new memory) are inherited by a clone: it is refused until the system is reset.
+	// Changes that are not applied yet (the new memory) are inherited by a clone: it is refused until the system is reset.
 	res := alice.raw("POST", "/agents/"+ag+"/clone", jsonBody(t, gen.CloneInput{Name: "too early"}))
 	msg, _ := io.ReadAll(res.Body)
 	_ = res.Body.Close()
@@ -129,26 +118,7 @@ func TestCloneAgent(t *testing.T) {
 		t.Fatalf("driver clone of %q", sb.ClonedFrom)
 	}
 
-	// Attachments are copied, shares, sessions, schedules and webhooks are not.
-	var secrets []gen.AttachedSecret
-	alice.do("GET", "/agents/"+dst.Id+"/secrets", nil, &secrets)
-	if len(secrets) != 1 || secrets[0].Secret.Id != sec.Id || secrets[0].EnvVar != "ANTHROPIC_API_KEY" {
-		t.Fatalf("secrets = %+v", secrets)
-	}
-	var servers []gen.MCPServer
-	alice.do("GET", "/agents/"+dst.Id+"/mcp-servers", nil, &servers)
-	names := map[string]gen.MCPServer{}
-	for _, s := range servers {
-		names[s.Name] = s
-	}
-	if len(servers) != 2 || names["docs"].Id != lib.Id || names["local"].AgentId == nil || *names["local"].AgentId != dst.Id {
-		t.Fatalf("mcp servers = %+v", servers)
-	}
-	var skills []gen.Skill
-	alice.do("GET", "/agents/"+dst.Id+"/skills", nil, &skills)
-	if len(skills) != 1 || skills[0].Id != skill.Id {
-		t.Fatalf("skills = %+v", skills)
-	}
+	// Shares, sessions, schedules and webhooks are not copied.
 	var sessions []gen.Session
 	alice.do("GET", "/agents/"+dst.Id+"/sessions", nil, &sessions)
 	var schedules []gen.Schedule

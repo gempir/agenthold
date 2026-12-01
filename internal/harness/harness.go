@@ -68,14 +68,9 @@ type Adapter struct {
 	// Env returns what is added to the harness's environment (never secret
 	// values). Nil means nothing.
 	Env func(Config) map[string]string
-	// SecretPresets names the secret presets this harness can use (API keys).
-	SecretPresets []string
 	// CredentialPaths are files where the harness keeps subscription logins,
 	// relative to the agent's home.
 	CredentialPaths []string
-	// SkillsDir is where the harness reads Agent Skills
-	// (<dir>/<name>/SKILL.md), relative to the agent's home. Empty: none.
-	SkillsDir string
 	// AutoAuthenticate lists login methods the client may call on its own
 	// when the harness asks for authentication (methods backed by
 	// environment variables, such as API keys provided as secrets).

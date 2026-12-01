@@ -50,7 +50,6 @@ func init() {
 				"PYTHONUNBUFFERED":            "1",
 			}
 		},
-		SecretPresets: []string{"gemini"},
 		// The file agy keeps a Google sign-in in when there is no keyring (as
 		// in the guest), and its file for plugin and MCP server sign-ins.
 		CredentialPaths: []string{
@@ -58,7 +57,6 @@ func init() {
 			".config/antigravity/plugin-secrets.json",
 		},
 		// User-level skills of the CLI and the Antigravity app.
-		SkillsDir: ".gemini/config/skills",
 		// With a Gemini API key in the environment (an attached secret's or
 		// the account login's placeholder), this signs in without the user.
 		// For Google account sign-ins, agy uses the stored oauth-personal token.

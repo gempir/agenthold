@@ -2,13 +2,12 @@ import { Fragment } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, Outlet, useRouterState } from '@tanstack/react-router';
 import {
-  Blocks,
   Bot,
   FolderKanban,
+  GitBranch,
   KeyRound,
   LayoutDashboard,
   Layers,
-  LockKeyhole,
   MessageSquare,
   MessagesSquare,
   Plug,
@@ -24,7 +23,6 @@ import {
 import { Crumb } from '@/components/layout/TopBar';
 import { meQuery, versionQuery } from '@/api/queries';
 import { formatVersion } from '@/lib/version';
-import { INTEGRATIONS_PATHS } from '@/pages/IntegrationsPage';
 
 type NavGroup = 'Account' | 'Workspace' | 'Administration';
 
@@ -60,15 +58,9 @@ export const ACCOUNT_SETTINGS_NAV: {
     group: 'Workspace',
   },
   {
-    to: '/settings/integrations',
-    label: 'Integrations',
-    icon: Blocks,
-    group: 'Workspace',
-  },
-  {
-    to: '/settings/secrets',
-    label: 'Secrets',
-    icon: LockKeyhole,
+    to: '/settings/git',
+    label: 'Git',
+    icon: GitBranch,
     group: 'Workspace',
   },
   {
@@ -114,10 +106,7 @@ export const ACCOUNT_SETTINGS_NAV: {
 
 const NAV_GROUPS: NavGroup[] = ['Account', 'Workspace', 'Administration'];
 
-/** Integrations owns the older /settings/accounts, /git and /tools tabs. */
 function isActive(to: string, path: string): boolean {
-  if (to === '/settings/integrations')
-    return INTEGRATIONS_PATHS.some((p) => path.startsWith(p));
   return path.startsWith(to);
 }
 

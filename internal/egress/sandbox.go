@@ -1,7 +1,6 @@
 package egress
 
 import (
-	"context"
 	"os"
 	"strconv"
 
@@ -58,27 +57,19 @@ func (c *CA) BootFiles() map[string][]byte {
 // says how to connect GitHub.
 const GitHubTokenMarker = "agenthold-proxy-github-token"
 
-// GitHubCLIEnv is the GitHub CLI's environment in a sandbox. Unlike
-// SandboxEnv, a secret attached to the agent may set these variables.
+// GitHubCLIEnv is the GitHub CLI's environment in a sandbox.
 func GitHubCLIEnv() map[string]string {
 	return map[string]string{"GH_TOKEN": GitHubTokenMarker, "GH_ENTERPRISE_TOKEN": GitHubTokenMarker}
 }
 
-// SpecFunc builds sandbox specs: the agent's settings, the proxy environment,
-// the GitHub CLI's token marker and the placeholders of attached secrets.
+// SpecFunc builds sandbox specs: the agent's settings, the proxy environment
+// and the GitHub CLI's token marker.
 func SpecFunc(st *store.Store, explicitPort int) sandbox.SpecFunc {
 	return func(a db.Agent) sandbox.Spec {
 		s := sandbox.BaseSpec(a)
 		s.Env = SandboxEnv(strconv.Itoa(explicitPort))
 		for k, v := range GitHubCLIEnv() {
 			s.Env[k] = v
-		}
-		if rows, err := st.ListAgentSecrets(context.Background(), a.ID); err == nil {
-			for _, r := range rows {
-				if r.EnvVar != "" {
-					s.Env[r.EnvVar] = r.Secret.Placeholder
-				}
-			}
 		}
 		return s
 	}

@@ -1,7 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { expect, it } from 'bun:test';
-import { ToolCard } from './ToolCard';
-import { formatToolInput } from './ToolInputTooltip';
+import { ToolCard, formatToolInput, formatToolOutput } from './ToolCard';
 import type { ToolCall } from '@/lib/session';
 
 const call: ToolCall = {
@@ -16,30 +15,104 @@ const call: ToolCall = {
   rawInput: { delay_seconds: 300, reason: 'Say hi again', tags: ['a'] },
 };
 
-it('shows the tool input when hovering the row', async () => {
+it('folds out the tool input on click and never shows a hover tooltip', async () => {
   render(<ToolCard tool={call} />);
   const row = screen.getByTestId('tool-call').firstElementChild!;
   fireEvent.pointerEnter(row, { pointerType: 'mouse' });
   await act(() => new Promise((r) => setTimeout(r, 400)));
-  const tip = screen.getByRole('tooltip');
-  expect(tip).toHaveTextContent('delay_seconds');
-  expect(tip).toHaveTextContent('300');
-  expect(tip).toHaveTextContent('Say hi again');
-  expect(tip).toHaveTextContent('Wakes up in 5 min');
-  fireEvent.pointerLeave(row);
-  await act(() => new Promise((r) => setTimeout(r, 200)));
   expect(screen.queryByRole('tooltip')).toBeNull();
+  expect(screen.queryByTestId('tool-input')).toBeNull();
+
+  const toggle = screen.getByRole('button', {
+    name: /mcp__agenthold__schedule_wakeup/,
+  });
+  expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  fireEvent.click(toggle);
+  expect(toggle).toHaveAttribute('aria-expanded', 'true');
+
+  const input = screen.getByTestId('tool-input');
+  expect(input).toHaveTextContent('Input');
+  expect(input).toHaveTextContent('delay_seconds');
+  expect(input).toHaveTextContent('300');
+  expect(input).toHaveTextContent('Say hi again');
+  expect(input).toHaveTextContent('Wakes up in 5 min');
+
+  fireEvent.click(toggle);
+  expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  expect(screen.queryByTestId('tool-input')).toBeNull();
 });
 
-it('keeps the tool input open while it scrolls, and closes when the page does', async () => {
-  render(<ToolCard tool={call} />);
-  const row = screen.getByTestId('tool-call').firstElementChild!;
-  fireEvent.pointerEnter(row, { pointerType: 'mouse' });
-  await act(() => new Promise((r) => setTimeout(r, 400)));
-  fireEvent.scroll(screen.getByRole('tooltip'));
-  expect(screen.getByRole('tooltip')).toBeVisible();
-  fireEvent.scroll(window);
-  expect(screen.queryByRole('tooltip')).toBeNull();
+it('shows both input and output when folded out', () => {
+  render(
+    <ToolCard
+      tool={{
+        ...call,
+        title: 'Bash',
+        toolKind: 'execute',
+        rawInput: { command: 'bun test' },
+        content: [
+          {
+            type: 'content',
+            content: { type: 'text', text: '12 pass' },
+          },
+        ],
+      }}
+    />,
+  );
+  fireEvent.click(screen.getByRole('button', { name: /Bash/ }));
+  expect(screen.getByTestId('tool-input')).toHaveTextContent('bun test');
+  expect(screen.getByTestId('tool-output')).toHaveTextContent('12 pass');
+});
+
+it('falls back to rawOutput when structured content is empty', () => {
+  render(
+    <ToolCard
+      tool={{
+        ...call,
+        title: 'Bash',
+        toolKind: 'execute',
+        rawInput: { command: 'git status' },
+        rawOutput: [{ type: 'text', text: 'nothing to commit' }],
+      }}
+    />,
+  );
+  fireEvent.click(screen.getByRole('button', { name: /Bash/ }));
+  expect(screen.getByTestId('tool-input')).toHaveTextContent('git status');
+  expect(screen.getByTestId('tool-output')).toHaveTextContent(
+    'nothing to commit',
+  );
+});
+
+it('opens diffs by default without duplicating diff fields as input', () => {
+  render(
+    <ToolCard
+      tool={{
+        ...call,
+        title: 'Edit src/app.ts',
+        toolKind: 'edit',
+        rawInput: { file_path: 'src/app.ts', old_string: 'a', new_string: 'b' },
+        content: [
+          { type: 'diff', path: 'src/app.ts', oldText: 'a\n', newText: 'b\n' },
+        ],
+      }}
+    />,
+  );
+  expect(screen.getByTestId('diff')).toBeInTheDocument();
+  expect(screen.queryByTestId('tool-input')).toBeNull();
+});
+
+it('disables the toggle when there is no input or output', () => {
+  render(
+    <ToolCard
+      tool={{
+        ...call,
+        rawInput: undefined,
+      }}
+    />,
+  );
+  const toggle = screen.getByRole('button');
+  expect(toggle).toBeDisabled();
+  expect(toggle).not.toHaveAttribute('aria-expanded');
 });
 
 it('formats input fields', () => {
@@ -51,4 +124,20 @@ it('formats input fields', () => {
     { key: '', value: 'select:Foo' },
   ]);
   expect(formatToolInput(undefined)).toEqual([]);
+});
+
+it('formats raw output', () => {
+  expect(formatToolOutput('PASS')).toBe('PASS');
+  expect(formatToolOutput('   ')).toBe('');
+  expect(
+    formatToolOutput([
+      { type: 'text', text: 'line 1' },
+      { type: 'text', text: 'line 2' },
+    ]),
+  ).toBe('line 1\nline 2');
+  expect(formatToolOutput({ ok: true })).toBe('{\n  "ok": true\n}');
+  expect(formatToolOutput({ _meta: { ui: { html: '<div/>' } } }, true)).toBe(
+    '',
+  );
+  expect(formatToolOutput(undefined)).toBe('');
 });

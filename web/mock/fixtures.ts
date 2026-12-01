@@ -464,6 +464,7 @@ const tool = (
   status: string,
   rawInput: Record<string, unknown>,
   content: unknown[] = [],
+  rawOutput?: unknown,
 ): Event =>
   update({
     sessionUpdate: 'tool_call',
@@ -473,6 +474,7 @@ const tool = (
     status,
     rawInput,
     content,
+    ...(rawOutput !== undefined ? { rawOutput } : {}),
     locations: [],
   });
 const bash = (command: string, status = 'completed', output = ''): Event =>
@@ -532,11 +534,18 @@ export const conversation: Event[] = [
     query: 'select:mcp__agenthold__schedule_wakeup',
     max_results: 1,
   }),
-  tool('mcp__agenthold__schedule_wakeup', 'other', 'completed', {
-    delay_seconds: 300,
-    reason: 'Say hi again',
-    prompt: 'Wake up and say hi to the user again.',
-  }),
+  tool(
+    'mcp__agenthold__schedule_wakeup',
+    'other',
+    'completed',
+    {
+      delay_seconds: 300,
+      reason: 'Say hi again',
+      prompt: 'Wake up and say hi to the user again.',
+    },
+    [],
+    { scheduled: true, fire_at: '2026-12-01T17:47:21Z' },
+  ),
   tool('ScheduleWakeup', 'other', 'completed', {
     delaySeconds: 480,
     reason: 'watching the CI run',

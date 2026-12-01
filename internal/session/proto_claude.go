@@ -66,8 +66,11 @@ type claudeProc struct {
 	mu      sync.Mutex
 	pending map[string]chan claudeControlResponse
 	turnCh  chan claudeTurnOutcome
-	done    chan struct{}
-	once    sync.Once
+	// lastContext is the context size the latest model call saw (its input,
+	// cached input and output tokens), reported at the end of the turn.
+	lastContext int64
+	done        chan struct{}
+	once        sync.Once
 }
 
 type claudeControlResponse struct {
@@ -686,6 +689,15 @@ func (cp *claudeProc) handleLine(line []byte) {
 		ModelUsage map[string]struct {
 			ContextWindow int64 `json:"contextWindow"`
 		} `json:"modelUsage"`
+		// system status / compact_boundary (context compaction)
+		Status          *string `json:"status"`
+		CompactResult   string  `json:"compact_result"`
+		CompactError    string  `json:"compact_error"`
+		CompactMetadata *struct {
+			Trigger    string `json:"trigger"`
+			PreTokens  int64  `json:"pre_tokens"`
+			PostTokens int64  `json:"post_tokens"`
+		} `json:"compact_metadata"`
 	}
 	if json.Unmarshal(line, &env) != nil {
 		return
@@ -723,6 +735,8 @@ func (cp *claudeProc) handleLine(line []byte) {
 		go cp.handleControlRequest(env.RequestID, env.Request)
 	case "stream_event":
 		cp.handleStreamEvent(env.Event)
+	case "system":
+		cp.handleSystem(env.Subtype, env.Status, env.CompactResult, env.CompactError, env.CompactMetadata)
 	case "assistant":
 		cp.handleAssistantMessage(env.Message)
 	case "user":
@@ -730,7 +744,15 @@ func (cp *claudeProc) handleLine(line []byte) {
 	case "result":
 		// Emit context window update before ending the turn.
 		if env.Usage != nil {
-			used := env.Usage.InputTokens + env.Usage.CacheCreationInputTokens + env.Usage.CacheReadInputTokens + env.Usage.OutputTokens
+			// The result's usage sums every model call of the turn; the
+			// context is what the last call saw.
+			cp.mu.Lock()
+			used := cp.lastContext
+			cp.lastContext = 0
+			cp.mu.Unlock()
+			if used == 0 {
+				used = env.Usage.InputTokens + env.Usage.CacheCreationInputTokens + env.Usage.CacheReadInputTokens + env.Usage.OutputTokens
+			}
 			var maxWin int64
 			for _, mu := range env.ModelUsage {
 				if mu.ContextWindow > maxWin {
@@ -805,6 +827,13 @@ func (cp *claudeProc) handleStreamEvent(raw json.RawMessage) {
 
 func (cp *claudeProc) handleAssistantMessage(raw json.RawMessage) {
 	var msg struct {
+		Model string `json:"model"`
+		Usage *struct {
+			InputTokens              int64 `json:"input_tokens"`
+			CacheCreationInputTokens int64 `json:"cache_creation_input_tokens"`
+			CacheReadInputTokens     int64 `json:"cache_read_input_tokens"`
+			OutputTokens             int64 `json:"output_tokens"`
+		} `json:"usage"`
 		Content []struct {
 			Type  string          `json:"type"`
 			ID    string          `json:"id"`
@@ -814,6 +843,13 @@ func (cp *claudeProc) handleAssistantMessage(raw json.RawMessage) {
 	}
 	if json.Unmarshal(raw, &msg) != nil {
 		return
+	}
+	if u := msg.Usage; u != nil && msg.Model != "<synthetic>" {
+		if used := u.InputTokens + u.CacheCreationInputTokens + u.CacheReadInputTokens + u.OutputTokens; used > 0 {
+			cp.mu.Lock()
+			cp.lastContext = used
+			cp.mu.Unlock()
+		}
 	}
 	for _, block := range msg.Content {
 		if block.Type == "tool_use" && block.ID != "" {
@@ -826,6 +862,38 @@ func (cp *claudeProc) handleAssistantMessage(raw json.RawMessage) {
 				"rawInput":      block.Input,
 			})
 		}
+	}
+}
+
+// handleSystem turns Claude Code's compaction reports (a "compacting" status,
+// the compact_boundary, or a failed compact_result) into context_compaction
+// updates.
+func (cp *claudeProc) handleSystem(subtype string, status *string, result, errMsg string, meta *struct {
+	Trigger    string `json:"trigger"`
+	PreTokens  int64  `json:"pre_tokens"`
+	PostTokens int64  `json:"post_tokens"`
+}) {
+	switch subtype {
+	case "status":
+		switch {
+		case status != nil && *status == "compacting":
+			cp.emitUpdate(compactionUpdate("in_progress", "", 0, 0, ""))
+		case result == "failed":
+			if errMsg == "" {
+				errMsg = "compaction failed"
+			}
+			cp.emitUpdate(compactionUpdate("failed", "", 0, 0, errMsg))
+		}
+	case "compact_boundary":
+		var trigger string
+		var pre, post int64
+		if meta != nil {
+			trigger, pre, post = meta.Trigger, meta.PreTokens, meta.PostTokens
+		}
+		cp.emitUpdate(compactionUpdate("completed", trigger, pre, post, ""))
+		cp.mu.Lock()
+		cp.lastContext = 0
+		cp.mu.Unlock()
 	}
 }
 

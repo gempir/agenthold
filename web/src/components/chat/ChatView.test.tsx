@@ -742,3 +742,62 @@ it('renders inline visual cards and interactive MCP Apps below tool calls', asyn
     'allow-scripts',
   );
 });
+
+it('sends /compact to a harness that compacts natively, else asks for a summary', async () => {
+  const { calls } = mockApi({ 'POST /sessions/s1/prompt': { status: 202 } });
+  renderChat(true);
+  const prompts = () =>
+    calls
+      .filter((c) => c.key === 'POST /sessions/s1/prompt')
+      .map((c) => (c.body as { text: string }).text);
+
+  await userEvent.type(
+    screen.getByLabelText('Message'),
+    '/compact plan{Enter}',
+  );
+  await waitFor(() => expect(prompts()).toHaveLength(1));
+  expect(prompts()[0]).toStartWith('Please summarize');
+
+  act(() =>
+    FakeSocket.all[0].emit(
+      ev(1, 'update', {
+        sessionUpdate: 'available_commands_update',
+        availableCommands: [{ name: 'compact', description: 'Compact' }],
+      }),
+    ),
+  );
+  await userEvent.type(
+    screen.getByLabelText('Message'),
+    '/compact plan{Enter}',
+  );
+  await waitFor(() => expect(prompts()).toHaveLength(2));
+  expect(prompts()[1]).toBe('/compact plan');
+});
+
+it('offers the harness commands in the slash menu and marks compactions', async () => {
+  renderChat(true);
+  act(() => {
+    FakeSocket.all[0].emit(
+      ev(1, 'update', {
+        sessionUpdate: 'available_commands_update',
+        availableCommands: [
+          { name: 'context', description: 'Show context usage' },
+        ],
+      }),
+    );
+    FakeSocket.all[0].emit(
+      ev(2, 'update', {
+        sessionUpdate: 'context_compaction',
+        status: 'completed',
+        trigger: 'auto',
+        preTokens: 150_000,
+        postTokens: 9_000,
+      }),
+    );
+  });
+  expect(
+    screen.getByText('Context compacted automatically · 150.0k → 9.0k tokens'),
+  ).toBeTruthy();
+  await userEvent.type(screen.getByLabelText('Message'), '/cont');
+  expect(screen.getByText('Show context usage')).toBeTruthy();
+});

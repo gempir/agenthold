@@ -434,6 +434,22 @@ const bash = (command: string, status = 'completed', output = ''): Event =>
   );
 
 export const conversation: Event[] = [
+  update({
+    sessionUpdate: 'available_commands_update',
+    availableCommands: [
+      {
+        name: 'compact',
+        description: 'Clear conversation history but keep a summary in context',
+        input: { hint: '<optional focus>' },
+      },
+      { name: 'context', description: 'Show current context usage' },
+      { name: 'review', description: 'Review a pull request' },
+      {
+        name: 'security-review',
+        description: 'Complete a security review of the pending changes',
+      },
+    ],
+  }),
   prompt('What is the state of the sidebar right now?'),
   think('Let me look at the code.'),
   tool('Read', 'read', 'completed', { file_path: 'src/Sidebar.tsx' }),
@@ -484,10 +500,17 @@ export const conversation: Event[] = [
   ),
   bash('bun test', 'failed', '1 failed: reorders on click'),
   bash('bun test GitMeta', 'completed', '12 pass'),
+  update({
+    sessionUpdate: 'context_compaction',
+    status: 'completed',
+    trigger: 'auto',
+    preTokens: 171_402,
+    postTokens: 18_960,
+  }),
   say(
     'Fixing the one failing test, which asserted the old reorder-on-click behavior, and making "No project" be remembered when a thread starts.',
   ),
-  update({ sessionUpdate: 'usage_update', used: 84_210, size: 200_000 }),
+  update({ sessionUpdate: 'usage_update', used: 42_210, size: 200_000 }),
   bash("python3 - <<'E'\np='src/GitMeta.tsx'\ns=open(p).read()\nE"),
   bash('sed -i "20i import { remember } from \'./GitMeta\';" src/NewChat.tsx'),
   bash('cd /home/agent/projects/agenthold && git status --short && git diff'),

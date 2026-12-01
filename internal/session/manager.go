@@ -116,6 +116,9 @@ type Manager struct {
 	catMu      sync.Mutex // serializes model catalog updates
 	qmu        sync.Mutex // serializes queue enqueue/pop transitions
 	probe      bool       // describe unknown models after turns (SetModelProbe)
+	// commandsLogged: session id -> the slash commands last logged for it
+	// (see publishCommands).
+	commandsLogged sync.Map
 }
 
 // Resolver resolves built-in and user-configured ACP Store / local ACP

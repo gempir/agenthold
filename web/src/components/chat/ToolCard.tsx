@@ -18,7 +18,82 @@ import {
 import type { ToolCall, ToolContent, ToolKind } from '@/lib/session';
 import { cn } from '@/lib/utils';
 import { McpAppCard } from '@/components/chat/McpAppCard';
-import { ToolInputTooltip } from '@/components/chat/ToolInputTooltip';
+
+function stringify(v: unknown): string {
+  if (typeof v === 'string') return v;
+  try {
+    return JSON.stringify(v, null, 2) ?? String(v);
+  } catch {
+    return String(v);
+  }
+}
+
+/** A tool call's input as `key: value` lines; nested values as indented JSON. */
+export function formatToolInput(
+  input: unknown,
+): { key: string; value: string }[] {
+  if (input == null) return [];
+  if (typeof input !== 'object' || Array.isArray(input)) {
+    const value = stringify(input);
+    return value ? [{ key: '', value }] : [];
+  }
+  return Object.entries(input as Record<string, unknown>)
+    .filter(([, v]) => v !== undefined)
+    .map(([key, v]) => ({ key, value: stringify(v) }));
+}
+
+function extractTextBlocks(items: unknown[]): string | null {
+  if (items.length === 0) return '';
+  const texts: string[] = [];
+  for (const item of items) {
+    if (
+      item &&
+      typeof item === 'object' &&
+      !Array.isArray(item) &&
+      (item as Record<string, unknown>).type === 'text' &&
+      typeof (item as Record<string, unknown>).text === 'string'
+    ) {
+      texts.push((item as { text: string }).text);
+    } else {
+      return null;
+    }
+  }
+  const joined = texts.join('\n');
+  return joined.trim() ? joined : '';
+}
+
+const MCP_APP_KEYS = new Set(['_meta', 'ui', 'ui_resource', 'resource']);
+const DIFF_INPUT_KEYS = new Set([
+  'file_path',
+  'path',
+  'old_string',
+  'new_string',
+  'oldText',
+  'newText',
+]);
+
+/** Formats a tool call's raw output as readable text when structured content isn't present. */
+export function formatToolOutput(output: unknown, hasMcpApp = false): string {
+  if (output == null) return '';
+  if (typeof output === 'string') return output.trim() ? output : '';
+  if (Array.isArray(output)) {
+    const blocks = extractTextBlocks(output);
+    if (blocks !== null) return blocks;
+    return stringify(output);
+  }
+  if (typeof output === 'object') {
+    const obj = output as Record<string, unknown>;
+    const keys = Object.keys(obj);
+    if (keys.length === 0) return '';
+    if (Array.isArray(obj.content)) {
+      const blocks = extractTextBlocks(obj.content);
+      if (blocks !== null) return blocks;
+    }
+    if (hasMcpApp && keys.every((k) => MCP_APP_KEYS.has(k))) return '';
+    return stringify(output);
+  }
+  return stringify(output);
+}
 
 const ICONS: Record<ToolKind, LucideIcon> = {
   read: FileText,
@@ -87,18 +162,16 @@ export function DiffView({
   );
 }
 
-function Content({ c }: { c: ToolContent }) {
-  if (c.type === 'diff')
-    return <DiffView path={c.path} oldText={c.oldText} newText={c.newText} />;
+function OutputContent({ c }: { c: ToolContent }) {
   if (c.type === 'terminal')
     return (
       <p className="text-xs text-muted-foreground">
         Terminal output ({c.terminalId})
       </p>
     );
-  if (c.content?.text)
+  if (c.type === 'content' && c.content?.text)
     return (
-      <pre className="max-h-64 overflow-auto rounded-lg bg-terminal/60 p-2.5 font-mono text-2xs leading-relaxed whitespace-pre-wrap text-muted-foreground [[data-theme=light]_&]:bg-muted">
+      <pre className="max-h-64 overflow-auto overscroll-contain font-mono text-2xs leading-relaxed whitespace-pre-wrap break-words text-muted-foreground [overflow-wrap:anywhere]">
         {c.content.text}
       </pre>
     );
@@ -135,7 +208,7 @@ function formatDelay(seconds: number): string {
   return `${Math.round((seconds / 3600) * 10) / 10} h`;
 }
 
-/** Extra context for the row's tooltip, such as why and when an agent wakes up again. */
+/** Extra context for the expanded details, such as why and when an agent wakes up again. */
 function toolHint(tool: ToolCall): string {
   const input = tool.rawInput;
   if (!input || typeof input !== 'object') return '';
@@ -195,7 +268,7 @@ function CopyCommandButton({ text }: { text: string }) {
   );
 }
 
-/** One tool call as a quiet one-line row that expands to its output. */
+/** One tool call as a quiet one-line row that expands to its input and output. */
 export function ToolCard({
   tool,
   sessionId,
@@ -207,27 +280,35 @@ export function ToolCard({
   canUse?: boolean;
   running?: boolean;
 }) {
-  const hasDiff = tool.content.some((c) => c.type === 'diff');
+  const diffContents = tool.content.filter((c) => c.type === 'diff');
+  const hasDiff = diffContents.length > 0;
   const [open, setOpen] = useState(hasDiff);
   const Icon = ICONS[tool.toolKind] ?? Wrench;
   const isCommand = tool.toolKind === 'execute';
-  // A diff already names its file; don't list it again as a location.
-  const diffPaths = new Set(
-    tool.content.flatMap((c) => (c.type === 'diff' ? [c.path] : [])),
-  );
+  // A diff already names its file and shows the change; don't repeat those fields.
+  const diffPaths = new Set(diffContents.map((c) => c.path));
   const locations = tool.locations.filter((l) => !diffPaths.has(l.path));
   const detail = toolDetail(tool);
   const hint = toolHint(tool);
-  const hasBody = tool.content.length > 0 || locations.length > 0;
+  const inputFields = formatToolInput(tool.rawInput);
+  const visibleInputFields = hasDiff
+    ? inputFields.filter((f) => !DIFF_INPUT_KEYS.has(f.key))
+    : inputFields;
+  const hasInput = visibleInputFields.length > 0 || Boolean(hint);
+  const outputContents = tool.content.filter(
+    (c) =>
+      c.type === 'terminal' || Boolean(c.type === 'content' && c.content?.text),
+  );
+  const rawOutputText =
+    tool.content.length === 0
+      ? formatToolOutput(tool.rawOutput, Boolean(tool.mcpApp))
+      : '';
+  const hasOutput = outputContents.length > 0 || Boolean(rawOutputText);
+  const hasBody = hasInput || hasOutput || hasDiff || locations.length > 0;
   const command = isCommand ? rawCommand(tool) || detail || tool.title : '';
   return (
     <div className="min-w-0 text-sm" data-testid="tool-call">
-      <ToolInputTooltip
-        title={tool.title.replace(/\s+/g, ' ')}
-        hint={hint}
-        input={tool.rawInput}
-        className="group/row -mx-1.5 flex min-w-0 items-center rounded-md px-1.5 transition-colors hover:bg-hover"
-      >
+      <div className="group/row -mx-1.5 flex min-w-0 items-center rounded-md px-1.5 transition-colors hover:bg-hover">
         <button
           type="button"
           aria-expanded={hasBody ? open : undefined}
@@ -258,9 +339,12 @@ export function ToolCard({
           )}
         </button>
         {command && <CopyCommandButton text={command} />}
-      </ToolInputTooltip>
+      </div>
       {open && hasBody && (
-        <div className="mt-1 mb-2 ml-5 grid gap-2">
+        <div
+          className="mt-1 mb-2 ml-5 grid min-w-0 gap-2"
+          data-testid="tool-details"
+        >
           {locations.length > 0 && (
             <ul className="font-mono text-xs text-muted-foreground">
               {locations.map((l, i) => (
@@ -271,8 +355,71 @@ export function ToolCard({
               ))}
             </ul>
           )}
-          {tool.content.map((c, i) => (
-            <Content key={i} c={c} />
+          {(hasInput || hasOutput) && (
+            <div className="divide-y divide-divider overflow-hidden rounded-lg border bg-card/60">
+              {hasInput && (
+                <div
+                  data-testid="tool-input"
+                  className="grid min-w-0 gap-1.5 px-3 py-2"
+                >
+                  <div className="text-2xs font-medium text-subtle-foreground">
+                    Input
+                  </div>
+                  {hint && (
+                    <div className="text-xs text-muted-foreground">{hint}</div>
+                  )}
+                  {visibleInputFields.length > 0 && (
+                    <dl className="grid max-h-64 grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 overflow-auto overscroll-contain font-mono text-2xs leading-relaxed">
+                      {visibleInputFields.map((f, i) =>
+                        f.key ? (
+                          <div key={i} className="contents">
+                            <dt className="text-subtle-foreground">{f.key}</dt>
+                            <dd className="whitespace-pre-wrap break-words text-muted-foreground [overflow-wrap:anywhere]">
+                              {f.value}
+                            </dd>
+                          </div>
+                        ) : (
+                          <dd
+                            key={i}
+                            className="col-span-2 whitespace-pre-wrap break-words text-muted-foreground [overflow-wrap:anywhere]"
+                          >
+                            {f.value}
+                          </dd>
+                        ),
+                      )}
+                    </dl>
+                  )}
+                </div>
+              )}
+              {hasOutput && (
+                <div
+                  data-testid="tool-output"
+                  className="grid min-w-0 gap-1.5 bg-terminal/40 px-3 py-2 [[data-theme=light]_&]:bg-muted/50"
+                >
+                  <div className="text-2xs font-medium text-subtle-foreground">
+                    Output
+                  </div>
+                  <div className="grid min-w-0 gap-2">
+                    {outputContents.map((c, i) => (
+                      <OutputContent key={i} c={c} />
+                    ))}
+                    {outputContents.length === 0 && rawOutputText && (
+                      <pre className="max-h-64 overflow-auto overscroll-contain font-mono text-2xs leading-relaxed whitespace-pre-wrap break-words text-muted-foreground [overflow-wrap:anywhere]">
+                        {rawOutputText}
+                      </pre>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+          {diffContents.map((c, i) => (
+            <DiffView
+              key={i}
+              path={c.path}
+              oldText={c.oldText}
+              newText={c.newText}
+            />
           ))}
         </div>
       )}

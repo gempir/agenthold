@@ -29,10 +29,14 @@ var wakeupTools = []map[string]any{
 		"inputSchema": map[string]any{
 			"type": "object",
 			"properties": map[string]any{
-				"delay_seconds": map[string]any{"type": "integer", "minimum": int(MinWakeupDelay.Seconds()), "maximum": int(MaxWakeupDelay.Seconds()),
-					"description": "Seconds from now until the wake-up (60 to 604800)."},
-				"prompt": map[string]any{"type": "string",
-					"description": "The message you get when you wake up: what to check or do next. Write it for yourself, with enough context."},
+				"delay_seconds": map[string]any{
+					"type": "integer", "minimum": int(MinWakeupDelay.Seconds()), "maximum": int(MaxWakeupDelay.Seconds()),
+					"description": "Seconds from now until the wake-up (60 to 604800).",
+				},
+				"prompt": map[string]any{
+					"type":        "string",
+					"description": "The message you get when you wake up: what to check or do next. Write it for yourself, with enough context.",
+				},
 				"reason": map[string]any{"type": "string", "description": "Short note for your users on what you are waiting for."},
 				"stop":   map[string]any{"type": "boolean", "description": "Cancel the pending wake-up instead."},
 			},

@@ -426,7 +426,6 @@ function SwitchHarness({
         busy,
         onSwitch,
         onInstall,
-        loginLink: <a href="/settings/providers">Provider logins.</a>,
         others: others ?? [
           { id: 'codex', name: 'Codex', catalog: codexCatalog },
           {
@@ -564,36 +563,77 @@ it('only owners can install: others are told so', async () => {
   ).toBeDisabled();
 });
 
-it('warns when the harness has no login and waits while a thread is running', async () => {
+it('leaves out harnesses without a login and links to the provider logins', async () => {
+  const onOpenLogins = vi.fn();
   render(
-    <SwitchHarness
-      busy
-      others={[
-        {
-          id: 'codex',
-          name: 'Codex',
-          catalog: {
-            ...codexCatalog,
-            login: { source: 'account', connected: false, mine: true },
+    <ModelPicker
+      catalog={catalog}
+      value={{ model: 'opus', options: {} }}
+      defaultLabel="Agent default"
+      onChange={() => {}}
+      onOpenLogins={onOpenLogins}
+      harnessSwitch={{
+        agentName: 'demo2',
+        onSwitch: () => Promise.resolve(),
+        others: [
+          {
+            id: 'codex',
+            name: 'Codex',
+            catalog: {
+              ...codexCatalog,
+              login: { source: 'account', connected: false, mine: true },
+            },
           },
-        },
-      ]}
+          {
+            id: 'gemini',
+            name: 'Gemini',
+            catalog: {
+              ...codexCatalog,
+              login: {
+                source: 'account',
+                connected: true,
+                status: 'error',
+                mine: true,
+              },
+            },
+          },
+          {
+            id: 'opencode',
+            name: 'OpenCode',
+            catalog: {
+              ...codexCatalog,
+              login: { source: 'account', connected: true, mine: true },
+            },
+          },
+        ],
+      }}
     />,
   );
   const user = userEvent.setup();
   await user.click(screen.getByRole('button', { name: /Model:/ }));
-  const tab = screen.getByRole('tab', { name: 'Codex' });
-  expect(tab).toHaveAttribute(
-    'aria-description',
-    expect.stringContaining('No Codex login'),
-  );
-  await user.click(tab);
+  expect(screen.queryByRole('tab', { name: 'Codex' })).toBeNull();
+  expect(screen.queryByRole('tab', { name: 'Gemini' })).toBeNull();
+  expect(screen.getByRole('tab', { name: 'OpenCode' })).toBeVisible();
+  // Search leaves them out too.
+  await user.type(screen.getByRole('combobox'), 'gpt');
+  expect(
+    within(screen.getByRole('listbox', { name: 'Models' })).queryByRole(
+      'group',
+      { name: 'Codex' },
+    ),
+  ).toBeNull();
+  await user.click(screen.getByRole('button', { name: 'Provider logins' }));
+  expect(onOpenLogins).toHaveBeenCalled();
+  expect(screen.queryByRole('dialog')).toBeNull();
+});
+
+it('waits to switch harness while a thread is running', async () => {
+  render(<SwitchHarness busy />);
+  const user = userEvent.setup();
+  await user.click(screen.getByRole('button', { name: /Model:/ }));
+  await user.click(screen.getByRole('tab', { name: 'Codex' }));
   await user.click(screen.getByRole('option', { name: 'GPT-5' }));
   const confirm = screen.getByRole('group', { name: 'Use Codex' });
-  expect(confirm).toHaveTextContent('No Codex login: your account has none');
-  expect(
-    within(confirm).getByRole('link', { name: 'Provider logins.' }),
-  ).toBeVisible();
   expect(within(confirm).getByRole('alert')).toHaveTextContent(
     'This thread is still running',
   );
@@ -601,7 +641,6 @@ it('warns when the harness has no login and waits while a thread is running', as
     within(confirm).getByRole('button', { name: 'Use Codex' }),
   ).toBeDisabled();
 });
-
 it('searches every harness while there is a query, grouped by harness, and picks with the keyboard', async () => {
   const onSwitch = vi.fn().mockResolvedValue(undefined);
   render(<SwitchHarness onSwitch={onSwitch} />);

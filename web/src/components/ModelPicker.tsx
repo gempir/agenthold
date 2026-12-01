@@ -15,8 +15,8 @@ import {
   Info,
   Loader2,
   Search,
+  Settings,
   Star,
-  TriangleAlert,
 } from 'lucide-react';
 import { BrandIcon, HarnessIcon } from '@/components/HarnessIcon';
 import { Button } from '@/components/ui/button';
@@ -87,8 +87,6 @@ export interface HarnessSwitch {
   onInstall?: (harness: string) => Promise<unknown>;
   /** The thread is running: it cannot change harness now. */
   busy?: boolean;
-  /** Where to connect a login, shown with a missing-login warning. */
-  loginLink?: ReactNode;
 }
 
 type Entry =
@@ -147,22 +145,12 @@ const modelIcon = (harness: string, m: { id: string; group?: string }) =>
   providerBrand(m.group, m.id) ?? harnessBrand(harness);
 
 /**
- * What switching to a harness would find missing: no login the harness could
- * start with (an account login that is not connected or broken).
+ * The harness has no login it could start with (an account login that is not
+ * connected or broken): the picker leaves it out.
  */
-function loginProblem(h: HarnessChoice): string | undefined {
+function lacksLogin(h: HarnessChoice): boolean {
   const l = h.catalog?.login;
-  if (!l || l.source !== 'account') return undefined;
-  const whose = l.mine
-    ? 'your account has'
-    : `${l.user?.name ?? 'the login owner'}'s account has`;
-  if (!l.connected) {
-    return l.reason ?? `No ${h.name} login: ${whose} none connected.`;
-  }
-  if (l.status === 'error') {
-    return `The ${h.name} login of ${l.mine ? 'your account' : (l.user?.name ?? 'the login owner')} needs to be connected again.`;
-  }
-  return undefined;
+  return l?.source === 'account' && (!l.connected || l.status === 'error');
 }
 
 /**
@@ -195,6 +183,7 @@ export function ModelPicker({
   selectedModels = [],
   onSelectedModelsChange,
   footerEnd,
+  onOpenLogins,
   className,
 }: {
   catalog: ModelCatalog | undefined;
@@ -218,6 +207,8 @@ export function ModelPicker({
   onSelectedModelsChange?: (models: DraftModelTarget[]) => void;
   /** Shown at the bottom right of the popover (e.g. the permission mode). */
   footerEnd?: ReactNode;
+  /** Opens the provider login settings (a gear below the rail). */
+  onOpenLogins?: () => void;
   className?: string;
 }) {
   const [open, setOpen] = useState(false);
@@ -310,6 +301,13 @@ export function ModelPicker({
           selectedModels={selectedModels}
           onSelectedModelsChange={onSelectedModelsChange}
           footerEnd={footerEnd}
+          onOpenLogins={
+            onOpenLogins &&
+            (() => {
+              setOpen(false);
+              onOpenLogins();
+            })
+          }
         />
       )}
     </div>
@@ -332,6 +330,7 @@ function PickerPanel({
   selectedModels,
   onSelectedModelsChange,
   footerEnd,
+  onOpenLogins,
 }: {
   catalog: ModelCatalog | undefined;
   value: Choice;
@@ -348,6 +347,7 @@ function PickerPanel({
   selectedModels?: DraftModelTarget[];
   onSelectedModelsChange?: (models: DraftModelTarget[]) => void;
   footerEnd?: ReactNode;
+  onOpenLogins?: () => void;
 }) {
   const id = useId();
   const listId = `${id}-list`;
@@ -360,10 +360,11 @@ function PickerPanel({
   const panel = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
 
-  // The current harness first, then those the agent can switch to.
+  // The current harness first, then those the agent can switch to: those
+  // without a login to start with stay out until one is connected.
   const rail: HarnessChoice[] = [
     { id: current.id, name: current.name, iconUrl: current.iconUrl, catalog },
-    ...(harnessSwitch?.others ?? []),
+    ...(harnessSwitch?.others ?? []).filter((h) => !lacksLogin(h)),
   ];
   const harnessOf = (h: string) => rail.find((x) => x.id === h);
   // The model in effect: the chosen one, or the harness's default.
@@ -786,12 +787,6 @@ function PickerPanel({
             ? `A model here moves this thread to ${viewed.name}.`
             : `A model here starts the new thread on ${viewed.name}.`}
         </span>
-        {loginProblem(viewed) && (
-          <span className="flex items-start gap-1.5 text-warning">
-            <TriangleAlert className="mt-0.5 size-3 shrink-0" aria-hidden />
-            {loginProblem(viewed)}
-          </span>
-        )}
         {switchError && (
           <span role="alert" className="text-destructive">
             {switchError}
@@ -870,7 +865,7 @@ function PickerPanel({
         } as CSSProperties
       }
       className={cn(
-        'absolute z-40 flex w-[min(32rem,calc(100vw-2rem))] flex-col overflow-hidden material rounded-xl border border-border text-sm text-popover-foreground',
+        'absolute z-40 flex w-[min(32rem,calc(100vw-2rem))] flex-col material rounded-xl border border-border text-sm text-popover-foreground',
         side === 'top' ? 'bottom-full mb-2' : 'top-full mt-1',
       )}
     >
@@ -880,42 +875,57 @@ function PickerPanel({
           className="flex min-w-0 flex-1"
           style={{ height: box.height }}
         >
-          <div
-            role="tablist"
-            aria-label="Model lists"
-            aria-orientation="vertical"
-            onKeyDown={onRailKey}
-            className="flex w-9 shrink-0 flex-col overflow-y-auto border-r py-0.5"
-          >
-            <RailTab
-              tabKey="favorites"
-              label="Favorites"
-              selected={viewKey === 'favorites'}
-              controls={listId}
-              onSelect={() => chooseView({ kind: 'favorites' })}
+          <div className="flex w-9 shrink-0 flex-col border-r py-0.5">
+            <div
+              role="tablist"
+              aria-label="Model lists"
+              aria-orientation="vertical"
+              onKeyDown={onRailKey}
+              className="flex min-h-0 flex-1 flex-col overflow-y-auto"
             >
-              <Star
-                className={cn(
-                  'size-4',
-                  starred.length > 0 && 'fill-current text-warning',
-                )}
-                aria-hidden
-              />
-            </RailTab>
-            <div aria-hidden className="mx-auto my-1 h-px w-6 bg-border" />
-            {rail.map((h) => (
               <RailTab
-                key={h.id}
-                tabKey={`h:${h.id}`}
-                label={h.name || 'Models'}
-                warning={h.id === current.id ? undefined : loginProblem(h)}
-                selected={viewKey === `h:${h.id}`}
+                tabKey="favorites"
+                label="Favorites"
+                selected={viewKey === 'favorites'}
                 controls={listId}
-                onSelect={() => chooseView({ kind: 'harness', id: h.id })}
+                onSelect={() => chooseView({ kind: 'favorites' })}
               >
-                <HarnessIcon harness={h.id} iconUrl={h.iconUrl} />
+                <Star
+                  className={cn(
+                    'size-4',
+                    starred.length > 0 && 'fill-current text-warning',
+                  )}
+                  aria-hidden
+                />
               </RailTab>
-            ))}
+              <div aria-hidden className="mx-auto my-1 h-px w-6 bg-border" />
+              {rail.map((h) => (
+                <RailTab
+                  key={h.id}
+                  tabKey={`h:${h.id}`}
+                  label={h.name || 'Models'}
+                  selected={viewKey === `h:${h.id}`}
+                  controls={listId}
+                  onSelect={() => chooseView({ kind: 'harness', id: h.id })}
+                >
+                  <HarnessIcon harness={h.id} iconUrl={h.iconUrl} />
+                </RailTab>
+              ))}
+            </div>
+            {onOpenLogins && (
+              <button
+                type="button"
+                aria-label="Provider logins"
+                title="Provider logins"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={onOpenLogins}
+                className="group flex h-8 w-full shrink-0 items-center justify-center text-muted-foreground hover:text-foreground focus-visible:outline-none"
+              >
+                <span className="flex size-7 items-center justify-center rounded-md group-hover:bg-accent group-focus-visible:ring-1 group-focus-visible:ring-ring">
+                  <Settings className="size-4" aria-hidden />
+                </span>
+              </button>
+            )}
           </div>
           <div className="flex min-w-0 flex-1 flex-col">
             <div className="relative flex shrink-0 items-center gap-2 border-b px-2.5 after:absolute after:inset-x-0 after:-bottom-px after:h-px after:origin-left after:scale-x-0 after:bg-primary after:transition-transform focus-within:after:scale-x-100 motion-reduce:after:transition-none">
@@ -1078,7 +1088,6 @@ function PickerPanel({
 function RailTab({
   tabKey,
   label,
-  warning,
   selected,
   controls,
   onSelect,
@@ -1086,7 +1095,6 @@ function RailTab({
 }: {
   tabKey: string;
   label: string;
-  warning?: string;
   selected: boolean;
   controls: string;
   onSelect: () => void;
@@ -1098,11 +1106,10 @@ function RailTab({
       role="tab"
       data-tab={tabKey}
       aria-label={label}
-      aria-description={warning}
       aria-selected={selected}
       aria-controls={controls}
       tabIndex={selected ? 0 : -1}
-      title={warning ? `${label}: ${warning}` : label}
+      title={label}
       onMouseDown={(e) => e.preventDefault()}
       onClick={onSelect}
       className={cn(
@@ -1118,12 +1125,6 @@ function RailTab({
         )}
       >
         {children}
-        {warning && (
-          <span
-            aria-hidden
-            className="absolute top-1 right-1 size-1.5 rounded-full bg-warning"
-          />
-        )}
       </span>
     </button>
   );
@@ -1210,7 +1211,6 @@ function SwitchConfirm({
   const modelLabel = model
     ? modelName(target.catalog, model)
     : `${target.name}'s default model`;
-  const problem = loginProblem(target);
   const what = sw.scope === 'thread' ? 'this thread' : 'the new thread';
   const go = async () => {
     setBusy(true);
@@ -1258,14 +1258,6 @@ function SwitchConfirm({
         <p role="alert" className="text-xs text-warning">
           This thread is still running. Change its harness once it has finished
           (or stop it).
-        </p>
-      )}
-      {problem && (
-        <p className="flex items-start gap-1.5 text-xs text-warning">
-          <TriangleAlert className="mt-0.5 size-3 shrink-0" aria-hidden />
-          <span>
-            {problem} {sw.loginLink} Or sign in inside the sandbox afterwards.
-          </span>
         </p>
       )}
       {error && (

@@ -86,6 +86,7 @@ export function PermissionModePicker({
   return (
     <Menu
       side="top"
+      align="end"
       trigger={({ open, toggle }) => (
         <button
           type="button"

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -351,13 +352,37 @@ func (c *harnessConn) usedLocked(acpID string) {
 	c.lastUsed[acpID] = time.Now()
 }
 
+// backgroundTasks counts the background tasks running in a native session.
+func (c *harnessConn) backgroundTasks(acpID string) int {
+	if r, ok := c.proto.(backgroundReporter); ok && !c.closed() {
+		return r.backgroundTasks(acpID)
+	}
+	return 0
+}
+
+// working reports whether any session of this connection runs a background
+// task.
+func (c *harnessConn) working() bool {
+	c.mu.Lock()
+	ids := make([]string, 0, len(c.active))
+	for acpID := range c.active {
+		ids = append(ids, acpID)
+	}
+	c.mu.Unlock()
+	for _, acpID := range ids {
+		if c.backgroundTasks(acpID) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
 type idleSession struct{ acpID, sessionID string }
 
 // idleSessions are the active, bound sessions (no probes) whose last turn
-// ended before since.
+// ended before since and that run no background task.
 func (c *harnessConn) idleSessions(since time.Time) []idleSession {
 	c.mu.Lock()
-	defer c.mu.Unlock()
 	var out []idleSession
 	for acpID := range c.active {
 		sessionID, bound := c.sessions[acpID]
@@ -366,7 +391,9 @@ func (c *harnessConn) idleSessions(since time.Time) []idleSession {
 		}
 		out = append(out, idleSession{acpID, sessionID})
 	}
-	return out
+	c.mu.Unlock()
+	// Closing a session would end its Monitors and background shells.
+	return slices.DeleteFunc(out, func(s idleSession) bool { return c.backgroundTasks(s.acpID) > 0 })
 }
 
 // beginClose marks the session as being closed and forgets it: the next

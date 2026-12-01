@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	acp "github.com/coder/acp-go-sdk"
 
@@ -69,8 +70,12 @@ type claudeProc struct {
 	// lastContext is the context size the latest model call saw (its input,
 	// cached input and output tokens), reported at the end of the turn.
 	lastContext int64
-	done        chan struct{}
-	once        sync.Once
+	// tasks are the background tasks (Monitors, background shells,
+	// subagents) running in this process, by task id, with their start.
+	// They outlive the turn that started them and end with the process.
+	tasks map[string]time.Time
+	done  chan struct{}
+	once  sync.Once
 }
 
 type claudeControlResponse struct {
@@ -586,6 +591,7 @@ func (cp *claudeProc) close() {
 		close(cp.done)
 		_ = cp.rw.Close()
 		cp.mu.Lock()
+		cp.tasks = nil
 		for id, ch := range cp.pending {
 			ch <- claudeControlResponse{Subtype: "error", Error: "claude code process closed"}
 			delete(cp.pending, id)
@@ -694,6 +700,11 @@ func (cp *claudeProc) handleLine(line []byte) {
 		CompactResult   string             `json:"compact_result"`
 		CompactError    string             `json:"compact_error"`
 		CompactMetadata *claudeCompactMeta `json:"compact_metadata"`
+		// system task_started / task_updated / task_notification
+		TaskID string `json:"task_id"`
+		Patch  *struct {
+			Status string `json:"status"`
+		} `json:"patch"`
 	}
 	if json.Unmarshal(line, &env) != nil {
 		return
@@ -732,6 +743,7 @@ func (cp *claudeProc) handleLine(line []byte) {
 	case "stream_event":
 		cp.handleStreamEvent(env.Event)
 	case "system":
+		cp.handleTask(env.Subtype, env.TaskID, env.Patch)
 		cp.handleSystem(env.Subtype, env.Status, env.CompactResult, env.CompactError, env.CompactMetadata)
 	case "assistant":
 		cp.handleAssistantMessage(env.Message)
@@ -859,6 +871,63 @@ func (cp *claudeProc) handleAssistantMessage(raw json.RawMessage) {
 			})
 		}
 	}
+}
+
+// handleTask tracks Claude Code's background tasks: task_started begins one,
+// task_notification (sent once, when it is done) or a task_updated to a
+// final status ends it.
+func (cp *claudeProc) handleTask(subtype, taskID string, patch *struct {
+	Status string `json:"status"`
+}) {
+	if taskID == "" {
+		return
+	}
+	cp.mu.Lock()
+	defer cp.mu.Unlock()
+	switch subtype {
+	case "task_started":
+		if cp.closed() {
+			return
+		}
+		if cp.tasks == nil {
+			cp.tasks = map[string]time.Time{}
+		}
+		if _, ok := cp.tasks[taskID]; !ok {
+			cp.tasks[taskID] = time.Now()
+		}
+	case "task_notification":
+		delete(cp.tasks, taskID)
+	case "task_updated":
+		if patch != nil {
+			switch patch.Status {
+			case "completed", "failed", "stopped", "killed":
+				delete(cp.tasks, taskID)
+			}
+		}
+	}
+}
+
+// maxBackgroundTask bounds how long a background task counts as work: a
+// forgotten endless Monitor must not keep an agent awake for good.
+var maxBackgroundTask = 12 * time.Hour
+
+// backgroundTasks counts the session's running background tasks.
+func (p *claudeProtoClient) backgroundTasks(sessionID string) int {
+	p.mu.Lock()
+	cp := p.procs[sessionID]
+	p.mu.Unlock()
+	if cp == nil {
+		return 0
+	}
+	cp.mu.Lock()
+	defer cp.mu.Unlock()
+	n := 0
+	for _, started := range cp.tasks {
+		if time.Since(started) < maxBackgroundTask {
+			n++
+		}
+	}
+	return n
 }
 
 // claudeCompactMeta is a compact_boundary's compact_metadata.

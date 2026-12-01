@@ -366,7 +366,7 @@ func run() error {
 	tracker := idle.NewTracker()
 	sessions.OnActivity(tracker.Touch)
 	sleeper := &idle.Sleeper{
-		Store: st, Sandboxes: sandboxes, Tracker: tracker, Busy: sessions.AgentBusy, Node: cluster,
+		Store: st, Sandboxes: sandboxes, Tracker: tracker, Busy: sessions.AgentWorking, Node: cluster,
 		Log: logger, Interval: cfg.Sandbox.IdleCheckInterval,
 	}
 	go sleeper.Run(ctx)

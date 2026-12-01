@@ -1,8 +1,8 @@
 // Package idle puts agents to sleep when nobody uses them. A machine whose
 // idle timeout is 0 (apps by default) never sleeps for idleness. An agent is idle
-// when it has no running turn, no open terminal and no activity (prompts,
-// terminal or file use, CPU used by processes in its sandbox) for its idle
-// timeout. Sleeping stops the sandbox; the disk and conversations survive and
+// when it has no running turn, no background task (such as a Monitor), no open
+// terminal and no activity (prompts, terminal or file use, CPU used by
+// processes in its sandbox) for its idle timeout. Sleeping stops the sandbox; the disk and conversations survive and
 // any prompt, terminal or other request wakes it again.
 package idle
 
@@ -76,7 +76,8 @@ func (t *Tracker) forget(agentID string) {
 	delete(t.last, agentID)
 }
 
-// Busy reports whether an agent has a running turn.
+// Busy reports whether an agent is working: a running turn or a background
+// task of its harness.
 type Busy func(agentID string) bool
 
 // CPUThreshold is the share of one core above which a sandbox counts as busy.

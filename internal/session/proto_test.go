@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"maps"
 	"net"
 	"strings"
 	"testing"
@@ -393,5 +394,61 @@ func TestPickAllowPrefersAllowAlways(t *testing.T) {
 	}
 	if got := pickAllow(opts); got != "always" {
 		t.Fatalf("pickAllow = %q, want always", got)
+	}
+}
+
+// Background tasks (Monitors, background shells) outlive their turn: they
+// count from task_started until their task_notification or a final
+// task_updated, and end with the process.
+func TestClaudeProtoClientTracksBackgroundTasks(t *testing.T) {
+	t.Parallel()
+	p := &claudeProtoClient{procs: map[string]*claudeProc{}, cfg: map[string]*claudeSessionCfg{}, done: make(chan struct{})}
+	cli, srv := net.Pipe()
+	defer srv.Close()
+	cp := &claudeProc{parent: p, sessionID: "s1", rw: cli, pending: map[string]chan claudeControlResponse{}, done: make(chan struct{})}
+	p.procs["s1"] = cp
+	line := func(v map[string]any) {
+		b, _ := json.Marshal(v)
+		cp.handleLine(b)
+	}
+	sys := func(subtype, task string, extra map[string]any) {
+		m := map[string]any{"type": "system", "subtype": subtype, "task_id": task, "session_id": "s1"}
+		maps.Copy(m, extra)
+		line(m)
+	}
+	want := func(n int) {
+		t.Helper()
+		if got := p.backgroundTasks("s1"); got != n {
+			t.Fatalf("background tasks = %d, want %d", got, n)
+		}
+	}
+	want(0)
+	sys("task_started", "mon", map[string]any{"description": "watch CI"})
+	sys("task_started", "sh", nil)
+	sys("task_started", "sh", nil)
+	want(2)
+	line(map[string]any{"type": "result", "subtype": "success"}) // the turn ends, the tasks run on
+	sys("task_progress", "mon", nil)
+	want(2)
+	sys("task_updated", "sh", map[string]any{"patch": map[string]any{"description": "x"}})
+	want(2)
+	sys("task_updated", "sh", map[string]any{"patch": map[string]any{"status": "killed"}})
+	want(1)
+	sys("task_notification", "mon", map[string]any{"status": "completed"})
+	want(0)
+
+	sys("task_started", "old", nil)
+	cp.mu.Lock()
+	cp.tasks["old"] = time.Now().Add(-maxBackgroundTask - time.Minute)
+	cp.mu.Unlock()
+	want(0) // a forgotten task stops counting
+	sys("task_started", "mon2", nil)
+	want(1)
+	cp.close()
+	want(0)
+	sys("task_started", "late", nil)
+	want(0)
+	if p.backgroundTasks("other") != 0 {
+		t.Fatal("unknown session has tasks")
 	}
 }

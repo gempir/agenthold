@@ -128,12 +128,10 @@ func (m *harnessAuthManager) take(key, flowID string) *activeHarnessAuth {
 	return f
 }
 
-func (m *harnessAuthManager) cancel(key, flowID string) bool {
-	f := m.take(key, flowID)
-	if f != nil {
+func (m *harnessAuthManager) cancel(key, flowID string) {
+	if f := m.take(key, flowID); f != nil {
 		f.close()
 	}
-	return f != nil
 }
 
 func agentFlowKey(agentID string) string { return "agent:" + agentID }
@@ -253,25 +251,25 @@ func (a *API) submitAgyLogin(ctx context.Context, key, flowID, code string) (gen
 		return gen.HarnessAuthFlow{}, badRequest(err.Error())
 	}
 	defer flow.close()
-	failed := func(msg string) (gen.HarnessAuthFlow, error) {
-		return gen.HarnessAuthFlow{FlowId: flow.id, Status: gen.HarnessAuthFlowStatusFailed, Message: &msg}, nil
+	failed := func(msg string) gen.HarnessAuthFlow {
+		return gen.HarnessAuthFlow{FlowId: flow.id, Status: gen.HarnessAuthFlowStatusFailed, Message: &msg}
 	}
 
 	if _, err := flow.proc.Write([]byte(validated + "\n")); err != nil {
-		return failed(fmt.Sprintf("could not deliver code to Antigravity: %v", err))
+		return failed(fmt.Sprintf("could not deliver code to Antigravity: %v", err)), nil
 	}
 	waitCtx, cancel := context.WithTimeout(ctx, authFlowSubmitTimeout)
 	defer cancel()
 	select {
 	case <-flow.proc.Done():
 		if code, procErr := flow.proc.ExitCode(); procErr != nil || code != 0 {
-			return failed(flow.failure("Antigravity sign-in failed"))
+			return failed(flow.failure("Antigravity sign-in failed")), nil
 		}
 		msg, err := flow.finish(context.WithoutCancel(ctx))
 		if err != nil {
 			var in *logins.InputError
 			if errors.As(err, &in) {
-				return failed(in.Error())
+				return failed(in.Error()), nil
 			}
 			return gen.HarnessAuthFlow{}, err
 		}
@@ -281,7 +279,7 @@ func (a *API) submitAgyLogin(ctx context.Context, key, flowID, code string) (gen
 		if out := flow.output(); out != "" {
 			msg += ": " + out
 		}
-		return failed(msg)
+		return failed(msg), nil
 	}
 }
 
@@ -433,7 +431,7 @@ func (a *API) StartProviderSignIn(ctx context.Context, req gen.StartProviderSign
 	flow.finish = func(ctx context.Context) (string, error) {
 		var buf bytes.Buffer
 		if err := ts.ReadFile(ctx, home+"/"+antigravity.TokenFile, nil, &limitedWriter{w: &buf, n: 64 * 1024}); err != nil {
-			return "", &logins.InputError{Err: errors.New("Antigravity finished without storing a Google sign-in")}
+			return "", &logins.InputError{Err: errors.New("the Antigravity login finished without storing a Google sign-in")}
 		}
 		l, err := a.Logins.Connect(ctx, u.ID, ad.ID, kind.ID, buf.String())
 		if err != nil {

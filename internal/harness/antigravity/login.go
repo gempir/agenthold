@@ -100,10 +100,10 @@ func (logins) ParseLogin(_ context.Context, _ *http.Client, kind, input string) 
 func parseTokenFile(input string) (harness.Credential, error) {
 	b := []byte(input)
 	if len(bytes.TrimSpace(b)) == 0 {
-		return harness.Credential{}, errors.New("Antigravity stored no Google sign-in")
+		return harness.Credential{}, errors.New("the Antigravity login stored no Google sign-in")
 	}
 	if len(b) > maxTokenFile {
-		return harness.Credential{}, errors.New("Antigravity's Google sign-in is too large")
+		return harness.Credential{}, errors.New("the Google sign-in Antigravity stored is too large")
 	}
 	if bytes.Contains(b, []byte(harness.PlaceholderMarker)) {
 		return harness.Credential{}, errors.New("this is a placeholder, not a Google sign-in")

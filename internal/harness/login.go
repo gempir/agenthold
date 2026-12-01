@@ -33,6 +33,10 @@ type LoginKind struct {
 	InputLabel string
 	// Multiline means the input is a file's contents rather than one token.
 	Multiline bool
+	// SignIn means the login is not pasted: the server runs the harness's
+	// own interactive sign-in (POST /me/provider-logins/{provider}/sign-in)
+	// and keeps what it stored.
+	SignIn bool
 }
 
 // Credential is a stored account login. Secret is encrypted at rest and
@@ -77,7 +81,8 @@ type Delivery struct {
 	Injections []Injection
 	Intercepts []Intercept
 	// InSandbox is set when the real credential has to live inside the
-	// sandbox (the agent can read it).
+	// sandbox (the agent can read it): Files then hold it rather than
+	// placeholders, and the agent is marked credentialsInSandbox.
 	InSandbox bool
 }
 

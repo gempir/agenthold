@@ -19,6 +19,7 @@ const claude = (connected: boolean): ProviderLoginInfo => ({
       command: 'claude setup-token',
       inputLabel: 'Token',
       multiline: false,
+      signIn: false,
     },
     {
       id: 'api-key',
@@ -26,6 +27,7 @@ const claude = (connected: boolean): ProviderLoginInfo => ({
       description: 'Per use.',
       inputLabel: 'API key',
       multiline: false,
+      signIn: false,
     },
   ],
   agents: connected ? [{ id: 'a1', name: 'builder' }] : [],
@@ -400,4 +402,90 @@ it('lets admins configure, update and remove org provider logins', async () => {
     ),
   );
   expect(await within(codexRow).findByText('not provided')).toBeVisible();
+});
+
+it('connects a Google account to Antigravity with its browser sign-in', async () => {
+  let connected = false;
+  const antigravity = (): ProviderLoginInfo => ({
+    provider: 'antigravity',
+    name: 'Antigravity',
+    kinds: [
+      {
+        id: 'google',
+        name: 'Google account',
+        description: 'Your Google AI plan.',
+        inputLabel: '',
+        multiline: false,
+        signIn: true,
+      },
+      {
+        id: 'api-key',
+        name: 'Gemini API key',
+        description: 'Billed per use.',
+        inputLabel: 'API key (AIza…)',
+        multiline: false,
+        signIn: false,
+      },
+    ],
+    agents: [],
+    ...(connected && {
+      login: {
+        kind: 'google',
+        label: 'Google account a@gmail.com',
+        status: 'ok',
+        statusMessage: '',
+        connectedAt: '2030-01-01T00:00:00Z',
+      },
+    }),
+  });
+  const { calls } = mockApi({
+    'GET /me': me,
+    'GET /me/provider-logins': () => ({ body: [antigravity()] }),
+    'GET /me/harnesses': [],
+    'GET /org/providers': [],
+    'POST /me/provider-logins/antigravity/sign-in': {
+      flowId: 'af_2',
+      status: 'waiting_for_code',
+      authorizationUrl:
+        'https://accounts.google.com/o/oauth2/auth?redirect_uri=https%3A%2F%2Fantigravity.google%2Foauth-callback&response_type=code&state=s2',
+    },
+    'POST /me/provider-logins/antigravity/sign-in/submit': () => {
+      connected = true;
+      return {
+        body: {
+          flowId: 'af_2',
+          status: 'completed',
+          message: 'Connected Google account a@gmail.com.',
+        },
+      };
+    },
+  });
+  renderApp('/settings/providers');
+  const section = await screen.findByRole('region', { name: 'Antigravity' });
+  const user = userEvent.setup();
+  await user.click(within(section).getByRole('button', { name: 'Connect' }));
+  // Nothing to paste: the sign-in kind is the default and has no field.
+  expect(within(section).queryByLabelText(/API key/)).toBeNull();
+  await user.click(
+    within(section).getByRole('button', { name: 'Sign in with Google' }),
+  );
+  expect(
+    await screen.findByRole('link', { name: /Open Google sign-in/i }),
+  ).toHaveAttribute('href', expect.stringContaining('state=s2'));
+  await user.type(
+    screen.getByLabelText(/Paste authorization code or callback URL/i),
+    '4/0Ab-code',
+  );
+  await user.click(screen.getByRole('button', { name: /Complete sign-in/i }));
+  expect(
+    await screen.findByText('Connected Google account a@gmail.com.'),
+  ).toBeVisible();
+  expect(
+    calls.find(
+      (c) => c.key === 'POST /me/provider-logins/antigravity/sign-in/submit',
+    )?.body,
+  ).toEqual({ flowId: 'af_2', code: '4/0Ab-code' });
+  await user.click(screen.getByRole('button', { name: 'Done' }));
+  expect(await within(section).findByText('connected')).toBeInTheDocument();
+  expect(section).toHaveTextContent('Google account a@gmail.com');
 });

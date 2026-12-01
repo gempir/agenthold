@@ -44,7 +44,7 @@ func apiProviderLogin(l db.ProviderLogin) *gen.ProviderLogin {
 func (a *API) providerLoginInfo(ctx context.Context, userID string, ad *harness.Adapter, al harness.AccountLoginer, rows []db.ProviderLogin, agents []db.Agent) (gen.ProviderLoginInfo, error) {
 	info := gen.ProviderLoginInfo{Provider: ad.ID, Name: ad.Name, Kinds: []gen.ProviderLoginKind{}, Agents: []gen.LoginAgent{}}
 	for _, k := range al.LoginKinds() {
-		gk := gen.ProviderLoginKind{Id: k.ID, Name: k.Name, Description: k.Description, InputLabel: k.InputLabel, Multiline: k.Multiline}
+		gk := gen.ProviderLoginKind{Id: k.ID, Name: k.Name, Description: k.Description, InputLabel: k.InputLabel, Multiline: k.Multiline, SignIn: k.SignIn}
 		if k.Command != "" {
 			gk.Command = &k.Command
 		}
@@ -106,6 +106,9 @@ func (a *API) ConnectProviderLogin(ctx context.Context, req gen.ConnectProviderL
 		return nil, errNotFound
 	}
 	u := me(ctx)
+	if k, ok := harness.FindKind(al, req.Body.Kind); ok && k.SignIn {
+		return nil, badRequest("this login is connected by signing in, not by pasting it")
+	}
 	if len(req.Body.Credential) > 64*1024 {
 		return nil, badRequest("credential too long")
 	}

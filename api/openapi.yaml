@@ -2430,7 +2430,7 @@ paths:
 
   /me/provider-logins/{provider}:
     parameters:
-      - { name: provider, in: path, required: true, schema: { type: string }, description: "Harness id (claude-code, codex)." }
+      - { name: provider, in: path, required: true, schema: { type: string }, description: "Harness id (claude-code, codex, antigravity)." }
     put:
       operationId: connectProviderLogin
       tags: [provider-logins]
@@ -2458,6 +2458,81 @@ paths:
       description: Delete your login for a harness. Agents using it lose access at once.
       responses:
         "204": { description: Disconnected. }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /me/provider-logins/{provider}/sign-in:
+    parameters:
+      - { name: provider, in: path, required: true, schema: { type: string }, description: "Harness id (antigravity)." }
+    post:
+      operationId: startProviderSignIn
+      tags: [provider-logins]
+      description: |
+        Start the harness's own interactive sign-in for a login kind with
+        `signIn` (Antigravity: `agy acp --login` with a throwaway home, in a
+        sandbox of one of your agents) and return the provider's sign-in
+        URL. Finish it with the code the provider shows. Only from a browser
+        session, not with an API token.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                agentId: { type: string, description: "The agent whose sandbox runs the sign-in (default: one of yours, preferring a running one)." }
+      responses:
+        "200":
+          description: Sign-in started.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/HarnessAuthFlow" }
+        "400": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+
+  /me/provider-logins/{provider}/sign-in/submit:
+    parameters:
+      - { name: provider, in: path, required: true, schema: { type: string } }
+    post:
+      operationId: submitProviderSignIn
+      tags: [provider-logins]
+      description: Finish a sign-in with the pasted code or callback URL; on success the login is connected to your account.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [flowId, code]
+              properties:
+                flowId: { type: string }
+                code: { type: string, description: "Authorization code or full callback URL shown on the provider's sign-in page." }
+      responses:
+        "200":
+          description: The sign-in's outcome.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/HarnessAuthFlow" }
+        "400": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /me/provider-logins/{provider}/sign-in/cancel:
+    parameters:
+      - { name: provider, in: path, required: true, schema: { type: string } }
+    post:
+      operationId: cancelProviderSignIn
+      tags: [provider-logins]
+      description: Cancel a sign-in in progress.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                flowId: { type: string }
+      responses:
+        "204": { description: Cancelled. }
         "404": { $ref: "#/components/responses/Error" }
 
   /me/slack:
@@ -4910,7 +4985,7 @@ components:
 
     ProviderLoginKind:
       type: object
-      required: [id, name, description, inputLabel, multiline]
+      required: [id, name, description, inputLabel, multiline, signIn]
       properties:
         id: { type: string }
         name: { type: string }
@@ -4918,6 +4993,7 @@ components:
         command: { type: string, description: What to run on your own computer to get the credential. }
         inputLabel: { type: string }
         multiline: { type: boolean }
+        signIn: { type: boolean, description: "Connected with the interactive sign-in (/me/provider-logins/{provider}/sign-in), not by pasting." }
 
     ProviderLogin:
       type: object

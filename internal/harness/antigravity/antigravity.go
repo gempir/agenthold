@@ -2,7 +2,7 @@
 // which speaks ACP natively ("agy acp"). It is a native binary, not an npm
 // package: images/base pins it by version and sha256 per architecture.
 //
-// Measured with agy 1.5.14 (no login, a dummy key against a local endpoint):
+// Measured with agy 1.5.14 and 1.5.21 (no login, a dummy key against a local endpoint):
 //
 //   - It advertises the login methods oauth-personal, oauth-business,
 //     gemini-api-key and agent-platform, plus terminal-login ("agy acp
@@ -59,8 +59,10 @@ func init() {
 		// User-level skills of the CLI and the Antigravity app.
 		// With a Gemini API key in the environment (an attached secret's or
 		// the account login's placeholder), this signs in without the user.
-		// For Google account sign-ins, agy uses the stored oauth-personal token.
-		AutoAuthenticate:    []string{"gemini-api-key", "agent-platform"},
+		// oauth-personal uses the Google sign-in stored by `agy acp --login`
+		// (the account login's token file, or a sign-in made in the sandbox);
+		// without one it fails at once (no browser, see Env).
+		AutoAuthenticate:    []string{"gemini-api-key", "agent-platform", "oauth-personal"},
 		AuthenticateEagerly: true,
 		// The model is a session config option; sessions start on agy's own
 		// default and the turn switches them.

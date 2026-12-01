@@ -1969,7 +1969,7 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description Harness id (claude-code, codex). */
+                /** @description Harness id (claude-code, codex, antigravity). */
                 provider: string;
             };
             cookie?: never;
@@ -1984,6 +1984,70 @@ export interface paths {
         post?: never;
         /** @description Delete your login for a harness. Agents using it lose access at once. */
         delete: operations["disconnectProviderLogin"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/provider-logins/{provider}/sign-in": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Harness id (antigravity). */
+                provider: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Start the harness's own interactive sign-in for a login kind with
+         *     `signIn` (Antigravity: `agy acp --login` with a throwaway home, in a
+         *     sandbox of one of your agents) and return the provider's sign-in
+         *     URL. Finish it with the code the provider shows. Only from a browser
+         *     session, not with an API token.
+         */
+        post: operations["startProviderSignIn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/provider-logins/{provider}/sign-in/submit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Finish a sign-in with the pasted code or callback URL; on success the login is connected to your account. */
+        post: operations["submitProviderSignIn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/provider-logins/{provider}/sign-in/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Cancel a sign-in in progress. */
+        post: operations["cancelProviderSignIn"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -4171,6 +4235,8 @@ export interface components {
             command?: string;
             inputLabel: string;
             multiline: boolean;
+            /** @description Connected with the interactive sign-in (/me/provider-logins/{provider}/sign-in), not by pasting. */
+            signIn: boolean;
         };
         ProviderLogin: {
             kind: string;
@@ -8812,7 +8878,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description Harness id (claude-code, codex). */
+                /** @description Harness id (claude-code, codex, antigravity). */
                 provider: string;
             };
             cookie?: never;
@@ -8842,7 +8908,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description Harness id (claude-code, codex). */
+                /** @description Harness id (claude-code, codex, antigravity). */
                 provider: string;
             };
             cookie?: never;
@@ -8850,6 +8916,100 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Disconnected. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["Error"];
+        };
+    };
+    startProviderSignIn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Harness id (antigravity). */
+                provider: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description The agent whose sandbox runs the sign-in (default: one of yours, preferring a running one). */
+                    agentId?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Sign-in started. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HarnessAuthFlow"];
+                };
+            };
+            400: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    submitProviderSignIn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    flowId: string;
+                    /** @description Authorization code or full callback URL shown on the provider's sign-in page. */
+                    code: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The sign-in's outcome. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HarnessAuthFlow"];
+                };
+            };
+            400: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    cancelProviderSignIn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    flowId?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Cancelled. */
             204: {
                 headers: {
                     [name: string]: unknown;

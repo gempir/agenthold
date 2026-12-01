@@ -76,6 +76,8 @@ type AgentSession struct {
 	ParentKind      string
 	LastTurnFailed  bool
 	WakeAt          sql.NullInt64
+	WakePrompt      string
+	WakeBy          string
 }
 
 type AgentSessionEvent struct {

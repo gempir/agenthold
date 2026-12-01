@@ -8,6 +8,7 @@ type Querier interface {
 	AddAgentHarness(ctx context.Context, arg AddAgentHarnessParams) error
 	AutoSettleSession(ctx context.Context, arg AutoSettleSessionParams) (int64, error)
 	ClaimExposureName(ctx context.Context, name string) error
+	ClaimSessionWakeup(ctx context.Context, arg ClaimSessionWakeupParams) (int64, error)
 	ClearDefaultImages(ctx context.Context) error
 	ClearProjectSessions(ctx context.Context, projectID string) error
 	CompleteImageBuild(ctx context.Context, arg CompleteImageBuildParams) error
@@ -99,6 +100,7 @@ type Querier interface {
 	DisableAgentSchedules(ctx context.Context, arg DisableAgentSchedulesParams) error
 	DisableAgentWebhooks(ctx context.Context, arg DisableAgentWebhooksParams) error
 	DueSchedules(ctx context.Context, nextRunAt int64) ([]Schedule, error)
+	DueSessionWakeups(ctx context.Context, now int64) ([]AgentSession, error)
 	EnqueueSessionMessage(ctx context.Context, arg EnqueueSessionMessageParams) error
 	ExtendSession(ctx context.Context, arg ExtendSessionParams) error
 	FailImageBuild(ctx context.Context, arg FailImageBuildParams) error
@@ -281,7 +283,7 @@ type Querier interface {
 	SetSessionQueuedMessageSteer(ctx context.Context, arg SetSessionQueuedMessageSteerParams) (int64, error)
 	SetSessionStatus(ctx context.Context, arg SetSessionStatusParams) error
 	SetSessionTurnFailed(ctx context.Context, arg SetSessionTurnFailedParams) error
-	SetSessionWakeAt(ctx context.Context, arg SetSessionWakeAtParams) error
+	SetSessionWakeup(ctx context.Context, arg SetSessionWakeupParams) error
 	SetSlackThreadCursor(ctx context.Context, arg SetSlackThreadCursorParams) error
 	SetSlackThreadHeader(ctx context.Context, arg SetSlackThreadHeaderParams) error
 	SetUserGuides(ctx context.Context, arg SetUserGuidesParams) error

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, it, vi } from 'bun:test';
+import { stubGlobal } from '@/test-setup';
 import {
   ModelPicker,
   type DraftModelTarget,
@@ -851,4 +852,66 @@ it('uses per-thread wording when harnessSwitch scope is thread', async () => {
   await user.click(screen.getByRole('option', { name: 'GPT-5' }));
   const confirm = screen.getByRole('group', { name: 'Use Codex' });
   expect(confirm).toHaveTextContent('Use Codex for this thread');
+});
+
+it('does not auto-focus the search box on coarse-pointer (mobile) devices', async () => {
+  stubGlobal('matchMedia', (query: string) => ({
+    matches: query === '(pointer: coarse)',
+    media: query,
+    onchange: null,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    addListener: () => {},
+    removeListener: () => {},
+    dispatchEvent: () => false,
+  }));
+  localStorage.setItem(
+    'agenthold.favoriteModels',
+    JSON.stringify([
+      { harness: 'claude-code', model: 'sonnet', name: 'Sonnet 5.5' },
+    ]),
+  );
+  const onSwitch = vi.fn().mockResolvedValue(undefined);
+  render(<SwitchHarness onSwitch={onSwitch} />);
+  const user = userEvent.setup();
+
+  await user.click(screen.getByRole('button', { name: /Model:/ }));
+  const search = screen.getByRole('combobox', { name: 'Search models' });
+  expect(search).not.toHaveFocus();
+
+  // Unstarring from Favorites does not pull focus to search on mobile.
+  await user.click(
+    screen.getByRole('button', { name: 'Remove Sonnet 5.5 from favorites' }),
+  );
+  expect(search).not.toHaveFocus();
+
+  // Switching to another installed harness does not focus search on mobile.
+  await user.click(screen.getByRole('tab', { name: 'Codex' }));
+  await user.click(screen.getByRole('option', { name: 'GPT-5 Mini' }));
+  expect(onSwitch).toHaveBeenCalledWith('codex', 'gpt-5-mini');
+  expect(search).not.toHaveFocus();
+
+  // Tapping the search box explicitly still focuses and filters normally.
+  await user.click(search);
+  expect(search).toHaveFocus();
+  await user.type(search, 'sonnet');
+  expect(screen.getAllByRole('option')).toHaveLength(1);
+});
+
+it('does not auto-focus search when opened by touch, and focuses again on mouse click', async () => {
+  render(<Harness initial={{ model: 'opus', options: {} }} />);
+  const user = userEvent.setup();
+  const trigger = screen.getByRole('button', { name: /Model:/ });
+
+  fireEvent.pointerDown(trigger, { pointerType: 'touch' });
+  fireEvent.click(trigger, { detail: 1 });
+  expect(
+    screen.getByRole('combobox', { name: 'Search models' }),
+  ).not.toHaveFocus();
+
+  // Close and reopen with a mouse click: desktop keyboard focus works again.
+  await user.click(trigger);
+  expect(screen.queryByRole('dialog')).toBeNull();
+  await user.click(trigger);
+  expect(screen.getByRole('combobox', { name: 'Search models' })).toHaveFocus();
 });

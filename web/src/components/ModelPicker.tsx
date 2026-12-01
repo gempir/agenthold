@@ -144,6 +144,10 @@ const words = (q: string) => q.toLowerCase().split(/\s+/).filter(Boolean);
 const modelIcon = (harness: string, m: { id: string; group?: string }) =>
   providerBrand(m.group, m.id) ?? harnessBrand(harness);
 
+/** Touch-primary devices (phones, tablets): focusing search brings up the on-screen keyboard. */
+const isCoarsePointer = () =>
+  globalThis.matchMedia?.('(pointer: coarse)').matches ?? false;
+
 /**
  * The harness has no login it could start with (an account login that is not
  * connected or broken): the picker leaves it out.
@@ -212,6 +216,8 @@ export function ModelPicker({
   className?: string;
 }) {
   const [open, setOpen] = useState(false);
+  const [autoFocusSearch, setAutoFocusSearch] = useState(true);
+  const nextTouch = useRef(false);
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
 
@@ -254,7 +260,15 @@ export function ModelPicker({
         aria-expanded={open}
         disabled={disabled}
         title={current.name || undefined}
-        onClick={() => setOpen((o) => !o)}
+        onPointerDown={(e) => {
+          nextTouch.current = e.pointerType === 'touch';
+        }}
+        onClick={(e) => {
+          const byTouch = e.detail > 0 && nextTouch.current;
+          nextTouch.current = false;
+          setAutoFocusSearch(!byTouch && !isCoarsePointer());
+          setOpen((o) => !o);
+        }}
         className="flex max-w-full min-w-0 items-center gap-1.5 rounded-md px-1.5 py-1 text-left hover:bg-accent hover:text-foreground disabled:pointer-events-none disabled:opacity-60"
       >
         <HarnessIcon
@@ -301,6 +315,7 @@ export function ModelPicker({
           selectedModels={selectedModels}
           onSelectedModelsChange={onSelectedModelsChange}
           footerEnd={footerEnd}
+          autoFocusSearch={autoFocusSearch}
           onOpenLogins={
             onOpenLogins &&
             (() => {
@@ -330,6 +345,7 @@ function PickerPanel({
   selectedModels,
   onSelectedModelsChange,
   footerEnd,
+  autoFocusSearch,
   onOpenLogins,
 }: {
   catalog: ModelCatalog | undefined;
@@ -347,6 +363,7 @@ function PickerPanel({
   selectedModels?: DraftModelTarget[];
   onSelectedModelsChange?: (models: DraftModelTarget[]) => void;
   footerEnd?: ReactNode;
+  autoFocusSearch: boolean;
   onOpenLogins?: () => void;
 }) {
   const id = useId();
@@ -386,10 +403,14 @@ function PickerPanel({
   const w = words(q);
   const matches = (s: string) => w.every((x) => s.toLowerCase().includes(x));
 
+  const focusSearch = () => {
+    if (autoFocusSearch) input.current?.focus();
+  };
+
   // Back to the list, with the search box focused again for the keyboard.
   const cancelPending = () => {
     setPending(undefined);
-    input.current?.focus();
+    focusSearch();
   };
 
   const starOf = (h: string, m: CatalogModel): FavoriteModel => ({
@@ -618,7 +639,7 @@ function PickerPanel({
   const finishSwitch = (harness: string) => {
     setPending(undefined);
     chooseView({ kind: 'harness', id: harness });
-    input.current?.focus();
+    focusSearch();
   };
 
   const optionId = (i: number) => `${id}-opt-${i}`;
@@ -751,7 +772,7 @@ function PickerPanel({
               toggleFavorite(r.star!);
               // The row leaves the favorites: keep the keyboard in the picker.
               if (starredRow && view.kind === 'favorites' && !q) {
-                input.current?.focus();
+                focusSearch();
               }
             }}
             className={cn(
@@ -935,7 +956,7 @@ function PickerPanel({
               />
               <input
                 ref={input}
-                autoFocus
+                autoFocus={autoFocusSearch}
                 role="combobox"
                 aria-label="Search models"
                 aria-expanded="true"

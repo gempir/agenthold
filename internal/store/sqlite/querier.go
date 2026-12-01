@@ -10,9 +10,6 @@ import (
 
 type Querier interface {
 	AddAgentHarness(ctx context.Context, arg AddAgentHarnessParams) error
-	AttachMCPServer(ctx context.Context, arg AttachMCPServerParams) error
-	AttachSecret(ctx context.Context, arg AttachSecretParams) error
-	AttachSkill(ctx context.Context, arg AttachSkillParams) error
 	// Settles a candidate unless it saw activity since it was listed.
 	AutoSettleSession(ctx context.Context, arg AutoSettleSessionParams) (int64, error)
 	ClaimExposureName(ctx context.Context, name string) error
@@ -49,11 +46,8 @@ type Querier interface {
 	CreateImage(ctx context.Context, arg CreateImageParams) error
 	CreateImageBuild(ctx context.Context, arg CreateImageBuildParams) error
 	CreateLoginState(ctx context.Context, arg CreateLoginStateParams) error
-	CreateMCPServer(ctx context.Context, arg CreateMCPServerParams) error
 	CreateNode(ctx context.Context, arg CreateNodeParams) error
 	CreateNodeJoinToken(ctx context.Context, arg CreateNodeJoinTokenParams) error
-	CreateOrgSkill(ctx context.Context, arg CreateOrgSkillParams) error
-	CreateOrgTool(ctx context.Context, arg CreateOrgToolParams) error
 	CreatePreviewCode(ctx context.Context, arg CreatePreviewCodeParams) error
 	CreatePreviewConsent(ctx context.Context, arg CreatePreviewConsentParams) error
 	CreatePreviewSession(ctx context.Context, arg CreatePreviewSessionParams) error
@@ -63,12 +57,10 @@ type Querier interface {
 	CreatePushVAPIDKey(ctx context.Context, arg CreatePushVAPIDKeyParams) error
 	CreateSandbox(ctx context.Context, arg CreateSandboxParams) error
 	CreateSchedule(ctx context.Context, arg CreateScheduleParams) error
-	CreateSecret(ctx context.Context, arg CreateSecretParams) error
 	CreateSession(ctx context.Context, arg CreateSessionParams) error
 	CreateSessionGuestLink(ctx context.Context, arg CreateSessionGuestLinkParams) error
 	CreateSessionGuestRequest(ctx context.Context, arg CreateSessionGuestRequestParams) error
 	CreateSessionReviewComment(ctx context.Context, arg CreateSessionReviewCommentParams) error
-	CreateSkill(ctx context.Context, arg CreateSkillParams) error
 	CreateSlackLinkCode(ctx context.Context, arg CreateSlackLinkCodeParams) error
 	CreateSlackThread(ctx context.Context, arg CreateSlackThreadParams) error
 	CreateUser(ctx context.Context, arg CreateUserParams) error
@@ -88,26 +80,21 @@ type Querier interface {
 	DeleteExposure(ctx context.Context, id string) (int64, error)
 	DeleteGitCredential(ctx context.Context, arg DeleteGitCredentialParams) (int64, error)
 	DeleteImage(ctx context.Context, id string) error
-	DeleteMCPServer(ctx context.Context, id string) error
 	DeleteNode(ctx context.Context, id string) error
 	DeleteOldReleasedExposureNames(ctx context.Context, releasedAt int64) error
 	DeleteOrgProviderLogin(ctx context.Context, provider string) (int64, error)
-	DeleteOrgSkill(ctx context.Context, id string) (int64, error)
-	DeleteOrgTool(ctx context.Context, id string) (int64, error)
 	DeletePreviewSession(ctx context.Context, tokenHash string) error
 	DeleteProject(ctx context.Context, id string) error
 	DeleteProjectSource(ctx context.Context, id string) error
 	DeleteProviderLogin(ctx context.Context, arg DeleteProviderLoginParams) (int64, error)
 	DeletePushSubscription(ctx context.Context, arg DeletePushSubscriptionParams) error
 	DeleteSchedule(ctx context.Context, id string) error
-	DeleteSecret(ctx context.Context, id string) error
 	DeleteService(ctx context.Context, arg DeleteServiceParams) (int64, error)
 	DeleteSession(ctx context.Context, tokenHash string) error
 	DeleteSessionEventsFrom(ctx context.Context, arg DeleteSessionEventsFromParams) (int64, error)
 	DeleteSessionQueuedMessage(ctx context.Context, arg DeleteSessionQueuedMessageParams) (int64, error)
 	DeleteSessionReviewComment(ctx context.Context, arg DeleteSessionReviewCommentParams) (int64, error)
 	DeleteSessionShare(ctx context.Context, arg DeleteSessionShareParams) (int64, error)
-	DeleteSkill(ctx context.Context, id string) error
 	DeleteSlackInstallation(ctx context.Context) error
 	DeleteSlackLinkCode(ctx context.Context, codeHash string) (int64, error)
 	DeleteSlackLinkCodesOf(ctx context.Context, arg DeleteSlackLinkCodesOfParams) error
@@ -116,12 +103,8 @@ type Querier interface {
 	DeleteStaleNodeJoinTokens(ctx context.Context, before int64) error
 	DeleteUserPreviewSessions(ctx context.Context, userID string) error
 	DeleteUserSessions(ctx context.Context, userID string) error
-	DeleteUserToolPreference(ctx context.Context, arg DeleteUserToolPreferenceParams) (int64, error)
 	DeleteWebhook(ctx context.Context, id string) error
 	DeleteWorkflow(ctx context.Context, id string) (int64, error)
-	DetachMCPServer(ctx context.Context, arg DetachMCPServerParams) (int64, error)
-	DetachSecret(ctx context.Context, arg DetachSecretParams) (int64, error)
-	DetachSkill(ctx context.Context, arg DetachSkillParams) (int64, error)
 	DisableAgentSchedules(ctx context.Context, arg DisableAgentSchedulesParams) error
 	DisableAgentWebhooks(ctx context.Context, arg DisableAgentWebhooksParams) error
 	DueSchedules(ctx context.Context, nextRunAt int64) ([]Schedule, error)
@@ -144,15 +127,10 @@ type Querier interface {
 	GetImageBuild(ctx context.Context, id string) (ImageBuild, error)
 	GetImageBuildByRevArch(ctx context.Context, arg GetImageBuildByRevArchParams) (ImageBuild, error)
 	GetImageByName(ctx context.Context, name string) (Image, error)
-	GetMCPServer(ctx context.Context, id string) (McpServer, error)
 	GetModelCatalog(ctx context.Context, agentID string) (AgentModelCatalog, error)
 	GetNode(ctx context.Context, id string) (Node, error)
 	GetNodeByFingerprint(ctx context.Context, certFingerprint string) (Node, error)
 	GetOrgProviderLogin(ctx context.Context, provider string) (OrgProviderLogin, error)
-	GetOrgSkill(ctx context.Context, id string) (OrgSkill, error)
-	GetOrgSkillByName(ctx context.Context, name string) (OrgSkill, error)
-	GetOrgTool(ctx context.Context, id string) (OrgTool, error)
-	GetOrgToolBySlug(ctx context.Context, slug string) (OrgTool, error)
 	GetPreviewSessionUser(ctx context.Context, arg GetPreviewSessionUserParams) (GetPreviewSessionUserRow, error)
 	GetProject(ctx context.Context, id string) (Project, error)
 	GetProviderLogin(ctx context.Context, arg GetProviderLoginParams) (ProviderLogin, error)
@@ -162,8 +140,6 @@ type Querier interface {
 	GetSandbox(ctx context.Context, agentID string) (Sandbox, error)
 	GetSandboxByDriverID(ctx context.Context, driverID string) (Sandbox, error)
 	GetSchedule(ctx context.Context, id string) (Schedule, error)
-	GetSecret(ctx context.Context, id string) (Secret, error)
-	GetSecretByName(ctx context.Context, arg GetSecretByNameParams) (Secret, error)
 	GetService(ctx context.Context, arg GetServiceParams) (Service, error)
 	GetSessionEvent(ctx context.Context, arg GetSessionEventParams) (AgentSessionEvent, error)
 	GetSessionGuestLink(ctx context.Context, arg GetSessionGuestLinkParams) (SessionGuestLink, error)
@@ -174,7 +150,6 @@ type Querier interface {
 	GetSessionShare(ctx context.Context, arg GetSessionShareParams) (SessionShare, error)
 	GetSessionUser(ctx context.Context, arg GetSessionUserParams) (GetSessionUserRow, error)
 	GetShare(ctx context.Context, arg GetShareParams) (AgentShare, error)
-	GetSkill(ctx context.Context, id string) (Skill, error)
 	GetSlackChannelAgent(ctx context.Context, arg GetSlackChannelAgentParams) (SlackChannelAgent, error)
 	GetSlackInstallation(ctx context.Context) (SlackInstallation, error)
 	GetSlackLinkCode(ctx context.Context, codeHash string) (SlackLinkCode, error)
@@ -202,14 +177,9 @@ type Querier interface {
 	ListAgentApps(ctx context.Context, createdByAgentID string) ([]Agent, error)
 	ListAgentAudit(ctx context.Context, arg ListAgentAuditParams) ([]AuditLog, error)
 	ListAgentHarnesses(ctx context.Context, agentID string) ([]string, error)
-	// Everything the agent uses: its own servers and attached library servers.
-	ListAgentMCPServers(ctx context.Context, agentID string) ([]McpServer, error)
-	ListAgentOwnMCPServers(ctx context.Context, agentID string) ([]McpServer, error)
 	ListAgentSchedules(ctx context.Context, agentID string) ([]Schedule, error)
-	ListAgentSecrets(ctx context.Context, agentID string) ([]ListAgentSecretsRow, error)
 	ListAgentSessions(ctx context.Context, agentID string) ([]AgentSession, error)
 	ListAgentShares(ctx context.Context, agentID string) ([]ListAgentSharesRow, error)
-	ListAgentSkills(ctx context.Context, agentID string) ([]Skill, error)
 	ListAgentWebhooks(ctx context.Context, agentID string) ([]Webhook, error)
 	ListAgentsByLoginUser(ctx context.Context, loginUserID string) ([]Agent, error)
 	ListAllImageBuilds(ctx context.Context) ([]ImageBuild, error)
@@ -221,7 +191,6 @@ type Querier interface {
 	// Sub-threads started from a parent session, oldest first.
 	ListChildSessions(ctx context.Context, originSessionID string) ([]AgentSession, error)
 	ListCustomHarnessesByOwner(ctx context.Context, ownerID string) ([]CustomHarness, error)
-	ListDefaultOrgSkills(ctx context.Context) ([]OrgSkill, error)
 	ListEnabledWorkflows(ctx context.Context) ([]Workflow, error)
 	ListExposures(ctx context.Context, agentID string) ([]Exposure, error)
 	ListGitCredentials(ctx context.Context, userID string) ([]GitCredential, error)
@@ -233,8 +202,6 @@ type Querier interface {
 	ListNodeSandboxes(ctx context.Context, nodeID string) ([]Sandbox, error)
 	ListNodes(ctx context.Context) ([]Node, error)
 	ListOrgProviderLogins(ctx context.Context) ([]OrgProviderLogin, error)
-	ListOrgSkills(ctx context.Context) ([]OrgSkill, error)
-	ListOrgTools(ctx context.Context) ([]OrgTool, error)
 	ListPendingSessionGuestRequests(ctx context.Context, sessionID string) ([]SessionGuestRequest, error)
 	ListProjectSessions(ctx context.Context, projectID string) ([]AgentSession, error)
 	ListProjectSources(ctx context.Context, projectID string) ([]ProjectSource, error)
@@ -260,15 +227,10 @@ type Querier interface {
 	// Agents the user owns or that are shared with them.
 	ListUserAgents(ctx context.Context, userID string) ([]ListUserAgentsRow, error)
 	ListUserAudit(ctx context.Context, userID string) ([]AuditLog, error)
-	// The user's library (servers not bound to one agent).
-	ListUserMCPServers(ctx context.Context, ownerID string) ([]McpServer, error)
 	ListUserProviderLogins(ctx context.Context, userID string) ([]ProviderLogin, error)
-	ListUserSecrets(ctx context.Context, ownerID string) ([]Secret, error)
 	ListUserSharedSessions(ctx context.Context, userID string) ([]ListUserSharedSessionsRow, error)
 	ListUserSharedSessionsForAgent(ctx context.Context, arg ListUserSharedSessionsForAgentParams) ([]ListUserSharedSessionsForAgentRow, error)
-	ListUserSkills(ctx context.Context, ownerID string) ([]Skill, error)
 	ListUserSlackUsers(ctx context.Context, userID string) ([]SlackUser, error)
-	ListUserToolPreferences(ctx context.Context, userID string) ([]UserToolPreference, error)
 	ListUserWorkflowRuns(ctx context.Context, arg ListUserWorkflowRunsParams) ([]WorkflowRun, error)
 	ListUserWorkflowRunsByStatus(ctx context.Context, arg ListUserWorkflowRunsByStatusParams) ([]WorkflowRun, error)
 	ListUserWorkflows(ctx context.Context, ownerID string) ([]Workflow, error)
@@ -312,9 +274,6 @@ type Querier interface {
 	RevokeSessionGuestLink(ctx context.Context, arg RevokeSessionGuestLinkParams) (int64, error)
 	SearchUserSessionEvents(ctx context.Context, arg SearchUserSessionEventsParams) ([]SearchUserSessionEventsRow, error)
 	SearchUserSessionsByMetadata(ctx context.Context, arg SearchUserSessionsByMetadataParams) ([]SearchUserSessionsByMetadataRow, error)
-	SetAgentExecutor(ctx context.Context, arg SetAgentExecutorParams) error
-	SetAgentExecutorApprovalMode(ctx context.Context, arg SetAgentExecutorApprovalModeParams) error
-	SetAgentExecutorEnabled(ctx context.Context, arg SetAgentExecutorEnabledParams) error
 	SetAgentHarness(ctx context.Context, arg SetAgentHarnessParams) error
 	SetAgentImage(ctx context.Context, arg SetAgentImageParams) error
 	SetAgentLoginUser(ctx context.Context, arg SetAgentLoginUserParams) error
@@ -389,16 +348,11 @@ type Querier interface {
 	UpdateExposure(ctx context.Context, arg UpdateExposureParams) error
 	UpdateGitCredential(ctx context.Context, arg UpdateGitCredentialParams) error
 	UpdateImage(ctx context.Context, arg UpdateImageParams) error
-	UpdateMCPServer(ctx context.Context, arg UpdateMCPServerParams) error
-	UpdateOrgSkill(ctx context.Context, arg UpdateOrgSkillParams) error
-	UpdateOrgTool(ctx context.Context, arg UpdateOrgToolParams) error
 	UpdateProject(ctx context.Context, arg UpdateProjectParams) error
 	UpdateProjectSource(ctx context.Context, arg UpdateProjectSourceParams) error
 	UpdateSchedule(ctx context.Context, arg UpdateScheduleParams) error
-	UpdateSecret(ctx context.Context, arg UpdateSecretParams) error
 	UpdateSessionGitStatus(ctx context.Context, arg UpdateSessionGitStatusParams) error
 	UpdateSessionQueuedMessage(ctx context.Context, arg UpdateSessionQueuedMessageParams) (int64, error)
-	UpdateSkill(ctx context.Context, arg UpdateSkillParams) error
 	UpdateUserProfile(ctx context.Context, arg UpdateUserProfileParams) error
 	UpdateWebhook(ctx context.Context, arg UpdateWebhookParams) error
 	UpdateWorkflow(ctx context.Context, arg UpdateWorkflowParams) error
@@ -412,7 +366,6 @@ type Querier interface {
 	UpsertService(ctx context.Context, arg UpsertServiceParams) error
 	UpsertSessionShare(ctx context.Context, arg UpsertSessionShareParams) error
 	UpsertUserGitConfig(ctx context.Context, arg UpsertUserGitConfigParams) error
-	UpsertUserToolPreference(ctx context.Context, arg UpsertUserToolPreferenceParams) error
 }
 
 var _ Querier = (*Queries)(nil)

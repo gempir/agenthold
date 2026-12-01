@@ -3,13 +3,11 @@ import { Link, useNavigate } from '@tanstack/react-router';
 import { MessageSquare } from 'lucide-react';
 import { agentQuery, type Agent } from '@/api/queries';
 import { ActivityTab } from '@/components/ActivityTab';
-import { AgentSecretsTab } from '@/components/AgentSecretsTab';
 import { AgentStateDot } from '@/components/AgentStateBadge';
 import { HarnessPanel } from '@/components/HarnessPanel';
 import { ServicesTab } from '@/components/ServicesTab';
 import { SharingTab } from '@/components/SharingTab';
 import { Loading } from '@/components/Spinner';
-import { AgentToolsPanel } from '@/components/ToolsPanel';
 import { TriggersTab } from '@/components/TriggersTab';
 import { Button } from '@/components/ui/button';
 import {
@@ -143,17 +141,6 @@ function Section({
       return <HarnessPanel agent={a} isOwner={isOwner} onSaved={setAgent} />;
     case 'services':
       return <ServicesTab agentId={a.id} isOwner={isOwner} />;
-    case 'secrets':
-      return <AgentSecretsTab agentId={a.id} isOwner={isOwner} />;
-    case 'tools':
-      return (
-        <AgentToolsPanel
-          agentId={a.id}
-          agent={a}
-          isOwner={isOwner}
-          onAgentSaved={setAgent}
-        />
-      );
     case 'triggers':
       return (
         <TriggersTab

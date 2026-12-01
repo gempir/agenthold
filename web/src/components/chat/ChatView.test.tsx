@@ -161,98 +161,6 @@ it('answers an unresolved permission request', async () => {
   ).toEqual({ optionId: 'allow' });
 });
 
-it('renders an inline secret request card and collapses it once resolved', async () => {
-  const { calls } = mockApi({
-    'POST /sessions/s1/secret-requests/sreq_1': {
-      status: 'submitted',
-      name: 'STRIPE_KEY',
-    },
-  });
-  renderChat(true);
-  const sock = FakeSocket.all[0];
-  act(() => {
-    sock.emit({ type: 'status', running: true });
-    sock.emit(
-      ev(1, 'secret_request', {
-        requestId: 'sreq_1',
-        name: 'STRIPE_KEY',
-        description: 'For test charges',
-        hosts: ['api.stripe.com'],
-      }),
-    );
-  });
-  const card = await screen.findByRole('group', { name: 'Secret request' });
-  expect(card).toHaveTextContent('STRIPE_KEY');
-  expect(screen.getByText(/Waiting for your secret/)).toBeVisible();
-  await userEvent.type(
-    within(card).getByLabelText('Value for STRIPE_KEY'),
-    'sk_test_123',
-  );
-  await userEvent.click(
-    within(card).getByRole('button', { name: 'Save securely' }),
-  );
-  await waitFor(() =>
-    expect(
-      calls.find((c) => c.key === 'POST /sessions/s1/secret-requests/sreq_1')
-        ?.body,
-    ).toEqual({ value: 'sk_test_123' }),
-  );
-  act(() =>
-    sock.emit(
-      ev(2, 'secret_request_resolved', {
-        requestId: 'sreq_1',
-        status: 'submitted',
-        name: 'STRIPE_KEY',
-        by: 'u1',
-      }),
-    ),
-  );
-  await waitFor(() =>
-    expect(screen.getByTestId('chat-scroll')).toHaveTextContent(
-      'Secret STRIPE_KEY saved securely',
-    ),
-  );
-  expect(screen.queryByRole('group', { name: 'Secret request' })).toBeNull();
-  expect(screen.getByTestId('chat-scroll')).not.toHaveTextContent(
-    'sk_test_123',
-  );
-});
-
-it('renders an inline account connect card that connects from the thread', async () => {
-  const { calls } = mockApi({
-    'GET /org/tools': [],
-    'POST /me/org-tools/otl_1/connect': {
-      toolId: 'otl_1',
-      slug: 'linear',
-      connected: true,
-    },
-  });
-  renderChat(true);
-  act(() =>
-    FakeSocket.all[0].emit(
-      ev(1, 'account_connect_request', {
-        requestId: 'acreq_1',
-        toolId: 'otl_1',
-        slug: 'linear',
-        name: 'Linear',
-        kind: 'executor_app',
-        authMode: 'user_oauth',
-        reason: 'To read your issues',
-        connected: false,
-      }),
-    ),
-  );
-  const card = await screen.findByRole('group', { name: 'Connect Linear' });
-  expect(card).toHaveTextContent('To read your issues');
-  await userEvent.click(
-    within(card).getByRole('button', { name: 'Connect Linear' }),
-  );
-  expect(calls.some((c) => c.key === 'POST /me/org-tools/otl_1/connect')).toBe(
-    true,
-  );
-  expect(await screen.findByText('Linear connected')).toBeVisible();
-});
-
 it('folds consecutive tool calls into one expandable work row', async () => {
   mockApi({});
   renderChat(true);
@@ -572,7 +480,7 @@ it('handles /side and /plan slash commands', async () => {
   );
 });
 
-it('supports @ file search, $ skills, and external composer context chips', async () => {
+it('supports @ file search and external composer context chips', async () => {
   const { calls } = mockApi({
     'GET /sessions/s1/queue': [],
     'GET /agents': [],
@@ -594,18 +502,6 @@ it('supports @ file search, $ skills, and external composer context chips', asyn
       truncated: false,
       results: [{ path: 'src/app.tsx', name: 'app.tsx', isDir: false }],
     },
-    'GET /skills': [
-      {
-        id: 'sk1',
-        ownerId: 'u1',
-        name: 'review-diff',
-        description: 'Review changes carefully',
-        content: '',
-        createdAt: '2030-01-01T00:00:00Z',
-        updatedAt: '2030-01-01T00:00:00Z',
-      },
-    ],
-    'GET /agents/a1/skills': [],
     'POST /sessions/s1/prompt': { status: 202 },
   });
   renderChat(true, undefined, { agentId: 'a1' });
@@ -627,13 +523,6 @@ it('supports @ file search, $ skills, and external composer context chips', asyn
   await userEvent.click(fileOpt);
   expect(await screen.findByText('app.tsx')).toBeVisible();
 
-  await userEvent.type(box, '$rev');
-  const skillOpt = await screen.findByRole('option', {
-    name: /\$review-diff/,
-  });
-  await userEvent.click(skillOpt);
-  expect(box).toHaveValue('$review-diff ');
-
   await userEvent.type(box, 'please check{Enter}');
   await waitFor(() =>
     expect(calls.some((c) => c.key === 'POST /sessions/s1/prompt')).toBe(true),
@@ -643,7 +532,7 @@ it('supports @ file search, $ skills, and external composer context chips', asyn
   expect(sent.text).toContain('[Review comment on src/main.ts:10]');
   expect(sent.text).toContain('Handle null');
   expect(sent.text).toContain('[File: src/app.tsx]');
-  expect(sent.text).toContain('$review-diff please check');
+  expect(sent.text).toContain('please check');
 });
 
 it('cites selected assistant text into the composer and rewinds from a user message', async () => {

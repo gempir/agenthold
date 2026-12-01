@@ -7,6 +7,7 @@ import {
   type GitSettings,
 } from '@/api/queries';
 import { ErrorText, Loading } from '@/components/Spinner';
+import { SettingsHeader } from '@/components/layout/SettingsLayout';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 
@@ -21,6 +22,19 @@ const PRESETS = [
   { id: 'gitlab', label: 'GitLab', host: 'gitlab.com', username: 'oauth2' },
   { id: 'custom', label: 'Custom host', host: '', username: '' },
 ] as const;
+
+/** Account settings: git identity and credentials. */
+export function GitSettingsPage() {
+  return (
+    <>
+      <SettingsHeader
+        title="Git"
+        description="The identity your agents commit with and the credentials they use to clone and push."
+      />
+      <GitSettingsSection />
+    </>
+  );
+}
 
 /** Git in account settings: who commits are authored as, and HTTPS tokens. */
 export function GitSettingsSection() {

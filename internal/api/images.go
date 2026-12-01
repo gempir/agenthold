@@ -13,10 +13,6 @@ import (
 )
 
 func apiCustomImage(s images.ImageSummary, isAdmin bool) gen.CustomImage {
-	secretIDs := s.SecretIDs
-	if !isAdmin || secretIDs == nil {
-		secretIDs = []string{}
-	}
 	readyArches := s.ReadyArches
 	if readyArches == nil {
 		readyArches = []string{}
@@ -40,7 +36,6 @@ func apiCustomImage(s images.ImageSummary, isAdmin bool) gen.CustomImage {
 		AptPackages:    apt,
 		SetupScript:    setupScript,
 		Env:            env,
-		SecretIds:      secretIDs,
 		IsDefault:      s.Row.IsDefault == 1,
 		LatestRevision: s.Row.LatestRev,
 		ReadyArches:    readyArches,
@@ -100,9 +95,6 @@ func imageInputToRecipe(in gen.ImageInput) images.Recipe {
 	}
 	if in.Env != nil {
 		r.Env = *in.Env
-	}
-	if in.SecretIds != nil {
-		r.SecretIDs = *in.SecretIds
 	}
 	r.IsDefault = in.IsDefault
 	return r
@@ -199,7 +191,6 @@ func (a *API) GetImage(ctx context.Context, req gen.GetImageRequestObject) (gen.
 		AptPackages:       ci.AptPackages,
 		SetupScript:       ci.SetupScript,
 		Env:               ci.Env,
-		SecretIds:         ci.SecretIds,
 		IsDefault:         ci.IsDefault,
 		LatestRevision:    ci.LatestRevision,
 		ReadyArches:       ci.ReadyArches,

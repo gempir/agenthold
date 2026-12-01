@@ -45,9 +45,6 @@ type LayerBuildRequest struct {
 	AptPackages []string          `json:"aptPackages,omitempty"`
 	SetupScript string            `json:"setupScript,omitempty"`
 	Env         map[string]string `json:"env,omitempty"`
-	// EgressConfig, when non-nil, injects build-time secrets on the wire via
-	// the node's egress proxy without placing real secrets inside the VM.
-	EgressConfig *AgentConfig `json:"egressConfig,omitempty"`
 	// BuildEnv is injected into the builder VM environment (for example secret
 	// placeholders), not persisted into the resulting image's image.env.d.
 	BuildEnv map[string]string `json:"buildEnv,omitempty"`

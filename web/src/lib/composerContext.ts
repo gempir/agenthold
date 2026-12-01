@@ -81,12 +81,6 @@ export type ComposerContextChip =
     }
   | {
       id: string;
-      kind: 'skill';
-      name: string;
-      description?: string;
-    }
-  | {
-      id: string;
       kind: 'review_comment';
       path: string;
       startLine?: number;
@@ -108,9 +102,6 @@ export type NewComposerContextChip =
       id?: string;
     })
   | (Omit<Extract<ComposerContextChip, { kind: 'model' }>, 'id'> & {
-      id?: string;
-    })
-  | (Omit<Extract<ComposerContextChip, { kind: 'skill' }>, 'id'> & {
       id?: string;
     })
   | (Omit<Extract<ComposerContextChip, { kind: 'review_comment' }>, 'id'> & {
@@ -192,7 +183,7 @@ export function addComposerContext(
     id: chip.id ?? crypto.randomUUID(),
   } as ComposerContextChip;
   const cur = store.get(sessionId) ?? EMPTY;
-  // Avoid exact duplicate file/thread/skill chips when picked again.
+  // Avoid exact duplicate file/thread chips when picked again.
   const deduped = cur.filter((c) => {
     if (full.kind === 'file' && c.kind === 'file') {
       return !(
@@ -205,9 +196,6 @@ export function addComposerContext(
     }
     if (full.kind === 'thread' && c.kind === 'thread') {
       return c.sessionId !== full.sessionId;
-    }
-    if (full.kind === 'skill' && c.kind === 'skill') {
-      return c.name !== full.name;
     }
     return true;
   });
@@ -322,8 +310,6 @@ export function chipLabel(chip: ComposerContextChip): string {
       return chip.title || 'Thread';
     case 'model':
       return chip.label;
-    case 'skill':
-      return `$${chip.name}`;
   }
 }
 
@@ -380,10 +366,6 @@ export function serializeComposerContext(
       }
       case 'model': {
         blocks.push(`[Mentioned model: ${chip.label}]`);
-        break;
-      }
-      case 'skill': {
-        blocks.push(`$${chip.name}`);
         break;
       }
     }

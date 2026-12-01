@@ -13,20 +13,16 @@ import (
 	"github.com/gempir/agenthold/internal/secrets"
 	"github.com/gempir/agenthold/internal/store"
 	"github.com/gempir/agenthold/internal/store/db"
-	"github.com/gempir/agenthold/internal/tools"
 )
 
 // Directory implements Agents from the database: it maps source addresses
-// to agents through their sandbox subnets and resolves their secrets.
+// to agents through their sandbox subnets and resolves their credentials.
 type Directory struct {
 	Store *store.Store
-	Box   *secrets.Box
 	Log   *slog.Logger
 	// Logins adds the injections of the account login an agent uses.
 	Logins AccountLogins
-	// Git adds the injections of the agent owner's git credentials. Secrets
-	// attached to the agent win: a git credential for a host one of them
-	// already covers is left out.
+	// Git adds the injections of the agent owner's git credentials.
 	Git GitCredentials
 	// OnInvalidate schedules a push of the updated controller configuration.
 	OnInvalidate func()
@@ -108,56 +104,12 @@ func (d *Directory) Agent(ctx context.Context, agentID string) (*Agent, error) {
 		return nil, err
 	}
 	out := &Agent{ID: agentID}
-	rows, err := d.Store.ListAgentSecrets(ctx, agentID)
-	if err != nil {
-		return nil, err
-	}
-	seen := map[string]bool{}
-	use := func(s db.Secret) {
-		if seen[s.ID] {
-			return
-		}
-		seen[s.ID] = true
-		inj, err := d.injection(s)
-		if err != nil {
-			d.logger().Error("egress: cannot use secret", "secret", s.ID, "err", err)
-			return
-		}
-		out.Injections = append(out.Injections, inj)
-	}
-	for _, r := range rows {
-		use(r.Secret)
-	}
-	// Secrets referenced by the agent's MCP servers ({{secret:NAME}}) are
-	// injected too: their placeholders are in the servers' headers or env.
-	if servers, err := tools.AgentServers(ctx, d.Store, agentID); err == nil {
-		if refs, err := tools.Secrets(ctx, d.Store, a.OwnerID, servers); err == nil {
-			for _, s := range refs {
-				use(s)
-			}
-		}
-	}
-	// Org-shared MCP tool secrets ({{org_secret}}) are injected as placeholder
-	// replacements for their allowed secret_hosts only; real values never enter
-	// the sandbox.
-	if owner, err := d.Store.GetUser(ctx, a.OwnerID); err == nil {
-		if orgInjs, err := tools.OrgToolInjections(ctx, d.Store, d.Box, owner); err == nil {
-			out.Injections = append(out.Injections, orgInjs...)
-		} else {
-			d.logger().Error("egress: org tool secrets", "agent", agentID, "err", err)
-		}
-	}
 	if d.Git != nil {
 		injs, err := d.Git.Egress(ctx, a)
 		if err != nil {
 			d.logger().Error("egress: git credentials", "agent", agentID, "err", err)
 		}
-		explicit := out.Injections
-		for _, inj := range injs {
-			if !coveredHosts(explicit, inj.Rule.Hosts) {
-				out.Injections = append(out.Injections, inj)
-			}
-		}
+		out.Injections = append(out.Injections, injs...)
 	}
 	if d.Logins != nil {
 		injs, resp, err := d.Logins.Egress(ctx, a)
@@ -215,19 +167,7 @@ func coveredHosts(injs []secrets.Injection, hosts []string) bool {
 	return false
 }
 
-func (d *Directory) injection(s db.Secret) (secrets.Injection, error) {
-	var rule secrets.Rule
-	if err := json.Unmarshal([]byte(s.Rule), &rule); err != nil {
-		return secrets.Injection{}, err
-	}
-	val, err := d.Box.Open(s.Ciphertext, []byte(s.ID))
-	if err != nil {
-		return secrets.Injection{}, err
-	}
-	return secrets.Injection{SecretID: s.ID, Rule: rule, Value: string(val), Placeholder: s.Placeholder}, nil
-}
-
-// Invalidate drops cached data, after secret, tool or sandbox changes.
+// Invalidate drops cached data, after credential or sandbox changes.
 func (d *Directory) Invalidate() {
 	d.mu.Lock()
 	d.agents = nil

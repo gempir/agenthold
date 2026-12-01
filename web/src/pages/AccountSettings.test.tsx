@@ -48,7 +48,7 @@ it('shortens a full 40-char sha build version while preserving the full value in
   expect(badge).toHaveAttribute('title', full);
 });
 
-it('groups accounts, tools and git under one Integrations entry', async () => {
+it('lists git settings and no longer lists integrations or secrets', async () => {
   mockApi({
     'GET /me': me,
     'GET /version': { version: 'v0.4.2', commit: '' },
@@ -60,12 +60,12 @@ it('groups accounts, tools and git under one Integrations entry', async () => {
   const nav = await screen.findByRole('navigation', {
     name: 'Account settings',
   });
-  expect(
-    within(nav).getByRole('link', { name: 'Integrations' }),
-  ).toHaveAttribute('href', '/settings/integrations');
-  for (const gone of ['Accounts', 'Tools', 'Git'])
+  expect(within(nav).getByRole('link', { name: 'Git' })).toHaveAttribute(
+    'href',
+    '/settings/git',
+  );
+  for (const gone of ['Integrations', 'Accounts', 'Tools', 'Secrets'])
     expect(within(nav).queryByRole('link', { name: gone })).toBeNull();
-  expect(within(nav).getByRole('link', { name: 'Secrets' })).toBeVisible();
   expect(
     within(nav).getByRole('link', { name: 'Provider logins' }),
   ).toBeVisible();

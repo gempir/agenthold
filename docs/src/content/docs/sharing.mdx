@@ -10,7 +10,7 @@ are no workspaces, teams or role levels; for any agent, a user is one of:
 
 | Relation | Can |
 | --- | --- |
-| owner | everything: use the agent, change its settings, harness, tools, secrets, schedules and webhooks, run harness logins, make it use their own provider logins, share and unshare it, read the audit log, reset its system and delete it |
+| owner | everything: use the agent, change its settings, harness, schedules and webhooks, run harness logins, make it use their own provider logins, share and unshare it, read the audit log, reset its system and delete it |
 | shared user | use the agent: read sessions (live) and files, create sessions, prompt, cancel, open terminals, change files, start and stop it, see who it is shared with, run schedules, leave |
 | anyone else | nothing; the agent does not exist for them (API requests about it return 404) |
 
@@ -27,8 +27,8 @@ The owner removes a share on the same tab; a shared user can remove themselves (
 effect at once, including for live session streams.
 
 Shared users have a terminal, so they can read everything inside the sandbox, including a harness login made
-there. They never see secret values or the owner's provider login credentials: those stay on the server.
-They do act with them, though: the agent's requests carry the owner's secrets and the owner's
+there. They never see the owner's provider login or git credentials: those stay on the server.
+They do act with them, though: the agent's requests carry the owner's provider login and the owner's
 [git and GitHub credentials](/git/#who-can-use-your-credentials), so a shared user can have it push or open pull
 requests as the owner.
 
@@ -48,5 +48,5 @@ Any number of people with access can watch a session live. The stream shows ever
 The owner sees an agent's **Activity** tab: who did what, and when. It records prompts (with the prompt text),
 cancels, permission answers, sessions created and deleted, terminals opened, harness logins, provider logins
 attached, detached and used, file uploads, folders and deletions, starts, stops, system resets, setting changes,
-secrets attached and detached, MCP servers and skills attached and detached, shares added and removed, and
+shares added and removed, and
 deletions.

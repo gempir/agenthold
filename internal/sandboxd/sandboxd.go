@@ -174,7 +174,6 @@ func (d *Daemon) Run(ctx context.Context) error {
 	defer d.services.stopAll()
 	defer d.browserCtl.close()
 	go d.servePlatform(ctx)
-	go d.serveExecutor(ctx)
 	if d.cfg.ResumePort != 0 {
 		go d.serveResume(ctx, d.cfg.ResumePort)
 	}

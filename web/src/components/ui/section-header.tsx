@@ -3,7 +3,7 @@ import { cn } from '@/lib/utils';
 
 /**
  * Consistent section heading (h2) used across Settings, Overview, Agents,
- * Integrations, Images, Nodes and App pages.
+ * Images, Nodes and App pages.
  */
 export function SectionHeader({
   title,

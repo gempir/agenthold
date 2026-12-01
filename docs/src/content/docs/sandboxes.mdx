@@ -36,8 +36,6 @@ default dotfiles across their organization:
   (`PATH` supports `$PATH` / `${PATH}` expansion for both non-login harnesses and login shells). Install tools under
   `/opt` or `/usr/local`, and place default dotfiles under `/etc/skel` (fresh home disks are seeded from `/etc/skel`
   on first boot).
-- **Build-time secrets:** Admins can attach secrets to an image recipe for private registries or artifact feeds. They
-  are injected on the wire by the egress proxy only during builds and are never stored inside the resulting layer.
 - **Multi-architecture & private sync:** Triggering a build builds one layer per connected node architecture
   (`arm64`, `amd64`). Built layers stay private and sync over the existing mTLS node connection (`HasLayer` /
   `PutLayer`) when a machine is created or reset — they are never exposed on public `/dl/`.
@@ -58,9 +56,9 @@ credentials. The clone is created in the background (`creating`, then `sleeping`
 | Copied | Not copied |
 | --- | --- |
 | Harness, model, resources, idle time | Shares |
-| Attached library MCP servers, skills and secrets (the attachments; the secrets stay yours) | Sessions and their history |
-| The agent's own MCP servers | Schedules and webhooks |
-| System and home disks | API ids and the sandbox's network address |
+| System and home disks | Sessions and their history |
+| | Schedules and webhooks |
+| | API ids and the sandbox's network address |
 
 - The source must be at rest while its disks are copied. A running agent is stopped, copied and started again; the
   clone is refused while a prompt is running, and no prompt is accepted while the copy is made.

@@ -22,9 +22,7 @@ func init() {
 		Env: func(harness.Config) map[string]string {
 			return map[string]string{"NO_BROWSER": "1"}
 		},
-		SecretPresets:   []string{"openai"},
 		CredentialPaths: []string{".codex/auth.json"},
-		SkillsDir:       ".codex/skills",
 		// Codex reports the models available to the current login. Until
 		// then, an empty model choice lets Codex select its own default.
 		FallbackModels: []harness.Model{

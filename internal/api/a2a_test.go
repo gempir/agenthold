@@ -134,3 +134,12 @@ func TestLoopStoppedByDepthLimit(t *testing.T) {
 	}
 	e.sessions.Wait()
 }
+
+func newSessionText(t *testing.T, e *env, c *client, agentID, prompt string) string {
+	t.Helper()
+	var sess gen.Session
+	expect(t, "session", c.do("POST", "/agents/"+agentID+"/sessions", map[string]string{}, &sess), 201)
+	st := e.stream(c, sess.Id, 0)
+	expect(t, "prompt", c.do("POST", "/sessions/"+sess.Id+"/prompt", map[string]string{"text": prompt}, nil), 202)
+	return text(st.until(isType("turn_end")))
+}

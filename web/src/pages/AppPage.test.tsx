@@ -68,7 +68,7 @@ it('shows an app with its manager, service, URL and the apps list', async () => 
   renderApp('/apps/ap1');
   expect(await screen.findByText('Always on')).toBeInTheDocument();
   expect(screen.getByRole('note')).toHaveTextContent(
-    'Managed by builder: it can deploy to, run commands in, and read logs of this app, including with secrets attached here.',
+    'Managed by builder: it can deploy to, run commands in, and read logs of this app.',
   );
   expect(screen.getByRole('link', { name: 'builder' })).toHaveAttribute(
     'href',

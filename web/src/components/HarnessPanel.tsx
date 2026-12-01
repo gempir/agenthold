@@ -123,9 +123,7 @@ function AccountLogin({
     </Link>
   );
   let text: ReactNode;
-  if (l.source === 'secret') {
-    text = `Signs in with an API key secret attached to this agent.`;
-  } else if (l.source === 'account' && l.connected) {
+  if (l.source === 'account' && l.connected) {
     text = (
       <>
         Signs in with {whose} {name} login

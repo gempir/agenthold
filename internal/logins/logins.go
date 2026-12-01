@@ -50,8 +50,6 @@ const (
 	SourceAccount = "account"
 	// SourceOrg: an organization-wide shared provider login fallback.
 	SourceOrg = "org"
-	// SourceSecret: an API key secret attached to the agent wins.
-	SourceSecret = "secret"
 	// SourceSandbox: whatever is signed in inside the sandbox.
 	SourceSandbox = "sandbox"
 	// SourceUnsupported: the harness has no account logins.
@@ -303,21 +301,13 @@ type State struct {
 
 // StateOf works out which login an agent's harness gets.
 // Resolution order:
-//  1. Explicit API key secret attached to the agent (SourceSecret).
-//  2. Personal provider login of the agent's login user (SourceAccount).
-//  3. Enabled organization-wide provider login fallback (SourceOrg).
-//  4. Unconnected account / sandbox / unsupported.
+//  1. Personal provider login of the agent's login user (SourceAccount).
+//  2. Enabled organization-wide provider login fallback (SourceOrg).
+//  3. Unconnected account / sandbox / unsupported.
 func (s *Service) StateOf(ctx context.Context, ag db.Agent) (State, error) {
 	_, hasAdapter := Adapter(ag.Harness)
 
-	// (1) Explicit agent secret always wins.
-	if overridden, err := s.secretOverrides(ctx, ag); err != nil {
-		return State{Source: SourceSandbox, User: ag.LoginUserID}, err
-	} else if overridden {
-		return State{Source: SourceSecret, User: ag.LoginUserID}, nil
-	}
-
-	// (2) Personal provider login of the agent's login user (when bound and accessible).
+	// (1) Personal provider login of the agent's login user (when bound and accessible).
 	st := State{Source: SourceSandbox, User: ag.LoginUserID}
 	userAccessible := false
 	if hasAdapter && ag.LoginUserID != "" {
@@ -341,14 +331,14 @@ func (s *Service) StateOf(ctx context.Context, ag db.Agent) (State, error) {
 		}
 	}
 
-	// (3) Organization-wide provider login fallback.
+	// (2) Organization-wide provider login fallback.
 	if orgLogin, err := s.Store.GetOrgProviderLogin(ctx, ag.Harness); err == nil && orgLogin.Enabled != 0 {
 		return State{Source: SourceOrg, User: ag.LoginUserID, OrgLogin: &orgLogin}, nil
 	} else if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return st, err
 	}
 
-	// (4) Fallback to unconnected state.
+	// (3) Fallback to unconnected state.
 	if !hasAdapter {
 		return State{Source: SourceUnsupported, User: ag.LoginUserID}, nil
 	}
@@ -359,31 +349,6 @@ func (s *Service) StateOf(ctx context.Context, ag db.Agent) (State, error) {
 		st.Source = SourceAccount
 	}
 	return st, nil
-}
-
-func (s *Service) secretOverrides(ctx context.Context, ag db.Agent) (bool, error) {
-	ad, ok := harness.Get(ag.Harness)
-	if !ok {
-		return false, nil
-	}
-	vars := map[string]bool{}
-	for _, p := range secrets.Presets {
-		for _, id := range ad.SecretPresets {
-			if p.ID == id {
-				vars[p.EnvVar] = true
-			}
-		}
-	}
-	rows, err := s.Store.ListAgentSecrets(ctx, ag.ID)
-	if err != nil {
-		return false, err
-	}
-	for _, r := range rows {
-		if vars[r.EnvVar] {
-			return true, nil
-		}
-	}
-	return false, nil
 }
 
 // delivery resolves the credential an agent's harness gets, if any.

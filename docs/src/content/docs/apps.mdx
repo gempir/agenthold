@@ -32,9 +32,8 @@ Owners create, change, start, stop, restart and remove services in the machine's
 `PUT /api/v1/agents/{id}/services/{name}` and its siblings ([API reference](/api/)). Users the machine is shared with
 see their status and follow their logs.
 
-Secrets reach services the same way they reach every process in a machine: attach a secret to the machine and its
-placeholder is in the environment; the egress proxy swaps in the real value on the wire ([egress](/egress/)).
-Never put secret values into a service's `env`: it is stored in plain text.
+Never put secret values such as API keys into a service's `env`: it is stored in plain text and readable inside
+the machine.
 
 ### Keeping a dev server alive
 
@@ -54,7 +53,7 @@ Together with `expose_port`, an agent can run `start_service("web", "bun run dev
 ## Apps
 
 An app is a machine of kind `app`. It uses the same base image as agents (Node.js, Python and Chromium are there),
-has an owner, can be shared, and can have secrets attached by its owner. Apps are **always on** by default: their
+has an owner and can be shared. Apps are **always on** by default: their
 idle timeout is 0, which means "never sleep". An owner may set an idle timeout in the app's settings; a sleeping app
 then wakes for its owner and shared users, and for other visitors if the exposure has **Visitors wake it** on.
 
@@ -83,9 +82,7 @@ a failed deploy leaves it exactly as it was.
 
 An agent manages only the apps it created: every tool but `list_apps` refuses any other app, including apps of
 its owner that a user or another agent created. The app page says so while it lasts: **Managed by &lt;agent&gt;: it
-can deploy to, run commands in, and read logs of this app, including with secrets attached here.** That last part
-matters: a secret the owner attaches to an app reaches the app's processes as a placeholder that the egress proxy
-swaps for the real value, and the managing agent controls those processes, so it can use the secret.
+can deploy to, run commands in, and read logs of this app.**
 
 The owner can **Take over** an app (on its page, or `POST /api/v1/apps/{id}/take-over`). After that no agent
 manages it. This cannot be undone; an agent can only deploy a new app under another name. Deleting the agent keeps
@@ -142,16 +139,16 @@ name the URL), unique among one owner's apps.
 ## Clones and templates
 
 Cloning works for apps as for agents (`POST /api/v1/agents/{id}/clone` with the app's id): the clone is a new app of
-yours, managed by no agent, with a copy of the disks (all releases), the services and the attached secrets, but no
+yours, managed by no agent, with a copy of the disks (all releases), and the services, but no
 URLs: expose it yourself. Its name follows the app name rules and `apps.max_per_owner` applies. An app can be made a
 template (`isTemplate` in its settings); a template is never started and is cloned into new apps.
 
 ## The API rule
 
 Agents and apps share one id space. `/agents/{id}` itself (and its start, stop and rebuild) is for agents, and
-`/apps/{id}` for apps; the other id gets `404` there. Harness features (sessions, schedules, webhooks, logins, MCP
-servers, skills) answer `409` for an app. Everything that belongs to the machine (services, exposures, files,
-terminal, shares, secrets, audit) is under `/agents/{id}/...` for both kinds; an app lists those paths in `links`.
+`/apps/{id}` for apps; the other id gets `404` there. Harness features (sessions, schedules, webhooks, logins)
+answer `409` for an app. Everything that belongs to the machine (services, exposures, files,
+terminal, shares, audit) is under `/agents/{id}/...` for both kinds; an app lists those paths in `links`.
 
 ## Old machines
 

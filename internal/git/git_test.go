@@ -352,9 +352,8 @@ func TestEgress(t *testing.T) {
 	}
 }
 
-// Secrets attached to the agent win over account git credentials for the
-// same host.
-func TestDirectoryPrecedence(t *testing.T) {
+// The directory injects the owner's account git credentials, one per host.
+func TestDirectoryInjectsGitCredentials(t *testing.T) {
 	t.Parallel()
 	f := setup(t)
 	ctx := t.Context()
@@ -364,33 +363,21 @@ func TestDirectoryPrecedence(t *testing.T) {
 	if _, err := f.svc.UpsertCredential(ctx, "usr_1", "gitlab.com", "", "glpat", ""); err != nil {
 		t.Fatal(err)
 	}
-	ct, err := f.box.Seal([]byte("ghp_agent"), []byte("sec_1"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := f.st.CreateSecret(ctx, db.CreateSecretParams{
-		ID: "sec_1", OwnerID: "usr_1", Name: "GH", Ciphertext: ct,
-		Rule: `{"hosts":["api.github.com"],"header":"Authorization","template":"Bearer {{.Value}}"}`, CreatedAt: 1, UpdatedAt: 1,
-	}); err != nil {
-		t.Fatal(err)
-	}
-	if err := f.st.AttachSecret(ctx, db.AttachSecretParams{AgentID: "agt_1", SecretID: "sec_1", CreatedAt: 1}); err != nil {
-		t.Fatal(err)
-	}
-	dir := &egress.Directory{Store: f.st, Box: f.box, Git: f.svc}
+	dir := &egress.Directory{Store: f.st, Git: f.svc}
 	ag, err := dir.Agent(context.Background(), "agt_1")
 	if err != nil {
 		t.Fatal(err)
 	}
-	var ids []string
+	var github, gitlab bool
 	for _, inj := range ag.Injections {
-		ids = append(ids, inj.SecretID)
-		if strings.HasPrefix(inj.SecretID, "git:") && inj.Rule.MatchHost("github.com") {
-			t.Fatalf("account github credential injected next to the agent's secret: %+v", ag.Injections)
+		if !strings.HasPrefix(inj.SecretID, "git:") {
+			t.Fatalf("unexpected injection %+v", inj)
 		}
+		github = github || inj.Rule.MatchHost("github.com")
+		gitlab = gitlab || inj.Rule.MatchHost("gitlab.com")
 	}
-	if len(ids) != 2 || ids[0] != "sec_1" || !strings.HasPrefix(ids[1], "git:") {
-		t.Fatalf("injections = %v", ids)
+	if !github || !gitlab {
+		t.Fatalf("injections = %+v", ag.Injections)
 	}
 }
 
@@ -400,7 +387,7 @@ func TestDirectoryGitHubCLIMarker(t *testing.T) {
 	t.Parallel()
 	f := setup(t)
 	ctx := t.Context()
-	dir := &egress.Directory{Store: f.st, Box: f.box, Git: f.svc}
+	dir := &egress.Directory{Store: f.st, Git: f.svc}
 	answer := func() (*http.Response, bool) {
 		t.Helper()
 		ag, err := dir.Agent(ctx, "agt_1")

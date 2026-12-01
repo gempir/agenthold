@@ -207,5 +207,5 @@ operator's backup and recovery process; see [database backups](/database/#backup
 For SQLite, `agenthold backup` snapshots the configured database and preserves the master key and egress
 CA in an archive; it does **not** include agent disks. Stop the server before separately copying the agent disk files under
 `<data_dir>/agents/`, and keep the configuration and backup archive safe. Without the master key encrypted
-secrets cannot be recovered. Test restores on a separate host. `agenthold restore <archive>` restores the
+credentials cannot be recovered. Test restores on a separate host. `agenthold restore <archive>` restores the
 server data with the server stopped; restore agent disks separately.

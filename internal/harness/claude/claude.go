@@ -39,9 +39,7 @@ func init() {
 			}
 			return env
 		},
-		SecretPresets:   []string{"anthropic"},
 		CredentialPaths: []string{".claude/.credentials.json"},
-		SkillsDir:       ".claude/skills",
 		TerminalLogins: map[string][]string{
 			"claude-login": {"claude", "auth", "login"},
 		},

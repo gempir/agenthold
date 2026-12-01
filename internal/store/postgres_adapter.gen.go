@@ -17,18 +17,6 @@ func (p postgresQueries) AddAgentHarness(ctx context.Context, arg db.AddAgentHar
 	return p.q.AddAgentHarness(ctx, postgres.AddAgentHarnessParams(arg))
 }
 
-func (p postgresQueries) AttachMCPServer(ctx context.Context, arg db.AttachMCPServerParams) error {
-	return p.q.AttachMCPServer(ctx, postgres.AttachMCPServerParams(arg))
-}
-
-func (p postgresQueries) AttachSecret(ctx context.Context, arg db.AttachSecretParams) error {
-	return p.q.AttachSecret(ctx, postgres.AttachSecretParams(arg))
-}
-
-func (p postgresQueries) AttachSkill(ctx context.Context, arg db.AttachSkillParams) error {
-	return p.q.AttachSkill(ctx, postgres.AttachSkillParams(arg))
-}
-
 func (p postgresQueries) AutoSettleSession(ctx context.Context, arg db.AutoSettleSessionParams) (int64, error) {
 	value, err := p.q.AutoSettleSession(ctx, postgres.AutoSettleSessionParams(arg))
 	return value, err
@@ -174,24 +162,12 @@ func (p postgresQueries) CreateLoginState(ctx context.Context, arg db.CreateLogi
 	return p.q.CreateLoginState(ctx, postgres.CreateLoginStateParams(arg))
 }
 
-func (p postgresQueries) CreateMCPServer(ctx context.Context, arg db.CreateMCPServerParams) error {
-	return p.q.CreateMCPServer(ctx, postgres.CreateMCPServerParams(arg))
-}
-
 func (p postgresQueries) CreateNode(ctx context.Context, arg db.CreateNodeParams) error {
 	return p.q.CreateNode(ctx, postgres.CreateNodeParams(arg))
 }
 
 func (p postgresQueries) CreateNodeJoinToken(ctx context.Context, arg db.CreateNodeJoinTokenParams) error {
 	return p.q.CreateNodeJoinToken(ctx, postgres.CreateNodeJoinTokenParams(arg))
-}
-
-func (p postgresQueries) CreateOrgSkill(ctx context.Context, arg db.CreateOrgSkillParams) error {
-	return p.q.CreateOrgSkill(ctx, postgres.CreateOrgSkillParams(arg))
-}
-
-func (p postgresQueries) CreateOrgTool(ctx context.Context, arg db.CreateOrgToolParams) error {
-	return p.q.CreateOrgTool(ctx, postgres.CreateOrgToolParams(arg))
 }
 
 func (p postgresQueries) CreatePreviewCode(ctx context.Context, arg db.CreatePreviewCodeParams) error {
@@ -230,10 +206,6 @@ func (p postgresQueries) CreateSchedule(ctx context.Context, arg db.CreateSchedu
 	return p.q.CreateSchedule(ctx, postgres.CreateScheduleParams(arg))
 }
 
-func (p postgresQueries) CreateSecret(ctx context.Context, arg db.CreateSecretParams) error {
-	return p.q.CreateSecret(ctx, postgres.CreateSecretParams(arg))
-}
-
 func (p postgresQueries) CreateSession(ctx context.Context, arg db.CreateSessionParams) error {
 	return p.q.CreateSession(ctx, postgres.CreateSessionParams(arg))
 }
@@ -248,10 +220,6 @@ func (p postgresQueries) CreateSessionGuestRequest(ctx context.Context, arg db.C
 
 func (p postgresQueries) CreateSessionReviewComment(ctx context.Context, arg db.CreateSessionReviewCommentParams) error {
 	return p.q.CreateSessionReviewComment(ctx, postgres.CreateSessionReviewCommentParams(arg))
-}
-
-func (p postgresQueries) CreateSkill(ctx context.Context, arg db.CreateSkillParams) error {
-	return p.q.CreateSkill(ctx, postgres.CreateSkillParams(arg))
 }
 
 func (p postgresQueries) CreateSlackLinkCode(ctx context.Context, arg db.CreateSlackLinkCodeParams) error {
@@ -334,10 +302,6 @@ func (p postgresQueries) DeleteImage(ctx context.Context, id string) error {
 	return p.q.DeleteImage(ctx, id)
 }
 
-func (p postgresQueries) DeleteMCPServer(ctx context.Context, id string) error {
-	return p.q.DeleteMCPServer(ctx, id)
-}
-
 func (p postgresQueries) DeleteNode(ctx context.Context, id string) error {
 	return p.q.DeleteNode(ctx, id)
 }
@@ -348,16 +312,6 @@ func (p postgresQueries) DeleteOldReleasedExposureNames(ctx context.Context, rel
 
 func (p postgresQueries) DeleteOrgProviderLogin(ctx context.Context, provider string) (int64, error) {
 	value, err := p.q.DeleteOrgProviderLogin(ctx, provider)
-	return value, err
-}
-
-func (p postgresQueries) DeleteOrgSkill(ctx context.Context, id string) (int64, error) {
-	value, err := p.q.DeleteOrgSkill(ctx, id)
-	return value, err
-}
-
-func (p postgresQueries) DeleteOrgTool(ctx context.Context, id string) (int64, error) {
-	value, err := p.q.DeleteOrgTool(ctx, id)
 	return value, err
 }
 
@@ -384,10 +338,6 @@ func (p postgresQueries) DeletePushSubscription(ctx context.Context, arg db.Dele
 
 func (p postgresQueries) DeleteSchedule(ctx context.Context, id string) error {
 	return p.q.DeleteSchedule(ctx, id)
-}
-
-func (p postgresQueries) DeleteSecret(ctx context.Context, id string) error {
-	return p.q.DeleteSecret(ctx, id)
 }
 
 func (p postgresQueries) DeleteService(ctx context.Context, arg db.DeleteServiceParams) (int64, error) {
@@ -417,10 +367,6 @@ func (p postgresQueries) DeleteSessionReviewComment(ctx context.Context, arg db.
 func (p postgresQueries) DeleteSessionShare(ctx context.Context, arg db.DeleteSessionShareParams) (int64, error) {
 	value, err := p.q.DeleteSessionShare(ctx, postgres.DeleteSessionShareParams(arg))
 	return value, err
-}
-
-func (p postgresQueries) DeleteSkill(ctx context.Context, id string) error {
-	return p.q.DeleteSkill(ctx, id)
 }
 
 func (p postgresQueries) DeleteSlackInstallation(ctx context.Context) error {
@@ -457,32 +403,12 @@ func (p postgresQueries) DeleteUserSessions(ctx context.Context, userID string) 
 	return p.q.DeleteUserSessions(ctx, userID)
 }
 
-func (p postgresQueries) DeleteUserToolPreference(ctx context.Context, arg db.DeleteUserToolPreferenceParams) (int64, error) {
-	value, err := p.q.DeleteUserToolPreference(ctx, postgres.DeleteUserToolPreferenceParams(arg))
-	return value, err
-}
-
 func (p postgresQueries) DeleteWebhook(ctx context.Context, id string) error {
 	return p.q.DeleteWebhook(ctx, id)
 }
 
 func (p postgresQueries) DeleteWorkflow(ctx context.Context, id string) (int64, error) {
 	value, err := p.q.DeleteWorkflow(ctx, id)
-	return value, err
-}
-
-func (p postgresQueries) DetachMCPServer(ctx context.Context, arg db.DetachMCPServerParams) (int64, error) {
-	value, err := p.q.DetachMCPServer(ctx, postgres.DetachMCPServerParams(arg))
-	return value, err
-}
-
-func (p postgresQueries) DetachSecret(ctx context.Context, arg db.DetachSecretParams) (int64, error) {
-	value, err := p.q.DetachSecret(ctx, postgres.DetachSecretParams(arg))
-	return value, err
-}
-
-func (p postgresQueries) DetachSkill(ctx context.Context, arg db.DetachSkillParams) (int64, error) {
-	value, err := p.q.DetachSkill(ctx, postgres.DetachSkillParams(arg))
 	return value, err
 }
 
@@ -598,11 +524,6 @@ func (p postgresQueries) GetImageByName(ctx context.Context, name string) (db.Im
 	return db.Image(value), err
 }
 
-func (p postgresQueries) GetMCPServer(ctx context.Context, id string) (db.McpServer, error) {
-	value, err := p.q.GetMCPServer(ctx, id)
-	return db.McpServer(value), err
-}
-
 func (p postgresQueries) GetModelCatalog(ctx context.Context, agentID string) (db.AgentModelCatalog, error) {
 	value, err := p.q.GetModelCatalog(ctx, agentID)
 	return db.AgentModelCatalog(value), err
@@ -621,26 +542,6 @@ func (p postgresQueries) GetNodeByFingerprint(ctx context.Context, certFingerpri
 func (p postgresQueries) GetOrgProviderLogin(ctx context.Context, provider string) (db.OrgProviderLogin, error) {
 	value, err := p.q.GetOrgProviderLogin(ctx, provider)
 	return db.OrgProviderLogin(value), err
-}
-
-func (p postgresQueries) GetOrgSkill(ctx context.Context, id string) (db.OrgSkill, error) {
-	value, err := p.q.GetOrgSkill(ctx, id)
-	return db.OrgSkill(value), err
-}
-
-func (p postgresQueries) GetOrgSkillByName(ctx context.Context, name string) (db.OrgSkill, error) {
-	value, err := p.q.GetOrgSkillByName(ctx, name)
-	return db.OrgSkill(value), err
-}
-
-func (p postgresQueries) GetOrgTool(ctx context.Context, id string) (db.OrgTool, error) {
-	value, err := p.q.GetOrgTool(ctx, id)
-	return db.OrgTool(value), err
-}
-
-func (p postgresQueries) GetOrgToolBySlug(ctx context.Context, slug string) (db.OrgTool, error) {
-	value, err := p.q.GetOrgToolBySlug(ctx, slug)
-	return db.OrgTool(value), err
 }
 
 func (p postgresQueries) GetPreviewSessionUser(ctx context.Context, arg db.GetPreviewSessionUserParams) (db.GetPreviewSessionUserRow, error) {
@@ -686,16 +587,6 @@ func (p postgresQueries) GetSandboxByDriverID(ctx context.Context, driverID stri
 func (p postgresQueries) GetSchedule(ctx context.Context, id string) (db.Schedule, error) {
 	value, err := p.q.GetSchedule(ctx, id)
 	return db.Schedule(value), err
-}
-
-func (p postgresQueries) GetSecret(ctx context.Context, id string) (db.Secret, error) {
-	value, err := p.q.GetSecret(ctx, id)
-	return db.Secret(value), err
-}
-
-func (p postgresQueries) GetSecretByName(ctx context.Context, arg db.GetSecretByNameParams) (db.Secret, error) {
-	value, err := p.q.GetSecretByName(ctx, postgres.GetSecretByNameParams(arg))
-	return db.Secret(value), err
 }
 
 func (p postgresQueries) GetService(ctx context.Context, arg db.GetServiceParams) (db.Service, error) {
@@ -746,11 +637,6 @@ func (p postgresQueries) GetSessionUser(ctx context.Context, arg db.GetSessionUs
 func (p postgresQueries) GetShare(ctx context.Context, arg db.GetShareParams) (db.AgentShare, error) {
 	value, err := p.q.GetShare(ctx, postgres.GetShareParams(arg))
 	return db.AgentShare(value), err
-}
-
-func (p postgresQueries) GetSkill(ctx context.Context, id string) (db.Skill, error) {
-	value, err := p.q.GetSkill(ctx, id)
-	return db.Skill(value), err
 }
 
 func (p postgresQueries) GetSlackChannelAgent(ctx context.Context, arg db.GetSlackChannelAgentParams) (db.SlackChannelAgent, error) {
@@ -918,30 +804,6 @@ func (p postgresQueries) ListAgentHarnesses(ctx context.Context, agentID string)
 	return result, nil
 }
 
-func (p postgresQueries) ListAgentMCPServers(ctx context.Context, agentID string) ([]db.McpServer, error) {
-	value, err := p.q.ListAgentMCPServers(ctx, agentID)
-	if err != nil {
-		return nil, err
-	}
-	result := make([]db.McpServer, 0, len(value))
-	for _, row := range value {
-		result = append(result, db.McpServer(row))
-	}
-	return result, nil
-}
-
-func (p postgresQueries) ListAgentOwnMCPServers(ctx context.Context, agentID string) ([]db.McpServer, error) {
-	value, err := p.q.ListAgentOwnMCPServers(ctx, agentID)
-	if err != nil {
-		return nil, err
-	}
-	result := make([]db.McpServer, 0, len(value))
-	for _, row := range value {
-		result = append(result, db.McpServer(row))
-	}
-	return result, nil
-}
-
 func (p postgresQueries) ListAgentSchedules(ctx context.Context, agentID string) ([]db.Schedule, error) {
 	value, err := p.q.ListAgentSchedules(ctx, agentID)
 	if err != nil {
@@ -950,18 +812,6 @@ func (p postgresQueries) ListAgentSchedules(ctx context.Context, agentID string)
 	result := make([]db.Schedule, 0, len(value))
 	for _, row := range value {
 		result = append(result, db.Schedule(row))
-	}
-	return result, nil
-}
-
-func (p postgresQueries) ListAgentSecrets(ctx context.Context, agentID string) ([]db.ListAgentSecretsRow, error) {
-	value, err := p.q.ListAgentSecrets(ctx, agentID)
-	if err != nil {
-		return nil, err
-	}
-	result := make([]db.ListAgentSecretsRow, 0, len(value))
-	for _, row := range value {
-		result = append(result, db.ListAgentSecretsRow{Secret: db.Secret(row.Secret), EnvVar: row.EnvVar})
 	}
 	return result, nil
 }
@@ -986,18 +836,6 @@ func (p postgresQueries) ListAgentShares(ctx context.Context, agentID string) ([
 	result := make([]db.ListAgentSharesRow, 0, len(value))
 	for _, row := range value {
 		result = append(result, db.ListAgentSharesRow{User: db.User(row.User), SharedAt: row.SharedAt})
-	}
-	return result, nil
-}
-
-func (p postgresQueries) ListAgentSkills(ctx context.Context, agentID string) ([]db.Skill, error) {
-	value, err := p.q.ListAgentSkills(ctx, agentID)
-	if err != nil {
-		return nil, err
-	}
-	result := make([]db.Skill, 0, len(value))
-	for _, row := range value {
-		result = append(result, db.Skill(row))
 	}
 	return result, nil
 }
@@ -1082,18 +920,6 @@ func (p postgresQueries) ListCustomHarnessesByOwner(ctx context.Context, ownerID
 	result := make([]db.CustomHarness, 0, len(value))
 	for _, row := range value {
 		result = append(result, db.CustomHarness(row))
-	}
-	return result, nil
-}
-
-func (p postgresQueries) ListDefaultOrgSkills(ctx context.Context) ([]db.OrgSkill, error) {
-	value, err := p.q.ListDefaultOrgSkills(ctx)
-	if err != nil {
-		return nil, err
-	}
-	result := make([]db.OrgSkill, 0, len(value))
-	for _, row := range value {
-		result = append(result, db.OrgSkill(row))
 	}
 	return result, nil
 }
@@ -1214,30 +1040,6 @@ func (p postgresQueries) ListOrgProviderLogins(ctx context.Context) ([]db.OrgPro
 	result := make([]db.OrgProviderLogin, 0, len(value))
 	for _, row := range value {
 		result = append(result, db.OrgProviderLogin(row))
-	}
-	return result, nil
-}
-
-func (p postgresQueries) ListOrgSkills(ctx context.Context) ([]db.OrgSkill, error) {
-	value, err := p.q.ListOrgSkills(ctx)
-	if err != nil {
-		return nil, err
-	}
-	result := make([]db.OrgSkill, 0, len(value))
-	for _, row := range value {
-		result = append(result, db.OrgSkill(row))
-	}
-	return result, nil
-}
-
-func (p postgresQueries) ListOrgTools(ctx context.Context) ([]db.OrgTool, error) {
-	value, err := p.q.ListOrgTools(ctx)
-	if err != nil {
-		return nil, err
-	}
-	result := make([]db.OrgTool, 0, len(value))
-	for _, row := range value {
-		result = append(result, db.OrgTool(row))
 	}
 	return result, nil
 }
@@ -1518,18 +1320,6 @@ func (p postgresQueries) ListUserAudit(ctx context.Context, userID string) ([]db
 	return result, nil
 }
 
-func (p postgresQueries) ListUserMCPServers(ctx context.Context, ownerID string) ([]db.McpServer, error) {
-	value, err := p.q.ListUserMCPServers(ctx, ownerID)
-	if err != nil {
-		return nil, err
-	}
-	result := make([]db.McpServer, 0, len(value))
-	for _, row := range value {
-		result = append(result, db.McpServer(row))
-	}
-	return result, nil
-}
-
 func (p postgresQueries) ListUserProviderLogins(ctx context.Context, userID string) ([]db.ProviderLogin, error) {
 	value, err := p.q.ListUserProviderLogins(ctx, userID)
 	if err != nil {
@@ -1538,18 +1328,6 @@ func (p postgresQueries) ListUserProviderLogins(ctx context.Context, userID stri
 	result := make([]db.ProviderLogin, 0, len(value))
 	for _, row := range value {
 		result = append(result, db.ProviderLogin(row))
-	}
-	return result, nil
-}
-
-func (p postgresQueries) ListUserSecrets(ctx context.Context, ownerID string) ([]db.Secret, error) {
-	value, err := p.q.ListUserSecrets(ctx, ownerID)
-	if err != nil {
-		return nil, err
-	}
-	result := make([]db.Secret, 0, len(value))
-	for _, row := range value {
-		result = append(result, db.Secret(row))
 	}
 	return result, nil
 }
@@ -1578,18 +1356,6 @@ func (p postgresQueries) ListUserSharedSessionsForAgent(ctx context.Context, arg
 	return result, nil
 }
 
-func (p postgresQueries) ListUserSkills(ctx context.Context, ownerID string) ([]db.Skill, error) {
-	value, err := p.q.ListUserSkills(ctx, ownerID)
-	if err != nil {
-		return nil, err
-	}
-	result := make([]db.Skill, 0, len(value))
-	for _, row := range value {
-		result = append(result, db.Skill(row))
-	}
-	return result, nil
-}
-
 func (p postgresQueries) ListUserSlackUsers(ctx context.Context, userID string) ([]db.SlackUser, error) {
 	value, err := p.q.ListUserSlackUsers(ctx, userID)
 	if err != nil {
@@ -1598,18 +1364,6 @@ func (p postgresQueries) ListUserSlackUsers(ctx context.Context, userID string) 
 	result := make([]db.SlackUser, 0, len(value))
 	for _, row := range value {
 		result = append(result, db.SlackUser(row))
-	}
-	return result, nil
-}
-
-func (p postgresQueries) ListUserToolPreferences(ctx context.Context, userID string) ([]db.UserToolPreference, error) {
-	value, err := p.q.ListUserToolPreferences(ctx, userID)
-	if err != nil {
-		return nil, err
-	}
-	result := make([]db.UserToolPreference, 0, len(value))
-	for _, row := range value {
-		result = append(result, db.UserToolPreference(row))
 	}
 	return result, nil
 }
@@ -1815,18 +1569,6 @@ func (p postgresQueries) SearchUserSessionsByMetadata(ctx context.Context, arg d
 		result = append(result, db.SearchUserSessionsByMetadataRow{AgentSession: db.AgentSession(row.AgentSession), AgentName: row.AgentName, ProjectName: row.ProjectName})
 	}
 	return result, nil
-}
-
-func (p postgresQueries) SetAgentExecutor(ctx context.Context, arg db.SetAgentExecutorParams) error {
-	return p.q.SetAgentExecutor(ctx, postgres.SetAgentExecutorParams(arg))
-}
-
-func (p postgresQueries) SetAgentExecutorApprovalMode(ctx context.Context, arg db.SetAgentExecutorApprovalModeParams) error {
-	return p.q.SetAgentExecutorApprovalMode(ctx, postgres.SetAgentExecutorApprovalModeParams(arg))
-}
-
-func (p postgresQueries) SetAgentExecutorEnabled(ctx context.Context, arg db.SetAgentExecutorEnabledParams) error {
-	return p.q.SetAgentExecutorEnabled(ctx, postgres.SetAgentExecutorEnabledParams(arg))
 }
 
 func (p postgresQueries) SetAgentHarness(ctx context.Context, arg db.SetAgentHarnessParams) error {
@@ -2112,18 +1854,6 @@ func (p postgresQueries) UpdateImage(ctx context.Context, arg db.UpdateImagePara
 	return p.q.UpdateImage(ctx, postgres.UpdateImageParams(arg))
 }
 
-func (p postgresQueries) UpdateMCPServer(ctx context.Context, arg db.UpdateMCPServerParams) error {
-	return p.q.UpdateMCPServer(ctx, postgres.UpdateMCPServerParams(arg))
-}
-
-func (p postgresQueries) UpdateOrgSkill(ctx context.Context, arg db.UpdateOrgSkillParams) error {
-	return p.q.UpdateOrgSkill(ctx, postgres.UpdateOrgSkillParams(arg))
-}
-
-func (p postgresQueries) UpdateOrgTool(ctx context.Context, arg db.UpdateOrgToolParams) error {
-	return p.q.UpdateOrgTool(ctx, postgres.UpdateOrgToolParams(arg))
-}
-
 func (p postgresQueries) UpdateProject(ctx context.Context, arg db.UpdateProjectParams) error {
 	return p.q.UpdateProject(ctx, postgres.UpdateProjectParams(arg))
 }
@@ -2136,10 +1866,6 @@ func (p postgresQueries) UpdateSchedule(ctx context.Context, arg db.UpdateSchedu
 	return p.q.UpdateSchedule(ctx, postgres.UpdateScheduleParams(arg))
 }
 
-func (p postgresQueries) UpdateSecret(ctx context.Context, arg db.UpdateSecretParams) error {
-	return p.q.UpdateSecret(ctx, postgres.UpdateSecretParams(arg))
-}
-
 func (p postgresQueries) UpdateSessionGitStatus(ctx context.Context, arg db.UpdateSessionGitStatusParams) error {
 	return p.q.UpdateSessionGitStatus(ctx, postgres.UpdateSessionGitStatusParams(arg))
 }
@@ -2147,10 +1873,6 @@ func (p postgresQueries) UpdateSessionGitStatus(ctx context.Context, arg db.Upda
 func (p postgresQueries) UpdateSessionQueuedMessage(ctx context.Context, arg db.UpdateSessionQueuedMessageParams) (int64, error) {
 	value, err := p.q.UpdateSessionQueuedMessage(ctx, postgres.UpdateSessionQueuedMessageParams(arg))
 	return value, err
-}
-
-func (p postgresQueries) UpdateSkill(ctx context.Context, arg db.UpdateSkillParams) error {
-	return p.q.UpdateSkill(ctx, postgres.UpdateSkillParams(arg))
 }
 
 func (p postgresQueries) UpdateUserProfile(ctx context.Context, arg db.UpdateUserProfileParams) error {
@@ -2203,8 +1925,4 @@ func (p postgresQueries) UpsertSessionShare(ctx context.Context, arg db.UpsertSe
 
 func (p postgresQueries) UpsertUserGitConfig(ctx context.Context, arg db.UpsertUserGitConfigParams) error {
 	return p.q.UpsertUserGitConfig(ctx, postgres.UpsertUserGitConfigParams(arg))
-}
-
-func (p postgresQueries) UpsertUserToolPreference(ctx context.Context, arg db.UpsertUserToolPreferenceParams) error {
-	return p.q.UpsertUserToolPreference(ctx, postgres.UpsertUserToolPreferenceParams(arg))
 }

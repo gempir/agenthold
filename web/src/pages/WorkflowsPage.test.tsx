@@ -20,8 +20,6 @@ const sampleAgent: Agent = {
   model: 'claude-sonnet-4-6',
   modelOptions: {},
   permissionPolicy: 'ask',
-  executorEnabled: true,
-  executorApprovalMode: 'model',
   credentialsInSandbox: false,
   login: { source: 'sandbox', connected: true, mine: true },
   cpus: 2,

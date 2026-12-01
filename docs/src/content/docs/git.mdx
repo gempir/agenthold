@@ -32,17 +32,15 @@ The environment of every sandbox sets a few more variables:
 | `GH_PROMPT_DISABLED` | `1` | `gh` never asks interactive questions that an agent cannot answer. Pass flags instead |
 | `GH_NO_UPDATE_NOTIFIER`, `GH_NO_EXTENSION_UPDATE_NOTIFIER` | `1` | no update notices in agent output |
 
-A secret attached to the agent may set `GH_TOKEN` itself (see [precedence](#who-can-use-your-credentials)).
-
 ## Author identity
 
-**Settings → Integrations → Git & GitHub** sets the name and email on commits made in your agents (`GET` and `PUT /api/v1/me/git`).
+**Settings → Git** sets the name and email on commits made in your agents (`GET` and `PUT /api/v1/me/git`).
 An empty value falls back to the name or email in your agenthold profile. agenthold writes the resulting
 identity to `/etc/agenthold/gitconfig` in the sandbox.
 
 ## Connect GitHub
 
-When the server has a GitHub app configured ([for operators](#set-up-connect-github)), **Settings → Integrations → Git & GitHub**
+When the server has a GitHub app configured ([for operators](#set-up-connect-github)), **Settings → Git**
 shows a **GitHub** card:
 
 1. Select **Connect GitHub**. agenthold asks GitHub for a sign-in code and shows it, for example `WXYZ-0001`.
@@ -75,10 +73,10 @@ reports under `github` whether the server can connect accounts, and for which ho
 
 ## Credentials for HTTPS hosts
 
-**Settings → Integrations → Git & GitHub** also stores pasted HTTPS credentials per host (`POST /api/v1/me/git/credentials`). Use
+**Settings → Git** also stores pasted HTTPS credentials per host (`POST /api/v1/me/git/credentials`). Use
 this for a GitHub token when the server has no GitHub app, or for GitLab or a custom git host. A credential is a
-token with an optional label and username, encrypted at rest with the master key like other
-[secrets](/egress/#secrets).
+token with an optional label and username, encrypted at rest with the master key like provider logins (see
+[egress](/egress/#credential-injection)).
 
 The egress proxy adds the credential as HTTP Basic auth to HTTPS requests for that host. For `github.com` it
 also covers `api.github.com` and `uploads.github.com`, where `gh` and scripts send API calls and release
@@ -101,7 +99,7 @@ gh api repos/owner/repo/issues
 `gh` sends the marker from `GH_TOKEN` in its `Authorization` header. When the agent's owner has a credential for
 `github.com`, the proxy replaces the whole header with that credential, so GitHub sees the owner's token. When
 there is none, the proxy answers the request itself with `401` and a message that says to connect GitHub in
-**Settings → Integrations → Git & GitHub**. GitHub itself would only answer "Bad credentials". Git over HTTPS uses the same credential, so
+**Settings → Git**. GitHub itself would only answer "Bad credentials". Git over HTTPS uses the same credential, so
 `git push` and `gh` act as the same account. `gh` uses HTTPS for git by default. Keep it that way: SSH
 remotes get no credential from agenthold.
 
@@ -122,11 +120,7 @@ Credentials belong to one user and only serve the agents that user **owns**:
   agents never get it, even on the same node.
 - **Sharing gives your access to whoever can prompt the agent.** Someone you share an agent with can ask it to
   push or call the GitHub API, and those requests carry *your* token. Share agents that hold
-  credentials only with people you would trust with that access, or give the agent a narrower token (see below).
-- An [explicit secret](/egress/#secrets) attached to the agent for the same host wins over your account
-  credential. Use one to give a single agent a narrower token, for example a fine-grained personal access token
-  limited to one repository. If the secret sets the `GH_TOKEN` environment variable, `gh` sends its placeholder
-  instead of the marker.
+  credentials only with people you would trust with that access, or use a narrower token (see below).
 - Prefer narrow grants. A GitHub App lets you pick the repositories at install time, and its tokens expire. An
   OAuth App token can reach everything your account can, within its scopes. A pasted token can be a
   fine-grained token limited to some repositories.

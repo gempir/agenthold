@@ -28,12 +28,11 @@ import (
 
 // Errors.
 var (
-	ErrBusy                 = errors.New("a turn is already running in this session")
-	ErrNotFound             = errors.New("session not found")
-	ErrEventNotFound        = errors.New("event not found")
-	ErrNoTurn               = errors.New("no turn is running")
-	ErrUnknownPermission    = errors.New("permission request not found or already answered")
-	ErrUnknownSecretRequest = errors.New("secret request not found or already resolved")
+	ErrBusy              = errors.New("a turn is already running in this session")
+	ErrNotFound          = errors.New("session not found")
+	ErrEventNotFound     = errors.New("event not found")
+	ErrNoTurn            = errors.New("no turn is running")
+	ErrUnknownPermission = errors.New("permission request not found or already answered")
 	// ErrNoHarness: the machine is an app, which runs no harness.
 	ErrNoHarness    = errors.New("this machine is an app: it has no harness to talk to")
 	errShuttingDown = errors.New("the server is shutting down")
@@ -98,11 +97,10 @@ type Manager struct {
 	cancel context.CancelFunc
 	wg     sync.WaitGroup
 
-	mu         sync.Mutex
-	closing    bool                         // Close was called: no new turns or connections
-	conns      map[connKey]*harnessConn     // by agent + harness id
-	turns      map[string]*turn             // by session id
-	secretReqs map[string]*pendingSecretReq // by request id
+	mu      sync.Mutex
+	closing bool                     // Close was called: no new turns or connections
+	conns   map[connKey]*harnessConn // by agent + harness id
+	turns   map[string]*turn         // by session id
 	// starting serializes harness startup per agent+harness (a size-1 channel,
 	// so a waiting turn can be cancelled).
 	starting map[connKey]chan struct{}
@@ -199,7 +197,7 @@ func NewManager(st *store.Store, wake Waker, lg *slog.Logger) *Manager {
 	ctx, cancel := context.WithCancel(context.Background())
 	m := &Manager{
 		store: st, wake: wake, log: newLog(st), lg: lg, ctx: ctx, cancel: cancel,
-		conns: map[connKey]*harnessConn{}, turns: map[string]*turn{}, secretReqs: map[string]*pendingSecretReq{}, starting: map[connKey]chan struct{}{},
+		conns: map[connKey]*harnessConn{}, turns: map[string]*turn{}, starting: map[connKey]chan struct{}{},
 		warming: map[string]bool{},
 	}
 	m.endInterruptedTurns(ctx)
@@ -354,11 +352,9 @@ func (m *Manager) turnLive(sessionID string) bool {
 	return t != nil && !t.cancelled && !t.finished
 }
 
-// Tools supplies what a session gets: MCP servers, and files to install
-// (skills) before the harness sees the session.
+// Tools supplies the MCP servers a session gets.
 type Tools interface {
 	MCPServers(ctx context.Context, agentID, sessionID string, caps acp.McpCapabilities) ([]acp.McpServer, error)
-	Prepare(ctx context.Context, agentID string, ts *tunnel.Session) error
 }
 
 // SetTools sets the tools provider.
@@ -403,10 +399,6 @@ func (m *Manager) Close() {
 	conns := make([]*harnessConn, 0, len(m.conns))
 	for _, c := range m.conns {
 		conns = append(conns, c)
-	}
-	for id, req := range m.secretReqs {
-		delete(m.secretReqs, id)
-		close(req.ch)
 	}
 	m.mu.Unlock()
 	for _, c := range conns {
@@ -522,49 +514,6 @@ func (m *Manager) BroadcastNotice(sessionID, typ string, payload map[string]any)
 		return
 	}
 	m.log.broadcastNotice(sessionID, StreamNotice{Type: typ, Payload: payload})
-}
-
-// ActiveCaller reports the acting user ID of the currently running turn on
-// sessionID (or on agentID when sessionID is empty). If multiple distinct users
-// are running turns concurrently on agentID and sessionID is empty, ambiguous
-// is true so callers never guess or fall back to the agent owner.
-func (m *Manager) ActiveCaller(agentID, sessionID string) (userID string, active bool, ambiguous bool) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if sessionID != "" {
-		if t, ok := m.turns[sessionID]; ok && !t.finished {
-			return t.userID, true, false
-		}
-	}
-	if agentID == "" {
-		return "", false, false
-	}
-	found := false
-	seenUser := ""
-	for _, t := range m.turns {
-		if t.agentID != agentID || t.finished {
-			continue
-		}
-		if !found {
-			found = true
-			seenUser = t.userID
-			continue
-		}
-		if t.userID != seenUser {
-			return "", true, true
-		}
-	}
-	return seenUser, found, false
-}
-
-// ActiveUserID returns the acting user ID for the running turn on sessionID
-// (or agentID when unambiguous), or "" if no turn is running or it is ambiguous.
-func (m *Manager) ActiveUserID(agentID, sessionID string) string {
-	uid, active, ambiguous := m.ActiveCaller(agentID, sessionID)
-	if !active || ambiguous {
-		return ""
-	}
-	return uid
 }
 
 // Subscribe returns events after `after` and a live subscription. A non-nil
@@ -999,9 +948,6 @@ func (m *Manager) activate(ctx context.Context, t *turn, conn *harnessConn, sess
 	caps := conn.init.AgentCapabilities
 	mcp := []acp.McpServer{}
 	if m.tools != nil {
-		if err := m.tools.Prepare(ctx, sess.AgentID, conn.ts); err != nil {
-			notice("Could not install the agent's skills: " + err.Error())
-		}
 		servers, err := m.tools.MCPServers(ctx, sess.AgentID, sess.ID, caps.McpCapabilities)
 		if err != nil {
 			notice("MCP servers are not available in this session: " + err.Error())

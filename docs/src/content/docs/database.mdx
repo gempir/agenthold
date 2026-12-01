@@ -3,7 +3,7 @@ title: "Database"
 description: "Configure SQLite or PostgreSQL, back up server data, and run both database test suites."
 ---
 
-agenthold stores users, agent settings, sharing, conversations and encrypted secrets in SQLite or
+agenthold stores users, agent settings, sharing, conversations and encrypted credentials in SQLite or
 PostgreSQL. Agent filesystem contents live in the node's separate disk files. The server applies the
 selected engine's migrations when it starts; provision the database and give its role permission to
 create and update the application tables.
@@ -62,7 +62,7 @@ Test recovery before relying on a backup; see
 [PostgreSQL's backup guide](https://www.postgresql.org/docs/16/backup-dump.html). Stop agenthold before
 switching it to restored data. With either engine, preserve the configuration, master key, egress CA and
 agent disks separately. Stop the server before copying disks under `<data_dir>/agents/`. Without the
-master key, stored encrypted secrets cannot be recovered. The SQLite archive does not include agent disks.
+master key, stored encrypted credentials cannot be recovered. The SQLite archive does not include agent disks.
 
 ## Run the tests
 

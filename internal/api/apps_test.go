@@ -190,8 +190,6 @@ func TestAppsCRUDAndAgentOnlyOperations(t *testing.T) {
 		{"GET", "/schedules"},
 		{"POST", "/schedules"},
 		{"GET", "/webhooks"},
-		{"GET", "/mcp-servers"},
-		{"GET", "/skills"},
 	} {
 		body := any(nil)
 		if c.method == "POST" {

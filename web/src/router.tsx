@@ -20,8 +20,8 @@ import { GuestThreadPage } from '@/pages/GuestThreadPage';
 import { AgentSettingsPage } from '@/pages/AgentSettingsPage';
 import { AppPage, isAppSection, type AppSection } from '@/pages/AppPage';
 import { HomePage } from '@/pages/HomePage';
+import { GitSettingsPage } from '@/pages/GitSettingsPage';
 import { ImagesPage } from '@/pages/ImagesPage';
-import { IntegrationsPage } from '@/pages/IntegrationsPage';
 import { LoginPage } from '@/pages/LoginPage';
 import { NewChatPage } from '@/pages/NewChatPage';
 import { NodesPage } from '@/pages/NodesPage';
@@ -38,7 +38,7 @@ import { SlackLinkPage } from '@/pages/SlackLinkPage';
 import { SlackPage } from '@/pages/SlackPage';
 import { ThreadsSettingsPage } from '@/pages/ThreadsSettingsPage';
 import { WorkflowsPage } from '@/pages/WorkflowsPage';
-import { AgentsSettingsPage, SecretsSettingsPage } from '@/pages/LibraryPages';
+import { AgentsSettingsPage } from '@/pages/LibraryPages';
 
 const str = (v: unknown) => (v == null || v === '' ? undefined : String(v));
 
@@ -264,24 +264,13 @@ const agentsSettingsRoute = createRoute({
   component: AgentsSettingsPage,
 });
 
-// Integrations: one page, one URL per tab. /settings/accounts, /git and
-// /tools predate it and stay as its tabs so old links keep working.
-const integrationsRoute = createRoute({
+// The Integrations page was removed; its old URL leads to the git settings.
+const integrationsRedirectRoute = createRoute({
   getParentRoute: () => settingsRoute,
   path: '/integrations',
-  component: () => <IntegrationsPage tab="org" />,
-});
-
-const accountsRoute = createRoute({
-  getParentRoute: () => settingsRoute,
-  path: '/accounts',
-  component: () => <IntegrationsPage tab="accounts" />,
-});
-
-const secretsRoute = createRoute({
-  getParentRoute: () => settingsRoute,
-  path: '/secrets',
-  component: SecretsSettingsPage,
+  beforeLoad: () => {
+    throw redirect({ to: '/settings/git', replace: true });
+  },
 });
 
 const slackRoute = createRoute({
@@ -308,13 +297,7 @@ const projectsSettingsRoute = createRoute({
 const gitRoute = createRoute({
   getParentRoute: () => settingsRoute,
   path: '/git',
-  component: () => <IntegrationsPage tab="git" />,
-});
-
-const toolsRoute = createRoute({
-  getParentRoute: () => settingsRoute,
-  path: '/tools',
-  component: () => <IntegrationsPage tab="advanced" />,
+  component: GitSettingsPage,
 });
 
 const workflowsRoute = createRoute({
@@ -345,10 +328,7 @@ const routeTree = rootRoute.addChildren([
       threadsSettingsRoute,
       projectsSettingsRoute,
       agentsSettingsRoute,
-      integrationsRoute,
-      accountsRoute,
-      secretsRoute,
-      toolsRoute,
+      integrationsRedirectRoute,
       tokensRoute,
       slackRoute,
       gitRoute,

@@ -15,10 +15,10 @@ info:
       the same operations under `/apps` and `/apps/{appId}`, and `/apps/{appId}`
       answers 404 for an agent id. `GET /agents` never lists apps.
     - Harness-bound sub-resources (harness, sessions, schedules, webhooks,
-      account logins, attached MCP servers and skills) answer 409 for an app.
+      account logins) answer 409 for an app.
     - Machine sub-resources work for both kinds and are addressed under
       `/agents/{agentId}/...` with the machine's id: services, exposures, files,
-      terminal, shares, secrets and audit. An App lists them in `links`.
+      terminal, shares and audit. An App lists them in `links`.
 servers:
   - url: /api/v1
 tags:
@@ -40,9 +40,6 @@ tags:
     description: Claude Code and Codex logins kept on your account and used by your agents.
   - name: triggers
     description: Schedules and webhooks.
-  - name: tools
-    description: MCP servers and skills.
-  - name: secrets
   - name: egress
   - name: exposure
     description: Preview URLs for ports of a machine.
@@ -367,8 +364,7 @@ paths:
       tags: [images]
       description: >-
         Lists the built-in base image and all custom enterprise images. All signed-in users may
-        list images to pick one when creating an agent or app; build-time secret IDs are included
-        for admins only.
+        list images to pick one when creating an agent or app.
       responses:
         "200":
           description: Images.
@@ -644,7 +640,7 @@ paths:
       tags: [agents]
       description: |
         Clone the machine: a new agent with a copy of its system and home disks and of its settings,
-        attached MCP servers, skills and secrets (not its shares, sessions, schedules or webhooks).
+        (not its shares, sessions, schedules or webhooks).
         A running machine is stopped for the copy and started again afterwards (409 while it works on a
         prompt). 409 also when its system needs a reset first: it is on an older base image than the current
         one, or has pending changes, and a clone would inherit that. The clone is placed on
@@ -1152,128 +1148,6 @@ paths:
           content:
             application/x-pem-file:
               schema: { type: string }
-
-  /secrets/presets:
-    get:
-      operationId: listSecretPresets
-      tags: [secrets]
-      responses:
-        "200":
-          description: Injection rule presets for common providers.
-          content:
-            application/json:
-              schema:
-                type: array
-                items: { $ref: "#/components/schemas/SecretPreset" }
-
-  /secrets:
-    get:
-      operationId: listSecrets
-      tags: [secrets]
-      description: Your secrets. Values are never returned.
-      responses:
-        "200":
-          description: Secrets.
-          content:
-            application/json:
-              schema:
-                type: array
-                items: { $ref: "#/components/schemas/Secret" }
-    post:
-      operationId: createSecret
-      tags: [secrets]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: "#/components/schemas/SecretInput" }
-      responses:
-        "201":
-          description: Created.
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Secret" }
-        "400": { $ref: "#/components/responses/Error" }
-        "409": { $ref: "#/components/responses/Error" }
-
-  /secrets/{secretId}:
-    parameters:
-      - { name: secretId, in: path, required: true, schema: { type: string } }
-    patch:
-      operationId: updateSecret
-      tags: [secrets]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: "#/components/schemas/SecretPatch" }
-      responses:
-        "200":
-          description: Updated.
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Secret" }
-        "400": { $ref: "#/components/responses/Error" }
-        "403": { $ref: "#/components/responses/Error" }
-        "404": { $ref: "#/components/responses/Error" }
-    delete:
-      operationId: deleteSecret
-      tags: [secrets]
-      responses:
-        "204": { description: Deleted and detached from all agents. }
-        "403": { $ref: "#/components/responses/Error" }
-        "404": { $ref: "#/components/responses/Error" }
-
-  /agents/{agentId}/secrets:
-    parameters:
-      - $ref: "#/components/parameters/AgentId"
-    get:
-      operationId: listAgentSecrets
-      tags: [secrets]
-      responses:
-        "200":
-          description: Secrets attached to the agent.
-          content:
-            application/json:
-              schema:
-                type: array
-                items: { $ref: "#/components/schemas/AttachedSecret" }
-        "404": { $ref: "#/components/responses/Error" }
-
-  /agents/{agentId}/secrets/{secretId}:
-    parameters:
-      - $ref: "#/components/parameters/AgentId"
-      - { name: secretId, in: path, required: true, schema: { type: string } }
-    put:
-      operationId: attachSecret
-      tags: [secrets]
-      description: |
-        Attach one of your secrets to an agent you own.
-        Injection works immediately; a changed environment variable needs a system reset.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                envVar: { type: string, description: Variable that holds the placeholder in the sandbox. }
-      responses:
-        "200":
-          description: Attached.
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/AttachedSecret" }
-        "400": { $ref: "#/components/responses/Error" }
-        "403": { $ref: "#/components/responses/Error" }
-        "404": { $ref: "#/components/responses/Error" }
-    delete:
-      operationId: detachSecret
-      tags: [secrets]
-      responses:
-        "204": { description: Detached. }
-        "403": { $ref: "#/components/responses/Error" }
-        "404": { $ref: "#/components/responses/Error" }
 
   /harnesses:
     get:
@@ -2296,8 +2170,7 @@ paths:
         Create or replace a service (owner only) and apply it to the running
         machine: a new or changed service (re)starts, an unchanged one keeps
         running. The command runs with `sh -lc` as the agent account in
-        `workdir` (relative to the home). Secrets reach services through
-        attached secrets' placeholders, never through `env`.
+        `workdir` (relative to the home).
       requestBody:
         required: true
         content:
@@ -2465,214 +2338,6 @@ paths:
       responses:
         "302": { description: Redirect to the exposure host. }
         "403": { description: Refused (HTML page). }
-
-  /agents/{agentId}/mcp-servers:
-    parameters:
-      - $ref: "#/components/parameters/AgentId"
-    get:
-      operationId: listAgentMCPServers
-      tags: [tools]
-      description: The agent's own servers and attached library servers.
-      responses:
-        "200":
-          description: MCP servers used by the agent.
-          content:
-            application/json:
-              schema:
-                type: array
-                items: { $ref: "#/components/schemas/MCPServer" }
-        "404": { $ref: "#/components/responses/Error" }
-    post:
-      operationId: createAgentMCPServer
-      tags: [tools]
-      description: A server only this agent uses (owner only).
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: "#/components/schemas/MCPServerInput" }
-      responses:
-        "201":
-          description: Created.
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/MCPServer" }
-        "400": { $ref: "#/components/responses/Error" }
-        "403": { $ref: "#/components/responses/Error" }
-        "404": { $ref: "#/components/responses/Error" }
-        "409": { $ref: "#/components/responses/Error" }
-
-  /agents/{agentId}/mcp-servers/{serverId}:
-    parameters:
-      - $ref: "#/components/parameters/AgentId"
-      - { name: serverId, in: path, required: true, schema: { type: string } }
-    put:
-      operationId: attachMCPServer
-      tags: [tools]
-      description: Attach one of your library servers (owner only). Takes effect in the next session.
-      responses:
-        "204": { description: Attached. }
-        "403": { $ref: "#/components/responses/Error" }
-        "404": { $ref: "#/components/responses/Error" }
-    delete:
-      operationId: detachMCPServer
-      tags: [tools]
-      description: Detach a library server, or delete one of the agent's own servers.
-      responses:
-        "204": { description: Detached. }
-        "403": { $ref: "#/components/responses/Error" }
-        "404": { $ref: "#/components/responses/Error" }
-
-  /mcp-servers:
-    get:
-      operationId: listMCPServers
-      tags: [tools]
-      responses:
-        "200":
-          description: Your MCP server library (attachable to your agents).
-          content:
-            application/json:
-              schema:
-                type: array
-                items: { $ref: "#/components/schemas/MCPServer" }
-    post:
-      operationId: createMCPServer
-      tags: [tools]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: "#/components/schemas/MCPServerInput" }
-      responses:
-        "201":
-          description: Created.
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/MCPServer" }
-        "400": { $ref: "#/components/responses/Error" }
-        "403": { $ref: "#/components/responses/Error" }
-        "409": { $ref: "#/components/responses/Error" }
-
-  /mcp-servers/{serverId}:
-    parameters:
-      - { name: serverId, in: path, required: true, schema: { type: string } }
-    put:
-      operationId: updateMCPServer
-      tags: [tools]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: "#/components/schemas/MCPServerInput" }
-      responses:
-        "200":
-          description: Updated.
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/MCPServer" }
-        "400": { $ref: "#/components/responses/Error" }
-        "403": { $ref: "#/components/responses/Error" }
-        "404": { $ref: "#/components/responses/Error" }
-    delete:
-      operationId: deleteMCPServer
-      tags: [tools]
-      responses:
-        "204": { description: Deleted (and detached everywhere). }
-        "403": { $ref: "#/components/responses/Error" }
-        "404": { $ref: "#/components/responses/Error" }
-
-  /skills:
-    get:
-      operationId: listSkills
-      tags: [tools]
-      responses:
-        "200":
-          description: Your skills library.
-          content:
-            application/json:
-              schema:
-                type: array
-                items: { $ref: "#/components/schemas/Skill" }
-    post:
-      operationId: createSkill
-      tags: [tools]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: "#/components/schemas/SkillInput" }
-      responses:
-        "201":
-          description: Created.
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Skill" }
-        "400": { $ref: "#/components/responses/Error" }
-        "409": { $ref: "#/components/responses/Error" }
-
-  /skills/{skillId}:
-    parameters:
-      - { name: skillId, in: path, required: true, schema: { type: string } }
-    put:
-      operationId: updateSkill
-      tags: [tools]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: "#/components/schemas/SkillInput" }
-      responses:
-        "200":
-          description: Updated.
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Skill" }
-        "400": { $ref: "#/components/responses/Error" }
-        "403": { $ref: "#/components/responses/Error" }
-        "404": { $ref: "#/components/responses/Error" }
-    delete:
-      operationId: deleteSkill
-      tags: [tools]
-      responses:
-        "204": { description: Deleted. }
-        "403": { $ref: "#/components/responses/Error" }
-        "404": { $ref: "#/components/responses/Error" }
-
-  /agents/{agentId}/skills:
-    parameters:
-      - $ref: "#/components/parameters/AgentId"
-    get:
-      operationId: listAgentSkills
-      tags: [tools]
-      responses:
-        "200":
-          description: Skills attached to the agent.
-          content:
-            application/json:
-              schema:
-                type: array
-                items: { $ref: "#/components/schemas/Skill" }
-        "404": { $ref: "#/components/responses/Error" }
-
-  /agents/{agentId}/skills/{skillId}:
-    parameters:
-      - $ref: "#/components/parameters/AgentId"
-      - { name: skillId, in: path, required: true, schema: { type: string } }
-    put:
-      operationId: attachSkill
-      tags: [tools]
-      description: Attach one of your skills (owner only). It is written into the sandbox for the next session.
-      responses:
-        "204": { description: Attached. }
-        "403": { $ref: "#/components/responses/Error" }
-        "404": { $ref: "#/components/responses/Error" }
-    delete:
-      operationId: detachSkill
-      tags: [tools]
-      responses:
-        "204": { description: Detached; removed from the sandbox in the next session. }
-        "403": { $ref: "#/components/responses/Error" }
-        "404": { $ref: "#/components/responses/Error" }
 
   /me/settings:
     get:
@@ -3484,314 +3149,6 @@ paths:
         "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
 
-  /me/executor:
-    get:
-      operationId: getExecutorStatus
-      tags: [executor]
-      description: Status of the current user's managed Executor instance.
-      responses:
-        "200":
-          description: Executor status.
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/ExecutorStatus" }
-
-  /me/executor/start:
-    post:
-      operationId: startExecutor
-      tags: [executor]
-      description: Start the current user's managed Executor instance if it is not running yet.
-      responses:
-        "200":
-          description: Executor status.
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/ExecutorStatus" }
-        "502": { $ref: "#/components/responses/Error" }
-        "503": { $ref: "#/components/responses/Error" }
-
-  /me/executor/restart:
-    post:
-      operationId: restartExecutor
-      tags: [executor]
-      description: Restart the current user's managed Executor instance.
-      responses:
-        "200":
-          description: Executor status.
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/ExecutorStatus" }
-        "502": { $ref: "#/components/responses/Error" }
-        "503": { $ref: "#/components/responses/Error" }
-
-  /me/executor/overview:
-    get:
-      operationId: getExecutorOverview
-      tags: [executor]
-      description: Apps, connected accounts and account links in the current user's Executor instance.
-      responses:
-        "200":
-          description: Executor overview.
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/ExecutorOverview" }
-        "502": { $ref: "#/components/responses/Error" }
-        "503": { $ref: "#/components/responses/Error" }
-
-  /me/executor/catalog:
-    get:
-      operationId: listExecutorCatalog
-      tags: [executor]
-      description: Official apps available to install from the Executor catalog.
-      responses:
-        "200":
-          description: Catalog entries.
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/ExecutorCatalog" }
-        "502": { $ref: "#/components/responses/Error" }
-        "503": { $ref: "#/components/responses/Error" }
-
-  /me/executor/catalog/import:
-    post:
-      operationId: importExecutorCatalogApp
-      tags: [executor]
-      description: Install an app from the Executor catalog into the user's Executor instance.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [entry, name]
-              properties:
-                entry: { type: string, minLength: 1, maxLength: 200 }
-                name: { type: string, minLength: 1, maxLength: 120 }
-      responses:
-        "201":
-          description: Installed app.
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/ExecutorApp" }
-        "400": { $ref: "#/components/responses/Error" }
-        "409": { $ref: "#/components/responses/Error" }
-        "422": { $ref: "#/components/responses/Error" }
-        "502": { $ref: "#/components/responses/Error" }
-        "503": { $ref: "#/components/responses/Error" }
-
-  /me/executor/apps/import:
-    post:
-      operationId: importExecutorCustomApp
-      tags: [executor]
-      description: Import a remote MCP server as an Executor app.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [name, url]
-              properties:
-                name: { type: string, minLength: 1, maxLength: 120 }
-                url: { type: string, minLength: 1, maxLength: 2048 }
-      responses:
-        "201":
-          description: Installed app.
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/ExecutorApp" }
-        "400": { $ref: "#/components/responses/Error" }
-        "409": { $ref: "#/components/responses/Error" }
-        "422": { $ref: "#/components/responses/Error" }
-        "502": { $ref: "#/components/responses/Error" }
-        "503": { $ref: "#/components/responses/Error" }
-
-  /me/executor/apps/{appId}:
-    parameters:
-      - name: appId
-        in: path
-        required: true
-        schema: { type: string }
-    delete:
-      operationId: deleteExecutorApp
-      tags: [executor]
-      description: Remove an installed app from the user's Executor instance.
-      responses:
-        "204": { description: Deleted. }
-        "404": { $ref: "#/components/responses/Error" }
-        "409": { $ref: "#/components/responses/Error" }
-        "502": { $ref: "#/components/responses/Error" }
-        "503": { $ref: "#/components/responses/Error" }
-
-  /me/executor/apps/{appId}/accounts/{scope}/{requirement}/connect:
-    parameters:
-      - name: appId
-        in: path
-        required: true
-        schema: { type: string }
-      - name: scope
-        in: path
-        required: true
-        schema: { type: string, enum: [user, app] }
-      - name: requirement
-        in: path
-        required: true
-        schema: { type: string }
-    post:
-      operationId: startExecutorAccountConnect
-      tags: [executor]
-      description: Create an Executor account connection session for an app requirement, returning its auth methods, secret fields and browser URL.
-      requestBody:
-        required: false
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                accountId: { type: string, description: "Optional existing account ID to reconnect or update credentials for." }
-      responses:
-        "201":
-          description: Connection session ready.
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/ExecutorConnectionSession" }
-        "400": { $ref: "#/components/responses/Error" }
-        "404": { $ref: "#/components/responses/Error" }
-        "502": { $ref: "#/components/responses/Error" }
-        "503": { $ref: "#/components/responses/Error" }
-
-  /me/executor/connections/submit:
-    post:
-      operationId: submitExecutorAccountConnect
-      tags: [executor]
-      description: Submit secret credentials for a pending Executor connection session. Credentials are encrypted by Executor and never enter sandboxes.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [connectionId, token, method, fields]
-              properties:
-                connectionId: { type: string, minLength: 1 }
-                token: { type: string, minLength: 1 }
-                method: { type: string, minLength: 1 }
-                label: { type: string, maxLength: 120 }
-                description: { type: string, maxLength: 500 }
-                fields:
-                  type: object
-                  additionalProperties: { type: string }
-      responses:
-        "200":
-          description: Connected account.
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/ExecutorAccount" }
-        "400": { $ref: "#/components/responses/Error" }
-        "401": { $ref: "#/components/responses/Error" }
-        "404": { $ref: "#/components/responses/Error" }
-        "502": { $ref: "#/components/responses/Error" }
-        "503": { $ref: "#/components/responses/Error" }
-
-  /me/executor/apps/{appId}/accounts/{scope}/{requirement}/{accountId}:
-    parameters:
-      - name: appId
-        in: path
-        required: true
-        schema: { type: string }
-      - name: scope
-        in: path
-        required: true
-        schema: { type: string, enum: [user, app] }
-      - name: requirement
-        in: path
-        required: true
-        schema: { type: string }
-      - name: accountId
-        in: path
-        required: true
-        schema: { type: string }
-    put:
-      operationId: linkExecutorAccount
-      tags: [executor]
-      description: Link an existing saved Executor account to an app requirement.
-      responses:
-        "204": { description: Linked. }
-        "400": { $ref: "#/components/responses/Error" }
-        "404": { $ref: "#/components/responses/Error" }
-        "502": { $ref: "#/components/responses/Error" }
-        "503": { $ref: "#/components/responses/Error" }
-    delete:
-      operationId: unlinkExecutorAccount
-      tags: [executor]
-      description: Unlink an Executor account from an app requirement.
-      responses:
-        "204": { description: Unlinked. }
-        "400": { $ref: "#/components/responses/Error" }
-        "404": { $ref: "#/components/responses/Error" }
-        "502": { $ref: "#/components/responses/Error" }
-        "503": { $ref: "#/components/responses/Error" }
-
-  /me/executor/accounts/{accountId}:
-    parameters:
-      - name: accountId
-        in: path
-        required: true
-        schema: { type: string }
-    patch:
-      operationId: updateExecutorAccount
-      tags: [executor]
-      description: Rename an Executor account or update its agent-facing description.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                label: { type: string, minLength: 1, maxLength: 120 }
-                description: { type: string, maxLength: 500, description: "Agent-facing description. Send an empty string to clear." }
-      responses:
-        "200":
-          description: Updated account.
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/ExecutorAccount" }
-        "400": { $ref: "#/components/responses/Error" }
-        "404": { $ref: "#/components/responses/Error" }
-        "502": { $ref: "#/components/responses/Error" }
-        "503": { $ref: "#/components/responses/Error" }
-    delete:
-      operationId: deleteExecutorAccount
-      tags: [executor]
-      description: Disconnect and remove a saved Executor account.
-      responses:
-        "204": { description: Deleted. }
-        "404": { $ref: "#/components/responses/Error" }
-        "409": { $ref: "#/components/responses/Error" }
-        "502": { $ref: "#/components/responses/Error" }
-        "503": { $ref: "#/components/responses/Error" }
-
-  /me/executor/accounts/{accountId}/health:
-    parameters:
-      - name: accountId
-        in: path
-        required: true
-        schema: { type: string }
-    post:
-      operationId: checkExecutorAccountHealth
-      tags: [executor]
-      description: Check the credential health of a saved Executor account.
-      responses:
-        "200":
-          description: Health check result.
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/ExecutorAccountHealth" }
-        "404": { $ref: "#/components/responses/Error" }
-        "502": { $ref: "#/components/responses/Error" }
-        "503": { $ref: "#/components/responses/Error" }
-
   /projects:
     get:
       operationId: listProjects
@@ -4003,190 +3360,7 @@ paths:
         "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
 
-  # --- Phase 2A: Organization Tools, Skills, Provider Logins & In-Thread Secret Requests ---
-
-  /org/tools:
-    get:
-      operationId: listOrgTools
-      tags: [org]
-      description: >-
-        List organization-provided MCP servers and Executor apps visible to the
-        signed-in user's role, including per-user enabled preference, hasSecret
-        flag (never secret values), and Executor connection status when available.
-      responses:
-        "200":
-          description: Organization tools.
-          content:
-            application/json:
-              schema:
-                type: array
-                items: { $ref: "#/components/schemas/OrgTool" }
-    post:
-      operationId: createOrgTool
-      tags: [org]
-      description: Create an organization-provided MCP server or Executor app (Admin only).
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: "#/components/schemas/OrgToolInput" }
-      responses:
-        "201":
-          description: Created organization tool.
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/OrgTool" }
-        "400": { $ref: "#/components/responses/Error" }
-        "403": { $ref: "#/components/responses/Error" }
-        "409": { $ref: "#/components/responses/Error" }
-
-  /org/tools/{toolId}:
-    parameters:
-      - name: toolId
-        in: path
-        required: true
-        schema: { type: string }
-    put:
-      operationId: updateOrgTool
-      tags: [org]
-      description: Update an organization tool (Admin only). Omit secret to preserve the existing encrypted secret.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: "#/components/schemas/OrgToolInput" }
-      responses:
-        "200":
-          description: Updated organization tool.
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/OrgTool" }
-        "400": { $ref: "#/components/responses/Error" }
-        "403": { $ref: "#/components/responses/Error" }
-        "404": { $ref: "#/components/responses/Error" }
-        "409": { $ref: "#/components/responses/Error" }
-    delete:
-      operationId: deleteOrgTool
-      tags: [org]
-      description: Delete an organization tool (Admin only).
-      responses:
-        "204": { description: Deleted. }
-        "403": { $ref: "#/components/responses/Error" }
-        "404": { $ref: "#/components/responses/Error" }
-
-  /me/org-tools/{toolId}:
-    parameters:
-      - name: toolId
-        in: path
-        required: true
-        schema: { type: string }
-    put:
-      operationId: setUserOrgToolPreference
-      tags: [org]
-      description: Enable or disable an organization tool for the signed-in user.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: "#/components/schemas/UserOrgToolPreferenceInput" }
-      responses:
-        "200":
-          description: Updated tool status for the signed-in user.
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/OrgTool" }
-        "403": { $ref: "#/components/responses/Error" }
-        "404": { $ref: "#/components/responses/Error" }
-
-  /me/org-tools/{toolId}/connect:
-    parameters:
-      - name: toolId
-        in: path
-        required: true
-        schema: { type: string }
-    post:
-      operationId: connectOrgTool
-      tags: [org]
-      description: >-
-        One-step connect for an executor_app organization tool with user_oauth:
-        transparently installs the catalog app into the user's Executor instance
-        if not yet installed and starts/returns an account connection session.
-      responses:
-        "200":
-          description: Installed app and connection session (or already connected status).
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/OrgToolConnectResponse" }
-        "400": { $ref: "#/components/responses/Error" }
-        "403": { $ref: "#/components/responses/Error" }
-        "404": { $ref: "#/components/responses/Error" }
-        "503": { $ref: "#/components/responses/Error" }
-
-  /org/skills:
-    get:
-      operationId: listOrgSkills
-      tags: [org]
-      description: List organization-wide skills auto-delivered to agents.
-      responses:
-        "200":
-          description: Organization skills.
-          content:
-            application/json:
-              schema:
-                type: array
-                items: { $ref: "#/components/schemas/OrgSkill" }
-    post:
-      operationId: createOrgSkill
-      tags: [org]
-      description: Create an organization skill (Admin only).
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: "#/components/schemas/OrgSkillInput" }
-      responses:
-        "201":
-          description: Created organization skill.
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/OrgSkill" }
-        "400": { $ref: "#/components/responses/Error" }
-        "403": { $ref: "#/components/responses/Error" }
-        "409": { $ref: "#/components/responses/Error" }
-
-  /org/skills/{skillId}:
-    parameters:
-      - name: skillId
-        in: path
-        required: true
-        schema: { type: string }
-    put:
-      operationId: updateOrgSkill
-      tags: [org]
-      description: Update an organization skill (Admin only).
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: "#/components/schemas/OrgSkillInput" }
-      responses:
-        "200":
-          description: Updated organization skill.
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/OrgSkill" }
-        "400": { $ref: "#/components/responses/Error" }
-        "403": { $ref: "#/components/responses/Error" }
-        "404": { $ref: "#/components/responses/Error" }
-        "409": { $ref: "#/components/responses/Error" }
-    delete:
-      operationId: deleteOrgSkill
-      tags: [org]
-      description: Delete an organization skill (Admin only).
-      responses:
-        "204": { description: Deleted. }
-        "403": { $ref: "#/components/responses/Error" }
-        "404": { $ref: "#/components/responses/Error" }
+  # --- Organization provider logins ---
 
   /org/providers:
     get:
@@ -4232,35 +3406,6 @@ paths:
       description: Remove an organization shared provider login (Admin only).
       responses:
         "204": { description: Deleted. }
-        "403": { $ref: "#/components/responses/Error" }
-        "404": { $ref: "#/components/responses/Error" }
-
-  /sessions/{sessionId}/secret-requests/{requestId}:
-    parameters:
-      - $ref: "#/components/parameters/SessionId"
-      - name: requestId
-        in: path
-        required: true
-        schema: { type: string }
-    post:
-      operationId: respondSecretRequest
-      tags: [sessions]
-      description: >-
-        Submit or decline an in-thread secret request emitted by the request_secret
-        platform MCP tool. Submitted values are encrypted directly into the user's
-        secret store and egress proxy and never appear in chat history.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: "#/components/schemas/SecretRequestSubmitInput" }
-      responses:
-        "200":
-          description: Resolution result (never contains the secret value).
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/SecretRequestResponse" }
-        "400": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
 
@@ -5287,7 +4432,7 @@ components:
 
     Agent:
       type: object
-      required: [id, name, owner, harness, harnesses, model, modelOptions, permissionPolicy, executorEnabled, executorApprovalMode, credentialsInSandbox, login, cpus, memoryMb, idleMinutes, state, stateError, stateChangedAt, needsRebuild, isTemplate, role, createdAt, updatedAt]
+      required: [id, name, owner, harness, harnesses, model, modelOptions, permissionPolicy, credentialsInSandbox, login, cpus, memoryMb, idleMinutes, state, stateError, stateChangedAt, needsRebuild, isTemplate, role, createdAt, updatedAt]
       properties:
         id: { type: string }
         name: { type: string }
@@ -5324,11 +4469,6 @@ components:
           additionalProperties: { type: string }
           description: Default model options, by harness config option id (see ModelCatalog).
         permissionPolicy: { type: string, enum: [auto-approve, ask] }
-        executorEnabled:
-          type: boolean
-          description: Expose the owner's Executor accounts and apps to this agent through the built-in executor MCP server.
-        executorApprovalMode:
-          $ref: "#/components/schemas/ExecutorApprovalMode"
         credentialsInSandbox:
           type: boolean
           description: A harness login was completed inside the sandbox; the agent can read its own credentials.
@@ -5367,8 +4507,6 @@ components:
           description: Harness ids to install on the agent. Default claude-code only.
         model: { type: string }
         permissionPolicy: { type: string, enum: [auto-approve, ask] }
-        executorEnabled: { type: boolean, description: "Expose the owner's Executor accounts and apps to this agent via MCP. Default false." }
-        executorApprovalMode: { $ref: "#/components/schemas/ExecutorApprovalMode" }
         imageId:
           type: string
           description: >-
@@ -5443,8 +4581,6 @@ components:
           additionalProperties: { type: string }
           description: Default model options, by harness config option id. Changing the harness resets them.
         permissionPolicy: { type: string, enum: [auto-approve, ask] }
-        executorEnabled: { type: boolean, description: "Expose the owner's Executor accounts and apps to this agent via MCP. Default false." }
-        executorApprovalMode: { $ref: "#/components/schemas/ExecutorApprovalMode" }
         imageId:
           type: string
           description: >-
@@ -5648,66 +4784,9 @@ components:
         truncated: { type: boolean }
         timedOut: { type: boolean }
 
-    SecretRule:
-      type: object
-      required: [hosts, header, template]
-      properties:
-        hosts:
-          type: array
-          items: { type: string }
-          description: Exact host names or "*.example.com".
-        header: { type: string }
-        template: { type: string, description: 'Header value; {{.Value}} is the secret. Function: base64.' }
-
-    SecretPreset:
-      type: object
-      required: [id, name, rule, envVar, description]
-      properties:
-        id: { type: string }
-        name: { type: string }
-        rule: { $ref: "#/components/schemas/SecretRule" }
-        envVar: { type: string }
-        description: { type: string }
-
-    Secret:
-      type: object
-      required: [id, name, rule, placeholder, owner, canManage, createdAt, updatedAt]
-      properties:
-        id: { type: string }
-        name: { type: string }
-        rule: { $ref: "#/components/schemas/SecretRule" }
-        placeholder: { type: string, description: What sandboxes see instead of the value. }
-        owner: { $ref: "#/components/schemas/User" }
-        canManage: { type: boolean }
-        createdAt: { type: string, format: date-time }
-        updatedAt: { type: string, format: date-time }
-
-    SecretInput:
-      type: object
-      required: [name, value]
-      properties:
-        name: { type: string, minLength: 1, maxLength: 100 }
-        value: { type: string, minLength: 1 }
-        preset: { type: string, description: Use a preset's rule. }
-        rule: { $ref: "#/components/schemas/SecretRule" }
-
-    SecretPatch:
-      type: object
-      properties:
-        name: { type: string, minLength: 1, maxLength: 100 }
-        value: { type: string, minLength: 1 }
-        rule: { $ref: "#/components/schemas/SecretRule" }
-
-    AttachedSecret:
-      type: object
-      required: [secret, envVar]
-      properties:
-        secret: { $ref: "#/components/schemas/Secret" }
-        envVar: { type: string }
-
     HarnessType:
       type: object
-      required: [id, name, default, secretPresets, accountLogins]
+      required: [id, name, default, accountLogins]
       properties:
         id: { type: string }
         accountLogins: { type: boolean, description: Its login can live on the user's account (/me/provider-logins). }
@@ -5718,9 +4797,6 @@ components:
         description: { type: string }
         version: { type: string }
         iconUrl: { type: string }
-        secretPresets:
-          type: array
-          items: { type: string }
 
     AcpRegistryAgent:
       type: object
@@ -5819,10 +4895,9 @@ components:
       properties:
         source:
           type: string
-          enum: [account, org, secret, sandbox, unsupported]
+          enum: [account, org, sandbox, unsupported]
           description: |
             account: the account login of `user`. org: an organization-wide shared provider login fallback.
-            secret: an API key secret attached to the agent wins.
             sandbox: whatever is signed in inside the sandbox. unsupported: the harness has no account logins.
         user:
           $ref: "#/components/schemas/User"
@@ -6116,7 +5191,7 @@ components:
         at: { type: string, format: date-time }
         type:
           type: string
-          enum: [prompt, update, permission, permission_resolved, turn_end, error, notice, subthread, secret_request, secret_request_resolved, account_connect_request, visual, mcp_app]
+          enum: [prompt, update, permission, permission_resolved, turn_end, error, notice, subthread, visual, mcp_app]
           description: |
             prompt: {text, user{id,name}}; update: an ACP SessionUpdate
             (discriminated by "sessionUpdate"); permission: {requestId,
@@ -6124,9 +5199,6 @@ components:
             permission_resolved: {requestId, optionId, by}; turn_end:
             {stopReason}; error/notice: {message}; subthread: {sessionId,
             agentId, title, harness, model, status, summary};
-            secret_request: {requestId, name, description, hosts, envVar?, header?};
-            secret_request_resolved: {requestId, status, secretId?, name?, envVar?, placeholder?, by};
-            account_connect_request: {requestId, toolId, slug, name, description?, kind, authMode, reason?, connected, connectEndpoint};
             visual:
             {title, html, height}; mcp_app: {title, html, server,
             toolCallId, resourceUri, actions, height}.
@@ -6326,14 +5398,13 @@ components:
         links:
           type: object
           description: Where the machine sub-resources of this app are.
-          required: [services, exposures, files, terminal, shares, secrets, audit]
+          required: [services, exposures, files, terminal, shares, audit]
           properties:
             services: { type: string }
             exposures: { type: string }
             files: { type: string }
             terminal: { type: string }
             shares: { type: string }
-            secrets: { type: string }
             audit: { type: string }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
@@ -6384,17 +5455,13 @@ components:
           type: object
           additionalProperties: { type: string }
           description: Environment variables written to /etc/agenthold/image.env.d/10-custom.env. PATH supports $PATH/${PATH}.
-        secretIds:
-          type: array
-          items: { type: string }
-          description: Secret IDs injected via the egress proxy during image builds only (never baked into the image).
         isDefault:
           type: boolean
           description: Make this custom image the installation default for new agents and apps.
 
     CustomImage:
       type: object
-      required: [id, name, description, aptPackages, setupScript, env, secretIds, isDefault, latestRevision, readyArches, building, agentCount, createdAt, updatedAt]
+      required: [id, name, description, aptPackages, setupScript, env, isDefault, latestRevision, readyArches, building, agentCount, createdAt, updatedAt]
       properties:
         id: { type: string }
         name: { type: string }
@@ -6406,9 +5473,6 @@ components:
         env:
           type: object
           additionalProperties: { type: string }
-        secretIds:
-          type: array
-          items: { type: string }
         isDefault: { type: boolean }
         latestRevision: { type: integer, format: int64 }
         readyArches:
@@ -6494,62 +5558,6 @@ components:
         url: { type: string }
         exposure: { $ref: "#/components/schemas/Exposure" }
         service: { $ref: "#/components/schemas/ServiceStatus" }
-
-    MCPServerInput:
-      type: object
-      required: [name, transport]
-      properties:
-        name: { type: string, description: 'Letters, digits, dashes and underscores.' }
-        transport: { type: string, enum: [stdio, http] }
-        command: { type: string, description: stdio only; runs inside the sandbox. }
-        args:
-          type: array
-          items: { type: string }
-        env:
-          type: object
-          additionalProperties: { type: string }
-          description: 'stdio only. Values may reference secrets as {{secret:NAME}}.'
-        url: { type: string, description: http only. }
-        headers:
-          type: object
-          additionalProperties: { type: string }
-          description: 'http only. Values may reference secrets as {{secret:NAME}}; the sandbox sees a placeholder and the egress proxy injects the value.'
-
-    MCPServer:
-      allOf:
-        - $ref: "#/components/schemas/MCPServerInput"
-        - type: object
-          required: [id, ownerId, scope, secretRefs, createdAt, updatedAt, args, env, headers, command, url]
-          properties:
-            id: { type: string }
-            ownerId: { type: string }
-            scope: { type: string, enum: [library, agent], description: 'library: in your library, attachable to your agents. agent: belongs to one agent.' }
-            agentId: { type: string }
-            secretRefs:
-              type: array
-              items: { type: string }
-            createdAt: { type: string, format: date-time }
-            updatedAt: { type: string, format: date-time }
-
-    SkillInput:
-      type: object
-      required: [name, description, content]
-      properties:
-        name: { type: string, description: 'Lowercase letters, digits and dashes.' }
-        description: { type: string, description: When the agent should use the skill. }
-        content: { type: string, description: The SKILL.md instructions (Markdown). }
-
-    Skill:
-      allOf:
-        - $ref: "#/components/schemas/SkillInput"
-        - type: object
-          required: [id, ownerId, createdAt, updatedAt]
-          properties:
-            id: { type: string }
-            ownerId: { type: string }
-
-            createdAt: { type: string, format: date-time }
-            updatedAt: { type: string, format: date-time }
 
     APIToken:
       type: object
@@ -6920,249 +5928,7 @@ components:
         repo: { $ref: "#/components/schemas/GitRepo" }
         commit: { $ref: "#/components/schemas/GitCommit" }
 
-    ExecutorApprovalMode:
-      type: string
-      enum: [model, automatic, browser]
-      description: >-
-        How Executor tool approvals are answered for this agent:
-        model (default; the agent asks you in chat and resumes),
-        automatic (Executor approves immediately; the harness's own tool confirmation guards it),
-        browser (pauses with a signed-in Executor approval link).
-
-    ExecutorStatus:
-      type: object
-      required: [available, enabled, running, oauthReady, customAppsEnabled]
-      properties:
-        available: { type: boolean, description: "True when an Executor runtime binary is present on the controller." }
-        enabled: { type: boolean, description: "False when executor.disabled is set in configuration." }
-        running: { type: boolean, description: "True when this user's isolated Executor process is currently running." }
-        version: { type: string, description: "Executor runtime version when known." }
-        dashboardUrl: { type: string, description: "Dedicated Agenthold-authenticated URL for the full Executor dashboard (requires preview.host_suffix or executor.public_url)." }
-        oauthReady: { type: boolean, description: "True when an HTTPS Executor dashboard origin is configured for OAuth2 provider callbacks." }
-        customAppsEnabled: { type: boolean, description: "True when custom MCP server and custom app imports are allowed (executor.allow_private_fetch)." }
-        reason: { type: string, description: "Why Executor is unavailable or disabled." }
-
-    ExecutorOverview:
-      type: object
-      required: [status, apps, accounts]
-      properties:
-        status: { $ref: "#/components/schemas/ExecutorStatus" }
-        apps:
-          type: array
-          items: { $ref: "#/components/schemas/ExecutorApp" }
-        accounts:
-          type: array
-          items: { $ref: "#/components/schemas/ExecutorAccount" }
-
-    ExecutorApp:
-      type: object
-      required: [id, slug, name, requirements]
-      properties:
-        id: { type: string }
-        slug: { type: string }
-        name: { type: string }
-        activeVersion: { type: string }
-        builtin: { type: boolean }
-        requirements:
-          type: array
-          items: { $ref: "#/components/schemas/ExecutorRequirement" }
-
-    ExecutorRequirement:
-      type: object
-      required: [name, scope, providerId, providerName, many, authMethods, linkedAccountIds]
-      properties:
-        name: { type: string }
-        scope: { type: string, enum: [user, app] }
-        providerId: { type: string }
-        providerName: { type: string }
-        many: { type: boolean }
-        authMethods:
-          type: array
-          items: { $ref: "#/components/schemas/ExecutorAuthMethod" }
-        linkedAccountIds:
-          type: array
-          items: { type: string }
-
-    ExecutorAuthMethod:
-      type: object
-      required: [name, kind]
-      properties:
-        name: { type: string }
-        kind: { type: string, enum: [secrets, oauth2, other] }
-        label: { type: string }
-        guide: { type: string }
-        fields:
-          type: array
-          items: { $ref: "#/components/schemas/ExecutorSecretField" }
-
-    ExecutorSecretField:
-      type: object
-      required: [name, required]
-      properties:
-        name: { type: string }
-        title: { type: string }
-        description: { type: string }
-        required: { type: boolean }
-        secret: { type: boolean }
-
-    ExecutorAccount:
-      type: object
-      required: [id, providerId, providerName, label, method, status, linkedApps]
-      properties:
-        id: { type: string }
-        providerId: { type: string }
-        providerName: { type: string }
-        label: { type: string }
-        description: { type: string }
-        method: { type: string }
-        status: { type: string, description: "ready, needs_reauth, error, or unknown." }
-        identity: { type: string, description: "Provider email or username when available." }
-        linkedApps:
-          type: array
-          items: { type: string }
-
-    ExecutorAccountHealth:
-      type: object
-      required: [status]
-      properties:
-        status: { type: string }
-        message: { type: string }
-
-    ExecutorCatalog:
-      type: object
-      required: [apps]
-      properties:
-        apps:
-          type: array
-          items: { $ref: "#/components/schemas/ExecutorCatalogEntry" }
-
-    ExecutorCatalogEntry:
-      type: object
-      required: [id, name, auth]
-      properties:
-        id: { type: string }
-        package: { type: string }
-        name: { type: string }
-        description: { type: string }
-        category: { type: string }
-        iconUrl: { type: string }
-        auth:
-          type: array
-          items: { type: string }
-
-    ExecutorConnectionSession:
-      type: object
-      required: [connectionId, token, providerId, providerName, methods]
-      properties:
-        connectionId: { type: string }
-        token: { type: string }
-        browserUrl: { type: string, description: "Direct URL on the Executor dashboard host for OAuth2 or browser connection." }
-        expiresAt: { type: string, format: date-time }
-        providerId: { type: string }
-        providerName: { type: string }
-        methods:
-          type: array
-          items: { $ref: "#/components/schemas/ExecutorAuthMethod" }
-
-    # --- Phase 2A: Organization Tools, Skills, Provider Logins & In-Thread Secret Requests ---
-
-    OrgToolConfig:
-      type: object
-      properties:
-        url: { type: string }
-        headers:
-          type: object
-          additionalProperties: { type: string }
-        command: { type: string }
-        args:
-          type: array
-          items: { type: string }
-        env:
-          type: object
-          additionalProperties: { type: string }
-        executorCatalogId: { type: string }
-
-    OrgTool:
-      type: object
-      required: [id, slug, name, description, kind, authMode, config, hasSecret, secretHosts, enabledByDefault, userEnabled, connected, allowedRoles, createdAt, updatedAt]
-      properties:
-        id: { type: string }
-        slug: { type: string }
-        name: { type: string }
-        description: { type: string }
-        kind: { type: string, enum: [mcp_http, mcp_stdio, executor_app] }
-        authMode: { type: string, enum: [none, org_shared, user_oauth] }
-        config: { $ref: "#/components/schemas/OrgToolConfig" }
-        hasSecret: { type: boolean, description: "True when an encrypted org-shared secret is configured; values are never returned." }
-        secretHosts:
-          type: array
-          items: { type: string }
-        enabledByDefault: { type: boolean }
-        userEnabled: { type: boolean, description: "Effective enabled state for the signed-in user." }
-        connected: { type: boolean, description: "For user_oauth executor_app tools, whether the user has a linked account." }
-        allowedRoles:
-          type: array
-          items: { type: string }
-        createdBy: { type: string }
-        createdAt: { type: string, format: date-time }
-        updatedAt: { type: string, format: date-time }
-
-    OrgToolInput:
-      type: object
-      required: [slug, name, kind]
-      properties:
-        slug: { type: string }
-        name: { type: string }
-        description: { type: string }
-        kind: { type: string, enum: [mcp_http, mcp_stdio, executor_app] }
-        authMode: { type: string, enum: [none, org_shared, user_oauth] }
-        config: { $ref: "#/components/schemas/OrgToolConfig" }
-        secret: { type: string, description: "Optional org-shared secret value (write-only; never returned)." }
-        clearSecret: { type: boolean, description: "When true on update, clears the stored secret." }
-        secretHosts:
-          type: array
-          items: { type: string }
-        enabledByDefault: { type: boolean }
-        allowedRoles:
-          type: array
-          items: { type: string }
-
-    UserOrgToolPreferenceInput:
-      type: object
-      required: [enabled]
-      properties:
-        enabled: { type: boolean }
-
-    OrgToolConnectResponse:
-      type: object
-      required: [toolId, slug, connected]
-      properties:
-        toolId: { type: string }
-        slug: { type: string }
-        connected: { type: boolean }
-        app: { $ref: "#/components/schemas/ExecutorApp" }
-        session: { $ref: "#/components/schemas/ExecutorConnectionSession" }
-
-    OrgSkill:
-      type: object
-      required: [id, name, description, content, enabledByDefault, createdAt, updatedAt]
-      properties:
-        id: { type: string }
-        name: { type: string }
-        description: { type: string }
-        content: { type: string }
-        enabledByDefault: { type: boolean }
-        createdAt: { type: string, format: date-time }
-        updatedAt: { type: string, format: date-time }
-
-    OrgSkillInput:
-      type: object
-      required: [name, description, content]
-      properties:
-        name: { type: string }
-        description: { type: string }
-        content: { type: string }
-        enabledByDefault: { type: boolean }
+    # --- Organization provider logins ---
 
     OrgProviderLogin:
       type: object
@@ -7189,24 +5955,6 @@ components:
           type: array
           items: { type: string }
         enabled: { type: boolean }
-
-    SecretRequestSubmitInput:
-      type: object
-      properties:
-        value: { type: string, description: "Secret value (encrypted directly to the user's secret store; never persisted in chat history)." }
-        decline: { type: boolean, description: "When true, declines the agent's secret request." }
-        name: { type: string, description: "Optional override for the saved secret's name." }
-        envVar: { type: string, description: "Optional override for the environment variable attached to the agent." }
-
-    SecretRequestResponse:
-      type: object
-      required: [status]
-      properties:
-        status: { type: string, enum: [submitted, declined] }
-        secretId: { type: string }
-        name: { type: string }
-        envVar: { type: string }
-        placeholder: { type: string }
 
     # --- Phase 4A: the machine's headless browser ---
 

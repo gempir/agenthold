@@ -140,7 +140,6 @@ export type SessionReviewComment =
 export type ReviewCommentSide = components['schemas']['ReviewCommentSide'];
 export type SessionHandoffResult =
   components['schemas']['SessionHandoffResult'];
-export type Skill = components['schemas']['Skill'];
 export type FileSearchResult = components['schemas']['FileSearchResult'];
 export type FileMatch = components['schemas']['FileMatch'];
 export type HarnessType = components['schemas']['HarnessType'];
@@ -215,26 +214,6 @@ export const sessionReviewCommentsQuery = (sessionId: string) =>
           params: { path: { sessionId } },
         }),
       ),
-    retry: false,
-  });
-
-export const skillsQuery = queryOptions({
-  queryKey: ['skills'],
-  queryFn: () => unwrap(api.GET('/skills')),
-  staleTime: 30_000,
-  retry: false,
-});
-
-export const agentSkillsQuery = (agentId: string) =>
-  queryOptions({
-    queryKey: ['agents', agentId, 'skills'],
-    queryFn: () =>
-      unwrap(
-        api.GET('/agents/{agentId}/skills', {
-          params: { path: { agentId } },
-        }),
-      ),
-    staleTime: 30_000,
     retry: false,
   });
 
@@ -506,42 +485,6 @@ export const imageBuildQuery = (imageId: string, buildId: string) =>
     retry: false,
   });
 
-export type ExecutorApprovalMode =
-  components['schemas']['ExecutorApprovalMode'];
-export type ExecutorStatus = components['schemas']['ExecutorStatus'];
-export type ExecutorOverview = components['schemas']['ExecutorOverview'];
-export type ExecutorApp = components['schemas']['ExecutorApp'];
-export type ExecutorRequirement = components['schemas']['ExecutorRequirement'];
-export type ExecutorAuthMethod = components['schemas']['ExecutorAuthMethod'];
-export type ExecutorSecretField = components['schemas']['ExecutorSecretField'];
-export type ExecutorAccount = components['schemas']['ExecutorAccount'];
-export type ExecutorAccountHealth =
-  components['schemas']['ExecutorAccountHealth'];
-export type ExecutorCatalog = components['schemas']['ExecutorCatalog'];
-export type ExecutorCatalogEntry =
-  components['schemas']['ExecutorCatalogEntry'];
-export type ExecutorConnectionSession =
-  components['schemas']['ExecutorConnectionSession'];
-
-export const executorStatusQuery = queryOptions({
-  queryKey: ['me', 'executor'],
-  queryFn: () => unwrap(api.GET('/me/executor')),
-  retry: false,
-});
-
-export const executorOverviewQuery = queryOptions({
-  queryKey: ['me', 'executor', 'overview'],
-  queryFn: () => unwrap(api.GET('/me/executor/overview')),
-  retry: false,
-});
-
-export const executorCatalogQuery = queryOptions({
-  queryKey: ['me', 'executor', 'catalog'],
-  queryFn: () => unwrap(api.GET('/me/executor/catalog')),
-  staleTime: 60_000,
-  retry: false,
-});
-
 export type Project = components['schemas']['Project'];
 export type ProjectInput = components['schemas']['ProjectInput'];
 export type ProjectSourceInput = components['schemas']['ProjectSourceInput'];
@@ -659,28 +602,9 @@ export const projectScriptsQuery = (agentId: string, path: string) =>
     retry: false,
   });
 
-export type OrgTool = components['schemas']['OrgTool'];
-export type OrgToolInput = components['schemas']['OrgToolInput'];
-export type OrgToolConnectResponse =
-  components['schemas']['OrgToolConnectResponse'];
-export type OrgSkill = components['schemas']['OrgSkill'];
-export type OrgSkillInput = components['schemas']['OrgSkillInput'];
 export type OrgProviderLogin = components['schemas']['OrgProviderLogin'];
 export type OrgProviderLoginInput =
   components['schemas']['OrgProviderLoginInput'];
-
-/** Organization tools with the signed-in user's effective state. */
-export const orgToolsQuery = queryOptions({
-  queryKey: ['org', 'tools'],
-  queryFn: () => unwrap(api.GET('/org/tools')),
-  retry: false,
-});
-
-export const orgSkillsQuery = queryOptions({
-  queryKey: ['org', 'skills'],
-  queryFn: () => unwrap(api.GET('/org/skills')),
-  retry: false,
-});
 
 /** Provider logins the organization shares with every user. */
 export const orgProvidersQuery = queryOptions({

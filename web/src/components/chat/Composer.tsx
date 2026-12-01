@@ -16,7 +16,6 @@ import {
   MessageSquare,
   MessageSquareQuote,
   Paperclip,
-  Sparkles,
   Square,
   Trash2,
   X,
@@ -59,8 +58,7 @@ import { Lightbox } from '@/components/chat/Lightbox';
 
 const MAX_HEIGHT = 240;
 
-export const DEFAULT_COMPOSER_PLACEHOLDER =
-  'Ask anything. @ files, $ skills, / commands';
+export const DEFAULT_COMPOSER_PLACEHOLDER = 'Ask anything. @ files, / commands';
 
 export interface ComposerSubmitOptions {
   mode: 'send' | 'queue' | 'steer';
@@ -77,8 +75,6 @@ function ChipIcon({ kind }: { kind: ComposerContextChip['kind'] }) {
       return <MessageSquare className="size-3 shrink-0" aria-hidden />;
     case 'model':
       return <Bot className="size-3 shrink-0" aria-hidden />;
-    case 'skill':
-      return <Sparkles className="size-3 shrink-0 text-warning" aria-hidden />;
   }
 }
 
@@ -86,7 +82,7 @@ function ChipIcon({ kind }: { kind: ComposerContextChip['kind'] }) {
  * The large rounded message box pinned under a conversation.
  * - Never blocks sending while running: Enter queues (or steers per preference),
  *   Cmd/Ctrl+Enter triggers the opposite follow-up action.
- * - Supports `@` / `$` / `/` floating autocomplete menus and inline context chips.
+ * - Supports `@` / `/` floating autocomplete menus and inline context chips.
  * - Supports general file attachments (picker, drag-and-drop, clipboard paste)
  *   plus automatic >=32 KiB large-paste-to-file conversion (Cmd/Ctrl+Shift+V
  *   pastes inline).
@@ -290,9 +286,6 @@ export function Composer({
         } else {
           replaceTrigger(`@${item.model || item.harness || item.label} `);
         }
-        return;
-      case 'skill':
-        replaceTrigger(`$${item.name} `);
         return;
       case 'command':
         if (item.command.takesArg) {

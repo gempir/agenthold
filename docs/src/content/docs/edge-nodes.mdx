@@ -4,7 +4,7 @@ description: "Run agents on other KVM hosts that dial the controller: joining, t
 ---
 
 One agenthold server is the **controller**: it serves the web UI and API, keeps the database and the
-encrypted secrets, and drives the agents' harnesses. A **node** runs the agents' microVMs. The controller
+encrypted credentials, and drives the agents' harnesses. A **node** runs the agents' microVMs. The controller
 has a built-in node when its own host can run VMs; any number of **edge nodes** can join it with
 `agenthold node --join <token>`. The controller can therefore run on a cheap host without KVM while the
 agents run elsewhere.
@@ -117,12 +117,12 @@ that the controller is older), but then cannot learn where the controller serves
   self-signed certificate; the controller records that certificate's fingerprint when it redeems the token.
   Every later connection is mutually authenticated by the two pinned fingerprints (TLS 1.3). The controller
   stores only a hash of each token secret; a token cannot be used twice, and an expired one is refused.
-- The controller pushes the **decrypted** secrets and provider logins of the agents placed on a node (and
+- The controller pushes the **decrypted** provider logins and git credentials of the agents placed on a node (and
   only those) to that node's egress proxy, which injects them on the wire. The node holds them in memory
   only and never writes them to disk. It also receives the installation's egress CA (certificate and key),
   so agents trust the same CA on every node.
 - A node runs its agents' VMs as root and can read everything they do. Anyone with root on a node can read
-  its agents' secrets. Only join machines you trust as much as the controller.
+  its agents' credentials. Only join machines you trust as much as the controller.
 - Removing a node in the UI deletes its pinned fingerprint and disconnects it; it cannot reconnect without a
   new token (delete its state file and join again).
 
@@ -130,7 +130,7 @@ that the controller is older), but then cannot learn where the controller serves
 
 If a node's connection drops, its agents show as **unreachable** (not as an error). Operations on them —
 threads, terminal, files, start, stop, reset, delete — fail at once with "node … is offline". The node keeps
-its VMs and their secrets in memory and reconnects with backoff (1 s up to 30 s). On reconnect the
+its VMs and their credentials in memory and reconnects with backoff (1 s up to 30 s). On reconnect the
 controller pushes the current configuration again and reconciles every agent of that node with what
 actually runs there; interrupted operations are resolved then.
 

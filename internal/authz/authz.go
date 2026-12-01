@@ -49,7 +49,7 @@ const (
 	AgentFilesWrite Action = "agent.files.write" // upload, mkdir, delete files
 	AgentLifecycle  Action = "agent.lifecycle"   // start, stop
 	AgentDelegateTo Action = "agent.delegate"    // the user's other agents may message this agent
-	AgentConfigure  Action = "agent.configure"   // settings, MCP servers, skills, schedules, webhooks, account logins
+	AgentConfigure  Action = "agent.configure"   // settings, schedules, webhooks, account logins
 	AgentSecrets    Action = "agent.secrets"     // attach and detach secrets
 	AgentShare      Action = "agent.share"       // share with and unshare from other users
 	AgentRebuild    Action = "agent.rebuild"     // reset the system (rebuild the sandbox)

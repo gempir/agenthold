@@ -75,8 +75,8 @@ func (q *Queries) CountLayerSHAInBuilds(ctx context.Context, layerSha256 string)
 }
 
 const createImage = `-- name: CreateImage :exec
-INSERT INTO images (id, name, description, apt_packages, setup_script, env_json, secret_ids, is_default, latest_rev, created_by, created_at, updated_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 0, $9, $10, $11)
+INSERT INTO images (id, name, description, apt_packages, setup_script, env_json, is_default, latest_rev, created_by, created_at, updated_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, 0, $8, $9, $10)
 `
 
 type CreateImageParams struct {
@@ -86,7 +86,6 @@ type CreateImageParams struct {
 	AptPackages string
 	SetupScript string
 	EnvJson     string
-	SecretIds   string
 	IsDefault   int64
 	CreatedBy   string
 	CreatedAt   int64
@@ -101,7 +100,6 @@ func (q *Queries) CreateImage(ctx context.Context, arg CreateImageParams) error 
 		arg.AptPackages,
 		arg.SetupScript,
 		arg.EnvJson,
-		arg.SecretIds,
 		arg.IsDefault,
 		arg.CreatedBy,
 		arg.CreatedAt,
@@ -173,7 +171,7 @@ func (q *Queries) FailImageBuild(ctx context.Context, arg FailImageBuildParams) 
 }
 
 const getDefaultImage = `-- name: GetDefaultImage :one
-SELECT id, name, description, apt_packages, setup_script, env_json, secret_ids, is_default, latest_rev, created_by, created_at, updated_at FROM images WHERE is_default = 1 LIMIT 1
+SELECT id, name, description, apt_packages, setup_script, env_json, is_default, latest_rev, created_by, created_at, updated_at FROM images WHERE is_default = 1 LIMIT 1
 `
 
 func (q *Queries) GetDefaultImage(ctx context.Context) (Image, error) {
@@ -186,7 +184,6 @@ func (q *Queries) GetDefaultImage(ctx context.Context) (Image, error) {
 		&i.AptPackages,
 		&i.SetupScript,
 		&i.EnvJson,
-		&i.SecretIds,
 		&i.IsDefault,
 		&i.LatestRev,
 		&i.CreatedBy,
@@ -197,7 +194,7 @@ func (q *Queries) GetDefaultImage(ctx context.Context) (Image, error) {
 }
 
 const getImage = `-- name: GetImage :one
-SELECT id, name, description, apt_packages, setup_script, env_json, secret_ids, is_default, latest_rev, created_by, created_at, updated_at FROM images WHERE id = $1
+SELECT id, name, description, apt_packages, setup_script, env_json, is_default, latest_rev, created_by, created_at, updated_at FROM images WHERE id = $1
 `
 
 func (q *Queries) GetImage(ctx context.Context, id string) (Image, error) {
@@ -210,7 +207,6 @@ func (q *Queries) GetImage(ctx context.Context, id string) (Image, error) {
 		&i.AptPackages,
 		&i.SetupScript,
 		&i.EnvJson,
-		&i.SecretIds,
 		&i.IsDefault,
 		&i.LatestRev,
 		&i.CreatedBy,
@@ -285,7 +281,7 @@ func (q *Queries) GetImageBuildByRevArch(ctx context.Context, arg GetImageBuildB
 }
 
 const getImageByName = `-- name: GetImageByName :one
-SELECT id, name, description, apt_packages, setup_script, env_json, secret_ids, is_default, latest_rev, created_by, created_at, updated_at FROM images WHERE name = $1
+SELECT id, name, description, apt_packages, setup_script, env_json, is_default, latest_rev, created_by, created_at, updated_at FROM images WHERE name = $1
 `
 
 func (q *Queries) GetImageByName(ctx context.Context, name string) (Image, error) {
@@ -298,7 +294,6 @@ func (q *Queries) GetImageByName(ctx context.Context, name string) (Image, error
 		&i.AptPackages,
 		&i.SetupScript,
 		&i.EnvJson,
-		&i.SecretIds,
 		&i.IsDefault,
 		&i.LatestRev,
 		&i.CreatedBy,
@@ -449,7 +444,7 @@ func (q *Queries) ListImageBuildsByRev(ctx context.Context, arg ListImageBuildsB
 }
 
 const listImages = `-- name: ListImages :many
-SELECT id, name, description, apt_packages, setup_script, env_json, secret_ids, is_default, latest_rev, created_by, created_at, updated_at FROM images ORDER BY is_default DESC, name ASC, id ASC
+SELECT id, name, description, apt_packages, setup_script, env_json, is_default, latest_rev, created_by, created_at, updated_at FROM images ORDER BY is_default DESC, name ASC, id ASC
 `
 
 func (q *Queries) ListImages(ctx context.Context) ([]Image, error) {
@@ -468,7 +463,6 @@ func (q *Queries) ListImages(ctx context.Context) ([]Image, error) {
 			&i.AptPackages,
 			&i.SetupScript,
 			&i.EnvJson,
-			&i.SecretIds,
 			&i.IsDefault,
 			&i.LatestRev,
 			&i.CreatedBy,
@@ -593,9 +587,9 @@ func (q *Queries) StartImageBuild(ctx context.Context, arg StartImageBuildParams
 const updateImage = `-- name: UpdateImage :exec
 UPDATE images
 SET name = $1, description = $2, apt_packages = $3,
-    setup_script = $4, env_json = $5, secret_ids = $6,
-    updated_at = $7
-WHERE id = $8
+    setup_script = $4, env_json = $5,
+    updated_at = $6
+WHERE id = $7
 `
 
 type UpdateImageParams struct {
@@ -604,7 +598,6 @@ type UpdateImageParams struct {
 	AptPackages string
 	SetupScript string
 	EnvJson     string
-	SecretIds   string
 	UpdatedAt   int64
 	ID          string
 }
@@ -616,7 +609,6 @@ func (q *Queries) UpdateImage(ctx context.Context, arg UpdateImageParams) error 
 		arg.AptPackages,
 		arg.SetupScript,
 		arg.EnvJson,
-		arg.SecretIds,
 		arg.UpdatedAt,
 		arg.ID,
 	)

@@ -314,6 +314,8 @@ type Querier interface {
 	SetSessionQueuedMessageSteer(ctx context.Context, arg SetSessionQueuedMessageSteerParams) (int64, error)
 	SetSessionStatus(ctx context.Context, arg SetSessionStatusParams) error
 	SetSessionTurnFailed(ctx context.Context, arg SetSessionTurnFailedParams) error
+	// When the session's agent wakes itself up again (NULL: not scheduled).
+	SetSessionWakeAt(ctx context.Context, arg SetSessionWakeAtParams) error
 	SetSlackThreadCursor(ctx context.Context, arg SetSlackThreadCursorParams) error
 	SetSlackThreadHeader(ctx context.Context, arg SetSlackThreadHeaderParams) error
 	SetUserGuides(ctx context.Context, arg SetUserGuidesParams) error

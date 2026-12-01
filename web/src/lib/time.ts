@@ -19,6 +19,18 @@ export function relTime(iso: string, now: number): string {
   });
 }
 
+/** Time until an ISO date, short: "in 4m", "in 2h", "in 3d" ("soon" under a minute). */
+export function untilTime(iso: string, now: number): string {
+  const t = new Date(iso).getTime();
+  if (!Number.isFinite(t)) return '';
+  const m = Math.floor((t - now) / 60_000);
+  if (m < 1) return 'soon';
+  if (m < 60) return `in ${m}m`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return `in ${h}h`;
+  return `in ${Math.floor(h / 24)}d`;
+}
+
 /** Elapsed seconds as "18s", "2m 05s", "1h 02m". */
 export function elapsed(ms: number): string {
   const s = Math.max(0, Math.floor(ms / 1000));

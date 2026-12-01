@@ -7,7 +7,7 @@ import {
   type CSSProperties,
   type KeyboardEvent,
   type ReactNode,
-} from "react";
+} from 'react';
 import {
   Check,
   ChevronDown,
@@ -17,20 +17,20 @@ import {
   Search,
   Star,
   TriangleAlert,
-} from "lucide-react";
-import { BrandIcon, HarnessIcon } from "@/components/HarnessIcon";
-import { Button } from "@/components/ui/button";
+} from 'lucide-react';
+import { BrandIcon, HarnessIcon } from '@/components/HarnessIcon';
+import { Button } from '@/components/ui/button';
 import {
   isFavorite,
   useFavoriteModels,
   type FavoriteModel,
-} from "@/lib/favorites";
+} from '@/lib/favorites';
 import {
   harnessBrand,
   harnessLabel,
   providerBrand,
   type Brand,
-} from "@/lib/harnesses";
+} from '@/lib/harnesses';
 import {
   choiceLabel,
   choiceParts,
@@ -48,8 +48,8 @@ import {
   type Choice,
   type ModelCatalog,
   type ModelOption,
-} from "@/lib/models";
-import { cn } from "@/lib/utils";
+} from '@/lib/models';
+import { cn } from '@/lib/utils';
 
 /** A harness a thread can use, with what is known of its models. */
 export interface HarnessChoice {
@@ -80,7 +80,7 @@ export interface HarnessSwitch {
   agentName: string;
   others: HarnessChoice[];
   /** 'thread' moves a running thread (with context handoff); 'draft' chooses for a thread not started yet. */
-  scope?: "thread" | "draft";
+  scope?: 'thread' | 'draft';
   /** Uses the harness (rejects with the reason it could not). */
   onSwitch: (harness: string, model: string) => Promise<unknown>;
   /** Installs a harness on the agent; absent when the user cannot. */
@@ -92,18 +92,18 @@ export interface HarnessSwitch {
 }
 
 type Entry =
-  | { kind: "default" }
-  | { kind: "model"; id: string }
+  | { kind: 'default' }
+  | { kind: 'model'; id: string }
   /** A typed model id (harnesses that take any). */
-  | { kind: "custom"; id: string }
+  | { kind: 'custom'; id: string }
   /** A model of another harness ('' for its default). */
-  | { kind: "other"; harness: string; id: string };
+  | { kind: 'other'; harness: string; id: string };
 
 const entryKey = (e: Entry) => {
   switch (e.kind) {
-    case "default":
-      return "default";
-    case "other":
+    case 'default':
+      return 'default';
+    case 'other':
       return `o:${e.harness}:${e.id}`;
     default:
       return `${e.kind}:${e.id}`;
@@ -112,10 +112,10 @@ const entryKey = (e: Entry) => {
 
 /** The model of an entry of the current harness. */
 const entryModel = (e: Entry) =>
-  e.kind === "model" || e.kind === "custom" ? e.id : "";
+  e.kind === 'model' || e.kind === 'custom' ? e.id : '';
 
 const isCurrentEntry = (e: Entry) =>
-  e.kind === "default" || e.kind === "model" || e.kind === "custom";
+  e.kind === 'default' || e.kind === 'model' || e.kind === 'custom';
 
 /** One line of the list. */
 interface Row {
@@ -139,7 +139,7 @@ interface Section {
 }
 
 /** What the rail shows: the starred models or one harness's. */
-type View = { kind: "favorites" } | { kind: "harness"; id: string };
+type View = { kind: 'favorites' } | { kind: 'harness'; id: string };
 
 const words = (q: string) => q.toLowerCase().split(/\s+/).filter(Boolean);
 
@@ -152,15 +152,15 @@ const modelIcon = (harness: string, m: { id: string; group?: string }) =>
  */
 function loginProblem(h: HarnessChoice): string | undefined {
   const l = h.catalog?.login;
-  if (!l || l.source !== "account") return undefined;
+  if (!l || l.source !== 'account') return undefined;
   const whose = l.mine
-    ? "your account has"
-    : `${l.user?.name ?? "the login owner"}'s account has`;
+    ? 'your account has'
+    : `${l.user?.name ?? 'the login owner'}'s account has`;
   if (!l.connected) {
     return l.reason ?? `No ${h.name} login: ${whose} none connected.`;
   }
-  if (l.status === "error") {
-    return `The ${h.name} login of ${l.mine ? "your account" : (l.user?.name ?? "the login owner")} needs to be connected again.`;
+  if (l.status === 'error') {
+    return `The ${h.name} login of ${l.mine ? 'your account' : (l.user?.name ?? 'the login owner')} needs to be connected again.`;
   }
   return undefined;
 }
@@ -187,8 +187,8 @@ export function ModelPicker({
   defaultChoice,
   disabled,
   allowCustom = true,
-  side = "top",
-  label = "Model",
+  side = 'top',
+  label = 'Model',
   harness,
   harnessSwitch,
   multiSelect = false,
@@ -206,7 +206,7 @@ export function ModelPicker({
   disabled?: boolean;
   /** Offer typed model ids (harnesses that take them); owners only. */
   allowCustom?: boolean;
-  side?: "top" | "bottom";
+  side?: 'top' | 'bottom';
   /** Accessible name of the trigger. */
   label?: string;
   /** The harness the catalog is of (its id is also in the catalog). */
@@ -229,8 +229,8 @@ export function ModelPicker({
     const onDown = (e: MouseEvent) => {
       if (!root.current?.contains(e.target as Node)) setOpen(false);
     };
-    document.addEventListener("mousedown", onDown);
-    return () => document.removeEventListener("mousedown", onDown);
+    document.addEventListener('mousedown', onDown);
+    return () => document.removeEventListener('mousedown', onDown);
   }, [open]);
 
   const close = () => {
@@ -239,8 +239,8 @@ export function ModelPicker({
   };
 
   const current = {
-    id: harness?.id ?? catalog?.harness ?? "",
-    name: harness?.name ?? harnessLabel(harness?.id ?? catalog?.harness ?? ""),
+    id: harness?.id ?? catalog?.harness ?? '',
+    name: harness?.name ?? harnessLabel(harness?.id ?? catalog?.harness ?? ''),
     iconUrl: harness?.iconUrl,
   };
   const displayValue =
@@ -250,10 +250,10 @@ export function ModelPicker({
   const [name, ...rest] = choiceParts(catalog, displayValue, defaultLabel);
   const isMulti = multiSelect && selectedModels.length > 1;
   const accessibleChoice = isMulti
-    ? `${selectedModels.length} models (${selectedModels.map((m) => m.label).join(", ")})`
+    ? `${selectedModels.length} models (${selectedModels.map((m) => m.label).join(', ')})`
     : choiceLabel(catalog, displayValue, defaultLabel);
   return (
-    <div ref={root} className={cn("relative min-w-0", className)}>
+    <div ref={root} className={cn('relative min-w-0', className)}>
       <button
         ref={trigger}
         type="button"
@@ -283,9 +283,9 @@ export function ModelPicker({
             {name}
             {rest.length > 0 && (
               <>
-                {" "}
+                {' '}
                 <span className="text-muted-foreground">
-                  {rest.join(" · ")}
+                  {rest.join(' · ')}
                 </span>
               </>
             )}
@@ -335,12 +335,12 @@ function PickerPanel({
 }: {
   catalog: ModelCatalog | undefined;
   value: Choice;
-  pickedOptions: Choice["options"];
+  pickedOptions: Choice['options'];
   onChange: (c: Choice) => void;
   onClose: () => void;
   defaultLabel: string;
   allowCustom: boolean;
-  side: "top" | "bottom";
+  side: 'top' | 'bottom';
   label: string;
   current: { id: string; name: string; iconUrl?: string };
   harnessSwitch?: HarnessSwitch;
@@ -352,7 +352,7 @@ function PickerPanel({
   const id = useId();
   const listId = `${id}-list`;
   const { favorites, toggle: toggleFavorite } = useFavoriteModels();
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState('');
   const [pending, setPending] = useState<{ harness: string; model: string }>();
   const [switchError, setSwitchError] = useState<string>();
   const [activeKey, setActiveKey] = useState<string>();
@@ -375,11 +375,11 @@ function PickerPanel({
   // Favorites first when there are any to pick from.
   const [view, setView] = useState<View>(() =>
     starred.length > 0
-      ? { kind: "favorites" }
-      : { kind: "harness", id: current.id },
+      ? { kind: 'favorites' }
+      : { kind: 'harness', id: current.id },
   );
   const viewed =
-    view.kind === "harness" ? (harnessOf(view.id) ?? rail[0]) : undefined;
+    view.kind === 'harness' ? (harnessOf(view.id) ?? rail[0]) : undefined;
 
   const q = query.trim();
   const w = words(q);
@@ -400,15 +400,15 @@ function PickerPanel({
   /** The rows of the current harness: all of them, or those matching. */
   const currentRows = (): Row[] => {
     const nameMatch = !!q && matches(current.name);
-    const groups = groupModels(catalog, nameMatch ? "" : query, selected);
+    const groups = groupModels(catalog, nameMatch ? '' : query, selected);
     const rows: Row[] = [];
     for (const g of groups) {
       for (const m of g.models) {
         rows.push({
-          entry: { kind: "model", id: m.id },
+          entry: { kind: 'model', id: m.id },
           title: m.name,
           description: m.description,
-          tag: isCustom(catalog, m.id) ? "custom" : undefined,
+          tag: isCustom(catalog, m.id) ? 'custom' : undefined,
           icon: modelIcon(current.id, m),
           star: m.id ? starOf(current.id, m) : undefined,
         });
@@ -419,12 +419,12 @@ function PickerPanel({
       !!catalog?.customModels &&
       !!q &&
       !/\s/.test(q) &&
-      !rows.some((r) => r.entry.kind === "model" && r.entry.id === q);
+      !rows.some((r) => r.entry.kind === 'model' && r.entry.id === q);
     if (custom) {
       rows.push({
-        entry: { kind: "custom", id: q },
+        entry: { kind: 'custom', id: q },
         title: `Use “${q}”`,
-        description: "A model id the harness does not list",
+        description: 'A model id the harness does not list',
         icon: harnessBrand(current.id),
       });
     }
@@ -437,10 +437,10 @@ function PickerPanel({
     if (h.installed === false) return [];
     const nameMatch = !!q && matches(h.name);
     const rows: Row[] = [];
-    for (const g of groupModels(h.catalog, nameMatch ? "" : query, "")) {
+    for (const g of groupModels(h.catalog, nameMatch ? '' : query, '')) {
       for (const m of g.models) {
         rows.push({
-          entry: { kind: "other", harness: h.id, id: m.id },
+          entry: { kind: 'other', harness: h.id, id: m.id },
           title: m.name,
           description: m.description,
           icon: modelIcon(h.id, m),
@@ -460,8 +460,8 @@ function PickerPanel({
       return {
         entry:
           h.id === current.id
-            ? { kind: "model", id: f.model }
-            : { kind: "other", harness: h.id, id: f.model },
+            ? { kind: 'model', id: f.model }
+            : { kind: 'other', harness: h.id, id: f.model },
         title: m.name,
         description: m.description,
         detail: h.name,
@@ -474,11 +474,11 @@ function PickerPanel({
   const groupedSections = (h: HarnessChoice): Section[] => {
     const isCurrent = h.id === current.id;
     const rows = isCurrent ? currentRows() : otherRows(h);
-    const groups = groupModels(h.catalog, "", isCurrent ? selected : "");
+    const groups = groupModels(h.catalog, '', isCurrent ? selected : '');
     const named = groups.filter((g) => g.name);
     if (named.length < 2) return [{ key: `h:${h.id}`, rows }];
     const groupOf = (r: Row) => {
-      const model = r.entry.kind === "default" ? "" : r.entry.id;
+      const model = r.entry.kind === 'default' ? '' : r.entry.id;
       return groups.find((g) => g.models.some((m) => m.id === model))?.name;
     };
     const sections: Section[] = [];
@@ -486,7 +486,7 @@ function PickerPanel({
       const g = groupOf(r);
       const last = sections[sections.length - 1];
       if (last && last.label === g) last.rows.push(r);
-      else sections.push({ key: `g:${h.id}:${g ?? ""}`, label: g, rows: [r] });
+      else sections.push({ key: `g:${h.id}:${g ?? ''}`, label: g, rows: [r] });
     }
     return sections;
   };
@@ -502,8 +502,8 @@ function PickerPanel({
         rows: h.id === current.id ? currentRows() : otherRows(h),
       }))
       .filter((s) => s.rows.length > 0);
-  } else if (view.kind === "favorites") {
-    sections = [{ key: "favorites", rows: favoriteRows() }];
+  } else if (view.kind === 'favorites') {
+    sections = [{ key: 'favorites', rows: favoriteRows() }];
   } else {
     sections = groupedSections(viewed!);
   }
@@ -527,7 +527,7 @@ function PickerPanel({
   const moveTo = (i: number) => setActiveKey(entryKey(rows[i].entry));
 
   const targetOfEntry = (e: Entry): DraftModelTarget => {
-    if (e.kind === "other") {
+    if (e.kind === 'other') {
       const h = harnessOf(e.harness);
       const lbl =
         modelName(h?.catalog, e.id) || `${h?.name ?? e.harness} default`;
@@ -583,12 +583,12 @@ function PickerPanel({
   };
   const activate = (e: Entry, shiftKey = false) => {
     const installed =
-      e.kind !== "other" || harnessOf(e.harness)?.installed !== false;
+      e.kind !== 'other' || harnessOf(e.harness)?.installed !== false;
     if (multiSelect && shiftKey && onSelectedModelsChange && installed) {
       toggleMulti(e);
       return;
     }
-    if (e.kind !== "other") {
+    if (e.kind !== 'other') {
       pick(entryModel(e));
     } else if (installed && harnessSwitch && !harnessSwitch.busy) {
       setSwitchError(undefined);
@@ -596,7 +596,7 @@ function PickerPanel({
         () => finishSwitch(e.harness),
         (err) =>
           setSwitchError(
-            err instanceof Error ? err.message : "Could not use the harness",
+            err instanceof Error ? err.message : 'Could not use the harness',
           ),
       );
     } else {
@@ -604,19 +604,19 @@ function PickerPanel({
     }
   };
   const setOption = (o: ModelOption, v: string) => {
-    if (v !== "") {
+    if (v !== '') {
       onChange({ model: selected, options: { ...value.options, [o.id]: v } });
     }
   };
   const chooseView = (v: View) => {
     setView(v);
-    setQuery("");
+    setQuery('');
     setActiveKey(undefined);
   };
 
   const finishSwitch = (harness: string) => {
     setPending(undefined);
-    chooseView({ kind: "harness", id: harness });
+    chooseView({ kind: 'harness', id: harness });
     input.current?.focus();
   };
 
@@ -624,34 +624,34 @@ function PickerPanel({
   useEffect(() => {
     document
       .getElementById(optionId(index))
-      ?.scrollIntoView?.({ block: "nearest" });
+      ?.scrollIntoView?.({ block: 'nearest' });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [index, view]);
 
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     const n = rows.length;
     switch (e.key) {
-      case "ArrowDown":
+      case 'ArrowDown':
         e.preventDefault();
         if (n) moveTo((index + 1) % n);
         break;
-      case "ArrowUp":
+      case 'ArrowUp':
         e.preventDefault();
         if (n) moveTo((index - 1 + n) % n);
         break;
-      case "Home":
+      case 'Home':
         if (!q && n) {
           e.preventDefault();
           moveTo(0);
         }
         break;
-      case "End":
+      case 'End':
         if (!q && n) {
           e.preventDefault();
           moveTo(n - 1);
         }
         break;
-      case "Enter":
+      case 'Enter':
         e.preventDefault();
         if (activeRow) activate(activeRow.entry, e.shiftKey);
         break;
@@ -667,7 +667,7 @@ function PickerPanel({
       !!selectedModels &&
       selectedModels.length > 1 &&
       selectedModels.some((x) =>
-        r.entry.kind === "other"
+        r.entry.kind === 'other'
           ? x.harness === r.entry.harness && x.model === r.entry.id
           : x.harness === current.id && x.model === model,
       );
@@ -676,7 +676,7 @@ function PickerPanel({
       model !== undefined &&
       model === selected;
     const chosenForSwitch =
-      r.entry.kind === "other" &&
+      r.entry.kind === 'other' &&
       pending?.harness === r.entry.harness &&
       pending.model === r.entry.id;
     const starredRow =
@@ -692,13 +692,13 @@ function PickerPanel({
         data-current={isCurrent || isMultiSelected || undefined}
         data-multi-selected={isMultiSelected || undefined}
         data-pending={chosenForSwitch || undefined}
-        title={r.entry.kind === "default" ? undefined : r.entry.id || undefined}
+        title={r.entry.kind === 'default' ? undefined : r.entry.id || undefined}
         onMouseMove={() => i !== index && setActiveKey(key)}
         onMouseDown={(ev) => ev.preventDefault()}
         onClick={(ev) => activate(r.entry, ev.shiftKey)}
         className={cn(
-          "group flex h-7 cursor-pointer items-center gap-2 rounded-md px-2 text-sm",
-          i === index && "bg-accent",
+          'group flex h-7 cursor-pointer items-center gap-2 rounded-md px-2 text-sm',
+          i === index && 'bg-accent',
         )}
       >
         <BrandIcon brand={r.icon} />
@@ -706,8 +706,8 @@ function PickerPanel({
         {(isCurrent || isMultiSelected || chosenForSwitch) && (
           <Check
             className={cn(
-              "size-4 shrink-0",
-              (chosenForSwitch || isMultiSelected) && "text-info",
+              'size-4 shrink-0',
+              (chosenForSwitch || isMultiSelected) && 'text-info',
             )}
             aria-hidden
           />
@@ -728,8 +728,8 @@ function PickerPanel({
             text={r.description}
             label={r.title}
             className={cn(
-              "opacity-0 group-hover:opacity-100 pointer-coarse:opacity-100",
-              i === index && "opacity-100",
+              'opacity-0 group-hover:opacity-100 pointer-coarse:opacity-100',
+              i === index && 'opacity-100',
             )}
           />
         )}
@@ -749,18 +749,18 @@ function PickerPanel({
               ev.stopPropagation();
               toggleFavorite(r.star!);
               // The row leaves the favorites: keep the keyboard in the picker.
-              if (starredRow && view.kind === "favorites" && !q) {
+              if (starredRow && view.kind === 'favorites' && !q) {
                 input.current?.focus();
               }
             }}
             className={cn(
-              "-mr-1 shrink-0 rounded-md p-0.5 text-muted-foreground opacity-0 group-hover:opacity-100 hover:text-foreground focus-visible:opacity-100 focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none pointer-coarse:opacity-100",
-              i === index && "opacity-100",
-              starredRow && "text-warning opacity-100 hover:text-warning",
+              '-mr-1 shrink-0 rounded-md p-0.5 text-muted-foreground opacity-0 group-hover:opacity-100 hover:text-foreground focus-visible:opacity-100 focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none pointer-coarse:opacity-100',
+              i === index && 'opacity-100',
+              starredRow && 'text-warning opacity-100 hover:text-warning',
             )}
           >
             <Star
-              className={cn("size-3.5", starredRow && "fill-current")}
+              className={cn('size-3.5', starredRow && 'fill-current')}
               aria-hidden
             />
           </button>
@@ -769,7 +769,7 @@ function PickerPanel({
     );
   };
 
-  const isThreadScope = harnessSwitch?.scope === "thread";
+  const isThreadScope = harnessSwitch?.scope === 'thread';
   // What the list says before the rows of another harness.
   const needsInstall = viewed?.installed === false && !!harnessSwitch;
   const intro = !q &&
@@ -810,7 +810,7 @@ function PickerPanel({
     if (!p || !b || !host) return;
     const r = host.getBoundingClientRect();
     const room =
-      side === "top" ? r.top - 64 : window.innerHeight - r.bottom - 16;
+      side === 'top' ? r.top - 64 : window.innerHeight - r.bottom - 16;
     const chrome = p.offsetHeight - b.offsetHeight;
     const height = Math.min(236, Math.max(160, room - chrome - 8));
     const vw = document.documentElement.clientWidth || window.innerWidth;
@@ -824,24 +824,24 @@ function PickerPanel({
   }, [side, pending, selected]);
 
   const shown = modelOptionsFor(catalog, selected);
-  const toggles = shown?.options.filter((o) => o.kind === "toggle") ?? [];
+  const toggles = shown?.options.filter((o) => o.kind === 'toggle') ?? [];
   const pendingTarget = pending && harnessOf(pending.harness);
   const tabs: { view: View; key: string }[] = [
-    { view: { kind: "favorites" }, key: "favorites" },
+    { view: { kind: 'favorites' }, key: 'favorites' },
     ...rail.map((h) => ({
-      view: { kind: "harness", id: h.id } as View,
+      view: { kind: 'harness', id: h.id } as View,
       key: `h:${h.id}`,
     })),
   ];
   const viewKey =
-    view.kind === "favorites" ? "favorites" : `h:${viewed?.id ?? ""}`;
+    view.kind === 'favorites' ? 'favorites' : `h:${viewed?.id ?? ''}`;
   const onRailKey = (e: KeyboardEvent<HTMLDivElement>) => {
     const i = tabs.findIndex((t) => t.key === viewKey);
     let next: number;
-    if (e.key === "ArrowDown") next = (i + 1) % tabs.length;
-    else if (e.key === "ArrowUp") next = (i - 1 + tabs.length) % tabs.length;
-    else if (e.key === "Home") next = 0;
-    else if (e.key === "End") next = tabs.length - 1;
+    if (e.key === 'ArrowDown') next = (i + 1) % tabs.length;
+    else if (e.key === 'ArrowUp') next = (i - 1 + tabs.length) % tabs.length;
+    else if (e.key === 'Home') next = 0;
+    else if (e.key === 'End') next = tabs.length - 1;
     else return;
     e.preventDefault();
     chooseView(tabs[next].view);
@@ -856,7 +856,7 @@ function PickerPanel({
       role="dialog"
       aria-label={`Choose ${label.toLowerCase()}`}
       onKeyDown={(e) => {
-        if (e.key !== "Escape") return;
+        if (e.key !== 'Escape') return;
         e.preventDefault();
         e.stopPropagation();
         // The question about switching goes first.
@@ -866,12 +866,12 @@ function PickerPanel({
       style={
         {
           left: box.shift,
-          "--picker-body": `${box.height}px`,
+          '--picker-body': `${box.height}px`,
         } as CSSProperties
       }
       className={cn(
-        "absolute z-40 flex w-[min(32rem,calc(100vw-2rem))] flex-col overflow-hidden material rounded-xl border border-border text-sm text-popover-foreground",
-        side === "top" ? "bottom-full mb-2" : "top-full mt-1",
+        'absolute z-40 flex w-[min(32rem,calc(100vw-2rem))] flex-col overflow-hidden material rounded-xl border border-border text-sm text-popover-foreground',
+        side === 'top' ? 'bottom-full mb-2' : 'top-full mt-1',
       )}
     >
       <div className="flex min-h-0 flex-col sm:flex-row">
@@ -890,14 +890,14 @@ function PickerPanel({
             <RailTab
               tabKey="favorites"
               label="Favorites"
-              selected={viewKey === "favorites"}
+              selected={viewKey === 'favorites'}
               controls={listId}
-              onSelect={() => chooseView({ kind: "favorites" })}
+              onSelect={() => chooseView({ kind: 'favorites' })}
             >
               <Star
                 className={cn(
-                  "size-4",
-                  starred.length > 0 && "fill-current text-warning",
+                  'size-4',
+                  starred.length > 0 && 'fill-current text-warning',
                 )}
                 aria-hidden
               />
@@ -907,11 +907,11 @@ function PickerPanel({
               <RailTab
                 key={h.id}
                 tabKey={`h:${h.id}`}
-                label={h.name || "Models"}
+                label={h.name || 'Models'}
                 warning={h.id === current.id ? undefined : loginProblem(h)}
                 selected={viewKey === `h:${h.id}`}
                 controls={listId}
-                onSelect={() => chooseView({ kind: "harness", id: h.id })}
+                onSelect={() => chooseView({ kind: 'harness', id: h.id })}
               >
                 <HarnessIcon harness={h.id} iconUrl={h.iconUrl} />
               </RailTab>
@@ -940,8 +940,8 @@ function PickerPanel({
                 onKeyDown={onKeyDown}
                 placeholder={
                   allowCustom && catalog?.customModels
-                    ? "Search or type provider/model…"
-                    : "Search models…"
+                    ? 'Search or type provider/model…'
+                    : 'Search models…'
                 }
                 className="h-8 w-full bg-transparent text-sm placeholder:text-muted-foreground focus:outline-none"
               />
@@ -955,7 +955,7 @@ function PickerPanel({
               {intro}
               {sections.map((s) => (
                 <li key={s.key} role="presentation">
-                  <ul role="group" aria-label={s.label ?? "Models"}>
+                  <ul role="group" aria-label={s.label ?? 'Models'}>
                     {s.label && (
                       <li
                         role="presentation"
@@ -971,11 +971,11 @@ function PickerPanel({
                         {s.label}
                         {q && s.harness !== current.id && harnessSwitch && (
                           <span className="tracking-normal normal-case">
-                            {harnessOf(s.harness ?? "")?.installed === false
-                              ? "· needs install"
+                            {harnessOf(s.harness ?? '')?.installed === false
+                              ? '· needs install'
                               : isThreadScope
-                                ? "· moves this thread"
-                                : "· for the new thread"}
+                                ? '· moves this thread'
+                                : '· for the new thread'}
                           </span>
                         )}
                       </li>
@@ -992,10 +992,10 @@ function PickerPanel({
                   {needsInstall && !q
                     ? `${viewed?.name} is not installed.`
                     : q
-                      ? "No model matches."
-                      : view.kind === "favorites"
-                        ? "No favorites yet: star a model to keep it here."
-                        : "No models."}
+                      ? 'No model matches.'
+                      : view.kind === 'favorites'
+                        ? 'No favorites yet: star a model to keep it here.'
+                        : 'No models.'}
                 </li>
               )}
             </ul>
@@ -1016,7 +1016,7 @@ function PickerPanel({
           ) : (
             <Reasoning
               model={selected}
-              modelLabel={selected ? modelName(catalog, selected) : ""}
+              modelLabel={selected ? modelName(catalog, selected) : ''}
               shown={shown}
               value={value}
               onSet={setOption}
@@ -1033,7 +1033,7 @@ function PickerPanel({
                 return (
                   <Segmented
                     key={o.id}
-                    label={off === "Standard" ? "Speed" : o.name}
+                    label={off === 'Standard' ? 'Speed' : o.name}
                     ariaLabel={o.name}
                     hint={o.description}
                     values={[
@@ -1106,15 +1106,15 @@ function RailTab({
       onMouseDown={(e) => e.preventDefault()}
       onClick={onSelect}
       className={cn(
-        "group relative flex h-8 w-full shrink-0 items-center justify-center text-muted-foreground hover:text-foreground focus-visible:outline-none",
+        'group relative flex h-8 w-full shrink-0 items-center justify-center text-muted-foreground hover:text-foreground focus-visible:outline-none',
         selected &&
-          "text-foreground after:absolute after:inset-y-2 after:right-0 after:w-0.5 after:rounded-l-full after:bg-primary",
+          'text-foreground after:absolute after:inset-y-2 after:right-0 after:w-0.5 after:rounded-l-full after:bg-primary',
       )}
     >
       <span
         className={cn(
-          "relative flex size-7 items-center justify-center rounded-md group-hover:bg-accent group-focus-visible:ring-1 group-focus-visible:ring-ring",
-          selected && "bg-accent",
+          'relative flex size-7 items-center justify-center rounded-md group-hover:bg-accent group-focus-visible:ring-1 group-focus-visible:ring-ring',
+          selected && 'bg-accent',
         )}
       >
         {children}
@@ -1147,7 +1147,7 @@ function InstallPanel({
       await sw.onInstall?.(target.id);
     } catch (e) {
       setError(
-        e instanceof Error ? e.message : "Could not install the harness",
+        e instanceof Error ? e.message : 'Could not install the harness',
       );
     }
     setBusy(false);
@@ -1211,7 +1211,7 @@ function SwitchConfirm({
     ? modelName(target.catalog, model)
     : `${target.name}'s default model`;
   const problem = loginProblem(target);
-  const what = sw.scope === "thread" ? "this thread" : "the new thread";
+  const what = sw.scope === 'thread' ? 'this thread' : 'the new thread';
   const go = async () => {
     setBusy(true);
     setError(undefined);
@@ -1220,7 +1220,7 @@ function SwitchConfirm({
       await sw.onSwitch(target.id, model);
       onDone();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not use the harness");
+      setError(e instanceof Error ? e.message : 'Could not use the harness');
       setBusy(false);
     }
   };
@@ -1244,9 +1244,9 @@ function SwitchConfirm({
       <p className="text-xs text-muted-foreground">
         {needsInstall
           ? `${sw.agentName}'s other threads keep their harness. `
-          : ""}
+          : ''}
         Model: {modelLabel}.
-        {sw.scope === "thread" &&
+        {sw.scope === 'thread' &&
           ` ${target.name} starts on the next message, carrying your conversation forward via automatic context handoff.`}
       </p>
       {cannotInstall && (
@@ -1280,7 +1280,7 @@ function SwitchConfirm({
           onClick={go}
         >
           {busy && <Loader2 className="animate-spin" aria-hidden />}
-          {needsInstall ? "Install and use" : `Use ${target.name}`}
+          {needsInstall ? 'Install and use' : `Use ${target.name}`}
         </Button>
         <Button size="sm" variant="ghost" disabled={busy} onClick={onCancel}>
           Cancel
@@ -1304,8 +1304,8 @@ function Reasoning({
   value: Choice;
   onSet: (o: ModelOption, v: string) => void;
 }) {
-  const efforts = shown?.options.filter((o) => o.kind === "effort") ?? [];
-  const toggles = shown?.options.filter((o) => o.kind === "toggle") ?? [];
+  const efforts = shown?.options.filter((o) => o.kind === 'effort') ?? [];
+  const toggles = shown?.options.filter((o) => o.kind === 'toggle') ?? [];
   const hint = (text: string) => (
     <p className="px-1.5 text-xs text-muted-foreground">{text}</p>
   );
@@ -1319,17 +1319,17 @@ function Reasoning({
       </div>
       {!model
         ? hint(
-            "Uses the default model and its settings. Pick a model to set its reasoning.",
+            'Uses the default model and its settings. Pick a model to set its reasoning.',
           )
         : !shown
           ? hint(
-              "The reasoning options of this model show here once the agent has run.",
+              'The reasoning options of this model show here once the agent has run.',
             )
           : efforts.length === 0
             ? hint(
                 toggles.length > 0
-                  ? "This model has no effort levels."
-                  : "This model has no reasoning options.",
+                  ? 'This model has no effort levels.'
+                  : 'This model has no reasoning options.',
               )
             : efforts.map((o) => {
                 const current = [value.options[o.id], o.defaultValue].find(
@@ -1342,19 +1342,19 @@ function Reasoning({
                 }));
                 if (current === undefined) {
                   values.unshift({
-                    value: "",
-                    name: "Default",
-                    description: "Uses the harness setting.",
+                    value: '',
+                    name: 'Default',
+                    description: 'Uses the harness setting.',
                   });
                 }
                 return (
                   <Levels
                     key={o.id}
                     label={efforts.length > 1 ? o.name : undefined}
-                    ariaLabel={efforts.length > 1 ? o.name : "Effort"}
+                    ariaLabel={efforts.length > 1 ? o.name : 'Effort'}
                     hint={o.description}
                     values={values}
-                    selected={current ?? ""}
+                    selected={current ?? ''}
                     onSelect={(v) => onSet(o, v)}
                   />
                 );
@@ -1362,7 +1362,7 @@ function Reasoning({
       {shown?.provisional &&
         efforts.length > 0 &&
         hint(
-          "Levels as the harness reports them for its other models; it confirms them once the agent has used this model.",
+          'Levels as the harness reports them for its other models; it confirms them once the agent has used this model.',
         )}
     </div>
   );
@@ -1381,14 +1381,14 @@ interface Value {
 function radioKeys(values: Value[], onSelect: (v: string) => void) {
   return (e: KeyboardEvent<HTMLDivElement>) => {
     const radios = [
-      ...e.currentTarget.querySelectorAll<HTMLButtonElement>("[role=radio]"),
+      ...e.currentTarget.querySelectorAll<HTMLButtonElement>('[role=radio]'),
     ];
     const i = radios.indexOf(e.target as HTMLButtonElement);
     if (i < 0) return;
     let next: number;
-    if (e.key === "ArrowDown" || e.key === "ArrowRight")
+    if (e.key === 'ArrowDown' || e.key === 'ArrowRight')
       next = (i + 1) % radios.length;
-    else if (e.key === "ArrowUp" || e.key === "ArrowLeft")
+    else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft')
       next = (i - 1 + radios.length) % radios.length;
     else return;
     e.preventDefault();
@@ -1440,15 +1440,15 @@ function Levels({
               title={v.description}
               onClick={() => onSelect(v.value)}
               className={cn(
-                "flex h-7 items-center gap-2 rounded-md border px-2 text-sm hover:bg-accent focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none sm:w-full sm:justify-between sm:border-transparent",
-                on && "border-foreground/30 bg-accent font-medium",
+                'flex h-7 items-center gap-2 rounded-md border px-2 text-sm hover:bg-accent focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none sm:w-full sm:justify-between sm:border-transparent',
+                on && 'border-foreground/30 bg-accent font-medium',
               )}
             >
               <span className="truncate">{v.name}</span>
               <Check
                 className={cn(
-                  "size-3.5 shrink-0",
-                  !on && "hidden sm:invisible sm:block",
+                  'size-3.5 shrink-0',
+                  !on && 'hidden sm:invisible sm:block',
                 )}
                 aria-hidden
               />
@@ -1498,8 +1498,8 @@ function Segmented({
             title={v.description}
             onClick={() => onSelect(v.value)}
             className={cn(
-              "h-6 rounded-sm px-2 text-xs text-muted-foreground hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none",
-              i === cur && "bg-accent font-medium text-foreground",
+              'h-6 rounded-sm px-2 text-xs text-muted-foreground hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none',
+              i === cur && 'bg-accent font-medium text-foreground',
             )}
           >
             {v.name}
@@ -1556,7 +1556,7 @@ function InfoTip({
           else show();
         }}
         className={cn(
-          "shrink-0 rounded-full p-0.5 text-muted-foreground hover:text-foreground",
+          'shrink-0 rounded-full p-0.5 text-muted-foreground hover:text-foreground',
           className,
         )}
       >
@@ -1567,7 +1567,7 @@ function InfoTip({
           id={tipId}
           role="tooltip"
           style={{
-            position: "fixed",
+            position: 'fixed',
             left: pos.left,
             top: pos.top,
             width: TIP_WIDTH,

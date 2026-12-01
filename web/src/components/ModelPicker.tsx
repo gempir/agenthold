@@ -697,7 +697,7 @@ function PickerPanel({
         onMouseDown={(ev) => ev.preventDefault()}
         onClick={(ev) => activate(r.entry, ev.shiftKey)}
         className={cn(
-          'group flex h-8 cursor-pointer items-center gap-2 rounded-md px-2 text-sm',
+          'group flex h-7 cursor-pointer items-center gap-2 rounded-md px-2 text-sm',
           i === index && 'bg-accent',
         )}
       >
@@ -723,7 +723,16 @@ function PickerPanel({
             {r.tag}
           </span>
         )}
-        {r.description && <InfoTip text={r.description} label={r.title} />}
+        {r.description && (
+          <InfoTip
+            text={r.description}
+            label={r.title}
+            className={cn(
+              'opacity-0 group-hover:opacity-100 pointer-coarse:opacity-100',
+              i === index && 'opacity-100',
+            )}
+          />
+        )}
         {r.star && (
           <button
             type="button"
@@ -745,13 +754,13 @@ function PickerPanel({
               }
             }}
             className={cn(
-              '-mr-1 shrink-0 rounded-md p-1 text-muted-foreground opacity-0 group-hover:opacity-100 hover:text-foreground focus-visible:opacity-100 focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none pointer-coarse:opacity-100',
+              '-mr-1 shrink-0 rounded-md p-0.5 text-muted-foreground opacity-0 group-hover:opacity-100 hover:text-foreground focus-visible:opacity-100 focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none pointer-coarse:opacity-100',
               i === index && 'opacity-100',
               starredRow && 'text-warning opacity-100 hover:text-warning',
             )}
           >
             <Star
-              className={cn('size-4', starredRow && 'fill-current')}
+              className={cn('size-3.5', starredRow && 'fill-current')}
               aria-hidden
             />
           </button>
@@ -793,7 +802,7 @@ function PickerPanel({
 
   // The list takes the room the page has above (or below) the trigger, and
   // the popover moves left when it would reach past the right edge.
-  const [box, setBox] = useState({ height: 260, shift: 0 });
+  const [box, setBox] = useState({ height: 236, shift: 0 });
   useLayoutEffect(() => {
     const p = panel.current;
     const b = body.current;
@@ -803,7 +812,7 @@ function PickerPanel({
     const room =
       side === 'top' ? r.top - 64 : window.innerHeight - r.bottom - 16;
     const chrome = p.offsetHeight - b.offsetHeight;
-    const height = Math.min(260, Math.max(160, room - chrome - 8));
+    const height = Math.min(236, Math.max(160, room - chrome - 8));
     const vw = document.documentElement.clientWidth || window.innerWidth;
     const shift = Math.max(
       Math.min(0, vw - 16 - (r.left + p.offsetWidth)),
@@ -861,7 +870,7 @@ function PickerPanel({
         } as CSSProperties
       }
       className={cn(
-        'absolute z-40 flex w-[min(36rem,calc(100vw-2rem))] flex-col overflow-hidden material rounded-xl border border-border text-sm text-popover-foreground ',
+        'absolute z-40 flex w-[min(32rem,calc(100vw-2rem))] flex-col overflow-hidden material rounded-xl border border-border text-sm text-popover-foreground',
         side === 'top' ? 'bottom-full mb-2' : 'top-full mt-1',
       )}
     >
@@ -876,7 +885,7 @@ function PickerPanel({
             aria-label="Model lists"
             aria-orientation="vertical"
             onKeyDown={onRailKey}
-            className="flex w-10 shrink-0 flex-col overflow-y-auto border-r py-1"
+            className="flex w-9 shrink-0 flex-col overflow-y-auto border-r py-0.5"
           >
             <RailTab
               tabKey="favorites"
@@ -909,9 +918,9 @@ function PickerPanel({
             ))}
           </div>
           <div className="flex min-w-0 flex-1 flex-col">
-            <div className="relative flex shrink-0 items-center gap-2 border-b px-3 after:absolute after:inset-x-0 after:-bottom-px after:h-px after:origin-left after:scale-x-0 after:bg-primary after:transition-transform focus-within:after:scale-x-100 motion-reduce:after:transition-none">
+            <div className="relative flex shrink-0 items-center gap-2 border-b px-2.5 after:absolute after:inset-x-0 after:-bottom-px after:h-px after:origin-left after:scale-x-0 after:bg-primary after:transition-transform focus-within:after:scale-x-100 motion-reduce:after:transition-none">
               <Search
-                className="size-4 shrink-0 text-muted-foreground"
+                className="size-3.5 shrink-0 text-muted-foreground"
                 aria-hidden
               />
               <input
@@ -934,14 +943,14 @@ function PickerPanel({
                     ? 'Search or type provider/model…'
                     : 'Search models…'
                 }
-                className="h-9 w-full bg-transparent text-sm placeholder:text-muted-foreground focus:outline-none"
+                className="h-8 w-full bg-transparent text-sm placeholder:text-muted-foreground focus:outline-none"
               />
             </div>
             <ul
               id={listId}
               role="listbox"
               aria-label="Models"
-              className="min-h-0 flex-1 overflow-y-auto p-1"
+              className="min-h-0 flex-1 overflow-y-auto p-0.5"
             >
               {intro}
               {sections.map((s) => (
@@ -992,7 +1001,7 @@ function PickerPanel({
             </ul>
           </div>
         </div>
-        <aside className="border-t sm:max-h-[var(--picker-body)] sm:w-44 sm:shrink-0 sm:overflow-y-auto sm:border-t-0 sm:border-l">
+        <aside className="border-t sm:max-h-[var(--picker-body)] sm:w-40 sm:shrink-0 sm:overflow-y-auto sm:border-t-0 sm:border-l">
           {needsInstall && !q && viewed && harnessSwitch ? (
             <InstallPanel key={viewed.id} sw={harnessSwitch} target={viewed} />
           ) : pending && harnessSwitch ? (
@@ -1016,7 +1025,7 @@ function PickerPanel({
         </aside>
       </div>
       {(toggles.length > 0 || multiSelect || footerEnd) && (
-        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t px-3 py-2">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 border-t px-2.5 py-1">
           {toggles.length > 0 && (
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
               {toggles.map((o) => {
@@ -1097,14 +1106,14 @@ function RailTab({
       onMouseDown={(e) => e.preventDefault()}
       onClick={onSelect}
       className={cn(
-        'group relative flex h-9 w-full shrink-0 items-center justify-center text-muted-foreground hover:text-foreground focus-visible:outline-none',
+        'group relative flex h-8 w-full shrink-0 items-center justify-center text-muted-foreground hover:text-foreground focus-visible:outline-none',
         selected &&
           'text-foreground after:absolute after:inset-y-2 after:right-0 after:w-0.5 after:rounded-l-full after:bg-primary',
       )}
     >
       <span
         className={cn(
-          'relative flex size-8 items-center justify-center rounded-md group-hover:bg-accent group-focus-visible:ring-1 group-focus-visible:ring-ring',
+          'relative flex size-7 items-center justify-center rounded-md group-hover:bg-accent group-focus-visible:ring-1 group-focus-visible:ring-ring',
           selected && 'bg-accent',
         )}
       >
@@ -1298,11 +1307,11 @@ function Reasoning({
   const efforts = shown?.options.filter((o) => o.kind === 'effort') ?? [];
   const toggles = shown?.options.filter((o) => o.kind === 'toggle') ?? [];
   const hint = (text: string) => (
-    <p className="text-xs text-muted-foreground">{text}</p>
+    <p className="px-1.5 text-xs text-muted-foreground">{text}</p>
   );
   return (
-    <div className="grid gap-2 p-3">
-      <div className="flex items-baseline justify-between gap-2">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-1 p-1.5">
+      <div className="flex items-baseline justify-between gap-2 px-1.5 pt-0.5">
         <p className="text-2xs font-medium text-subtle-foreground">Reasoning</p>
         <span className="min-w-0 truncate text-xs text-muted-foreground">
           {modelLabel}
@@ -1431,14 +1440,14 @@ function Levels({
               title={v.description}
               onClick={() => onSelect(v.value)}
               className={cn(
-                'flex h-9 items-center gap-2 rounded-lg border px-2.5 text-sm hover:bg-accent focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none sm:w-full sm:justify-between sm:border-transparent',
+                'flex h-7 items-center gap-2 rounded-md border px-2 text-sm hover:bg-accent focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none sm:w-full sm:justify-between sm:border-transparent',
                 on && 'border-foreground/30 bg-accent font-medium',
               )}
             >
               <span className="truncate">{v.name}</span>
               <Check
                 className={cn(
-                  'size-4 shrink-0',
+                  'size-3.5 shrink-0',
                   !on && 'hidden sm:invisible sm:block',
                 )}
                 aria-hidden
@@ -1477,7 +1486,7 @@ function Segmented({
         role="radiogroup"
         aria-label={ariaLabel ?? label}
         onKeyDown={radioKeys(values, onSelect)}
-        className="flex rounded-lg border p-0.5"
+        className="flex rounded-md border p-0.5"
       >
         {values.map((v, i) => (
           <button
@@ -1489,7 +1498,7 @@ function Segmented({
             title={v.description}
             onClick={() => onSelect(v.value)}
             className={cn(
-              'h-7 rounded-md px-2.5 text-xs text-muted-foreground hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none',
+              'h-6 rounded-sm px-2 text-xs text-muted-foreground hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none',
               i === cur && 'bg-accent font-medium text-foreground',
             )}
           >
@@ -1508,7 +1517,15 @@ const TIP_WIDTH = 256;
  * positioning keeps it from being clipped by the scrolling list; the option
  * itself carries the description for screen readers.
  */
-function InfoTip({ text, label }: { text: string; label: string }) {
+function InfoTip({
+  text,
+  label,
+  className,
+}: {
+  text: string;
+  label: string;
+  className?: string;
+}) {
   const tipId = useId();
   const btn = useRef<HTMLButtonElement>(null);
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
@@ -1538,7 +1555,10 @@ function InfoTip({ text, label }: { text: string; label: string }) {
           if (pos) hide();
           else show();
         }}
-        className="shrink-0 rounded-full p-0.5 text-muted-foreground hover:text-foreground"
+        className={cn(
+          'shrink-0 rounded-full p-0.5 text-muted-foreground hover:text-foreground',
+          className,
+        )}
       >
         <Info className="size-3.5" aria-hidden />
       </button>

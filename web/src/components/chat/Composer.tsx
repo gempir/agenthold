@@ -55,6 +55,7 @@ import {
   type ComposerMenuItem,
 } from '@/components/chat/ComposerMenu';
 import { Lightbox } from '@/components/chat/Lightbox';
+import type { HarnessCommand } from '@/lib/session';
 
 const MAX_HEIGHT = 240;
 
@@ -118,6 +119,7 @@ export function Composer({
   onAddContextChip,
   onRemoveContextChip,
   onSlashCommand,
+  harnessCommands,
   onEditLatestQueued,
   sentHistory = [],
 }: {
@@ -155,6 +157,8 @@ export function Composer({
   onRemoveContextChip?: (id: string) => void;
   /** Immediate execution for zero-arg slash commands picked from `/` menu. */
   onSlashCommand?: (command: string) => void;
+  /** Slash commands the session's harness advertises (offered in the `/` menu). */
+  harnessCommands?: HarnessCommand[];
   /** Option/Alt+ArrowUp handler to pull the latest queued message into the composer. */
   onEditLatestQueued?: () => void;
   /** Previously sent user prompts (oldest first) for empty-composer ArrowUp recall. */
@@ -376,6 +380,7 @@ export function Composer({
           agentId={agentId}
           cwd={cwd}
           sessionId={sessionId}
+          harnessCommands={harnessCommands}
           activeIndex={menuIndex}
           onHoverIndex={setMenuIndex}
           onSelect={selectMenuItem}

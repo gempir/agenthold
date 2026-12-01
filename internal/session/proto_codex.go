@@ -47,8 +47,15 @@ type codexThreadCfg struct {
 }
 
 type codexActiveTurn struct {
-	turnID string
-	done   chan codexTurnResult
+	turnID  string
+	compact bool // a manual /compact (thread/compact/start), not a prompt
+	done    chan codexTurnResult
+}
+
+// codexCommands are the slash commands agenthold implements for Codex (the
+// app server advertises none): /compact maps to thread/compact/start.
+var codexCommands = []SlashCommand{
+	{Name: "compact", Description: "Summarize the conversation to free context"},
 }
 
 type codexTurnResult struct {
@@ -498,6 +505,9 @@ func (p *codexProtoClient) NewSession(ctx context.Context, cwd string, mcp []acp
 	p.mu.Lock()
 	p.state[res.Thread.ID] = &codexThreadCfg{cwd: cwd, toolMap: map[string]string{}}
 	p.mu.Unlock()
+	if p.conn != nil {
+		p.conn.setCommands(res.Thread.ID, codexCommands)
+	}
 	return res.Thread.ID, p.threadOptions(res.Thread.ID), nil
 }
 
@@ -525,6 +535,9 @@ func (p *codexProtoClient) ResumeSession(ctx context.Context, sessionID, cwd str
 	p.mu.Lock()
 	p.state[sessionID] = &codexThreadCfg{cwd: cwd, toolMap: map[string]string{}}
 	p.mu.Unlock()
+	if p.conn != nil {
+		p.conn.setCommands(sessionID, codexCommands)
+	}
 	return p.threadOptions(sessionID), nil
 }
 
@@ -587,7 +600,8 @@ func (p *codexProtoClient) Prompt(ctx context.Context, sessionID, text string, i
 	if st != nil {
 		model, effort, fast = st.model, st.effort, st.fast
 	}
-	active := &codexActiveTurn{done: make(chan codexTurnResult, 1)}
+	_, compact := parseCompact(text)
+	active := &codexActiveTurn{compact: compact, done: make(chan codexTurnResult, 1)}
 	p.turns[sessionID] = active
 	p.mu.Unlock()
 
@@ -629,7 +643,13 @@ func (p *codexProtoClient) Prompt(ctx context.Context, sessionID, text string, i
 		params["serviceTier"] = "fast"
 	}
 
-	raw, err := p.request(ctx, "turn/start", params)
+	method := "turn/start"
+	if compact {
+		// Codex compacts on its own terms (it takes no focus): the
+		// compaction runs as a turn of its own, reported like any other.
+		method, params = "thread/compact/start", map[string]any{"threadId": sessionID}
+	}
+	raw, err := p.request(ctx, method, params)
 	if err != nil {
 		return acp.PromptResponse{}, err
 	}
@@ -709,6 +729,22 @@ func (p *codexProtoClient) handleNotification(method string, params json.RawMess
 				"rawOutput":     n.Delta,
 			})
 		}
+	case "turn/started":
+		// Learn the turn id of turns the client did not start with turn/start
+		// (a compaction), so they can be interrupted.
+		var n struct {
+			ThreadID string `json:"threadId"`
+			Turn     struct {
+				ID string `json:"id"`
+			} `json:"turn"`
+		}
+		if json.Unmarshal(params, &n) == nil && n.Turn.ID != "" {
+			p.mu.Lock()
+			if act := p.turns[n.ThreadID]; act != nil && act.turnID == "" {
+				act.turnID = n.Turn.ID
+			}
+			p.mu.Unlock()
+		}
 	case "item/started":
 		var n struct {
 			ThreadID string `json:"threadId"`
@@ -723,6 +759,8 @@ func (p *codexProtoClient) handleNotification(method string, params json.RawMess
 		}
 		if json.Unmarshal(params, &n) == nil && n.Item.ID != "" {
 			switch n.Item.Type {
+			case "contextCompaction":
+				p.emitRawUpdate(n.ThreadID, compactionUpdate("in_progress", p.compactTrigger(n.ThreadID), 0, 0, ""))
 			case "commandExecution":
 				p.emitRawUpdate(n.ThreadID, map[string]any{
 					"sessionUpdate": "tool_call",
@@ -764,8 +802,9 @@ func (p *codexProtoClient) handleNotification(method string, params json.RawMess
 		}
 	case "item/completed":
 		var n struct {
-			ThreadID string `json:"threadId"`
-			Item     struct {
+			ThreadID          string `json:"threadId"`
+			ContentTokenCount int64  `json:"contentTokenCount"`
+			Item              struct {
 				ID               string `json:"id"`
 				Type             string `json:"type"`
 				Status           string `json:"status"`
@@ -783,6 +822,12 @@ func (p *codexProtoClient) handleNotification(method string, params json.RawMess
 				status = "failed"
 			}
 			switch n.Item.Type {
+			case "contextCompaction":
+				if status == "failed" {
+					p.emitRawUpdate(n.ThreadID, compactionUpdate("failed", p.compactTrigger(n.ThreadID), 0, 0, "compaction failed"))
+				} else {
+					p.emitRawUpdate(n.ThreadID, compactionUpdate("completed", p.compactTrigger(n.ThreadID), 0, n.ContentTokenCount, ""))
+				}
 			case "commandExecution":
 				p.emitRawUpdate(n.ThreadID, map[string]any{
 					"sessionUpdate": "tool_call_update",
@@ -994,6 +1039,16 @@ func (p *codexProtoClient) emitTextChunk(threadID, kind, text string) {
 		"sessionUpdate": kind,
 		"content":       map[string]any{"type": "text", "text": text},
 	})
+}
+
+// compactTrigger is "manual" while a /compact runs in the thread, else "auto".
+func (p *codexProtoClient) compactTrigger(threadID string) string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if act := p.turns[threadID]; act != nil && act.compact {
+		return "manual"
+	}
+	return "auto"
 }
 
 func (p *codexProtoClient) emitRawUpdate(threadID string, update map[string]any) {

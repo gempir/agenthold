@@ -42,7 +42,12 @@ import {
   RewindAction,
 } from '@/components/chat/MessageActions';
 import { QueuedMessages } from '@/components/chat/QueuedMessages';
-import { ChatNotice, WorkingStatus } from '@/components/chat/ChatStatus';
+import {
+  ChatNotice,
+  CompactionMarker,
+  formatTokens,
+  WorkingStatus,
+} from '@/components/chat/ChatStatus';
 import { UserMessage } from '@/components/chat/UserMessage';
 import {
   toImagePayload,
@@ -81,6 +86,8 @@ import {
   groupItems,
   type ChatItem,
   type ContextUsage,
+  type HarnessCommand,
+  type HarnessCommands,
   type PlanEntry,
   type SubthreadItem,
   type Viewer,
@@ -528,6 +535,8 @@ function Item({
       );
     case 'notice':
       return <ChatNotice>{item.message}</ChatNotice>;
+    case 'compaction':
+      return <CompactionMarker item={item} />;
   }
 }
 
@@ -668,12 +677,6 @@ function GuestRequestCards({
   );
 }
 
-function formatTokens(n: number): string {
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
-  if (n >= 1_000) return `${(n / 1_000).toFixed(1)}k`;
-  return String(n);
-}
-
 function UsagePill({ usage }: { usage: ContextUsage | null }) {
   if (!usage || (usage.used <= 0 && usage.size <= 0)) return null;
   const pct =
@@ -688,14 +691,38 @@ function UsagePill({ usage }: { usage: ContextUsage | null }) {
     <span
       title={
         pct !== null
-          ? `Context window: ${usage.used.toLocaleString()} / ${usage.size.toLocaleString()} tokens (${pct}%)`
+          ? `Context window: ${usage.used.toLocaleString()} / ${usage.size.toLocaleString()} tokens (${pct}%)${pct >= 80 ? '. Nearly full: /compact summarizes earlier messages to free it.' : ''}`
           : `Tokens used: ${usage.used.toLocaleString()}`
       }
-      className="shrink-0 tabular-nums text-xs text-muted-foreground"
+      className={cn(
+        'shrink-0 tabular-nums text-xs text-muted-foreground',
+        pct !== null && pct >= 80 && 'text-warning',
+      )}
     >
       {label}
     </span>
   );
+}
+
+/** The text a /compact sends: the command itself when the harness compacts
+ * natively, else a request to summarize (the best a harness without
+ * compaction can do). */
+function compactPrompt(note: string, native: boolean): string {
+  if (native) return note ? `/compact ${note}` : '/compact';
+  return note
+    ? `Please summarize and compact the conversation context. Focus on: ${note}`
+    : 'Please summarize and compact the conversation context so we can continue cleanly.';
+}
+
+/** The advertised commands, if they are from the harness the session runs on
+ * now (a thread can switch harnesses). */
+function harnessCommands(
+  c: HarnessCommands | null,
+  harness?: string,
+): HarnessCommand[] | undefined {
+  if (!c) return undefined;
+  if (c.harness && harness && c.harness !== harness) return undefined;
+  return c.list;
 }
 
 function SessionComposer({
@@ -712,6 +739,7 @@ function SessionComposer({
   sentHistory,
   onSent,
   onTypingChange,
+  commands,
 }: {
   sessionId: string;
   agentId?: string;
@@ -721,6 +749,8 @@ function SessionComposer({
   offline: boolean;
   meta?: ReactNode;
   usage?: ContextUsage | null;
+  /** Slash commands the harness advertises; /compact goes to it natively. */
+  commands?: HarnessCommand[];
   queuedMessages: QueuedMessage[];
   onQueueMutated: () => void;
   sentHistory: string[];
@@ -873,6 +903,8 @@ function SessionComposer({
       ?.click();
   };
 
+  const nativeCompact = !!commands?.some((c) => c.name === 'compact');
+
   const handleSlashMenuPick = (command: string) => {
     setCommandNote(null);
     switch (command) {
@@ -889,8 +921,7 @@ function SessionComposer({
         setPlanMode.mutate();
         return;
       case 'compact': {
-        const promptText =
-          'Please summarize and compact the conversation context so we can continue cleanly.';
+        const promptText = compactPrompt('', nativeCompact);
         if (running) {
           enqueue.mutate({ text: promptText, images: [], steer: false });
         } else {
@@ -946,9 +977,7 @@ function SessionComposer({
 
     let promptBody = trimmed;
     if (slash?.command === 'compact') {
-      promptBody = slash.note
-        ? `Please summarize and compact the conversation context. Focus on: ${slash.note}`
-        : 'Please summarize and compact the conversation context so we can continue cleanly.';
+      promptBody = compactPrompt(slash.note, nativeCompact);
     } else if (slash?.command === 'goal' && slash.criteria) {
       promptBody = `Goal: ${slash.criteria}\n\nWork thoroughly and verify all completion criteria before finishing.`;
     }
@@ -1094,6 +1123,7 @@ function SessionComposer({
         onAddContextChip={ctx.add}
         onRemoveContextChip={ctx.remove}
         onSlashCommand={handleSlashMenuPick}
+        harnessCommands={commands}
         onEditLatestQueued={
           queuedMessages.length > 0 ? handleEditLatestQueued : undefined
         }
@@ -1410,6 +1440,7 @@ export default function ChatView({
             offline={agentState === 'unreachable'}
             meta={composerMeta}
             usage={state.usage}
+            commands={harnessCommands(state.commands, session?.harness)}
             queuedMessages={queuedMessages}
             onQueueMutated={() => setLiveQueue(null)}
             sentHistory={sentHistory}

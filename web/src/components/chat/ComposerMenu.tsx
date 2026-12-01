@@ -3,6 +3,7 @@ import { QueryClientContext, useQuery } from '@tanstack/react-query';
 import { Bot, FileCode2, Folder, MessageSquare, Terminal } from 'lucide-react';
 import { fileSearchQuery, harnessesQuery, modelsQuery } from '@/api/queries';
 import { useChatIndex } from '@/hooks/useChatIndex';
+import type { HarnessCommand } from '@/lib/session';
 import { cn } from '@/lib/utils';
 
 export type TriggerKind = '@' | '/';
@@ -55,6 +56,8 @@ export interface SlashCommandDef {
   description: string;
   /** Takes an argument after a space instead of executing immediately on pick. */
   takesArg?: boolean;
+  /** The harness's own command, sent to it as typed. */
+  native?: boolean;
 }
 
 export const SLASH_COMMANDS: SlashCommandDef[] = [
@@ -73,7 +76,7 @@ export const SLASH_COMMANDS: SlashCommandDef[] = [
   {
     name: 'compact',
     usage: '/compact',
-    description: 'Ask the agent to summarize and compact context',
+    description: 'Summarize earlier messages to free context',
   },
   {
     name: 'clear',
@@ -320,9 +323,30 @@ function useQueriedAtItems({
   return { items, loading };
 }
 
-function filterSlashCommands(query: string): ComposerMenuItem[] {
+/** The slash commands to offer: agenthold's own, then the ones the harness
+ * advertises that agenthold does not handle itself (sent to it as typed). */
+export function slashCommandsWith(
+  harnessCommands: HarnessCommand[] = [],
+): SlashCommandDef[] {
+  const own = new Set(SLASH_COMMANDS.map((c) => c.name));
+  const native = harnessCommands
+    .filter((c) => !own.has(c.name))
+    .map((c) => ({
+      name: c.name,
+      usage: c.hint ? `/${c.name} ${c.hint}` : `/${c.name}`,
+      description: c.description,
+      takesArg: true,
+      native: true,
+    }));
+  return [...SLASH_COMMANDS, ...native];
+}
+
+function filterSlashCommands(
+  query: string,
+  harnessCommands?: HarnessCommand[],
+): ComposerMenuItem[] {
   const q = query.trim().toLowerCase();
-  const matching = SLASH_COMMANDS.filter(
+  const matching = slashCommandsWith(harnessCommands).filter(
     (c) =>
       !q ||
       c.name.toLowerCase().includes(q) ||
@@ -358,11 +382,13 @@ export function ComposerMenu({
   onHoverIndex,
   onSelect,
   onItemsResolved,
+  harnessCommands,
 }: {
   trigger: ComposerTrigger;
   agentId?: string;
   cwd?: string;
   sessionId?: string;
+  harnessCommands?: HarnessCommand[];
   activeIndex: number;
   onHoverIndex: (i: number) => void;
   onSelect: (item: ComposerMenuItem) => void;
@@ -371,7 +397,7 @@ export function ComposerMenu({
   const hasQueryClient = !!useContext(QueryClientContext);
 
   if (trigger.kind === '/') {
-    const items = filterSlashCommands(trigger.query);
+    const items = filterSlashCommands(trigger.query, harnessCommands);
     return (
       <ComposerMenuList
         trigger={trigger}

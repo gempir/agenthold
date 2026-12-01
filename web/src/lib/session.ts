@@ -118,18 +118,45 @@ export type ChatItem =
       options: PermissionOption[];
       resolved?: { optionId: string; by: string };
     }
+  | CompactionItem
   | { kind: 'turn_end'; seq: number; stopReason: string }
   | { kind: 'notice' | 'error'; seq: number; message: string };
+
+/** A context compaction: the harness summarized the conversation to free
+ * context, on request (/compact) or on its own (auto). */
+export interface CompactionItem {
+  kind: 'compaction';
+  seq: number;
+  status: 'in_progress' | 'completed' | 'failed';
+  trigger?: 'manual' | 'auto';
+  preTokens?: number;
+  postTokens?: number;
+  error?: string;
+}
 
 export interface ContextUsage {
   used: number;
   size: number;
 }
 
+/** A slash command the session's harness advertises. */
+export interface HarnessCommand {
+  name: string;
+  description: string;
+  hint?: string;
+}
+
+/** The slash commands the harness last advertised, and which harness. */
+export interface HarnessCommands {
+  harness?: string;
+  list: HarnessCommand[];
+}
+
 export interface ChatState {
   items: ChatItem[];
   plan: PlanEntry[] | null;
   usage: ContextUsage | null;
+  commands: HarnessCommands | null;
   lastSeq: number;
 }
 
@@ -137,6 +164,7 @@ export const initialChatState: ChatState = {
   items: [],
   plan: null,
   usage: null,
+  commands: null,
   lastSeq: 0,
 };
 
@@ -363,6 +391,61 @@ function upsertTool(items: ChatItem[], seq: number, u: Obj): ChatItem[] {
   return [...items, t];
 }
 
+const num = (v: unknown): number | undefined =>
+  typeof v === 'number' && v > 0 ? v : undefined;
+
+/** Folds a context_compaction update: "in_progress" opens a compaction item,
+ * "completed" / "failed" settle the open one (or add one when the start was
+ * not reported). A completed compaction with a known size resets the usage. */
+function applyCompaction(s: ChatState, seq: number, u: Obj): ChatState {
+  const status =
+    u.status === 'completed' || u.status === 'failed'
+      ? u.status
+      : 'in_progress';
+  const trigger =
+    u.trigger === 'manual' || u.trigger === 'auto' ? u.trigger : undefined;
+  const preTokens = num(u.preTokens);
+  const postTokens = num(u.postTokens);
+  const error = str(u.error) || undefined;
+  let open = -1;
+  for (let i = s.items.length - 1; i >= 0; i--) {
+    const it = s.items[i];
+    if (it.kind === 'compaction' && it.status === 'in_progress') {
+      open = i;
+      break;
+    }
+  }
+  const usage =
+    status === 'completed' && postTokens !== undefined && s.usage
+      ? { ...s.usage, used: postTokens }
+      : s.usage;
+  if (open >= 0) {
+    if (status === 'in_progress') return s;
+    const prev = s.items[open] as CompactionItem;
+    const next: CompactionItem = {
+      ...prev,
+      status,
+      ...((trigger ?? prev.trigger) && { trigger: trigger ?? prev.trigger }),
+      ...(preTokens !== undefined && { preTokens }),
+      ...(postTokens !== undefined && { postTokens }),
+      ...(error && { error }),
+    };
+    const items = s.items.slice();
+    items[open] = next;
+    return { ...s, items, usage };
+  }
+  const item: CompactionItem = {
+    kind: 'compaction',
+    seq,
+    status,
+    ...(trigger && { trigger }),
+    ...(preTokens !== undefined && { preTokens }),
+    ...(postTokens !== undefined && { postTokens }),
+    ...(error && { error }),
+  };
+  return { ...s, items: [...s.items, item], usage };
+}
+
 function applyUpdate(s: ChatState, seq: number, u: Obj): ChatState {
   switch (u.sessionUpdate) {
     case 'agent_message_chunk':
@@ -382,6 +465,29 @@ function applyUpdate(s: ChatState, seq: number, u: Obj): ChatState {
         ...s,
         plan: Array.isArray(u.entries) ? (u.entries as PlanEntry[]) : s.plan,
       };
+    case 'available_commands_update': {
+      const list = Array.isArray(u.availableCommands)
+        ? u.availableCommands.filter(isObj).flatMap((c) => {
+            const name = str(c.name).trim();
+            if (!name) return [];
+            const hint = isObj(c.input) ? str(c.input.hint) : '';
+            return [
+              {
+                name,
+                description: str(c.description),
+                ...(hint && { hint }),
+              },
+            ];
+          })
+        : [];
+      const harness = str(u.harness);
+      return {
+        ...s,
+        commands: { ...(harness && { harness }), list },
+      };
+    }
+    case 'context_compaction':
+      return applyCompaction(s, seq, u);
     case 'usage_update': {
       const used = typeof u.used === 'number' ? u.used : (s.usage?.used ?? 0);
       const size = typeof u.size === 'number' ? u.size : (s.usage?.size ?? 0);
@@ -465,7 +571,12 @@ export function applyEvent(s: ChatState, ev: SessionEvent): ChatState {
       next = {
         ...s,
         items: [
-          ...s.items,
+          // A compaction still open when its turn ends did not finish.
+          ...s.items.map((it) =>
+            it.kind === 'compaction' && it.status === 'in_progress'
+              ? { ...it, status: 'failed' as const }
+              : it,
+          ),
           { kind: 'turn_end', seq: ev.seq, stopReason: str(d.stopReason) },
         ],
       };

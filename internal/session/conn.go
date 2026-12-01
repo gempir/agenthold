@@ -225,8 +225,12 @@ var exitWait = 5 * time.Second
 
 func (c *harnessConn) bind(acpID, sessionID string) {
 	c.mu.Lock()
-	defer c.mu.Unlock()
 	c.sessions[acpID] = sessionID
+	cmds, has := c.commands[acpID]
+	c.mu.Unlock()
+	if has {
+		c.m.publishCommands(sessionID, c.adapter.ID, cmds)
+	}
 }
 
 // forget drops what this process knows about a session, so the next turn
@@ -591,10 +595,16 @@ func (c *harnessConn) rebindNativeID(oldID, newID string) {
 	}
 }
 
+// setCommands records the slash commands the harness advertises for a native
+// session and, once the session is bound, logs them for the UI.
 func (c *harnessConn) setCommands(acpID string, cmds []SlashCommand) {
 	c.mu.Lock()
 	c.commands[acpID] = cmds
+	sessionID, bound := c.sessions[acpID]
 	c.mu.Unlock()
+	if bound {
+		c.m.publishCommands(sessionID, c.adapter.ID, cmds)
+	}
 }
 
 // emitRawUpdate appends a normalized ACP-shaped SessionUpdate JSON payload from
@@ -651,7 +661,9 @@ func (c *harnessConn) SessionUpdate(ctx context.Context, n acp.SessionNotificati
 			}
 			cmds = append(cmds, sc)
 		}
+		// Logged (once per change) by setCommands, not as a raw update.
 		c.setCommands(string(n.SessionId), cmds)
+		return nil
 	}
 	sessionID, ok := c.sessionFor(n.SessionId)
 	if !ok {

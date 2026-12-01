@@ -377,3 +377,62 @@ it('ignores removed secret and account connect request events', () => {
   expect(s.items).toEqual([]);
   expect(s.lastSeq).toBe(3);
 });
+
+it('records the commands the harness advertises', () => {
+  n = 0;
+  const s = fold([
+    upd({
+      sessionUpdate: 'available_commands_update',
+      harness: 'claude-code',
+      availableCommands: [
+        { name: 'compact', description: 'Compact', input: { hint: 'focus' } },
+        { name: '', description: 'nameless' },
+        { name: 'context', description: 'Show context' },
+      ],
+    }),
+  ]);
+  expect(s.commands).toEqual({
+    harness: 'claude-code',
+    list: [
+      { name: 'compact', description: 'Compact', hint: 'focus' },
+      { name: 'context', description: 'Show context' },
+    ],
+  });
+});
+
+it('folds context compactions into one marker and resets the usage', () => {
+  n = 0;
+  const s = fold([
+    upd({ sessionUpdate: 'usage_update', used: 150_000, size: 200_000 }),
+    upd({ sessionUpdate: 'context_compaction', status: 'in_progress' }),
+    upd({
+      sessionUpdate: 'context_compaction',
+      status: 'completed',
+      trigger: 'manual',
+      preTokens: 150_000,
+      postTokens: 9_000,
+    }),
+    // A completion whose start was not reported still shows.
+    upd({
+      sessionUpdate: 'context_compaction',
+      status: 'completed',
+      trigger: 'auto',
+    }),
+    // One left open when its turn ends did not finish.
+    upd({ sessionUpdate: 'context_compaction', status: 'in_progress' }),
+    ev('turn_end', { stopReason: 'end_turn' }),
+  ]);
+  expect(s.usage).toEqual({ used: 9_000, size: 200_000 });
+  expect(s.items.filter((i) => i.kind === 'compaction')).toEqual([
+    {
+      kind: 'compaction',
+      seq: 2,
+      status: 'completed',
+      trigger: 'manual',
+      preTokens: 150_000,
+      postTokens: 9_000,
+    },
+    { kind: 'compaction', seq: 4, status: 'completed', trigger: 'auto' },
+    { kind: 'compaction', seq: 5, status: 'failed' },
+  ]);
+});

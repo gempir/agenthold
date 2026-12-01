@@ -460,18 +460,6 @@ func (a *agent) Prompt(_ context.Context, p acp.PromptRequest) (acp.PromptRespon
 			acp.WithStartRawInput(map[string]any{"command": command}))})
 		_ = a.conn.SessionUpdate(ctx, acp.SessionNotification{SessionId: sid, Update: acp.UpdateToolCall(call, acp.WithUpdateStatus(acp.ToolCallStatusCompleted))})
 		answer = "I ran it."
-	case len(fields) == 2 && fields[0] == "wakeup":
-		// Schedules a wake-up like Claude Code's ScheduleWakeup tool ("wakeup stop" ends the loop).
-		input := map[string]any{"stop": true}
-		if n, err := strconv.Atoi(fields[1]); err == nil {
-			input = map[string]any{"delaySeconds": n, "reason": "waiting", "prompt": "continue"}
-		}
-		call := acp.ToolCallId("wake-" + strconv.FormatInt(time.Now().UnixNano(), 36))
-		_ = a.conn.SessionUpdate(ctx, acp.SessionNotification{SessionId: sid, Update: acp.StartToolCall(call, "ScheduleWakeup",
-			acp.WithStartKind(acp.ToolKindOther), acp.WithStartStatus(acp.ToolCallStatusPending))})
-		_ = a.conn.SessionUpdate(ctx, acp.SessionNotification{SessionId: sid, Update: acp.UpdateToolCall(call,
-			acp.WithUpdateRawInput(input), acp.WithUpdateStatus(acp.ToolCallStatusCompleted))})
-		answer = "I scheduled a wake-up."
 	case len(fields) == 2 && fields[0] == "slow":
 		n, _ := strconv.Atoi(fields[1])
 		step := 200 * time.Millisecond
@@ -488,7 +476,7 @@ func (a *agent) Prompt(_ context.Context, p acp.PromptRequest) (acp.PromptRespon
 			_ = a.say(ctx, sid, fmt.Sprintf("chunk %d ", i))
 		}
 		answer = "done"
-	case len(fields) >= 1 && (fields[0] == "ask" || fields[0] == "send" || fields[0] == "agents"):
+	case len(fields) >= 1 && (fields[0] == "ask" || fields[0] == "send" || fields[0] == "agents" || fields[0] == "wakeup"):
 		// Agent-to-agent through the platform MCP server, like a real harness would.
 		srv := a.platformServer(sid)
 		if srv == nil {
@@ -496,13 +484,24 @@ func (a *agent) Prompt(_ context.Context, p acp.PromptRequest) (acp.PromptRespon
 			break
 		}
 		tool, args := "list_agents", map[string]any{}
-		if fields[0] != "agents" {
-			if len(fields) < 3 {
-				answer = "usage: ask|send <agent> <text>"
-				break
+		switch {
+		case fields[0] == "wakeup":
+			// "wakeup <seconds> [prompt…]" or "wakeup stop": schedule_wakeup.
+			tool, args = "schedule_wakeup", map[string]any{"stop": true}
+			if len(fields) >= 2 && fields[1] != "stop" {
+				n, _ := strconv.Atoi(fields[1])
+				args = map[string]any{"delay_seconds": n, "prompt": strings.Join(fields[2:], " ")}
 			}
+		case fields[0] != "agents":
 			tool = map[string]string{"ask": "ask", "send": "send_message"}[fields[0]]
-			args = map[string]any{"agent": fields[1], "text": strings.Join(fields[2:], " ")}
+			args = map[string]any{"agent": "", "text": ""}
+			if len(fields) >= 3 {
+				args = map[string]any{"agent": fields[1], "text": strings.Join(fields[2:], " ")}
+			}
+		}
+		if (tool == "ask" || tool == "send_message") && args["agent"] == "" {
+			answer = "usage: ask|send <agent> <text>"
+			break
 		}
 		call := acp.ToolCallId("mcp-" + strconv.FormatInt(time.Now().UnixNano(), 36))
 		_ = a.conn.SessionUpdate(ctx, acp.SessionNotification{SessionId: sid, Update: acp.StartToolCall(call, "agenthold: "+tool,

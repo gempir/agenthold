@@ -19,6 +19,11 @@ func init() {
 			// The Firecracker microVM is the safety boundary: bypass all
 			// harness-level permission prompts and inner sandboxes.
 			"--dangerously-skip-permissions",
+			// Its own wake-up timer lives in this process, which ends when
+			// the agent sleeps, and a wake-up it fires is not a turn the
+			// server sees. Agents schedule wake-ups with the platform's
+			// schedule_wakeup tool instead, which the server runs.
+			"--disallowedTools", "ScheduleWakeup",
 		},
 		Env: func(c harness.Config) map[string]string {
 			env := map[string]string{

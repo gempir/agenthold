@@ -542,6 +542,16 @@ func (m *Manager) Running(sessionID string) bool {
 	return ok
 }
 
+// TurnUser returns who prompted the turn running in sessionID ("" when none runs).
+func (m *Manager) TurnUser(sessionID string) string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if t := m.turns[sessionID]; t != nil {
+		return t.userID
+	}
+	return ""
+}
+
 // PromptOpts are optional settings of a turn.
 type PromptOpts struct {
 	// Depth counts how many agents are between a human (or trigger) and this

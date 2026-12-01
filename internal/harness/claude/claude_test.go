@@ -32,6 +32,9 @@ func TestCommandSkipsPermissions(t *testing.T) {
 	if !slices.Contains(a.Command, "--dangerously-skip-permissions") {
 		t.Fatalf("command missing --dangerously-skip-permissions: %v", a.Command)
 	}
+	if i := slices.Index(a.Command, "--disallowedTools"); i < 0 || i+1 >= len(a.Command) || a.Command[i+1] != "ScheduleWakeup" {
+		t.Fatalf("command does not disallow ScheduleWakeup: %v", a.Command)
+	}
 	if slices.Contains(a.Command, "--permission-prompt-tool") {
 		t.Fatalf("command should not set --permission-prompt-tool: %v", a.Command)
 	}

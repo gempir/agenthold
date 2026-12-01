@@ -68,11 +68,12 @@ export const SETTLED_OPEN_PREF = 'sidebar.settledOpen';
 /** localStorage key (agenthold.<key>) of the Scheduled section's fold. */
 export const SCHEDULED_OPEN_PREF = 'sidebar.scheduledOpen';
 
-/** When an active thread's agent wakes itself up again, if that is ahead. */
-export function scheduledWake(session: ChatEntry['session'], now: number) {
+/** When the server continues an idle thread with its agent's scheduled
+ * wake-up (a due one runs within seconds). */
+export function scheduledWake(session: ChatEntry['session']) {
   if (session.snoozed || session.running || !session.wakesAt) return undefined;
   const at = new Date(session.wakesAt).getTime();
-  return Number.isFinite(at) && at > now ? at : undefined;
+  return Number.isFinite(at) ? at : undefined;
 }
 
 /** The command palette's shortcut, as shown in the search field. */
@@ -223,10 +224,8 @@ export function Sidebar() {
   // Threads whose agent scheduled a wake-up wait in their own section,
   // soonest first.
   const allScheduled = index.active
-    .filter((c) => scheduledWake(c.session, now) !== undefined)
-    .sort(
-      (a, b) => scheduledWake(a.session, now)! - scheduledWake(b.session, now)!,
-    );
+    .filter((c) => scheduledWake(c.session) !== undefined)
+    .sort((a, b) => scheduledWake(a.session)! - scheduledWake(b.session)!);
   const scheduled = allScheduled.filter(threadMatches);
   const scheduledIds = new Set(allScheduled.map((c) => c.session.id));
   const active = index.active.filter(
@@ -824,7 +823,7 @@ function ThreadCard({
     (session.queuedCount ?? 0) > 0 ||
     Boolean(subthreads?.some((c) => c.session.running));
 
-  const wakeAt = scheduledWake(session, now);
+  const wakeAt = scheduledWake(session);
   const status = hasDraft ? (
     <span className="flex shrink-0 items-center gap-1 text-2xs font-medium text-warning">
       <PenLine className="size-3" aria-hidden />

@@ -287,8 +287,10 @@ func newEnvOpts(t *testing.T, configure func(*config.Config), remote bool) *env 
 		t.Fatal(err)
 	}
 	e.apps.Preview = e.preview
+	e.clock = &clock{t: time.Now()}
 	platformSvc := &platform.Service{
 		Store: st, Sessions: e.sessions, Audit: &audit.Log{Store: st}, Preview: e.preview, Apps: e.apps, Projects: e.projects,
+		Now: e.clock.Now,
 	}
 	e.platform = platformSvc
 	go func() {
@@ -300,7 +302,6 @@ func newEnvOpts(t *testing.T, configure func(*config.Config), remote bool) *env 
 			go func() { defer stream.Close(); platformSvc.Handle(t.Context(), info.AgentID, stream, info.Open) }()
 		}
 	}()
-	e.clock = &clock{t: time.Now()}
 	e.tracker = idle.NewTracker()
 	e.tracker.SetClock(e.clock.Now)
 	e.sessions.OnActivity(e.tracker.Touch)

@@ -14,6 +14,7 @@ tools:
 | `list_threads(include_settled?)` | lists this agent's own threads, newest activity first; the one it is in is marked `current` |
 | `settle_thread(thread_id?)` | settles one of its own threads (default: the current one) |
 | `unsettle_thread(thread_id)` | makes one of its own settled threads active again |
+| `schedule_wakeup(delay_seconds, prompt, reason?)` | continues the current thread later (see [Wake-ups](#wake-ups)); `stop: true` cancels |
 
 `agent` is a name or an id. Messaging a sleeping agent wakes it.
 
@@ -23,6 +24,18 @@ An agent can [settle](/sessions/#threads-and-settling) its threads when their wo
 users' active list: `settle_thread()` at the end of a finished task settles the thread it is in. The thread tools
 only reach the calling agent's own threads; any other id is reported as not found. A new message unsettles the
 thread again. Settles and unsettles by the agent appear in its audit log with the agent's name.
+
+## Wake-ups
+
+An agent that has to wait for something it cannot watch (a CI run, a deploy, a person) calls `schedule_wakeup`
+and ends its turn. The server stores the wake-up with the thread. When it is due (60 seconds to 7 days later), the
+server sends `prompt` to the thread as a new message from the person who prompted the turn that scheduled it,
+waking the agent's machine if it went to sleep meanwhile. A thread has at most one pending wake-up: a new call
+replaces it, and any new message in the thread cancels it. While a turn runs, a due wake-up waits for it to end.
+The sidebar lists threads with a pending wake-up under **Scheduled**.
+
+Claude Code's own `ScheduleWakeup` tool is turned off: its timer lives in the agent's machine and stops when the
+machine sleeps.
 
 ## Rules
 

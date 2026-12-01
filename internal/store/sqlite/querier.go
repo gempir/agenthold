@@ -13,6 +13,8 @@ type Querier interface {
 	// Settles a candidate unless it saw activity since it was listed.
 	AutoSettleSession(ctx context.Context, arg AutoSettleSessionParams) (int64, error)
 	ClaimExposureName(ctx context.Context, name string) error
+	// Takes a due wake-up once: no row when it changed or was taken meanwhile.
+	ClaimSessionWakeup(ctx context.Context, arg ClaimSessionWakeupParams) (int64, error)
 	ClearDefaultImages(ctx context.Context) error
 	ClearProjectSessions(ctx context.Context, projectID string) error
 	CompleteImageBuild(ctx context.Context, arg CompleteImageBuildParams) error
@@ -108,6 +110,7 @@ type Querier interface {
 	DisableAgentSchedules(ctx context.Context, arg DisableAgentSchedulesParams) error
 	DisableAgentWebhooks(ctx context.Context, arg DisableAgentWebhooksParams) error
 	DueSchedules(ctx context.Context, nextRunAt int64) ([]Schedule, error)
+	DueSessionWakeups(ctx context.Context, now int64) ([]AgentSession, error)
 	EnqueueSessionMessage(ctx context.Context, arg EnqueueSessionMessageParams) error
 	ExtendSession(ctx context.Context, arg ExtendSessionParams) error
 	FailImageBuild(ctx context.Context, arg FailImageBuildParams) error
@@ -314,8 +317,8 @@ type Querier interface {
 	SetSessionQueuedMessageSteer(ctx context.Context, arg SetSessionQueuedMessageSteerParams) (int64, error)
 	SetSessionStatus(ctx context.Context, arg SetSessionStatusParams) error
 	SetSessionTurnFailed(ctx context.Context, arg SetSessionTurnFailedParams) error
-	// When the session's agent wakes itself up again (NULL: not scheduled).
-	SetSessionWakeAt(ctx context.Context, arg SetSessionWakeAtParams) error
+	// Schedules (wake_at set) or cancels (NULL) the session's wake-up.
+	SetSessionWakeup(ctx context.Context, arg SetSessionWakeupParams) error
 	SetSlackThreadCursor(ctx context.Context, arg SetSlackThreadCursorParams) error
 	SetSlackThreadHeader(ctx context.Context, arg SetSlackThreadHeaderParams) error
 	SetUserGuides(ctx context.Context, arg SetUserGuidesParams) error

@@ -178,6 +178,40 @@ func (s *Scheduler) Tick(ctx context.Context) {
 	for _, sc := range due {
 		s.run(ctx, sc, now)
 	}
+	s.wakeups(ctx, now)
+}
+
+// wakeups runs the threads' due wake-ups (the schedule_wakeup tool): each
+// prompts its thread once, waking the agent if it sleeps. A thread still busy
+// with a turn keeps its wake-up until the turn ends.
+func (s *Scheduler) wakeups(ctx context.Context, now time.Time) {
+	due, err := s.Runner.Store.DueSessionWakeups(ctx, now.Unix())
+	if err != nil {
+		s.Log.Warn("wake-ups", "err", err)
+		return
+	}
+	for _, ses := range due {
+		if s.Runner.Sessions.Running(ses.ID) {
+			continue
+		}
+		n, err := s.Runner.Store.ClaimSessionWakeup(ctx, db.ClaimSessionWakeupParams{ID: ses.ID, WakeAt: ses.WakeAt})
+		if err != nil || n == 0 {
+			continue
+		}
+		by := ses.WakeBy
+		if by == "" {
+			by = ses.CreatedBy
+		}
+		prompt := ses.WakePrompt
+		if prompt == "" {
+			prompt = "Your scheduled wake-up is due."
+		}
+		if err := s.Runner.Fire(ctx, ses.AgentID, ses.ID, by, "wake-up", prompt, map[string]any{"wakeup": true}); err != nil {
+			s.Log.Warn("wake-up failed", "session", ses.ID, "err", err)
+		} else {
+			s.Log.Info("wake-up ran", "session", ses.ID, "agent", ses.AgentID)
+		}
+	}
 }
 
 func (s *Scheduler) run(ctx context.Context, sc db.Schedule, now time.Time) {

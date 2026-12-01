@@ -213,6 +213,13 @@ LIMIT CAST(sqlc.arg(max_rows) AS INTEGER);
 -- name: SetSessionTurnFailed :exec
 UPDATE agent_sessions SET last_turn_failed = ? WHERE id = ?;
 
--- name: SetSessionWakeAt :exec
--- When the session's agent wakes itself up again (NULL: not scheduled).
-UPDATE agent_sessions SET wake_at = ? WHERE id = ?;
+-- name: SetSessionWakeup :exec
+-- Schedules (wake_at set) or cancels (NULL) the session's wake-up.
+UPDATE agent_sessions SET wake_at = ?, wake_prompt = ?, wake_by = ? WHERE id = ?;
+
+-- name: DueSessionWakeups :many
+SELECT * FROM agent_sessions WHERE wake_at IS NOT NULL AND wake_at <= CAST(sqlc.arg(now) AS INTEGER) ORDER BY wake_at;
+
+-- name: ClaimSessionWakeup :execrows
+-- Takes a due wake-up once: no row when it changed or was taken meanwhile.
+UPDATE agent_sessions SET wake_at = NULL WHERE id = ? AND wake_at = ?;

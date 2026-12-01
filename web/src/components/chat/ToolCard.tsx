@@ -141,8 +141,12 @@ function toolHint(tool: ToolCall): string {
   const o = input as Record<string, unknown>;
   const parts: string[] = [];
   if (o.stop === true) parts.push('Stops the loop');
-  else if (typeof o.delaySeconds === 'number')
-    parts.push(`Wakes up in ${formatDelay(o.delaySeconds)}`);
+  else {
+    // schedule_wakeup (agenthold) or ScheduleWakeup (Claude Code).
+    const delay = o.delay_seconds ?? o.delaySeconds;
+    if (typeof delay === 'number')
+      parts.push(`Wakes up in ${formatDelay(delay)}`);
+  }
   for (const k of ['reason', 'description']) {
     const v = o[k];
     if (typeof v === 'string' && v.trim()) {

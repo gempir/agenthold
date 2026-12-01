@@ -542,7 +542,13 @@ it('lists threads with a scheduled wake-up in an open Scheduled section above Se
     session({ id: 'idle', title: 'Scratch work' }),
     session({ id: 'late', title: 'Nightly check', wakesAt: later }),
     session({ id: 'ci', title: 'Watch CI', wakesAt: soon }),
-    session({ id: 'old', title: 'Woke already', wakesAt: past }),
+    session({ id: 'due', title: 'Due now', wakesAt: past }),
+    session({
+      id: 'busy',
+      title: 'Still working',
+      running: true,
+      wakesAt: later,
+    }),
     settled(0),
   ]);
   renderApp('/settings/threads');
@@ -558,16 +564,18 @@ it('lists threads with a scheduled wake-up in an open Scheduled section above Se
   const list = within(nav).getByRole('list', { name: 'Scheduled threads' });
   const rows = within(list).getAllByRole('link');
   expect(rows.map((r) => r.textContent)).toEqual([
+    expect.stringContaining('Due now'),
     expect.stringContaining('Watch CI'),
     expect.stringContaining('Nightly check'),
   ]);
-  expect(rows[0]).toHaveTextContent(/in 1[12]m/);
-  expect(rows[1]).toHaveTextContent(/in [23]h/);
+  expect(rows[0]).toHaveTextContent('soon');
+  expect(rows[1]).toHaveTextContent(/in 1[12]m/);
+  expect(rows[2]).toHaveTextContent(/in [23]h/);
 
-  // Not among the active threads; a passed wake-up is an ordinary thread.
+  // Not among the active threads; a thread still running its turn stays there.
   const threads = within(nav).getByRole('list', { name: 'Threads' });
   expect(within(threads).queryByText('Watch CI')).toBeNull();
-  expect(within(threads).getByText('Woke already')).toBeVisible();
+  expect(within(threads).getByText('Still working')).toBeVisible();
 
   // Folding is remembered.
   await userEvent.click(scheduledHeader);

@@ -26,6 +26,11 @@ func (p postgresQueries) ClaimExposureName(ctx context.Context, name string) err
 	return p.q.ClaimExposureName(ctx, name)
 }
 
+func (p postgresQueries) ClaimSessionWakeup(ctx context.Context, arg db.ClaimSessionWakeupParams) (int64, error) {
+	value, err := p.q.ClaimSessionWakeup(ctx, postgres.ClaimSessionWakeupParams(arg))
+	return value, err
+}
+
 func (p postgresQueries) ClearDefaultImages(ctx context.Context) error {
 	return p.q.ClearDefaultImages(ctx)
 }
@@ -428,6 +433,18 @@ func (p postgresQueries) DueSchedules(ctx context.Context, nextRunAt int64) ([]d
 	result := make([]db.Schedule, 0, len(value))
 	for _, row := range value {
 		result = append(result, db.Schedule(row))
+	}
+	return result, nil
+}
+
+func (p postgresQueries) DueSessionWakeups(ctx context.Context, now int64) ([]db.AgentSession, error) {
+	value, err := p.q.DueSessionWakeups(ctx, now)
+	if err != nil {
+		return nil, err
+	}
+	result := make([]db.AgentSession, 0, len(value))
+	for _, row := range value {
+		result = append(result, db.AgentSession(row))
 	}
 	return result, nil
 }
@@ -1721,8 +1738,8 @@ func (p postgresQueries) SetSessionTurnFailed(ctx context.Context, arg db.SetSes
 	return p.q.SetSessionTurnFailed(ctx, postgres.SetSessionTurnFailedParams(arg))
 }
 
-func (p postgresQueries) SetSessionWakeAt(ctx context.Context, arg db.SetSessionWakeAtParams) error {
-	return p.q.SetSessionWakeAt(ctx, postgres.SetSessionWakeAtParams(arg))
+func (p postgresQueries) SetSessionWakeup(ctx context.Context, arg db.SetSessionWakeupParams) error {
+	return p.q.SetSessionWakeup(ctx, postgres.SetSessionWakeupParams(arg))
 }
 
 func (p postgresQueries) SetSlackThreadCursor(ctx context.Context, arg db.SetSlackThreadCursorParams) error {

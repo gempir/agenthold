@@ -119,7 +119,7 @@ func (q *Queries) GetProject(ctx context.Context, id string) (Project, error) {
 }
 
 const listProjectSessions = `-- name: ListProjectSessions :many
-SELECT id, agent_id, acp_session_id, title, status, created_by, created_at, updated_at, origin_agent_id, origin_session_id, model, model_options, cwd, git_project, git_branch, git_repo_path, settled_at, settled_by, unsettled_at, acp_harness, handoff_seq, project_id, project_branch, harness, pinned_at, snoozed_until, permission_mode, parent_kind, last_turn_failed, wake_at FROM agent_sessions WHERE project_id = ? ORDER BY updated_at DESC
+SELECT id, agent_id, acp_session_id, title, status, created_by, created_at, updated_at, origin_agent_id, origin_session_id, model, model_options, cwd, git_project, git_branch, git_repo_path, settled_at, settled_by, unsettled_at, acp_harness, handoff_seq, project_id, project_branch, harness, pinned_at, snoozed_until, permission_mode, parent_kind, last_turn_failed, wake_at, wake_prompt, wake_by FROM agent_sessions WHERE project_id = ? ORDER BY updated_at DESC
 `
 
 func (q *Queries) ListProjectSessions(ctx context.Context, projectID string) ([]AgentSession, error) {
@@ -162,6 +162,8 @@ func (q *Queries) ListProjectSessions(ctx context.Context, projectID string) ([]
 			&i.ParentKind,
 			&i.LastTurnFailed,
 			&i.WakeAt,
+			&i.WakePrompt,
+			&i.WakeBy,
 		); err != nil {
 			return nil, err
 		}

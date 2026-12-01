@@ -29,9 +29,7 @@ const (
 // harnessConn is one running harness and the ACP connection to it. It
 // implements acp.Client: the harness calls back into it.
 type harnessConn struct {
-	m *Manager
-	// wakeups follows ScheduleWakeup tool calls (see wakeup.go).
-	wakeups wakeups
+	m       *Manager
 	agentID string
 	adapter *harness.Adapter
 	name    string // the adapter's name, for messages
@@ -613,9 +611,6 @@ func (c *harnessConn) emitRawUpdate(nativeID string, raw json.RawMessage) {
 		SessionUpdate string                 `json:"sessionUpdate"`
 		Locations     []acp.ToolCallLocation `json:"locations"`
 		RawInput      json.RawMessage        `json:"rawInput"`
-		ToolCallID    string                 `json:"toolCallId"`
-		Title         string                 `json:"title"`
-		Status        string                 `json:"status"`
 	}
 	if json.Unmarshal(raw, &meta) == nil {
 		if len(meta.Locations) > 0 {
@@ -623,7 +618,6 @@ func (c *harnessConn) emitRawUpdate(nativeID string, raw json.RawMessage) {
 		}
 		if strings.HasPrefix(meta.SessionUpdate, "tool_call") {
 			c.m.noteToolInput(sessionID, meta.RawInput)
-			c.noteWakeupCall(sessionID, meta.ToolCallID, meta.Title, meta.Status, meta.RawInput)
 		}
 	}
 	_ = c.m.log.append(context.WithoutCancel(c.m.ctx), sessionID, EventUpdate, "", raw)
@@ -665,21 +659,12 @@ func (c *harnessConn) SessionUpdate(ctx context.Context, n acp.SessionNotificati
 			c.m.noteLocations(sessionID, tc.Locations)
 		}
 		c.m.noteToolInputValue(sessionID, tc.RawInput)
-		c.noteWakeupCall(sessionID, string(tc.ToolCallId), tc.Title, string(tc.Status), tc.RawInput)
 	}
 	if tc := n.Update.ToolCallUpdate; tc != nil {
 		if len(tc.Locations) > 0 {
 			c.m.noteLocations(sessionID, tc.Locations)
 		}
 		c.m.noteToolInputValue(sessionID, tc.RawInput)
-		title, status := "", ""
-		if tc.Title != nil {
-			title = *tc.Title
-		}
-		if tc.Status != nil {
-			status = string(*tc.Status)
-		}
-		c.noteWakeupCall(sessionID, string(tc.ToolCallId), title, status, tc.RawInput)
 	}
 	if u := n.Update.UsageUpdate; u != nil && u.Cost != nil {
 		contextUpdate := *u

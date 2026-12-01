@@ -18,6 +18,7 @@ import {
 import type { ToolCall, ToolContent, ToolKind } from '@/lib/session';
 import { cn } from '@/lib/utils';
 import { McpAppCard } from '@/components/chat/McpAppCard';
+import { ToolInputTooltip } from '@/components/chat/ToolInputTooltip';
 
 const ICONS: Record<ToolKind, LucideIcon> = {
   read: FileText,
@@ -221,7 +222,12 @@ export function ToolCard({
   const command = isCommand ? rawCommand(tool) || detail || tool.title : '';
   return (
     <div className="min-w-0 text-sm" data-testid="tool-call">
-      <div className="group/row -mx-1.5 flex min-w-0 items-center rounded-md px-1.5 transition-colors hover:bg-hover">
+      <ToolInputTooltip
+        title={tool.title.replace(/\s+/g, ' ')}
+        hint={hint}
+        input={tool.rawInput}
+        className="group/row -mx-1.5 flex min-w-0 items-center rounded-md px-1.5 transition-colors hover:bg-hover"
+      >
         <button
           type="button"
           aria-expanded={hasBody ? open : undefined}
@@ -234,13 +240,7 @@ export function ToolCard({
             aria-label={tool.status.replace('_', ' ')}
             className={cn('size-3.5 shrink-0', STATUS_CLASSES[tool.status])}
           />
-          <span
-            title={
-              (detail ? `${tool.title}: ${detail}` : tool.title) +
-              (hint ? `\n${hint}` : '')
-            }
-            className="min-w-0 truncate"
-          >
+          <span className="min-w-0 truncate">
             <span className="text-muted-foreground group-enabled:group-hover:text-foreground">
               {tool.title.replace(/\s+/g, ' ')}
             </span>
@@ -258,7 +258,7 @@ export function ToolCard({
           )}
         </button>
         {command && <CopyCommandButton text={command} />}
-      </div>
+      </ToolInputTooltip>
       {open && hasBody && (
         <div className="mt-1 mb-2 ml-5 grid gap-2">
           {locations.length > 0 && (

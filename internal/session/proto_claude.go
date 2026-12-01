@@ -690,14 +690,10 @@ func (cp *claudeProc) handleLine(line []byte) {
 			ContextWindow int64 `json:"contextWindow"`
 		} `json:"modelUsage"`
 		// system status / compact_boundary (context compaction)
-		Status          *string `json:"status"`
-		CompactResult   string  `json:"compact_result"`
-		CompactError    string  `json:"compact_error"`
-		CompactMetadata *struct {
-			Trigger    string `json:"trigger"`
-			PreTokens  int64  `json:"pre_tokens"`
-			PostTokens int64  `json:"post_tokens"`
-		} `json:"compact_metadata"`
+		Status          *string            `json:"status"`
+		CompactResult   string             `json:"compact_result"`
+		CompactError    string             `json:"compact_error"`
+		CompactMetadata *claudeCompactMeta `json:"compact_metadata"`
 	}
 	if json.Unmarshal(line, &env) != nil {
 		return
@@ -865,14 +861,17 @@ func (cp *claudeProc) handleAssistantMessage(raw json.RawMessage) {
 	}
 }
 
-// handleSystem turns Claude Code's compaction reports (a "compacting" status,
-// the compact_boundary, or a failed compact_result) into context_compaction
-// updates.
-func (cp *claudeProc) handleSystem(subtype string, status *string, result, errMsg string, meta *struct {
+// claudeCompactMeta is a compact_boundary's compact_metadata.
+type claudeCompactMeta struct {
 	Trigger    string `json:"trigger"`
 	PreTokens  int64  `json:"pre_tokens"`
 	PostTokens int64  `json:"post_tokens"`
-}) {
+}
+
+// handleSystem turns Claude Code's compaction reports (a "compacting" status,
+// the compact_boundary, or a failed compact_result) into context_compaction
+// updates.
+func (cp *claudeProc) handleSystem(subtype string, status *string, result, errMsg string, meta *claudeCompactMeta) {
 	switch subtype {
 	case "status":
 		switch {

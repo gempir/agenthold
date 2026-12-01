@@ -10,6 +10,7 @@ import {
 import {
   AlertCircle,
   AppWindow,
+  AlarmClock,
   Bell,
   Bot,
   Check,
@@ -57,13 +58,22 @@ import { useSettle } from '@/hooks/useSettle';
 import { getTheme, setTheme, type Theme } from '@/lib/theme';
 import { agentDraftKey, useDraft, useHasDraft } from '@/lib/drafts';
 import { useDraftImages } from '@/lib/attachments';
-import { relTime, useNow } from '@/lib/time';
+import { relTime, untilTime, useNow } from '@/lib/time';
 import { cn } from '@/lib/utils';
 
 const SETTLED_PREVIEW = 10;
 const SETTLED_PAGE = 50;
 /** localStorage key (agenthold.<key>) of the Settled section's fold. */
 export const SETTLED_OPEN_PREF = 'sidebar.settledOpen';
+/** localStorage key (agenthold.<key>) of the Scheduled section's fold. */
+export const SCHEDULED_OPEN_PREF = 'sidebar.scheduledOpen';
+
+/** When an active thread's agent wakes itself up again, if that is ahead. */
+export function scheduledWake(session: ChatEntry['session'], now: number) {
+  if (session.snoozed || session.running || !session.wakesAt) return undefined;
+  const at = new Date(session.wakesAt).getTime();
+  return Number.isFinite(at) && at > now ? at : undefined;
+}
 
 /** The command palette's shortcut, as shown in the search field. */
 const SEARCH_KEYS = /mac|iphone|ipad/i.test(
@@ -103,6 +113,9 @@ export function Sidebar() {
     () => readPref(SETTLED_OPEN_PREF, '') === '1',
   );
   const [snoozedOpen, setSnoozedOpen] = useState(true);
+  const [scheduledOpen, setScheduledOpenState] = useState(
+    () => readPref(SCHEDULED_OPEN_PREF, '1') === '1',
+  );
   const settle = useSettle();
   const qc = useQueryClient();
   const [undo, setUndo] = useState<UndoAction | null>(null);
@@ -181,6 +194,10 @@ export function Sidebar() {
     search.s,
   );
 
+  const setScheduledOpen = (o: boolean) => {
+    setScheduledOpenState(o);
+    writePref(SCHEDULED_OPEN_PREF, o ? '1' : '0');
+  };
   const setSettledOpen = (o: boolean) => {
     setSettledOpenState(o);
     writePref(SETTLED_OPEN_PREF, o ? '1' : '');
@@ -203,8 +220,18 @@ export function Sidebar() {
     );
   const allSnoozed = index.active.filter((c) => c.session.snoozed);
   const snoozed = allSnoozed.filter(threadMatches);
+  // Threads whose agent scheduled a wake-up wait in their own section,
+  // soonest first.
+  const allScheduled = index.active
+    .filter((c) => scheduledWake(c.session, now) !== undefined)
+    .sort(
+      (a, b) => scheduledWake(a.session, now)! - scheduledWake(b.session, now)!,
+    );
+  const scheduled = allScheduled.filter(threadMatches);
+  const scheduledIds = new Set(allScheduled.map((c) => c.session.id));
   const active = index.active.filter(
-    (c) => !c.session.snoozed && threadMatches(c),
+    (c) =>
+      !c.session.snoozed && !scheduledIds.has(c.session.id) && threadMatches(c),
   );
   const settled = index.settled.filter(threadMatches);
   // The compact sub-thread rows show one level. Keep deeper threads and
@@ -236,6 +263,7 @@ export function Sidebar() {
   }
   // A search looks into folded threads too.
   const showSnoozed = snoozedOpen || (!!q && snoozed.length > 0);
+  const showScheduled = scheduledOpen || (!!q && scheduled.length > 0);
   const showSettled = settledOpen || (!!q && settled.length > 0);
 
   const renderThread = (c: ChatEntry) => (
@@ -330,7 +358,9 @@ export function Sidebar() {
             </ul>
           </div>
 
-          {(allSnoozed.length > 0 || index.settled.length > 0) && (
+          {(allSnoozed.length > 0 ||
+            allScheduled.length > 0 ||
+            index.settled.length > 0) && (
             <div className="scroll-edge-b relative flex max-h-[55%] shrink-0 flex-col px-2 pb-1">
               {allSnoozed.length > 0 && (
                 <ThreadSection
@@ -345,6 +375,21 @@ export function Sidebar() {
                     </li>
                   )}
                   {snoozed.map(renderThread)}
+                </ThreadSection>
+              )}
+              {allScheduled.length > 0 && (
+                <ThreadSection
+                  label="Scheduled"
+                  count={q ? scheduled.length : allScheduled.length}
+                  open={showScheduled}
+                  onToggle={() => setScheduledOpen(!showScheduled)}
+                >
+                  {scheduled.length === 0 && (
+                    <li className="px-2.5 py-1.5 text-xs text-subtle-foreground">
+                      No matching scheduled threads.
+                    </li>
+                  )}
+                  {scheduled.map(renderThread)}
                 </ThreadSection>
               )}
               {index.settled.length > 0 && (
@@ -779,6 +824,7 @@ function ThreadCard({
     (session.queuedCount ?? 0) > 0 ||
     Boolean(subthreads?.some((c) => c.session.running));
 
+  const wakeAt = scheduledWake(session, now);
   const status = hasDraft ? (
     <span className="flex shrink-0 items-center gap-1 text-2xs font-medium text-warning">
       <PenLine className="size-3" aria-hidden />
@@ -790,6 +836,14 @@ function ThreadCard({
       aria-label="running"
       className="size-3.5 shrink-0 animate-spin text-info"
     />
+  ) : wakeAt !== undefined ? (
+    <span
+      className="flex shrink-0 items-center gap-0.5 text-2xs font-medium text-info tabular-nums"
+      title={`The agent continues at ${new Date(wakeAt).toLocaleTimeString()}`}
+    >
+      <AlarmClock className="size-3" aria-hidden />
+      {untilTime(session.wakesAt!, now)}
+    </span>
   ) : session.lastTurnFailed ? (
     <span className="flex shrink-0 items-center gap-0.5 text-2xs font-medium text-destructive">
       <AlertCircle className="size-3" aria-hidden />

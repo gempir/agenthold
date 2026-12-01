@@ -471,7 +471,7 @@ func (q *Queries) ListSessionShares(ctx context.Context, sessionID string) ([]Li
 }
 
 const listUserSharedSessions = `-- name: ListUserSharedSessions :many
-SELECT agent_sessions.id, agent_sessions.agent_id, agent_sessions.acp_session_id, agent_sessions.title, agent_sessions.status, agent_sessions.created_by, agent_sessions.created_at, agent_sessions.updated_at, agent_sessions.origin_agent_id, agent_sessions.origin_session_id, agent_sessions.model, agent_sessions.model_options, agent_sessions.cwd, agent_sessions.git_project, agent_sessions.git_branch, agent_sessions.git_repo_path, agent_sessions.settled_at, agent_sessions.settled_by, agent_sessions.unsettled_at, agent_sessions.acp_harness, agent_sessions.handoff_seq, agent_sessions.project_id, agent_sessions.project_branch, agent_sessions.harness, agent_sessions.pinned_at, agent_sessions.snoozed_until, agent_sessions.permission_mode, agent_sessions.parent_kind, agent_sessions.last_turn_failed, session_shares.role AS share_role, session_shares.created_at AS shared_at, agents.name AS agent_name, agents.owner_id AS agent_owner_id, agents.harness AS agent_harness
+SELECT agent_sessions.id, agent_sessions.agent_id, agent_sessions.acp_session_id, agent_sessions.title, agent_sessions.status, agent_sessions.created_by, agent_sessions.created_at, agent_sessions.updated_at, agent_sessions.origin_agent_id, agent_sessions.origin_session_id, agent_sessions.model, agent_sessions.model_options, agent_sessions.cwd, agent_sessions.git_project, agent_sessions.git_branch, agent_sessions.git_repo_path, agent_sessions.settled_at, agent_sessions.settled_by, agent_sessions.unsettled_at, agent_sessions.acp_harness, agent_sessions.handoff_seq, agent_sessions.project_id, agent_sessions.project_branch, agent_sessions.harness, agent_sessions.pinned_at, agent_sessions.snoozed_until, agent_sessions.permission_mode, agent_sessions.parent_kind, agent_sessions.last_turn_failed, agent_sessions.wake_at, session_shares.role AS share_role, session_shares.created_at AS shared_at, agents.name AS agent_name, agents.owner_id AS agent_owner_id, agents.harness AS agent_harness
 FROM session_shares
 JOIN agent_sessions ON agent_sessions.id = session_shares.session_id
 JOIN agents ON agents.id = agent_sessions.agent_id
@@ -527,6 +527,7 @@ func (q *Queries) ListUserSharedSessions(ctx context.Context, userID string) ([]
 			&i.AgentSession.PermissionMode,
 			&i.AgentSession.ParentKind,
 			&i.AgentSession.LastTurnFailed,
+			&i.AgentSession.WakeAt,
 			&i.ShareRole,
 			&i.SharedAt,
 			&i.AgentName,
@@ -547,7 +548,7 @@ func (q *Queries) ListUserSharedSessions(ctx context.Context, userID string) ([]
 }
 
 const listUserSharedSessionsForAgent = `-- name: ListUserSharedSessionsForAgent :many
-SELECT agent_sessions.id, agent_sessions.agent_id, agent_sessions.acp_session_id, agent_sessions.title, agent_sessions.status, agent_sessions.created_by, agent_sessions.created_at, agent_sessions.updated_at, agent_sessions.origin_agent_id, agent_sessions.origin_session_id, agent_sessions.model, agent_sessions.model_options, agent_sessions.cwd, agent_sessions.git_project, agent_sessions.git_branch, agent_sessions.git_repo_path, agent_sessions.settled_at, agent_sessions.settled_by, agent_sessions.unsettled_at, agent_sessions.acp_harness, agent_sessions.handoff_seq, agent_sessions.project_id, agent_sessions.project_branch, agent_sessions.harness, agent_sessions.pinned_at, agent_sessions.snoozed_until, agent_sessions.permission_mode, agent_sessions.parent_kind, agent_sessions.last_turn_failed, session_shares.role AS share_role
+SELECT agent_sessions.id, agent_sessions.agent_id, agent_sessions.acp_session_id, agent_sessions.title, agent_sessions.status, agent_sessions.created_by, agent_sessions.created_at, agent_sessions.updated_at, agent_sessions.origin_agent_id, agent_sessions.origin_session_id, agent_sessions.model, agent_sessions.model_options, agent_sessions.cwd, agent_sessions.git_project, agent_sessions.git_branch, agent_sessions.git_repo_path, agent_sessions.settled_at, agent_sessions.settled_by, agent_sessions.unsettled_at, agent_sessions.acp_harness, agent_sessions.handoff_seq, agent_sessions.project_id, agent_sessions.project_branch, agent_sessions.harness, agent_sessions.pinned_at, agent_sessions.snoozed_until, agent_sessions.permission_mode, agent_sessions.parent_kind, agent_sessions.last_turn_failed, agent_sessions.wake_at, session_shares.role AS share_role
 FROM session_shares
 JOIN agent_sessions ON agent_sessions.id = session_shares.session_id
 WHERE agent_sessions.agent_id = $1 AND session_shares.user_id = $2
@@ -603,6 +604,7 @@ func (q *Queries) ListUserSharedSessionsForAgent(ctx context.Context, arg ListUs
 			&i.AgentSession.PermissionMode,
 			&i.AgentSession.ParentKind,
 			&i.AgentSession.LastTurnFailed,
+			&i.AgentSession.WakeAt,
 			&i.ShareRole,
 		); err != nil {
 			return nil, err

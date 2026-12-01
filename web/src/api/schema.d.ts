@@ -4270,6 +4270,11 @@ export interface components {
             snoozedUntil?: string;
             /**
              * Format: date-time
+             * @description When the agent continues the thread on its own (it scheduled a wake-up, for example with Claude Code's ScheduleWakeup tool); absent when nothing is scheduled or the time has passed.
+             */
+            wakesAt?: string;
+            /**
+             * Format: date-time
              * @description When the thread was settled (done, out of the active list); absent while it is active.
              */
             settledAt?: string;

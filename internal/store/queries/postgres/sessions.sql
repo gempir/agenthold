@@ -98,7 +98,7 @@ ON CONFLICT (harness) DO UPDATE SET data = excluded.data, seen_at = excluded.see
 
 -- name: MarkSessionRunning :exec
 -- A new turn is activity: it also unsettles and wakes a snoozed session.
-UPDATE agent_sessions SET status = 'running', last_turn_failed = FALSE, updated_at = $1, settled_at = NULL, settled_by = '', snoozed_until = NULL WHERE id = $2;
+UPDATE agent_sessions SET status = 'running', last_turn_failed = FALSE, updated_at = $1, settled_at = NULL, settled_by = '', snoozed_until = NULL, wake_at = NULL WHERE id = $2;
 
 -- name: SettleSession :execrows
 -- Settles an active session; no row when it is settled already.
@@ -212,3 +212,7 @@ LIMIT CAST(sqlc.arg(max_rows) AS BIGINT);
 
 -- name: SetSessionTurnFailed :exec
 UPDATE agent_sessions SET last_turn_failed = $1 WHERE id = $2;
+
+-- name: SetSessionWakeAt :exec
+-- When the session's agent wakes itself up again (NULL: not scheduled).
+UPDATE agent_sessions SET wake_at = $1 WHERE id = $2;

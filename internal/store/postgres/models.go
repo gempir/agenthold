@@ -75,6 +75,7 @@ type AgentSession struct {
 	PermissionMode  string
 	ParentKind      string
 	LastTurnFailed  bool
+	WakeAt          sql.NullInt64
 }
 
 type AgentSessionEvent struct {

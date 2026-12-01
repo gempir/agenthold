@@ -533,3 +533,44 @@ it('marks a thread whose last turn errored as Failed, not Done', async () => {
   expect(within(card).getByText('Failed')).toBeVisible();
   expect(within(card).queryByText('Done')).toBeNull();
 });
+
+it('lists threads with a scheduled wake-up in an open Scheduled section above Settled', async () => {
+  const soon = new Date(Date.now() + 12 * 60_000).toISOString();
+  const later = new Date(Date.now() + 3 * 3600_000).toISOString();
+  const past = new Date(Date.now() - 60_000).toISOString();
+  setup([
+    session({ id: 'idle', title: 'Scratch work' }),
+    session({ id: 'late', title: 'Nightly check', wakesAt: later }),
+    session({ id: 'ci', title: 'Watch CI', wakesAt: soon }),
+    session({ id: 'old', title: 'Woke already', wakesAt: past }),
+    settled(0),
+  ]);
+  renderApp('/settings/threads');
+  const nav = await screen.findByRole('navigation', { name: 'Sidebar' });
+  const scheduledHeader = await within(nav).findByRole('button', {
+    name: /^Scheduled/,
+  });
+  const settledHeader = within(nav).getByRole('button', { name: /^Settled/ });
+  expect(scheduledHeader.compareDocumentPosition(settledHeader)).toBe(
+    Node.DOCUMENT_POSITION_FOLLOWING,
+  );
+  expect(scheduledHeader).toHaveAttribute('aria-expanded', 'true');
+  const list = within(nav).getByRole('list', { name: 'Scheduled threads' });
+  const rows = within(list).getAllByRole('link');
+  expect(rows.map((r) => r.textContent)).toEqual([
+    expect.stringContaining('Watch CI'),
+    expect.stringContaining('Nightly check'),
+  ]);
+  expect(rows[0]).toHaveTextContent(/in 1[12]m/);
+  expect(rows[1]).toHaveTextContent(/in [23]h/);
+
+  // Not among the active threads; a passed wake-up is an ordinary thread.
+  const threads = within(nav).getByRole('list', { name: 'Threads' });
+  expect(within(threads).queryByText('Watch CI')).toBeNull();
+  expect(within(threads).getByText('Woke already')).toBeVisible();
+
+  // Folding is remembered.
+  await userEvent.click(scheduledHeader);
+  expect(scheduledHeader).toHaveAttribute('aria-expanded', 'false');
+  expect(localStorage.getItem('agenthold.sidebar.scheduledOpen')).toBe('0');
+});

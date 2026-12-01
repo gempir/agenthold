@@ -124,6 +124,10 @@ export const sessions: S['Session'][] = [
     git: { project: 'docs', branch: 'new-sidebar' },
   }),
   session('s6', 'a4', 'Rotate TLS certs on the edge nodes', 180),
+  session('s6a', 'a1', 'Merge the PR once CI is green', 4, {
+    wakesAt: ago(-14),
+    project: project('agenthold', 'agenthold/yrts1h6nmm'),
+  }),
   session('s7', 'a5', 'Why does the boiler restart at night?', 700, {
     snoozed: true,
     snoozedUntil: ago(-60),

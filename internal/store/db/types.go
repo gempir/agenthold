@@ -202,6 +202,7 @@ type SetSessionProjectParams = sqlite.SetSessionProjectParams
 type SetSessionQueuedMessageSteerParams = sqlite.SetSessionQueuedMessageSteerParams
 type SetSessionStatusParams = sqlite.SetSessionStatusParams
 type SetSessionTurnFailedParams = sqlite.SetSessionTurnFailedParams
+type SetSessionWakeAtParams = sqlite.SetSessionWakeAtParams
 type SetSlackThreadCursorParams = sqlite.SetSlackThreadCursorParams
 type SetSlackThreadHeaderParams = sqlite.SetSlackThreadHeaderParams
 type SetUserGuidesParams = sqlite.SetUserGuidesParams

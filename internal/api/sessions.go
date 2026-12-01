@@ -156,6 +156,10 @@ func (a *API) apiSessionWith(ctx context.Context, s db.AgentSession, agentHarnes
 			out.SnoozedUntil = &u
 		}
 	}
+	if s.WakeAt.Valid && s.WakeAt.Int64 > a.Now().Unix() {
+		w := ts(s.WakeAt.Int64)
+		out.WakesAt = &w
+	}
 	if s.SettledAt.Valid {
 		at, by := ts(s.SettledAt.Int64), settledBy(s.SettledBy)
 		out.SettledAt, out.SettledBy = &at, &by

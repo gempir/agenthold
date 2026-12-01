@@ -460,6 +460,18 @@ func (a *agent) Prompt(_ context.Context, p acp.PromptRequest) (acp.PromptRespon
 			acp.WithStartRawInput(map[string]any{"command": command}))})
 		_ = a.conn.SessionUpdate(ctx, acp.SessionNotification{SessionId: sid, Update: acp.UpdateToolCall(call, acp.WithUpdateStatus(acp.ToolCallStatusCompleted))})
 		answer = "I ran it."
+	case len(fields) == 2 && fields[0] == "wakeup":
+		// Schedules a wake-up like Claude Code's ScheduleWakeup tool ("wakeup stop" ends the loop).
+		input := map[string]any{"stop": true}
+		if n, err := strconv.Atoi(fields[1]); err == nil {
+			input = map[string]any{"delaySeconds": n, "reason": "waiting", "prompt": "continue"}
+		}
+		call := acp.ToolCallId("wake-" + strconv.FormatInt(time.Now().UnixNano(), 36))
+		_ = a.conn.SessionUpdate(ctx, acp.SessionNotification{SessionId: sid, Update: acp.StartToolCall(call, "ScheduleWakeup",
+			acp.WithStartKind(acp.ToolKindOther), acp.WithStartStatus(acp.ToolCallStatusPending))})
+		_ = a.conn.SessionUpdate(ctx, acp.SessionNotification{SessionId: sid, Update: acp.UpdateToolCall(call,
+			acp.WithUpdateRawInput(input), acp.WithUpdateStatus(acp.ToolCallStatusCompleted))})
+		answer = "I scheduled a wake-up."
 	case len(fields) == 2 && fields[0] == "slow":
 		n, _ := strconv.Atoi(fields[1])
 		step := 200 * time.Millisecond

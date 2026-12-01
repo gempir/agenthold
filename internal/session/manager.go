@@ -326,6 +326,30 @@ func (m *Manager) AgentBusy(agentID string) bool {
 	return false
 }
 
+// AgentWorking reports whether the agent is doing anything: a running turn
+// or a background task (a Monitor, a background shell, a subagent) that
+// outlived its turn and may start the next one. An agent at work must not be
+// put to sleep.
+func (m *Manager) AgentWorking(agentID string) bool {
+	if m.AgentBusy(agentID) {
+		return true
+	}
+	m.mu.Lock()
+	var conns []*harnessConn
+	for k, c := range m.conns {
+		if k.agentID == agentID {
+			conns = append(conns, c)
+		}
+	}
+	m.mu.Unlock()
+	for _, c := range conns {
+		if c.working() {
+			return true
+		}
+	}
+	return false
+}
+
 // inUse reports whether a turn uses c (m.mu held).
 func (m *Manager) inUse(c *harnessConn) bool {
 	for _, t := range m.turns {

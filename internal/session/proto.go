@@ -25,6 +25,13 @@ type protoClient interface {
 	Close()
 }
 
+// backgroundReporter is implemented by drivers whose harness runs background
+// tasks (such as Claude Code's Monitors and background shells) that outlive
+// the turn that started them.
+type backgroundReporter interface {
+	backgroundTasks(nativeID string) int
+}
+
 // PromptImage is an image attached to a prompt: base64 data (no data: prefix)
 // and its MIME type.
 type PromptImage struct {

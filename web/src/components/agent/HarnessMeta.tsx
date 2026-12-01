@@ -4,7 +4,7 @@ import {
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query';
-import { Link } from '@tanstack/react-router';
+import { useNavigate } from '@tanstack/react-router';
 import { api, unwrap } from '@/api/client';
 import {
   agentQuery,
@@ -85,6 +85,7 @@ export function HarnessMeta({
   canUse?: boolean;
 }) {
   const qc = useQueryClient();
+  const navigate = useNavigate();
   const harnesses = useQuery(harnessesQuery);
   const effectiveHarness =
     (session ? session.harness : draftHarness) || agent.harness;
@@ -217,11 +218,6 @@ export function HarnessMeta({
                 onInstall: isOwner
                   ? (harness: string) => install.mutateAsync(harness)
                   : undefined,
-                loginLink: (
-                  <Link to="/settings/providers" className="underline">
-                    Provider logins.
-                  </Link>
-                ),
                 onSwitch: async (harness, model) => {
                   const choice = { model, options: {} };
                   if (session) {
@@ -240,6 +236,7 @@ export function HarnessMeta({
             ? setModel.mutate({ harness: effectiveHarness, choice: c })
             : onDraft?.(effectiveHarness, c)
         }
+        onOpenLogins={() => void navigate({ to: '/settings/providers' })}
         footerEnd={
           session || onPermissionMode ? (
             <PermissionModePicker

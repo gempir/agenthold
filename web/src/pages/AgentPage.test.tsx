@@ -799,10 +799,7 @@ it('shows the server error of a refused install', async () => {
     'GET /agents/a1': agent({ role: 'owner', state: 'running' }),
     'GET /agents/a1/sessions': [],
     'GET /agents/a1/models': claudeModels,
-    'GET /agents/a1/models?harness=codex': {
-      ...codexModels,
-      login: { source: 'account', connected: false, mine: true },
-    },
+    'GET /agents/a1/models?harness=codex': codexModels,
     'GET /agents/a1/models?harness=opencode': opencodeModels,
     'POST /agents/a1/harnesses': () => ({
       status: 400,

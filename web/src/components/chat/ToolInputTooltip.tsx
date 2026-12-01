@@ -91,11 +91,15 @@ export function ToolInputTooltip({
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') close();
     };
-    window.addEventListener('scroll', close, true);
+    // The page scrolling moves the row away; the card's own scrolling does not.
+    const onScroll = (e: Event) => {
+      if (!card.current?.contains(e.target as Node)) close();
+    };
+    window.addEventListener('scroll', onScroll, true);
     window.addEventListener('resize', close);
     document.addEventListener('keydown', onKey);
     return () => {
-      window.removeEventListener('scroll', close, true);
+      window.removeEventListener('scroll', onScroll, true);
       window.removeEventListener('resize', close);
       document.removeEventListener('keydown', onKey);
     };
@@ -124,7 +128,7 @@ export function ToolInputTooltip({
             data-testid="tool-input"
             onPointerEnter={() => clearTimeout(timer.current)}
             onPointerLeave={() => schedule(false)}
-            className="material materialize fixed z-50 grid max-h-[min(24rem,60vh)] w-max max-w-[min(36rem,calc(100vw-1rem))] gap-1.5 overflow-auto rounded-xl border border-border p-3 text-xs text-popover-foreground"
+            className="material materialize fixed z-50 grid max-h-[min(24rem,60vh)] w-max max-w-[min(36rem,calc(100vw-1rem))] gap-1.5 overflow-auto overscroll-contain rounded-xl border border-border p-3 text-xs text-popover-foreground"
           >
             <div className="font-medium break-all">{title}</div>
             {hint && <div className="text-muted-foreground">{hint}</div>}

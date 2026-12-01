@@ -701,10 +701,8 @@ func (cp *claudeProc) handleLine(line []byte) {
 		CompactError    string             `json:"compact_error"`
 		CompactMetadata *claudeCompactMeta `json:"compact_metadata"`
 		// system task_started / task_updated / task_notification
-		TaskID string `json:"task_id"`
-		Patch  *struct {
-			Status string `json:"status"`
-		} `json:"patch"`
+		TaskID string           `json:"task_id"`
+		Patch  *claudeTaskPatch `json:"patch"`
 	}
 	if json.Unmarshal(line, &env) != nil {
 		return
@@ -876,9 +874,7 @@ func (cp *claudeProc) handleAssistantMessage(raw json.RawMessage) {
 // handleTask tracks Claude Code's background tasks: task_started begins one,
 // task_notification (sent once, when it is done) or a task_updated to a
 // final status ends it.
-func (cp *claudeProc) handleTask(subtype, taskID string, patch *struct {
-	Status string `json:"status"`
-}) {
+func (cp *claudeProc) handleTask(subtype, taskID string, patch *claudeTaskPatch) {
 	if taskID == "" {
 		return
 	}
@@ -905,6 +901,11 @@ func (cp *claudeProc) handleTask(subtype, taskID string, patch *struct {
 			}
 		}
 	}
+}
+
+// claudeTaskPatch is what a task_updated changes.
+type claudeTaskPatch struct {
+	Status string `json:"status"`
 }
 
 // maxBackgroundTask bounds how long a background task counts as work: a

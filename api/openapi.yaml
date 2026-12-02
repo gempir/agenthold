@@ -250,6 +250,31 @@ paths:
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
 
+  /admin/logs:
+    get:
+      operationId: getAdminLogs
+      tags: [admin]
+      description: >-
+        The controller's own log (everything it logs through slog, including debug), newest `limit` matches
+        oldest first. In memory and bounded (latest few thousand records). Filter by minimum level, type
+        (component or subsystem; repeat to select several), agent id and text; poll with `after`. `types`
+        counts the records of each type in the whole buffer, for grouping. Admins only.
+      parameters:
+        - { name: after, in: query, schema: { type: integer, format: int64 }, description: Only records after this seq. }
+        - { name: level, in: query, schema: { type: string, enum: [debug, info, warn, error] }, description: Minimum level. }
+        - { name: type, in: query, style: form, explode: true, schema: { type: array, items: { type: string } } }
+        - { name: agent, in: query, schema: { type: string } }
+        - { name: q, in: query, schema: { type: string }, description: Case-insensitive text. }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 2000 } }
+      responses:
+        "200":
+          description: Records.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AdminLogs" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+
   /admin/slack:
     get:
       operationId: getSlackSettings
@@ -5299,6 +5324,29 @@ components:
         source:
           type: string
           description: "What wrote it: machine, guest, tunnel, harness, stderr, acp, server."
+        message: { type: string }
+
+    AdminLogs:
+      type: object
+      required: [entries, types]
+      properties:
+        entries:
+          type: array
+          items: { $ref: "#/components/schemas/ServerLogEntry" }
+        types:
+          type: object
+          additionalProperties: { type: integer }
+          description: Records per type in the whole buffer.
+
+    ServerLogEntry:
+      type: object
+      required: [seq, at, level, type, message]
+      properties:
+        seq: { type: integer, format: int64 }
+        at: { type: string, format: date-time }
+        level: { type: string, enum: [debug, info, warn, error] }
+        type: { type: string, description: "Component or subsystem: server, machine, guest, tunnel, harness, ..." }
+        agent: { type: string, description: Agent id the record names, if any. }
         message: { type: string }
 
     ShareInput:

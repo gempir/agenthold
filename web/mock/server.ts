@@ -71,6 +71,32 @@ const fixed: Record<string, () => unknown> = {
   '/nodes': () => fx.nodes,
   '/images': () => fx.images,
   '/admin/overview': fx.overview,
+  '/admin/logs': () => ({
+    entries: [
+      {
+        seq: 1,
+        at: '2026-01-01T10:00:00Z',
+        level: 'info',
+        type: 'server',
+        message: 'listening addr=:8080',
+      },
+      {
+        seq: 2,
+        at: '2026-01-01T10:00:02Z',
+        level: 'warn',
+        type: 'egress',
+        message: 'denied host=example.com',
+      },
+      {
+        seq: 3,
+        at: '2026-01-01T10:00:03Z',
+        level: 'error',
+        type: 'audit',
+        message: 'write audit failed err="disk full"',
+      },
+    ],
+    types: { server: 12, egress: 5, audit: 1 },
+  }),
   '/admin/users': () => fx.adminUsers,
   '/auth/providers': () => [
     { id: 'local', type: 'local', name: 'Local' },

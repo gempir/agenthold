@@ -80,11 +80,12 @@ function LogsContent() {
       cur.includes(t) ? cur.filter((x) => x !== t) : [...cur, t],
     );
 
-  const groups = grouped
-    ? Object.entries(
-        Object.groupBy(data?.entries ?? [], (e: Entry) => e.type),
-      ).sort(([a], [b]) => a.localeCompare(b))
-    : [['', data?.entries ?? []] as const];
+  const all = data?.entries ?? [];
+  const byType = new Map<string, Entry[]>();
+  for (const e of all) byType.set(e.type, [...(byType.get(e.type) ?? []), e]);
+  const groups: [string, Entry[]][] = grouped
+    ? [...byType.entries()].sort(([x], [y]) => x.localeCompare(y))
+    : [['', all]];
 
   return (
     <div className="grid gap-4">
@@ -157,11 +158,10 @@ function LogsContent() {
             <section key={type} aria-label={type || 'All records'}>
               {grouped && (
                 <h3 className="mb-1 text-xs font-semibold text-muted-foreground">
-                  {type}{' '}
-                  <span className="font-normal">({entries?.length ?? 0})</span>
+                  {type} <span className="font-normal">({entries.length})</span>
                 </h3>
               )}
-              <LogLines entries={entries ?? []} showType={!grouped} />
+              <LogLines entries={entries} showType={!grouped} />
             </section>
           ))}
         </>

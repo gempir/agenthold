@@ -126,7 +126,7 @@ func (c *harnessConn) start(proc *tunnel.Process, env map[string]string) {
 			select {
 			case <-proc.Done():
 			case <-c.done:
-			case <-time.After(exitWait):
+			case <-time.After(c.m.exitWaitDur()):
 				if c.adapter.EffectiveProtocol() == harness.ProtocolACP {
 					c.setReason(c.name + " stopped speaking ACP (its output ended or was not valid ACP), so it was stopped; send the message again to retry")
 				} else {
@@ -551,7 +551,7 @@ func (c *harnessConn) describeExit() string {
 	}
 	select {
 	case <-c.proc.Done():
-	case <-time.After(exitWait):
+	case <-time.After(c.m.exitWaitDur()):
 		return c.name + " stopped"
 	}
 	code, err := c.proc.ExitCode()

@@ -145,6 +145,11 @@ func TestGuestLinksApprovalQueueAndRevocation(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = ownerWS.CloseNow() }()
+	// Wait until the server registers the stream subscriber and sends its initial frame.
+	var initFrame map[string]any
+	if err := wsjson.Read(ctx, ownerWS, &initFrame); err != nil {
+		t.Fatalf("initial stream frame: %v", err)
+	}
 
 	// Public unauthenticated guest fetches GET /api/v1/guest/{token}.
 	anon := tm.e.anon()
@@ -251,6 +256,10 @@ func TestPresenceReviewCommentsAndHandoff(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = aliceWS.CloseNow() }()
+	var initAlice map[string]any
+	if err := wsjson.Read(ctx, aliceWS, &initAlice); err != nil {
+		t.Fatalf("initial alice stream frame: %v", err)
+	}
 
 	bobWS, r2, err := websocket.Dial(ctx, wsURL, &websocket.DialOptions{HTTPClient: tm.bob.http, HTTPHeader: http.Header{"Origin": {tm.e.srv.URL}}})
 	if r2 != nil && r2.Body != nil {
@@ -260,6 +269,10 @@ func TestPresenceReviewCommentsAndHandoff(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = bobWS.CloseNow() }()
+	var initBob map[string]any
+	if err := wsjson.Read(ctx, bobWS, &initBob); err != nil {
+		t.Fatalf("initial bob stream frame: %v", err)
+	}
 
 	// Bob sends typing presence_update; Alice receives it in a presence frame.
 	if err := wsjson.Write(ctx, bobWS, map[string]string{"type": "presence_update", "activity": "typing"}); err != nil {

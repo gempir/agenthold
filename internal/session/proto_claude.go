@@ -104,7 +104,7 @@ func newClaudeProtoClient(c *harnessConn, proc *tunnel.Process, env map[string]s
 		// (a setup step) that spawned it: on a remote node a stream closes with
 		// the context it was opened with. ctx only bounds the opening.
 		sctx, scancel := context.WithCancel(c.m.ctx)
-		octx, ocancel := context.WithTimeout(ctx, openTimeout)
+		octx, ocancel := context.WithTimeout(ctx, c.m.openTimeoutDur())
 		defer ocancel()
 		detach := context.AfterFunc(octx, scancel)
 		pr, err := c.ts.StartHarnessInDir(sctx, argv, dir, env, func(line string) {

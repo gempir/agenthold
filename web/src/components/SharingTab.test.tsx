@@ -1,6 +1,6 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import {
   createMemoryHistory,
   createRootRoute,
@@ -8,14 +8,14 @@ import {
   RouterProvider,
 } from '@tanstack/react-router';
 import { expect, it } from 'bun:test';
-import { mockApi } from '@/test-utils';
+import { createTestQueryClient, mockApi } from '@/test-utils';
 import { SharingTab } from './SharingTab';
 
 const alice = { id: 'u1', name: 'Alice', email: 'a@x', avatarUrl: '' };
 const bob = { id: 'u2', name: 'Bob', email: 'b@x', avatarUrl: '' };
 
 function renderTab(isOwner: boolean) {
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const qc = createTestQueryClient();
   const router = createRouter({
     routeTree: createRootRoute({
       component: () => <SharingTab agentId="ag1" isOwner={isOwner} />,

@@ -1,10 +1,10 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { expect, it } from 'bun:test';
 import type { Session } from '@/api/queries';
 import { EditableTitle } from '@/components/agent/EditableTitle';
-import { mockApi } from '@/test-utils';
+import { createTestQueryClient, mockApi } from '@/test-utils';
 
 const me = { id: 'u1', email: 'a@x.io', name: 'Alice', avatarUrl: '' };
 const session: Session = {
@@ -23,7 +23,7 @@ const setup = (canRename = true) => {
     'GET /agents/a1/sessions': [],
   });
   render(
-    <QueryClientProvider client={new QueryClient()}>
+    <QueryClientProvider client={createTestQueryClient()}>
       <EditableTitle session={session} canRename={canRename} />
     </QueryClientProvider>,
   );

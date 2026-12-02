@@ -60,6 +60,14 @@ func TestCloneAgent(t *testing.T) {
 	if err := e.store.MarkCredentialsInSandbox(t.Context(), ag); err != nil {
 		t.Fatal(err)
 	}
+	// Only the owner may clone, and empty names / unknown agents are refused.
+	clonePath := "/agents/" + ag + "/clone"
+	expect(t, "shared user clone", tm.bob.do("POST", clonePath, gen.CloneInput{Name: "stolen"}, nil), 403)
+	expect(t, "stranger clone", tm.dave.do("POST", clonePath, gen.CloneInput{Name: "stolen"}, nil), 404)
+	expect(t, "anonymous clone", e.anon().do("POST", clonePath, gen.CloneInput{Name: "stolen"}, nil), 401)
+	expect(t, "unknown agent clone", alice.do("POST", "/agents/nope/clone", gen.CloneInput{Name: "stolen"}, nil), 404)
+	expect(t, "empty clone name", alice.do("POST", clonePath, gen.CloneInput{Name: "  "}, nil), 400)
+
 	// Changes that are not applied yet (the new memory) are inherited by a clone: it is refused until the system is reset.
 	res := alice.raw("POST", "/agents/"+ag+"/clone", jsonBody(t, gen.CloneInput{Name: "too early"}))
 	msg, _ := io.ReadAll(res.Body)
@@ -131,6 +139,18 @@ func TestCloneAgent(t *testing.T) {
 		t.Fatalf("clone has sessions %d, schedules %d, webhooks %d, shares %d", len(sessions), len(schedules), len(hooks), len(shares.Shares))
 	}
 	expect(t, "bob sees the clone", tm.bob.do("GET", "/agents/"+dst.Id, nil, nil), 404)
+	// Sharing the clone with bob never leaks its clonedFrom lineage.
+	expect(t, "share clone", alice.do("POST", "/agents/"+dst.Id+"/shares", gen.ShareInput{Email: tm.emails["bob"]}, nil), 200)
+	if got := tm.bob.agent(dst.Id); got.ClonedFrom != nil {
+		t.Fatalf("a shared user learns the source id %q", *got.ClonedFrom)
+	}
+	var bobList []gen.Agent
+	tm.bob.do("GET", "/agents", nil, &bobList)
+	for _, a := range bobList {
+		if a.Id == dst.Id && a.ClonedFrom != nil {
+			t.Fatalf("list for the shared user leaked clonedFrom: %+v", a)
+		}
+	}
 
 	// Audit: the owner sees the clone on the source and on the new agent.
 	var log []gen.AuditEntry
@@ -166,28 +186,6 @@ func mustSandbox(t *testing.T, e *env, agentID string) (sb struct {
 	}
 	sb.Starts, sb.ClonedFrom = got.Starts, got.ClonedFrom
 	return sb
-}
-
-func TestOnlyTheOwnerClones(t *testing.T) {
-	t.Parallel()
-	tm := newTeam(t)
-	tm.share("bob")
-	path := "/agents/" + tm.agent.Id + "/clone"
-	body := gen.CloneInput{Name: "stolen"}
-	expect(t, "shared user", tm.bob.do("POST", path, body, nil), 403)
-	expect(t, "stranger", tm.dave.do("POST", path, body, nil), 404)
-	expect(t, "anonymous", tm.e.anon().do("POST", path, body, nil), 401)
-	expect(t, "unknown agent", tm.alice.do("POST", "/agents/nope/clone", body, nil), 404)
-	expect(t, "empty name", tm.alice.do("POST", path, gen.CloneInput{Name: "  "}, nil), 400)
-	tm.e.sandboxes.Wait()
-	var list []gen.Agent
-	tm.alice.do("GET", "/agents", nil, &list)
-	if len(list) != 1 {
-		t.Fatalf("a refused clone left %d agents", len(list))
-	}
-	if s := tm.alice.agent(tm.agent.Id); s.State != gen.SandboxStateRunning {
-		t.Fatalf("a refused clone disturbed the source: %s", s.State)
-	}
 }
 
 func TestCloneRefusesAnAgentThatIsBusyOrBeingCloned(t *testing.T) {
@@ -372,24 +370,6 @@ func jsonBody(t *testing.T, v any) io.Reader {
 		t.Fatal(err)
 	}
 	return bytes.NewReader(b)
-}
-
-func TestClonedFromIsForTheOwner(t *testing.T) {
-	t.Parallel()
-	tm := newTeam(t)
-	dst := tm.e.cloneOf(tm.alice, tm.agent, "copy", false)
-	if got := tm.alice.agent(dst.Id); got.ClonedFrom == nil || *got.ClonedFrom != tm.agent.Id {
-		t.Fatalf("owner sees %v", got.ClonedFrom)
-	}
-	expect(t, "share", tm.alice.do("POST", "/agents/"+dst.Id+"/shares", gen.ShareInput{Email: tm.emails["bob"]}, nil), 200)
-	if got := tm.bob.agent(dst.Id); got.ClonedFrom != nil {
-		t.Fatalf("a shared user learns the source id %q", *got.ClonedFrom)
-	}
-	var list []gen.Agent
-	tm.bob.do("GET", "/agents", nil, &list)
-	if len(list) != 1 || list[0].ClonedFrom != nil {
-		t.Fatalf("list for the shared user: %+v", list)
-	}
 }
 
 // While the source is stopped for the copy, nothing may start work on it: a

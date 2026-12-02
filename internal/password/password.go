@@ -38,13 +38,28 @@ var b64 = base64.RawStdEncoding
 
 // New hashes pw with fresh salt and returns the encoded hash.
 func New(pw string) (string, error) {
+	return newHash(pw, iterations, memoryKiB, threads)
+}
+
+// HashForTest returns a valid low-cost argon2id hash (minimum Parse bounds)
+// so tests outside package password do not spend seconds in OWASP parameters
+// under -race.
+func HashForTest(pw string) string {
+	enc, err := newHash(pw, 1, 8*1024, 1)
+	if err != nil {
+		panic(err)
+	}
+	return enc
+}
+
+func newHash(pw string, timeCost, memory uint32, parallelism uint8) (string, error) {
 	salt := make([]byte, saltLen)
 	if _, err := rand.Read(salt); err != nil {
 		return "", err
 	}
-	key := argon2.IDKey([]byte(pw), salt, iterations, memoryKiB, threads, keyLen)
+	key := argon2.IDKey([]byte(pw), salt, timeCost, memory, parallelism, keyLen)
 	return fmt.Sprintf("$argon2id$v=%d$m=%d,t=%d,p=%d$%s$%s",
-		argon2.Version, memoryKiB, iterations, threads, b64.EncodeToString(salt), b64.EncodeToString(key)), nil
+		argon2.Version, memory, timeCost, parallelism, b64.EncodeToString(salt), b64.EncodeToString(key)), nil
 }
 
 // Parse decodes an encoded hash.

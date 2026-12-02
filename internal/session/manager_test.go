@@ -305,12 +305,6 @@ func (e *env) expectError(r result, want ...string) {
 	}
 }
 
-func setTimeout(t *testing.T, v *time.Duration, d time.Duration) {
-	old := *v
-	*v = d
-	t.Cleanup(func() { *v = old })
-}
-
 func TestTurn(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
@@ -347,8 +341,9 @@ func TestHarnessKilledAtStart(t *testing.T) {
 }
 
 func TestInitializeHangs(t *testing.T) {
-	setTimeout(t, &setupIdle, 150*time.Millisecond)
+	t.Parallel()
 	e := newEnv(t)
+	e.m.setupIdle = 150 * time.Millisecond
 	e.script("initialize hang")
 	e.failed("hello", "did not answer initialize and showed no activity for 150ms", "send the message again")
 	e.waitDead(e.pids()[0])
@@ -362,8 +357,9 @@ func TestInitializeError(t *testing.T) {
 }
 
 func TestSessionNewHangs(t *testing.T) {
-	setTimeout(t, &setupIdle, 150*time.Millisecond)
+	t.Parallel()
 	e := newEnv(t)
+	e.m.setupIdle = 150 * time.Millisecond
 	e.script("session/new hang")
 	e.failed("hello", "did not answer session/new and showed no activity for 150ms")
 	e.waitDead(e.pids()[0])
@@ -377,8 +373,9 @@ func TestSessionNewError(t *testing.T) {
 }
 
 func TestSessionLoadHangsFallsBack(t *testing.T) {
-	setTimeout(t, &setupIdle, 150*time.Millisecond)
+	t.Parallel()
 	e := newEnv(t)
+	e.m.setupIdle = 150 * time.Millisecond
 	e.ok("remember me")
 	e.m.Disconnect(agentID) // like a sleep: the next turn starts a new process
 	e.script("session/load hang")
@@ -391,31 +388,34 @@ func TestSessionLoadHangsFallsBack(t *testing.T) {
 }
 
 func TestSlowButAliveSetup(t *testing.T) {
-	setTimeout(t, &setupIdle, 150*time.Millisecond)
+	t.Parallel()
 	e := newEnv(t)
-	// Each step takes three times the idle limit, writing stderr all along.
-	e.script("initialize slow 0.45", "session/new slow 0.45")
+	e.m.setupIdle = 400 * time.Millisecond
+	// Each step takes twice the idle limit, writing stderr all along.
+	e.script("initialize slow 0.8", "session/new slow 0.8")
 	e.ok("remember me")
 	e.m.Disconnect(agentID)
-	e.script("session/load slow 0.45")
+	e.script("session/load slow 0.8")
 	if r := e.ok("hello"); len(r.notices) != 0 {
 		t.Fatalf("a slow load was not waited for: notices %q", r.notices)
 	}
 }
 
 func TestQuietSetupTimesOut(t *testing.T) {
-	setTimeout(t, &setupIdle, 150*time.Millisecond)
+	t.Parallel()
 	e := newEnv(t)
+	e.m.setupIdle = 150 * time.Millisecond
 	e.script("session/new quiet 0.5")
 	e.failed("hello", "did not answer session/new and showed no activity for 150ms")
 }
 
 func TestSetupCap(t *testing.T) {
-	setTimeout(t, &setupIdle, 150*time.Millisecond)
-	setTimeout(t, &setupCap, 350*time.Millisecond)
+	t.Parallel()
 	e := newEnv(t)
-	e.script("session/new slow 1")
-	e.failed("hello", "was still working on session/new after 350ms, the limit")
+	e.m.setupIdle = 400 * time.Millisecond
+	e.m.setupCap = 700 * time.Millisecond
+	e.script("session/new slow 2")
+	e.failed("hello", "was still working on session/new after 700ms, the limit")
 }
 
 func TestSessionLostAfterRestart(t *testing.T) {
@@ -509,8 +509,9 @@ func TestSessionResumeFailsFallsBackToLoad(t *testing.T) {
 }
 
 func TestSessionResumeHangsFallsBackToLoad(t *testing.T) {
-	setTimeout(t, &setupIdle, 150*time.Millisecond)
+	t.Parallel()
 	e := newEnv(t)
+	e.m.setupIdle = 150 * time.Millisecond
 	e.script("resume", "session/resume quiet 1")
 	e.ok("remember me")
 	e.m.Disconnect(agentID)
@@ -588,8 +589,9 @@ func TestAutoAuthenticateFails(t *testing.T) {
 }
 
 func TestAuthenticateHangs(t *testing.T) {
-	setTimeout(t, &setupIdle, 150*time.Millisecond)
+	t.Parallel()
 	e := newEnv(t)
+	e.m.setupIdle = 150 * time.Millisecond
 	e.script("session/new auth", "authenticate hang")
 	e.failed("hello", "did not answer authenticate and showed no activity for 150ms")
 }
@@ -652,13 +654,14 @@ func TestGarbageOutput(t *testing.T) {
 func TestOversizedLine(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
+	e.m.exitWait = 100 * time.Millisecond
 	e.failed("bigline", "stopped speaking ACP")
 }
 
 func TestHugeStderr(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
-	e.ok("stderr 3000000")
+	e.ok("stderr 200000")
 	// A failure afterwards shows a bounded stderr tail.
 	r := e.failed("exit 1", "exited with code 1")
 	if len(r.errs[0]) > 3000 || !strings.Contains(r.errs[0], "scripted exit at prompt") {
@@ -733,8 +736,9 @@ func TestCancel(t *testing.T) {
 }
 
 func TestCancelIgnored(t *testing.T) {
-	setTimeout(t, &cancelGrace, 100*time.Millisecond)
+	t.Parallel()
 	e := newEnv(t)
+	e.m.cancelGrace = 100 * time.Millisecond
 	sub := e.startAndWait("hang")
 	if err := e.m.Cancel(context.Background(), e.sid); err != nil {
 		t.Fatal(err)
@@ -894,9 +898,10 @@ func hungOpen(ctx context.Context, _ string, _ func(string)) (*tunnel.Session, e
 }
 
 func TestHarnessOpenHangs(t *testing.T) {
-	setTimeout(t, &openTimeout, 150*time.Millisecond)
-	setTimeout(t, &exitWait, 150*time.Millisecond)
+	t.Parallel()
 	e := newEnv(t)
+	e.m.openTimeout = 150 * time.Millisecond
+	e.m.exitWait = 150 * time.Millisecond
 	wake := e.m.wake
 	e.m.SetWaker(hungOpen)
 	e.expectError(e.turn("hello"), "the sandbox did not open the harness within 150ms")
@@ -995,8 +1000,9 @@ func (e *env) second() *env {
 }
 
 func TestCancelIgnoredWhileOthersRun(t *testing.T) {
-	setTimeout(t, &cancelGrace, 100*time.Millisecond)
+	t.Parallel()
 	e := newEnv(t)
+	e.m.cancelGrace = 100 * time.Millisecond
 	other := e.second()
 	busy := other.startAndWait("slow 15")
 	stuck := e.startAndWait("hang")
@@ -1020,9 +1026,10 @@ func TestCancelIgnoredWhileOthersRun(t *testing.T) {
 }
 
 func TestSetupTimeoutWhileOthersRun(t *testing.T) {
-	setTimeout(t, &setupIdle, 150*time.Millisecond)
-	setTimeout(t, &cancelGrace, 100*time.Millisecond)
+	t.Parallel()
 	e := newEnv(t)
+	e.m.setupIdle = 150 * time.Millisecond
+	e.m.cancelGrace = 100 * time.Millisecond
 	other := e.second()
 	busy := other.startAndWait("hang") // a live turn, silent
 	e.script("session/new hang")

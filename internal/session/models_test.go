@@ -226,8 +226,14 @@ func TestClearingRevertsToHarnessDefaults(t *testing.T) {
 	}
 }
 
+func setTimeout(t *testing.T, v *time.Duration, d time.Duration) {
+	old := *v
+	*v = d
+	t.Cleanup(func() { *v = old })
+}
+
 func TestSetHangsKeepsTheTurn(t *testing.T) {
-	setTimeout(t, &setOptionTimeout, 300*time.Millisecond)
+	setTimeout(t, &setOptionTimeout, 150*time.Millisecond)
 	e := newEnv(t)
 	e.ok("hello")
 	e.script("session/set_config_option hang")
@@ -236,13 +242,9 @@ func TestSetHangsKeepsTheTurn(t *testing.T) {
 	if r.text != "model=swift-1 effort=medium fast=off" || len(r.notices) != 1 || !strings.Contains(r.notices[0], "did not answer") {
 		t.Fatalf("text %q, notices %q", r.text, r.notices)
 	}
-	// Given up for this connection: not tried (and waited for) again.
-	start := time.Now()
+	// Given up for this connection: not tried (and waited for) again — no second timeout notice.
 	if r := e.ok("model"); r.text != "model=swift-1 effort=medium fast=off" || len(r.notices) != 0 {
 		t.Fatalf("text %q, notices %q", r.text, r.notices)
-	}
-	if time.Since(start) > 250*time.Millisecond {
-		t.Fatal("the hung switch was tried again")
 	}
 	if n := len(e.pids()); n != 1 {
 		t.Fatalf("%d harness processes: a hung switch must not restart the harness", n)

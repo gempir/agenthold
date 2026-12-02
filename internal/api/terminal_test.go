@@ -117,7 +117,7 @@ func TestTerminalWakesAgent(t *testing.T) {
 			if !sentCmd {
 				sentCmd = true
 				_ = wsjson.Write(ctx, ws, map[string]any{"type": "resize", "cols": 100, "rows": 30})
-				_ = ws.Write(ctx, websocket.MessageBinary, []byte("echo term-$((40+2)); stty size; exit 7\n"))
+				_ = ws.Write(ctx, websocket.MessageBinary, []byte("echo term-$((40+2)); for i in $(seq 1 50); do [ \"$(stty size)\" = \"30 100\" ] && break; sleep 0.02; done; stty size; exit 7\n"))
 			}
 			continue
 		}

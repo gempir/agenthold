@@ -4,14 +4,11 @@ package store
 
 import (
 	"context"
-	"crypto/rand"
 	"database/sql"
 	"embed"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"net/url"
-	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -50,31 +47,22 @@ type Store struct {
 	DB *sql.DB
 	*db.Queries
 	engine    Engine
-	cleanup   func(context.Context) error
 	closeOnce sync.Once
 	closeErr  error
 }
 
 // Open opens a SQLite path, sqlite:<path>, or postgres[ql]:// URL and migrates
-// the database. Bare :memory: creates a private SQLite database. When the
-// explicit AGENTHOLD_TEST_POSTGRES environment variable is set, bare :memory:
-// instead creates an isolated PostgreSQL schema, dropped on Close. Explicit
-// sqlite::memory: always selects SQLite (for engine-specific tests).
+// the database. Bare :memory: creates a private SQLite database.
 func Open(ctx context.Context, location string) (*Store, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
-	}
-	if location == ":memory:" {
-		if postgresURL := os.Getenv("AGENTHOLD_TEST_POSTGRES"); postgresURL != "" {
-			return openPostgres(ctx, postgresURL, true)
-		}
 	}
 	engine, path, err := parseLocation(location)
 	if err != nil {
 		return nil, err
 	}
 	if engine == PostgreSQL {
-		return openPostgres(ctx, path, false)
+		return openPostgres(ctx, path)
 	}
 	return openSQLite(ctx, path)
 }
@@ -223,27 +211,7 @@ func restoreSQLiteTemplate(ctx context.Context, dst *sql.DB) error {
 	})
 }
 
-// pgAdminPools shares one tiny admin pool per test PostgreSQL URL so parallel
-// tests creating isolated schemas do not each hold an extra connection open.
-var (
-	pgAdminMu    sync.Mutex
-	pgAdminPools = map[string]*sql.DB{}
-)
-
-func pgAdminDB(location string, cfg *pgx.ConnConfig) *sql.DB {
-	pgAdminMu.Lock()
-	defer pgAdminMu.Unlock()
-	if db, ok := pgAdminPools[location]; ok {
-		return db
-	}
-	admin := stdlib.OpenDB(*cfg)
-	admin.SetMaxOpenConns(2)
-	admin.SetMaxIdleConns(1)
-	pgAdminPools[location] = admin
-	return admin
-}
-
-func openPostgres(ctx context.Context, location string, isolated bool) (*Store, error) {
+func openPostgres(ctx context.Context, location string) (*Store, error) {
 	if !strings.HasPrefix(location, "postgres://") && !strings.HasPrefix(location, "postgresql://") {
 		return nil, errors.New("PostgreSQL URL must begin with postgres:// or postgresql://")
 	}
@@ -251,35 +219,11 @@ func openPostgres(ctx context.Context, location string, isolated bool) (*Store, 
 	if err != nil {
 		return nil, errors.New("invalid PostgreSQL connection URL")
 	}
-	var cleanup func(context.Context) error
-	if isolated {
-		var nonce [12]byte
-		if _, err = rand.Read(nonce[:]); err != nil {
-			return nil, err
-		}
-		schema := "agenthold_test_" + hex.EncodeToString(nonce[:])
-		admin := pgAdminDB(location, cfg)
-		quoted := pgx.Identifier{schema}.Sanitize()
-		if _, err = admin.ExecContext(ctx, "CREATE SCHEMA "+quoted); err != nil {
-			return nil, fmt.Errorf("create isolated PostgreSQL schema: %w", err)
-		}
-		cleanup = func(ctx context.Context) error {
-			_, err := admin.ExecContext(ctx, "DROP SCHEMA "+quoted+" CASCADE")
-			return err
-		}
-		cfg = cfg.Copy()
-		cfg.RuntimeParams["search_path"] = quoted
-	}
 	sqlDB := stdlib.OpenDB(*cfg)
-	if isolated {
-		sqlDB.SetMaxOpenConns(3)
-		sqlDB.SetMaxIdleConns(1)
-	} else {
-		sqlDB.SetMaxOpenConns(8)
-		sqlDB.SetMaxIdleConns(2)
-	}
+	sqlDB.SetMaxOpenConns(8)
+	sqlDB.SetMaxIdleConns(2)
 	sqlDB.SetConnMaxIdleTime(5 * time.Minute)
-	s := &Store{DB: sqlDB, engine: PostgreSQL, cleanup: cleanup}
+	s := &Store{DB: sqlDB, engine: PostgreSQL}
 	if err = sqlDB.PingContext(ctx); err != nil {
 		_ = s.Close()
 		return nil, fmt.Errorf("open PostgreSQL database: %w", err)
@@ -329,16 +273,10 @@ func (s *Store) Tx(ctx context.Context, fn func(q *db.Queries) error) error {
 	return tx.Commit()
 }
 
-// Close closes the connection pool and drops an isolated test schema, if any.
-// It is safe to call repeatedly; cleanup does not inherit a cancelled request.
+// Close closes the connection pool. It is safe to call repeatedly.
 func (s *Store) Close() error {
 	s.closeOnce.Do(func() {
 		s.closeErr = s.DB.Close()
-		if s.cleanup != nil {
-			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-			defer cancel()
-			s.closeErr = errors.Join(s.closeErr, s.cleanup(ctx))
-		}
 	})
 	return s.closeErr
 }

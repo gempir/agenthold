@@ -1,8 +1,10 @@
 import * as matchers from '@testing-library/jest-dom/matchers';
-import { cleanup } from '@testing-library/react';
+import type { QueryClient } from '@tanstack/react-query';
+import { cleanup, configure } from '@testing-library/react';
 import { afterEach, expect } from 'bun:test';
 
 expect.extend(matchers);
+configure({ asyncUtilTimeout: 3000 });
 
 declare module 'bun:test' {
   // Module augmentation adds the DOM matchers to Bun's existing interface.
@@ -17,6 +19,12 @@ declare module 'bun:test' {
 }
 
 const globals = new Map<string, PropertyDescriptor | undefined>();
+const queryClients = new Set<QueryClient>();
+
+export function trackQueryClient(qc: QueryClient): QueryClient {
+  queryClients.add(qc);
+  return qc;
+}
 
 export function stubGlobal(name: string, value: unknown) {
   if (!globals.has(name))
@@ -30,6 +38,11 @@ export function stubGlobal(name: string, value: unknown) {
 
 afterEach(() => {
   cleanup();
+  for (const qc of queryClients) {
+    void qc.cancelQueries();
+    qc.clear();
+  }
+  queryClients.clear();
   try {
     localStorage.clear();
   } catch {

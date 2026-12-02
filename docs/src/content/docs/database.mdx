@@ -66,15 +66,8 @@ master key, stored encrypted credentials cannot be recovered. The SQLite archive
 
 ## Run the tests
 
-The default Go suite uses SQLite. To run the full race suite, including fake-driver API flows, against a
-disposable PostgreSQL database:
+The Go test suite runs against in-memory SQLite databases, while `make gen-sql` (`sqlc`) validates both SQLite and PostgreSQL schemas and queries:
 
 ```sh
 make test-go
-AGENTHOLD_TEST_POSTGRES='postgres://agenthold@localhost/agenthold_test?sslmode=disable' make test-go
 ```
-
-The PostgreSQL test role needs permission to create schemas. Test stores get independent schemas that
-are dropped when closed; SQLite-specific snapshot tests still use SQLite. Use `sslmode=disable` only for
-an isolated local test database. CI runs a PostgreSQL 16 service and requires the PostgreSQL fixture test
-to pass before the full suite, so a skipped fixture cannot produce a successful PostgreSQL job.

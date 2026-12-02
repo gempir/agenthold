@@ -8,7 +8,7 @@ import {
   within,
 } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, expect, it, vi } from 'bun:test';
 import ChatView from './ChatView';
 import type { Session } from '@/api/queries';
@@ -17,7 +17,7 @@ import {
   clearComposerContext,
 } from '@/lib/composerContext';
 import { setFollowUpMode } from '@/lib/followUpPref';
-import { mockApi } from '@/test-utils';
+import { createTestQueryClient, mockApi } from '@/test-utils';
 
 class FakeSocket {
   static all: FakeSocket[] = [];
@@ -46,7 +46,7 @@ const renderChat = (
   extra?: { agentId?: string; session?: Session },
 ) =>
   render(
-    <QueryClientProvider client={new QueryClient()}>
+    <QueryClientProvider client={createTestQueryClient()}>
       <ChatView
         sessionId="s1"
         canUse={canUse}
@@ -286,7 +286,7 @@ it('shows presence avatars for other viewers', async () => {
 it('keeps the activity link out of the chat while a turn runs', async () => {
   mockApi({});
   render(
-    <QueryClientProvider client={new QueryClient()}>
+    <QueryClientProvider client={createTestQueryClient()}>
       <ChatView
         sessionId="s1"
         onOpenActivity={vi.fn()}
@@ -309,7 +309,7 @@ it('offers the Activity tab after a failed turn, and nothing without one', async
   mockApi({});
   const onOpenActivity = vi.fn();
   const { rerender } = render(
-    <QueryClientProvider client={new QueryClient()}>
+    <QueryClientProvider client={createTestQueryClient()}>
       <ChatView sessionId="s1" onOpenActivity={onOpenActivity} canUse />
     </QueryClientProvider>,
   );
@@ -321,7 +321,7 @@ it('offers the Activity tab after a failed turn, and nothing without one', async
   );
   expect(onOpenActivity).toHaveBeenCalledOnce();
   rerender(
-    <QueryClientProvider client={new QueryClient()}>
+    <QueryClientProvider client={createTestQueryClient()}>
       <ChatView sessionId="s1" canUse />
     </QueryClientProvider>,
   );
@@ -775,6 +775,7 @@ it('sends /compact to a harness that compacts natively, else asks for a summary'
 });
 
 it('offers the harness commands in the slash menu and marks compactions', async () => {
+  mockApi({});
   renderChat(true);
   act(() => {
     FakeSocket.all[0].emit(

@@ -3,7 +3,6 @@ package api_test
 import (
 	"bytes"
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -21,8 +20,6 @@ import (
 	"testing"
 	"testing/fstest"
 	"time"
-
-	"golang.org/x/crypto/argon2"
 
 	"github.com/gempir/agenthold/internal/acpstore"
 	"github.com/gempir/agenthold/internal/activity"
@@ -46,6 +43,7 @@ import (
 	"github.com/gempir/agenthold/internal/logins"
 	"github.com/gempir/agenthold/internal/node"
 	"github.com/gempir/agenthold/internal/node/enrollment"
+	"github.com/gempir/agenthold/internal/password"
 	"github.com/gempir/agenthold/internal/platform"
 	"github.com/gempir/agenthold/internal/preview"
 	"github.com/gempir/agenthold/internal/project"
@@ -127,10 +125,11 @@ func (c *clock) Now() time.Time          { c.mu.Lock(); defer c.mu.Unlock(); ret
 func (c *clock) Advance(d time.Duration) { c.mu.Lock(); c.t = c.t.Add(d); c.mu.Unlock() }
 
 var (
-	// sandboxdBin runs the platform MCP server ("sandboxd mcp") for fake sandboxes: the agenthold
-	// binary, named sandboxd so that it starts in that role.
-	sandboxdBin string
-	sharedCA    *egress.CA
+	// sandboxdBin runs the platform MCP server ("sandboxd mcp") for fake sandboxes
+	// using the tiny internal/sandboxd/cmd/mcp helper instead of building cmd/agenthold.
+	sandboxdBin  string
+	sharedCA     *egress.CA
+	sharedSigner *preview.Signer
 )
 
 func TestMain(m *testing.M) {
@@ -144,9 +143,30 @@ func TestMain(m *testing.M) {
 		panic(err)
 	}
 	sharedCA = ca
+	signer, err := preview.LoadOrCreateSigner(filepath.Join(dir, "identity.key"))
+	if err != nil {
+		panic(err)
+	}
+	sharedSigner = signer
 	bin := filepath.Join(dir, "fakeagent")
-	if out, err := exec.Command("go", "build", "-o", bin, "github.com/gempir/agenthold/internal/harness/fakeagent").CombinedOutput(); err != nil {
-		panic(string(out))
+	sandboxdBin = filepath.Join(dir, "sandboxd")
+	var buildWG sync.WaitGroup
+	var buildErrs [2]error
+	buildWG.Go(func() {
+		if out, err := exec.Command("go", "build", "-o", bin, "github.com/gempir/agenthold/internal/harness/fakeagent").CombinedOutput(); err != nil {
+			buildErrs[0] = fmt.Errorf("build fakeagent: %w\n%s", err, out)
+		}
+	})
+	buildWG.Go(func() {
+		if out, err := exec.Command("go", "build", "-o", sandboxdBin, "github.com/gempir/agenthold/internal/sandboxd/cmd/mcp").CombinedOutput(); err != nil {
+			buildErrs[1] = fmt.Errorf("build sandboxd mcp: %w\n%s", err, out)
+		}
+	})
+	buildWG.Wait()
+	for _, err := range buildErrs {
+		if err != nil {
+			panic(err)
+		}
 	}
 	fakeharness.SetCommand(bin)
 	fakeharness.SetSlowStep(30 * time.Millisecond)
@@ -154,10 +174,6 @@ func TestMain(m *testing.M) {
 	sandboxd.SetBrowserTiming(0, 0)
 	sandboxd.SetServiceTiming(50*time.Millisecond, 200*time.Millisecond, time.Second, 500*time.Millisecond)
 	apps.WaitPortPoll = 30 * time.Millisecond
-	sandboxdBin = filepath.Join(dir, "sandboxd")
-	if out, err := exec.Command("go", "build", "-o", sandboxdBin, "github.com/gempir/agenthold/cmd/agenthold").CombinedOutput(); err != nil {
-		panic(string(out))
-	}
 	goroutinesBefore := goroutines()
 	code := m.Run()
 	if code == 0 && !checkNoGoroutinesLeft(goroutinesBefore) {
@@ -283,9 +299,7 @@ func newEnvOpts(t *testing.T, configure func(*config.Config), remote bool) *env 
 	e.logins.Restart = e.sessions.Restart
 	e.sessions.SetTools(tools.Provider{PlatformCommand: sandboxdBin})
 	e.preview = &preview.Service{Store: st, Hosts: preview.NewHosts(".apps.test", srv.URL)}
-	if e.identity, err = preview.LoadOrCreateSigner(filepath.Join(t.TempDir(), "identity.key")); err != nil {
-		t.Fatal(err)
-	}
+	e.identity = sharedSigner
 	e.apps.Preview = e.preview
 	e.clock = &clock{t: time.Now()}
 	platformSvc := &platform.Service{
@@ -552,6 +566,21 @@ func TestPublicAndUnauthenticated(t *testing.T) {
 	expect(t, "agents", c.do("GET", "/agents", nil, nil), 401)
 	expect(t, "unknown provider", c.do("GET", "/auth/login/nope", nil, nil), 404)
 	expect(t, "local login without auth.local", c.do("POST", "/auth/local", map[string]string{"username": "admin", "password": "x"}, nil), 404)
+
+	// Security headers on the main page.
+	res, err := http.Get(e.srv.URL + "/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	for k, want := range map[string]string{"X-Frame-Options": "DENY", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "same-origin"} {
+		if res.Header.Get(k) != want {
+			t.Errorf("%s = %q", k, res.Header.Get(k))
+		}
+	}
+	if !strings.Contains(res.Header.Get("Content-Security-Policy"), "script-src 'self'") {
+		t.Errorf("CSP %q", res.Header.Get("Content-Security-Policy"))
+	}
 }
 
 func TestFirstLoginCreatesUser(t *testing.T) {
@@ -574,21 +603,9 @@ func TestFirstLoginCreatesUser(t *testing.T) {
 	}
 }
 
-// fastTestHash builds a valid argon2id PHC string with the minimum bounds
-// accepted by password.Parse (m=8192, t=1, p=1) so login/rate-limit API tests
-// do not spend seconds in OWASP production parameters under -race.
-func fastTestHash(pw string) string {
-	salt := []byte("0123456789abcdef")
-	key := argon2.IDKey([]byte(pw), salt, 1, 8*1024, 1, 32)
-	return fmt.Sprintf("$argon2id$v=%d$m=%d,t=%d,p=%d$%s$%s",
-		argon2.Version, 8*1024, 1, 1,
-		base64.RawStdEncoding.EncodeToString(salt),
-		base64.RawStdEncoding.EncodeToString(key))
-}
-
 func localEnv(t *testing.T, username, pw string) *env {
 	t.Helper()
-	hash := fastTestHash(pw)
+	hash := password.HashForTest(pw)
 	return newEnvWith(t, func(c *config.Config) {
 		c.Auth.Local = &config.Local{Username: username, PasswordHash: hash}
 	})

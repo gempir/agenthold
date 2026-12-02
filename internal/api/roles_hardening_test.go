@@ -60,16 +60,18 @@ func (e *env) dialWS(c *client, path string) *websocket.Conn {
 	return ws
 }
 
-func TestDisabledClosesTerminal(t *testing.T) {
+func TestDisabledClosesLiveConnections(t *testing.T) {
 	t.Parallel()
-	e := newEnv(t)
-	alice := e.login("alice", "Alice", "a@example.com")
-	ag := e.agentFor(alice, "term")
-	ws := e.dialWS(alice, "/agents/"+ag.Id+"/terminal?cols=80&rows=24")
+	tm := newTeam(t)
+	e, alice := tm.e, tm.alice
+	ag := tm.agent.Id
+
+	// 1. Terminal WebSocket.
+	termWS := e.dialWS(alice, "/agents/"+ag+"/terminal?cols=80&rows=24")
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
-	for { // the shell is up once it prints
-		typ, _, err := ws.Read(ctx)
+	for { // wait until the shell prints
+		typ, _, err := termWS.Read(ctx)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -77,67 +79,50 @@ func TestDisabledClosesTerminal(t *testing.T) {
 			break
 		}
 	}
-	e.disable(alice.me().Id)
-	closedForPolicy(t, ws)
-}
 
-func TestDisabledClosesSessionStream(t *testing.T) {
-	t.Parallel()
-	e := newEnv(t)
-	alice := e.login("alice", "Alice", "a@example.com")
-	id := alice.me().Id
-	ag := e.fakeAgent(alice, "")
+	// 2. Session event stream WebSocket.
 	var sess gen.Session
-	expect(t, "session", alice.do("POST", "/agents/"+ag.Id+"/sessions", map[string]string{}, &sess), 201)
-	st := e.stream(alice, sess.Id, 0)
-	e.disable(id)
-	closedForPolicy(t, st.ws)
-}
+	expect(t, "session", alice.do("POST", "/agents/"+ag+"/sessions", map[string]string{}, &sess), 201)
+	sessStream := e.stream(alice, sess.Id, 0)
 
-func TestDisabledClosesServiceLogStream(t *testing.T) {
-	t.Parallel()
-	tm := newTeam(t)
-	e, alice := tm.e, tm.alice
-	ag := tm.agent.Id
+	// 3. Service log stream WebSocket.
 	expect(t, "put", alice.do("PUT", "/agents/"+ag+"/services/web", gen.ServiceInput{Command: "echo up; exec sleep 300"}, nil), 200)
 	waitUntil(t, "running", 5*time.Second, func() bool { return e.serviceState(alice, ag, "web") == "running" })
-	ws := e.dialWS(alice, "/agents/"+ag+"/services/web/logs/stream?lines=10")
-	e.disable(tm.ids["alice"])
-	closedForPolicy(t, ws)
-}
+	logWS := e.dialWS(alice, "/agents/"+ag+"/services/web/logs/stream?lines=10")
 
-func TestDisabledClosesPreviewWebSocket(t *testing.T) {
-	t.Parallel()
-	tm := newTeam(t)
-	e, alice := tm.e, tm.alice
+	// 4. Proxied preview WebSocket.
 	app := startUpstream(t)
-	ex := e.expose(alice, tm.agent.Id, app.port, "")
+	ex := e.expose(alice, ag, app.port, "")
 	ab := e.browser(alice, true)
 	if r := get(t, ab, ex.Url, nil); r.status != 200 {
 		t.Fatalf("owner: %d", r.status)
 	}
-	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
-	defer cancel()
-	ws, _, err := websocket.Dial(ctx, strings.Replace(ex.Url, "http", "ws", 1)+"ws", &websocket.DialOptions{HTTPClient: ab})
+	previewWS, _, err := websocket.Dial(ctx, strings.Replace(ex.Url, "http", "ws", 1)+"ws", &websocket.DialOptions{HTTPClient: ab})
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = ws.CloseNow() }()
-	if err := ws.Write(ctx, websocket.MessageText, []byte("one")); err != nil {
+	defer func() { _ = previewWS.CloseNow() }()
+	if err := previewWS.Write(ctx, websocket.MessageText, []byte("one")); err != nil {
 		t.Fatal(err)
 	}
-	if _, b, err := ws.Read(ctx); err != nil || string(b) != "echo one" {
+	if _, b, err := previewWS.Read(ctx); err != nil || string(b) != "echo one" {
 		t.Fatalf("echo %q %v", b, err)
 	}
+
+	// Disabling the user closes all four live streams.
 	e.disable(tm.ids["alice"])
+	closedForPolicy(t, termWS)
+	closedForPolicy(t, sessStream.ws)
+	closedForPolicy(t, logWS)
+
 	rctx, rcancel := context.WithTimeout(t.Context(), 6*time.Second)
 	defer rcancel()
 	for {
-		if _, _, err := ws.Read(rctx); err != nil {
+		if _, _, err := previewWS.Read(rctx); err != nil {
 			if rctx.Err() != nil {
 				t.Fatal("the proxied WebSocket outlived the downgrade")
 			}
-			return // the proxy drops the connection
+			return
 		}
 	}
 }

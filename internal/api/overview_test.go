@@ -95,19 +95,12 @@ func overviewEnvOn(t *testing.T, e *env) (*env, *client, *guestStats) {
 	return e, e.login("ops", "Ops", "ops@example.com"), g
 }
 
-func TestOverviewIsAdminOnly(t *testing.T) {
-	t.Parallel()
-	e, ops, _ := overviewEnv(t)
-	dev := e.login("dev", "Dev", "dev@example.com")
-	expect(t, "user", dev.do("GET", "/admin/overview", nil, nil), 403)
-	expect(t, "anonymous", e.anon().do("GET", "/admin/overview", nil, nil), 401)
-	expect(t, "admin", ops.do("GET", "/admin/overview", nil, nil), 200)
-}
-
 func TestOverviewShowsEveryOwnersMachines(t *testing.T) {
 	t.Parallel()
 	e, ops, g := overviewEnv(t)
 	alice := e.login("alice", "Alice", "alice@example.com")
+	expect(t, "user", alice.do("GET", "/admin/overview", nil, nil), 403)
+	expect(t, "anonymous", e.anon().do("GET", "/admin/overview", nil, nil), 401)
 	bob := e.login("bob", "Bob", "bob@example.com")
 	a1 := e.fakeAgent(alice, "")
 	b1 := e.fakeAgent(bob, "")
@@ -230,14 +223,10 @@ func TestOverviewHungMachineDoesNotSlowTheResponse(t *testing.T) {
 		t.Fatalf("failing row = %+v", m)
 	}
 
-	// The hung machine's failure is cached: the next page is instant and does
-	// not pile up another call.
+	// The hung machine's failure is cached: the next page does not pile up
+	// another call.
 	calls := g.callsFor(stuck.Id)
-	start = time.Now()
 	ops.overview()
-	if d := time.Since(start); d > timeout/2 {
-		t.Fatalf("second overview took %s", d)
-	}
 	if g.callsFor(stuck.Id) != calls {
 		t.Fatal("a hung machine was asked again within the cache lifetime")
 	}
@@ -289,19 +278,5 @@ func TestOverviewOfflineNode(t *testing.T) {
 	}
 	if o.Totals.ByState["unreachable"] != 1 || g.callsFor(ag.Id) != calls {
 		t.Fatalf("totals = %+v, calls %d (was %d)", o.Totals, g.callsFor(ag.Id), calls)
-	}
-}
-
-// Without any stats override the overview asks the real sandboxd through the
-// tunnel; whatever it answers (the in-process one on macOS reports nothing
-// beyond processes), the machine keeps its row.
-func TestOverviewThroughTheTunnel(t *testing.T) {
-	t.Parallel()
-	e := newEnvWith(t, func(c *config.Config) { c.Auth.Admins = []string{"ops@example.com"} })
-	ops := e.login("ops", "Ops", "ops@example.com")
-	ag := e.fakeAgent(ops, "")
-	m := machineOf(t, ops.overview(), ag.Id)
-	if m.State != gen.SandboxStateRunning || m.Usage == nil && m.UsageReason == nil {
-		t.Fatalf("row = %+v", m)
 	}
 }

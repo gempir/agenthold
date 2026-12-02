@@ -6,12 +6,12 @@ import {
   within,
 } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { expect, it, vi } from 'bun:test';
 import type { GitDiff, GitRepo } from '@/api/queries';
 import { DiffPane } from '@/components/workspace/DiffPane';
 import { getDraft } from '@/lib/drafts';
-import { mockApi } from '@/test-utils';
+import { createTestQueryClient, mockApi } from '@/test-utils';
 
 const repo = (over: Partial<GitRepo> = {}): GitRepo => ({
   path: 'web',
@@ -79,7 +79,7 @@ function renderPane(
   });
   const onOpenFile = vi.fn();
   render(
-    <QueryClientProvider client={new QueryClient()}>
+    <QueryClientProvider client={createTestQueryClient()}>
       <DiffPane
         agentId="a1"
         canUse

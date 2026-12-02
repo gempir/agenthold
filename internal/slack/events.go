@@ -309,13 +309,15 @@ func (s *Service) startChat(ctx context.Context, c chatStart) {
 			headerTS = ts
 		}
 	}
+	if code {
+		// Record the code channel before bind starts the thread worker so
+		// the worker always sees code=true when it loads the binding.
+		s.registerCodeChannel(ctx, c, channel, threadTS, sess.Id)
+	}
 	key := threadKey{c.team, channel, threadTS}
 	if err := s.bind(ctx, key, sess.Id, c.agent.Id, c.userID, headerTS); err != nil {
 		s.lg.Warn("bind slack thread", "err", err)
 		return
-	}
-	if code {
-		s.registerCodeChannel(ctx, c, channel, threadTS, sess.Id)
 	}
 	if c.text != "" && msgTS == "" {
 		// A slash command's text is not in the channel: show it.

@@ -129,6 +129,7 @@ async function handle(req: Request): Promise<Response> {
       }
       if (sub === 'usage') return json({ usage: fx.usage() });
       if (sub === 'services') return json({ services: [] });
+      if (sub === 'storage') return json(fx.storage(id));
       if (sub === 'exposures') return json({ exposures: [] });
     }
     if (kind === 'projects' && !sub) {
@@ -149,6 +150,7 @@ async function handle(req: Request): Promise<Response> {
         'https://accounts.google.com/o/oauth2/auth?redirect_uri=https%3A%2F%2Fantigravity.google%2Foauth-callback&response_type=code&state=mock',
     });
   const [, kind, id, action] = path.split('/');
+  if (kind === 'agents' && action === 'storage') return json({ removed: [] });
   const s = kind === 'sessions' && fx.sessions.find((x) => x.id === id);
   if (kind === 'agents' && action === 'sessions') {
     const created: (typeof fx.sessions)[number] = {

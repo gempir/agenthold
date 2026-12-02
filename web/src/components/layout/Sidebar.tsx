@@ -19,6 +19,7 @@ import {
   Clock,
   FolderGit2,
   GitBranch,
+  HardDrive,
   Layers,
   Loader2,
   LogOut,
@@ -618,6 +619,14 @@ function AgentsSidebarView({
                     >
                       {agent.name}
                     </span>
+                    {agent.diskUsage?.low && (
+                      <HardDrive
+                        className="size-3.5 shrink-0 text-warning"
+                        aria-label="disk nearly full"
+                      >
+                        <title>Disk nearly full</title>
+                      </HardDrive>
+                    )}
                     {agent.role === 'shared' && (
                       <Users
                         className="size-3.5 shrink-0 text-subtle-foreground"

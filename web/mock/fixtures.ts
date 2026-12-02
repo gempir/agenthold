@@ -37,6 +37,14 @@ const agent = (
   nodeId: 'local',
   nodeName: 'main',
   diskBytes: 3.1 * GIB,
+  diskUsage: {
+    homeUsedBytes: 3.4 * GIB,
+    homeTotalBytes: 10 * GIB,
+    rootUsedBytes: 1.2 * GIB,
+    rootTotalBytes: 8 * GIB,
+    sampledAt: ago(1),
+    low: false,
+  },
   harness: 'claude-code',
   harnesses: ['claude-code', 'codex'],
   cpus: 4,
@@ -60,7 +68,17 @@ const agent = (
 });
 
 export const agents: S['Agent'][] = [
-  agent('a1', 'creator', { nodeName: 'edge' }),
+  agent('a1', 'creator', {
+    nodeName: 'edge',
+    diskUsage: {
+      homeUsedBytes: 9.3 * GIB,
+      homeTotalBytes: 10 * GIB,
+      rootUsedBytes: 2.1 * GIB,
+      rootTotalBytes: 8 * GIB,
+      sampledAt: ago(1),
+      low: true,
+    },
+  }),
   agent('a2', 'web-dev', { state: 'sleeping' }),
   agent('a3', 'reviewer', { harness: 'codex' }),
   agent('a4', 'infra', { state: 'starting' }),
@@ -351,9 +369,91 @@ export const usage = (): S['OverviewUsage'] => ({
   cpuPercent: 10 + Math.random() * 75,
   memUsedBytes: 3.2 * GIB,
   memTotalBytes: 8 * GIB,
-  homeUsedBytes: 2 * GIB,
+  homeUsedBytes: 3.4 * GIB,
   homeTotalBytes: 10 * GIB,
+  rootUsedBytes: 1.2 * GIB,
+  rootTotalBytes: 8 * GIB,
 });
+
+/** What takes space in a machine: the storage settings section. */
+export const storage = (agentId: string): S['AgentStorage'] => {
+  const a = agents.find((x) => x.id === agentId);
+  const running = a?.state === 'running';
+  return {
+    running,
+    disks: a?.diskUsage,
+    nodeBytes: a?.diskBytes,
+    workspaces: running
+      ? [
+          {
+            path: 'projects/web-shop/.threads/k3j9x0aa2b',
+            kind: 'thread',
+            branch: 'agenthold/k3j9x0aa2b',
+            sizeBytes: 2.4 * GIB,
+            projectId: 'p1',
+            projectName: 'Web Shop',
+            threads: [{ id: 's1', title: 'Fix the checkout', settled: true }],
+            problems: [],
+            removable: true,
+          },
+          {
+            path: 'projects/web-shop/.threads/q81mmc02zz',
+            kind: 'thread',
+            branch: 'agenthold/q81mmc02zz',
+            sizeBytes: 1.1 * GIB,
+            projectId: 'p1',
+            projectName: 'Web Shop',
+            threads: [],
+            problems: ['demo has 2 commits that are not merged or pushed'],
+            removable: false,
+          },
+          {
+            path: 'projects/web-shop/.threads/zz02ab77cd',
+            kind: 'thread',
+            branch: 'agenthold/zz02ab77cd',
+            sizeBytes: 640 * 1024 * 1024,
+            projectId: 'p1',
+            projectName: 'Web Shop',
+            threads: [{ id: 's2', title: 'Add dark mode', settled: false }],
+            inUse: 'its thread is active',
+            problems: ['demo has uncommitted changes'],
+            removable: false,
+          },
+          {
+            path: '.worktrees/demo/agenthold-sub-7hx2k',
+            kind: 'subthread',
+            branch: 'agenthold/sub-7hx2k',
+            sizeBytes: 210 * 1024 * 1024,
+            threads: [{ id: 's3', title: 'Write tests', settled: true }],
+            problems: [],
+            removable: true,
+          },
+        ]
+      : [],
+    caches: running
+      ? [
+          {
+            id: 'go-build',
+            name: 'Go build cache',
+            path: '.cache/go-build',
+            sizeBytes: 1.8 * GIB,
+          },
+          {
+            id: 'go-mod',
+            name: 'Go modules',
+            path: 'go/pkg/mod',
+            sizeBytes: 740 * 1024 * 1024,
+          },
+          {
+            id: 'bun',
+            name: 'Bun',
+            path: '.bun/install/cache',
+            sizeBytes: 320 * 1024 * 1024,
+          },
+        ]
+      : [],
+  };
+};
 
 const size = (machines: number, cpus: number, gib: number) => ({
   machines,

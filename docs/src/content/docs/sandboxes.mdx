@@ -98,6 +98,30 @@ under "Start from"; that is a clone, and `POST /agents/{id}/clone` with `asTempl
 straight away. **Convert to agent** turns a template back into a normal machine. Templates belong to their owner;
 sharing does not give anyone the right to clone them.
 
+## Disks and storage
+
+Every machine has two disks, sparse files on its node that take only the space the guest has written:
+
+- the **home disk** (`/home/agent`, default 10 GiB, `sandbox.firecracker.home_gb`): projects, thread workspaces,
+  caches and harness data. It survives sleep, **Reset system** and moves.
+- the **system disk** (`/`, default 8 GiB, `sandbox.firecracker.overlay_gb`): installed packages and
+  `/var/lib/docker`, `/var/lib/containerd` and `/var/lib/containers`. **Reset system** starts it over.
+
+The sizes are the node's settings and apply to machines created afterwards. A disk file grows as the guest writes
+and does not shrink when the guest deletes files, so the space a machine takes on its node (shown next to it in the
+sidebar) only goes up.
+
+While a machine runs, agenthold reads how full both disks are every two minutes. The thread bar shows a **DISK**
+meter; at 90% the agent's threads show a warning and the sidebar marks the agent, and agenthold removes finished
+thread workspaces right away (see [Projects](/projects/#cleaning-up-workspaces)). The agent's **Storage** settings
+show the disks, the workspaces with their size and whether their work is safe elsewhere, and the caches in the home
+(Go, npm, Bun, pnpm, pip, uv, Cargo, Playwright and more) with buttons to free them. The API has the same:
+`GET /agents/{id}/storage`, `POST /agents/{id}/storage/workspaces/remove`, `.../workspaces/cleanup` and
+`.../caches/clear`.
+
+A new machine only goes to a node with enough free disk for its disks to fill up (18 GiB with the defaults). Nodes
+take more machines than that adds up to, as machines start nearly empty, but a nearly full node takes no more.
+
 ## Docker in a machine
 
 A machine is a full VM with its own kernel (overlayfs, bridge, veth and nftables are built in; `/var/lib/docker`,

@@ -31,6 +31,7 @@ import (
 	"github.com/gempir/agenthold/internal/sandbox"
 	"github.com/gempir/agenthold/internal/secrets"
 	"github.com/gempir/agenthold/internal/session"
+	"github.com/gempir/agenthold/internal/storage"
 	"github.com/gempir/agenthold/internal/store"
 	"github.com/gempir/agenthold/internal/store/db"
 	"github.com/gempir/agenthold/internal/trigger"
@@ -58,6 +59,12 @@ type Deps struct {
 	Git *git.Service
 	// Projects works with projects on agents' machines; nil disables them.
 	Projects *project.Service
+	// Janitor removes finished threads' workspaces; nil: deleting a thread
+	// leaves its workspace until someone removes it.
+	Janitor *storage.Janitor
+	// Disks knows how full machines' disks were at the last reading; nil:
+	// agents report no disk usage.
+	Disks *storage.Monitor
 	// Apps manages services and apps.
 	Apps *apps.Manager
 	// Images manages custom enterprise VM images and builds.

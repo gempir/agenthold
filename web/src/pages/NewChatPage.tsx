@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useNavigate, useSearch } from '@tanstack/react-router';
 import { Bot, ChevronDown, Plus } from 'lucide-react';
 import { meQuery, type PermissionMode, type Session } from '@/api/queries';
-import { AgentStateDot } from '@/components/AgentStateBadge';
+import { AgentAvatar } from '@/components/AgentAvatar';
 import type { DraftModelTarget } from '@/components/ModelPicker';
 import { ErrorText, Loading } from '@/components/Spinner';
 import { Button } from '@/components/ui/button';
@@ -141,7 +141,11 @@ export function NewChatPage() {
                   onClick={toggle}
                   className="flex items-center gap-1.5 rounded-md px-1.5 py-1 text-foreground hover:bg-accent"
                 >
-                  <AgentStateDot state={chosen.agent.state} />
+                  <AgentAvatar
+                    name={chosen.agent.name}
+                    state={chosen.agent.state}
+                    className="size-4"
+                  />
                   <span className="max-w-40 truncate">{chosen.agent.name}</span>
                   <ChevronDown className="size-3.5 text-muted-foreground" />
                 </button>
@@ -165,7 +169,11 @@ export function NewChatPage() {
                         close();
                       }}
                     >
-                      <AgentStateDot state={agent.state} />
+                      <AgentAvatar
+                        name={agent.name}
+                        state={agent.state}
+                        className="size-4"
+                      />
                       <span className="min-w-0 flex-1 truncate">
                         {agent.name}
                       </span>

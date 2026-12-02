@@ -16,7 +16,7 @@ import {
 } from '@/api/queries';
 import { cn } from '@/lib/utils';
 import { quotaFull, quotaText } from '@/lib/roles';
-import { AgentSprite } from '@/components/AgentSprite';
+import { AgentAvatar } from '@/components/AgentAvatar';
 import { AgentStateBadge } from '@/components/AgentStateBadge';
 import { ErrorText, Loading } from '@/components/Spinner';
 import { Badge } from '@/components/ui/badge';
@@ -50,7 +50,7 @@ export function AgentList({ agents }: { agents: Agent[] }) {
             params={{ agentId: a.id }}
             className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-4 py-3 text-sm transition-colors hover:bg-hover"
           >
-            <AgentSprite name={a.name} state={a.state} />
+            <AgentAvatar name={a.name} state={a.state} />
             <span className="font-medium text-foreground">{a.name}</span>
             <AgentStateBadge state={a.state} sleepsAt={a.sleepsAt} />
             {a.needsRebuild && (

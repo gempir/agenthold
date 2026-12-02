@@ -60,10 +60,8 @@
     inset 0 1px 0 var(--edge), 0 2px 6px oklch(0 0 0 / 24%),
     0 16px 40px -8px oklch(0 0 0 / 55%);
 
-  /* Lightness and chroma of the per-agent tints (the hue comes from the name). */
-  --tint-l: 0.8;
-  --tint-c: 0.1;
-  --tint-soft: 17%;
+  /* Middle lightness of the agent blobs (AgentAvatar; hues come from the name). */
+  --blob-l: 0.72;
 
   /* A critically damped spring (no overshoot), sampled: 1 - (1 + wt)e^-wt. */
   --ease-spring: linear(
@@ -142,9 +140,7 @@
     0 1px 2px oklch(0 0 0 / 5%), 0 8px 24px -12px oklch(0 0 0 / 12%);
   --shadow-raised:
     0 2px 6px oklch(0 0 0 / 6%), 0 16px 40px -8px oklch(0 0 0 / 18%);
-  --tint-l: 0.47;
-  --tint-c: 0.12;
-  --tint-soft: 13%;
+  --blob-l: 0.7;
   color-scheme: light;
 }
 
@@ -407,93 +403,28 @@
   }
 }
 
-/* Agent critters (AgentSprite): state shows in the face and in small motions. */
-.agent-sprite {
+/* Agent blobs (AgentAvatar): state shows in color and motion. */
+.agent-avatar {
   overflow: visible;
-  [data-mood='awake'] .sprite-blink {
-    transform-box: fill-box;
-    transform-origin: center;
-    animation: sprite-blink 4.2s infinite;
+  transition:
+    filter 300ms,
+    opacity 300ms;
+  &[data-mood='asleep'] {
+    filter: saturate(0.3);
+    opacity: 0.65;
   }
-  &[data-mood='busy'] .sprite-body {
-    animation: sprite-bob 0.7s ease-in-out infinite;
-  }
-  &[data-mood='busy'] .sprite-look {
-    animation: sprite-look 1.4s steps(1) infinite;
-  }
-  &[data-mood='asleep'] .sprite-body {
-    animation: sprite-breathe 3.6s ease-in-out infinite;
-  }
-  &[data-mood='asleep'] .sprite-z1,
-  &[data-mood='asleep'] .sprite-z2 {
-    animation: sprite-z 3.6s ease-out infinite;
-  }
-  &[data-mood='asleep'] .sprite-z2 {
-    animation-delay: 1.8s;
-  }
-  &[data-mood='broken'] .sprite-body {
-    animation: sprite-shake 2.8s infinite;
+  &[data-mood='busy'] .avatar-mesh {
+    transform-origin: 16px 16px;
+    animation: avatar-swirl 2.4s linear infinite;
   }
 }
-@keyframes sprite-blink {
-  0%,
-  93%,
-  100% {
-    transform: scaleY(1);
-  }
-  96% {
-    transform: scaleY(0.1);
-  }
-}
-@keyframes sprite-bob {
-  50% {
-    transform: translateY(-0.6px);
-  }
-}
-@keyframes sprite-look {
-  0% {
-    transform: translateX(-0.5px);
-  }
-  50% {
-    transform: translateX(0.5px);
-  }
-}
-@keyframes sprite-breathe {
-  50% {
-    transform: translateY(0.3px);
-  }
-}
-@keyframes sprite-z {
-  0% {
-    opacity: 0;
-    transform: translate(-1px, 1.5px);
-  }
-  30% {
-    opacity: 1;
-  }
-  100% {
-    opacity: 0;
-    transform: translate(1px, -1px);
-  }
-}
-@keyframes sprite-shake {
-  0%,
-  90%,
-  100% {
-    transform: translateX(0);
-  }
-  93% {
-    transform: translateX(-0.4px);
-  }
-  96% {
-    transform: translateX(0.4px);
+@keyframes avatar-swirl {
+  to {
+    transform: rotate(360deg);
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .agent-sprite * {
+  .agent-avatar .avatar-mesh {
     animation: none !important;
-  }
-  .agent-sprite .sprite-z2 {
-    display: none;
   }
 }

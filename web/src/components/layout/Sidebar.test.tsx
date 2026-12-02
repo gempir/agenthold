@@ -3,7 +3,6 @@ import { fireEvent, waitFor, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, it } from 'bun:test';
 import type { Agent, Session } from '@/api/queries';
-import { initials } from '@/components/AgentBadge';
 import { SETTLED_OPEN_PREF } from '@/components/layout/Sidebar';
 import { mockApi, renderApp } from '@/test-utils';
 
@@ -167,7 +166,8 @@ it('shows active threads as cards and settles one from its hover button', async 
     'li',
   )!;
   expect(within(card).queryByText('web-dev')).toBeNull();
-  expect(within(card).getByText('WD')).toBeInTheDocument();
+  // The agent shows as its blob instead of its name.
+  expect(card.querySelector('svg.agent-avatar')).toBeInTheDocument();
   const settle = within(card).getByRole('button', {
     name: 'Settle thread Fix the build',
   });
@@ -257,14 +257,6 @@ it('settles and unsettles from the thread view header', async () => {
   expect(crumb.closest('button')?.parentElement).toHaveTextContent(
     'Fix the buildSettled',
   );
-});
-
-it('makes initials from agent names', () => {
-  expect(initials('web-dev')).toBe('WD');
-  expect(initials('builder')).toBe('BU');
-  expect(initials('my cool agent')).toBe('MC');
-  expect(initials('x')).toBe('X');
-  expect(initials('--')).toBe('?');
 });
 
 it('shows the branch of active and settled threads', async () => {

@@ -25,7 +25,7 @@ import {
 } from '@/api/queries';
 import type { DraftModelTarget } from '@/components/ModelPicker';
 import { DEFAULT_COMPOSER_PLACEHOLDER } from '@/components/chat/Composer';
-import { AgentSprite } from '@/components/AgentSprite';
+import { AgentAvatar } from '@/components/AgentAvatar';
 import { HarnessIcon } from '@/components/HarnessIcon';
 import { ErrorText, Loading } from '@/components/Spinner';
 import { Button } from '@/components/ui/button';
@@ -283,7 +283,7 @@ export function AgentPage({
           }
         >
           <Crumb current={!selected} className="max-w-[45%] shrink-0">
-            <AgentSprite name={a.name} state={a.state} className="size-5" />
+            <AgentAvatar name={a.name} state={a.state} className="size-5" />
             <Link
               to="/a/$agentId"
               params={{ agentId }}

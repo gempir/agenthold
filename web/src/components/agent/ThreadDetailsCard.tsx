@@ -26,7 +26,8 @@ import {
   type ProjectScriptRun,
   type Session,
 } from '@/api/queries';
-import { AgentStateDot, stateLabel } from '@/components/AgentStateBadge';
+import { AgentAvatar } from '@/components/AgentAvatar';
+import { stateLabel } from '@/components/AgentStateBadge';
 import { ErrorText } from '@/components/Spinner';
 import { Button } from '@/components/ui/button';
 import { DiffStat } from '@/components/workspace/DiffPane';
@@ -156,7 +157,7 @@ export function ThreadDetails({
     <div data-testid="thread-details">
       <Section title="Environment">
         <div className="flex items-center gap-2">
-          <AgentStateDot state={a.state} />
+          <AgentAvatar name={a.name} state={a.state} className="size-4" />
           <span className="min-w-0 flex-1 truncate font-medium">{a.name}</span>
           <span className="shrink-0 text-xs text-muted-foreground">
             {stateLabel(a.state)}

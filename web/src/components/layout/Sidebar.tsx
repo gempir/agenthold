@@ -43,8 +43,7 @@ import { appsQuery, meQuery, type Agent, type SessionGit } from '@/api/queries';
 import { bytes, mib, vcpus } from '@/lib/overview';
 import { ROLE_LABEL } from '@/lib/roles';
 import { AgentStateDot } from '@/components/AgentStateBadge';
-import { AgentBadge } from '@/components/AgentBadge';
-import { AgentSprite } from '@/components/AgentSprite';
+import { AgentAvatar } from '@/components/AgentAvatar';
 import { Avatar } from '@/components/Avatar';
 import { HarnessIcon } from '@/components/HarnessIcon';
 import { ErrorText } from '@/components/Spinner';
@@ -609,7 +608,7 @@ function AgentsSidebarView({
                   )}
                 >
                   <span className="flex min-w-0 items-center gap-2">
-                    <AgentSprite
+                    <AgentAvatar
                       name={agent.name}
                       state={agent.state}
                       className="size-5"
@@ -941,7 +940,7 @@ function ThreadCard({
             </span>
           </span>
           <span className="flex h-4 min-w-0 items-center gap-1.5 text-2xs text-subtle-foreground">
-            <AgentBadge name={agent.name} />
+            <AgentAvatar name={agent.name} className="size-4" />
             {by && (
               <span className="max-w-[45%] min-w-0 shrink-0 truncate text-muted-foreground">
                 {by}
@@ -1211,7 +1210,7 @@ function SettledRow({
           active && 'bg-selected',
         )}
       >
-        <AgentBadge name={agent.name} />
+        <AgentAvatar name={agent.name} className="size-4" />
         <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground group-hover:text-foreground">
           {title}
         </span>

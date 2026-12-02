@@ -3,7 +3,7 @@ import { Link, useNavigate } from '@tanstack/react-router';
 import { MessageSquare } from 'lucide-react';
 import { agentQuery, type Agent } from '@/api/queries';
 import { ActivityTab } from '@/components/ActivityTab';
-import { AgentStateDot } from '@/components/AgentStateBadge';
+import { AgentAvatar } from '@/components/AgentAvatar';
 import { HarnessPanel } from '@/components/HarnessPanel';
 import { ServicesTab } from '@/components/ServicesTab';
 import { SharingTab } from '@/components/SharingTab';
@@ -63,7 +63,7 @@ export function AgentSettingsPage({
       crumbs={
         <>
           <Crumb>
-            <AgentStateDot state={a.state} />
+            <AgentAvatar name={a.name} state={a.state} className="size-4" />
             <Link
               to="/a/$agentId"
               params={{ agentId }}

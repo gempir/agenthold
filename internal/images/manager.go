@@ -575,23 +575,26 @@ func (m *Manager) runBuild(build db.ImageBuild, img ImageSummary, target node.Co
 		return
 	}
 	fin := m.Now().Unix()
-	if err := m.Store.CompleteImageBuild(context.Background(), db.CompleteImageBuildParams{
-		BaseKey:     res.BaseKey,
-		LayerSha256: res.Artifact.SHA256,
-		LayerSize:   res.Artifact.Size,
-		ZstdSha256:  res.Artifact.ZstdSHA256,
-		ZstdSize:    res.Artifact.ZstdSize,
-		LogText:     lb.String(),
-		FinishedAt:  fin,
-		ID:          build.ID,
+	// One transaction: a build must never read as ready while the image's
+	// latest revision still points at the previous one.
+	if err := m.Store.Tx(context.Background(), func(q *db.Queries) error {
+		if err := q.CompleteImageBuild(context.Background(), db.CompleteImageBuildParams{
+			BaseKey:     res.BaseKey,
+			LayerSha256: res.Artifact.SHA256,
+			LayerSize:   res.Artifact.Size,
+			ZstdSha256:  res.Artifact.ZstdSHA256,
+			ZstdSize:    res.Artifact.ZstdSize,
+			LogText:     lb.String(),
+			FinishedAt:  fin,
+			ID:          build.ID,
+		}); err != nil {
+			return err
+		}
+		return q.SetImageLatestRev(context.Background(), db.SetImageLatestRevParams{
+			LatestRev: build.Revision, UpdatedAt: fin, ID: build.ImageID,
+		})
 	}); err != nil {
 		m.Log.Error("complete image build", "build", build.ID, "err", err)
-		return
-	}
-	if err := m.Store.SetImageLatestRev(context.Background(), db.SetImageLatestRevParams{
-		LatestRev: build.Revision, UpdatedAt: fin, ID: build.ImageID,
-	}); err != nil {
-		m.Log.Error("update image latest rev", "image", build.ImageID, "err", err)
 	}
 }
 

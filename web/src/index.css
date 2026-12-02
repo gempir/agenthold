@@ -406,3 +406,94 @@
     }
   }
 }
+
+/* Agent critters (AgentSprite): state shows in the face and in small motions. */
+.agent-sprite {
+  overflow: visible;
+  [data-mood='awake'] .sprite-blink {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: sprite-blink 4.2s infinite;
+  }
+  &[data-mood='busy'] .sprite-body {
+    animation: sprite-bob 0.7s ease-in-out infinite;
+  }
+  &[data-mood='busy'] .sprite-look {
+    animation: sprite-look 1.4s steps(1) infinite;
+  }
+  &[data-mood='asleep'] .sprite-body {
+    animation: sprite-breathe 3.6s ease-in-out infinite;
+  }
+  &[data-mood='asleep'] .sprite-z1,
+  &[data-mood='asleep'] .sprite-z2 {
+    animation: sprite-z 3.6s ease-out infinite;
+  }
+  &[data-mood='asleep'] .sprite-z2 {
+    animation-delay: 1.8s;
+  }
+  &[data-mood='broken'] .sprite-body {
+    animation: sprite-shake 2.8s infinite;
+  }
+}
+@keyframes sprite-blink {
+  0%,
+  93%,
+  100% {
+    transform: scaleY(1);
+  }
+  96% {
+    transform: scaleY(0.1);
+  }
+}
+@keyframes sprite-bob {
+  50% {
+    transform: translateY(-0.6px);
+  }
+}
+@keyframes sprite-look {
+  0% {
+    transform: translateX(-0.5px);
+  }
+  50% {
+    transform: translateX(0.5px);
+  }
+}
+@keyframes sprite-breathe {
+  50% {
+    transform: translateY(0.3px);
+  }
+}
+@keyframes sprite-z {
+  0% {
+    opacity: 0;
+    transform: translate(-1px, 1.5px);
+  }
+  30% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(1px, -1px);
+  }
+}
+@keyframes sprite-shake {
+  0%,
+  90%,
+  100% {
+    transform: translateX(0);
+  }
+  93% {
+    transform: translateX(-0.4px);
+  }
+  96% {
+    transform: translateX(0.4px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .agent-sprite * {
+    animation: none !important;
+  }
+  .agent-sprite .sprite-z2 {
+    display: none;
+  }
+}

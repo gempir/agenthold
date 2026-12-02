@@ -44,6 +44,7 @@ import { bytes, mib, vcpus } from '@/lib/overview';
 import { ROLE_LABEL } from '@/lib/roles';
 import { AgentStateDot } from '@/components/AgentStateBadge';
 import { AgentBadge } from '@/components/AgentBadge';
+import { AgentSprite } from '@/components/AgentSprite';
 import { Avatar } from '@/components/Avatar';
 import { HarnessIcon } from '@/components/HarnessIcon';
 import { ErrorText } from '@/components/Spinner';
@@ -608,7 +609,11 @@ function AgentsSidebarView({
                   )}
                 >
                   <span className="flex min-w-0 items-center gap-2">
-                    <AgentStateDot state={agent.state} />
+                    <AgentSprite
+                      name={agent.name}
+                      state={agent.state}
+                      className="size-5"
+                    />
                     <span
                       className={cn('min-w-0 flex-1 truncate', 'font-medium')}
                     >
@@ -621,7 +626,7 @@ function AgentsSidebarView({
                       />
                     )}
                   </span>
-                  <span className="truncate pl-5 text-2xs text-subtle-foreground">
+                  <span className="truncate pl-7 text-2xs text-subtle-foreground">
                     {agentMeta(agent)}
                   </span>
                   {move && (

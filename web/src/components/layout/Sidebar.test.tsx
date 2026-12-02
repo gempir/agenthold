@@ -166,7 +166,7 @@ it('shows active threads as cards and settles one from its hover button', async 
   const card = (await within(threads).findByText('Fix the build')).closest(
     'li',
   )!;
-  expect(within(card).getByText('web-dev')).toBeVisible();
+  expect(within(card).queryByText('web-dev')).toBeNull();
   expect(within(card).getByText('WD')).toBeInTheDocument();
   const settle = within(card).getByRole('button', {
     name: 'Settle thread Fix the build',

@@ -125,13 +125,21 @@ func levelName(l slog.Level) string {
 }
 
 // Tap returns a handler that passes records on to next and copies those that
-// name an agent into l. Records below next's level still reach l.
-func Tap(next slog.Handler, l *Log) slog.Handler { return &tap{next: next, log: l} }
+// name an agent into l. Records below next's level still reach l. Optional
+// server logs receive every record, agent or not.
+func Tap(next slog.Handler, l *Log, server ...*ServerLog) slog.Handler {
+	t := &tap{next: next, log: l}
+	if len(server) > 0 {
+		t.server = server[0]
+	}
+	return t
+}
 
 type tap struct {
-	next  slog.Handler
-	log   *Log
-	attrs []slog.Attr // from WithAttrs (groups are flattened)
+	next   slog.Handler
+	log    *Log
+	server *ServerLog
+	attrs  []slog.Attr // from WithAttrs (groups are flattened)
 }
 
 func (t *tap) Enabled(ctx context.Context, level slog.Level) bool {
@@ -160,7 +168,7 @@ func (t *tap) Handle(ctx context.Context, r slog.Record) error {
 		visit(a)
 	}
 	r.Attrs(visit)
-	if agent != "" {
+	if agent != "" || t.server != nil {
 		msg := r.Message
 		if len(rest) > 0 {
 			msg += " " + strings.Join(rest, " ")
@@ -168,7 +176,10 @@ func (t *tap) Handle(ctx context.Context, r slog.Record) error {
 		if source == "" {
 			source = sourceOf(r.Message)
 		}
-		t.log.Add(agent, r.Level, source, msg)
+		if agent != "" {
+			t.log.Add(agent, r.Level, source, msg)
+		}
+		t.server.Add(r.Time, r.Level, source, agent, msg)
 	}
 	if t.next.Enabled(ctx, r.Level) {
 		return t.next.Handle(ctx, r)
@@ -177,11 +188,11 @@ func (t *tap) Handle(ctx context.Context, r slog.Record) error {
 }
 
 func (t *tap) WithAttrs(as []slog.Attr) slog.Handler {
-	return &tap{next: t.next.WithAttrs(as), log: t.log, attrs: append(append([]slog.Attr(nil), t.attrs...), as...)}
+	return &tap{next: t.next.WithAttrs(as), log: t.log, server: t.server, attrs: append(append([]slog.Attr(nil), t.attrs...), as...)}
 }
 
 func (t *tap) WithGroup(name string) slog.Handler {
-	return &tap{next: t.next.WithGroup(name), log: t.log, attrs: t.attrs}
+	return &tap{next: t.next.WithGroup(name), log: t.log, server: t.server, attrs: t.attrs}
 }
 
 // sourceOf guesses an entry's source from its message's prefix.

@@ -204,6 +204,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The controller's own log (everything it logs through slog, including debug), newest `limit` matches oldest first. In memory and bounded (latest few thousand records). Filter by minimum level, type (component or subsystem; repeat to select several), agent id and text; poll with `after`. `types` counts the records of each type in the whole buffer, for grouping. Admins only. */
+        get: operations["getAdminLogs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/slack": {
         parameters: {
             query?: never;
@@ -4489,6 +4506,26 @@ export interface components {
             source: string;
             message: string;
         };
+        AdminLogs: {
+            entries: components["schemas"]["ServerLogEntry"][];
+            /** @description Records per type in the whole buffer. */
+            types: {
+                [key: string]: number;
+            };
+        };
+        ServerLogEntry: {
+            /** Format: int64 */
+            seq: number;
+            /** Format: date-time */
+            at: string;
+            /** @enum {string} */
+            level: "debug" | "info" | "warn" | "error";
+            /** @description Component or subsystem: server, machine, guest, tunnel, harness, ... */
+            type: string;
+            /** @description Agent id the record names */
+            agent?: string;
+            message: string;
+        };
         ShareInput: {
             /** @description The verified email of a user who has signed in before. */
             email: string;
@@ -5739,6 +5776,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AdminOverview"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    getAdminLogs: {
+        parameters: {
+            query?: {
+                /** @description Only records after this seq. */
+                after?: number;
+                /** @description Minimum level. */
+                level?: "debug" | "info" | "warn" | "error";
+                type?: string[];
+                agent?: string;
+                /** @description Case-insensitive text. */
+                q?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Records. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminLogs"];
                 };
             };
             401: components["responses"]["Error"];

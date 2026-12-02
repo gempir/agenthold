@@ -73,6 +73,8 @@ type Deps struct {
 	Slack Slack
 	// Activity is the live per-agent activity log (nil: always empty).
 	Activity *activity.Log
+	// ServerLog is the controller's own log (nil: always empty).
+	ServerLog *activity.ServerLog
 	// ACPStore searches and installs agents from the official ACP Registry.
 	ACPStore *acpstore.Catalog
 	// Harnesses resolves built-in and user-added custom harnesses.

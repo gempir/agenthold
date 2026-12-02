@@ -116,7 +116,8 @@ func run() error {
 	// Records that name an agent also feed its live activity log (the chat's
 	// "what is happening" view), debug ones included.
 	activityLog := activity.New()
-	logger := slog.New(activity.Tap(slog.NewJSONHandler(os.Stderr, nil), activityLog))
+	serverLog := activity.NewServerLog()
+	logger := slog.New(activity.Tap(slog.NewJSONHandler(os.Stderr, nil), activityLog, serverLog))
 	slog.SetDefault(logger)
 
 	cfg, err := config.Load()
@@ -176,15 +177,15 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("egress CA: %w", err)
 	}
-	directory := &egress.Directory{Store: st, Log: logger}
-	auditLog := &audit.Log{Store: st, Log: logger}
+	directory := &egress.Directory{Store: st, Log: logger.With("component", "egress")}
+	auditLog := &audit.Log{Store: st, Log: logger.With("component", "audit")}
 	// Account logins: delivered to harnesses, injected by the proxy, refreshed here.
-	loginSvc := &logins.Service{Store: st, Box: box, Audit: auditLog, Log: logger, Invalidate: directory.Invalidate}
+	loginSvc := &logins.Service{Store: st, Box: box, Audit: auditLog, Log: logger.With("component", "logins"), Invalidate: directory.Invalidate}
 	directory.Logins = loginSvc
 	gitSvc := &git.Service{Store: st, Box: box, Audit: auditLog, Invalidate: directory.Invalidate}
 	if cfg.Git.GitHub.Enabled() {
 		// Users connect GitHub accounts in Settings → Git; tokens stay here.
-		gitSvc.GitHub = &git.Connector{Config: cfg.Git.GitHub, Log: logger}
+		gitSvc.GitHub = &git.Connector{Config: cfg.Git.GitHub, Log: logger.With("component", "git")}
 	}
 	directory.Git = gitSvc
 
@@ -313,7 +314,7 @@ func run() error {
 	sessions.SetAudit(auditLog)
 	projects := &project.Service{
 		Store: st, Machine: project.NodeMachine(cluster), Sessions: sessions, Log: logger,
-		Scripts: &scripts.Runner{Apps: appsMgr, Log: logger},
+		Scripts: &scripts.Runner{Apps: appsMgr, Log: logger.With("component", "scripts")},
 	}
 	sessions.SetWorkspaces(projects)
 	go (&session.AutoSettler{Store: st, Audit: auditLog, Log: logger}).Run(ctx)
@@ -321,7 +322,7 @@ func run() error {
 	go loginSvc.Run(ctx)
 	go gitSvc.Run(ctx)
 	runner := &trigger.Runner{Store: st, Sessions: sessions, Audit: auditLog}
-	go (&trigger.Scheduler{Runner: runner, Log: logger}).Run(ctx)
+	go (&trigger.Scheduler{Runner: runner, Log: logger.With("component", "trigger")}).Run(ctx)
 	platformTools := tools.Provider{PlatformCommand: sandbox.SandboxdDir + "/sandboxd"}
 	if driverName == "fake" {
 		// Runs on this machine: the server's own binary needs the explicit subcommand.
@@ -386,7 +387,7 @@ func run() error {
 		Push: pushSvc, Store: st, Auth: authSvc, PublicURL: cfg.PublicURL, Sandboxes: sandboxes, Node: cluster, Nodes: cluster, Limits: cfg.Sandbox,
 		Box: box, Egress: directory, Sessions: sessions, Idle: sleeper, Audit: auditLog, Triggers: runner, Logins: loginSvc, Git: gitSvc,
 		Projects: projects,
-		Preview:  previewSvc, Identity: identity, Apps: appsMgr, Images: imageMgr, Activity: activityLog,
+		Preview:  previewSvc, Identity: identity, Apps: appsMgr, Images: imageMgr, Activity: activityLog, ServerLog: serverLog,
 		ACPStore: acpCatalog, Harnesses: harnessResolver,
 		ShowTestHarness: cfg.TestHarness || driverName == "fake", UserMaxAgents: cfg.Auth.UserMaxAgents,
 	})

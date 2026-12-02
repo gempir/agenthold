@@ -25,6 +25,7 @@ import { ImagesPage } from '@/pages/ImagesPage';
 import { LoginPage } from '@/pages/LoginPage';
 import { NewChatPage } from '@/pages/NewChatPage';
 import { NodesPage } from '@/pages/NodesPage';
+import { LogsPage } from '@/pages/LogsPage';
 import { OverviewPage } from '@/pages/OverviewPage';
 import { ProfilePage } from '@/pages/ProfilePage';
 import {
@@ -234,6 +235,12 @@ const overviewRoute = createRoute({
   component: OverviewPage,
 });
 
+const logsRoute = createRoute({
+  getParentRoute: () => settingsRoute,
+  path: '/logs',
+  component: LogsPage,
+});
+
 const tokensRoute = createRoute({
   getParentRoute: () => settingsRoute,
   path: '/tokens',
@@ -325,6 +332,7 @@ const routeTree = rootRoute.addChildren([
       settingsIndexRoute,
       profileRoute,
       overviewRoute,
+      logsRoute,
       threadsSettingsRoute,
       projectsSettingsRoute,
       agentsSettingsRoute,

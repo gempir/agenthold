@@ -167,8 +167,10 @@ func (j *Janitor) Agent(ctx context.Context, agentID string) ([]string, error) {
 		removed = append(removed, ws.Path)
 		j.logger().Info("janitor: removed the workspace of finished threads", "agent", agentID, "path", ws.Path)
 		if j.Audit != nil {
-			j.Audit.Record(ctx, audit.Entry{AgentID: agentID, Action: audit.StorageWorkspaceRemove, Target: ws.Path,
-				Details: map[string]any{"auto": true, "kind": ws.Kind, "branch": ws.Branch}})
+			j.Audit.Record(ctx, audit.Entry{
+				AgentID: agentID, Action: audit.StorageWorkspaceRemove, Target: ws.Path,
+				Details: map[string]any{"auto": true, "kind": ws.Kind, "branch": ws.Branch},
+			})
 		}
 	}
 	return removed, nil
@@ -214,7 +216,8 @@ func within(cwd, p string) bool {
 }
 
 // InUse says why the workspace of owners must stay ("" when it need not): a
-// turn runs in it, or one of them is active or settled less than grace ago.
+// turn runs in it, or one of them is active or settled less than grace ago
+// (grace 0: settled is enough).
 func InUse(owners []db.AgentSession, sessions Sessions, now time.Time, grace time.Duration) string {
 	for _, o := range owners {
 		switch {
@@ -222,7 +225,7 @@ func InUse(owners []db.AgentSession, sessions Sessions, now time.Time, grace tim
 			return "a turn is running in it"
 		case !o.SettledAt.Valid:
 			return "its thread is active"
-		case now.Sub(time.Unix(o.SettledAt.Int64, 0)) < grace:
+		case grace > 0 && now.Sub(time.Unix(o.SettledAt.Int64, 0)) < grace:
 			return "its thread settled moments ago"
 		}
 	}

@@ -1,6 +1,7 @@
 import {
   Activity,
   Cpu,
+  HardDrive,
   Server,
   Settings2,
   Share2,
@@ -9,7 +10,13 @@ import {
 } from 'lucide-react';
 
 export type AgentSection =
-  'general' | 'harness' | 'services' | 'triggers' | 'sharing' | 'activity';
+  | 'general'
+  | 'harness'
+  | 'services'
+  | 'storage'
+  | 'triggers'
+  | 'sharing'
+  | 'activity';
 
 export interface Access {
   canUse: boolean;
@@ -43,6 +50,13 @@ export const AGENT_SECTIONS: {
     label: 'Services',
     hint: 'Commands kept running in the machine (dev servers, workers)',
     icon: Server,
+    show: () => true,
+  },
+  {
+    id: 'storage',
+    label: 'Storage',
+    hint: 'Disks, thread workspaces and caches: what takes the space',
+    icon: HardDrive,
     show: () => true,
   },
   {

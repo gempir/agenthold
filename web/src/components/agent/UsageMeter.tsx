@@ -16,7 +16,7 @@ const tone = (pct: number) =>
       : 'var(--color-muted-foreground)';
 
 /**
- * A tiny CPU history sparkline and memory bar for the thread bar: how full the
+ * A tiny CPU history sparkline and memory and disk bars for the thread bar: how full the
  * agent's machine is right now. Renders nothing unless the machine is running
  * and reports usage.
  */
@@ -43,11 +43,25 @@ export function UsageMeter({
     u.memTotalBytes && u.memUsedBytes !== undefined
       ? (u.memUsedBytes / u.memTotalBytes) * 100
       : undefined;
+  const frac = (used?: number, total?: number) =>
+    total && used !== undefined ? (used / total) * 100 : undefined;
+  const homePct = frac(u.homeUsedBytes, u.homeTotalBytes);
+  const rootPct = frac(u.rootUsedBytes, u.rootTotalBytes);
+  const disk =
+    homePct === undefined && rootPct === undefined
+      ? undefined
+      : Math.max(homePct ?? 0, rootPct ?? 0);
   const bw = W / POINTS;
   const title = [
     cpu !== undefined ? `CPU ${Math.round(cpu)}%` : null,
     mem !== undefined && u.memUsedBytes !== undefined && u.memTotalBytes
       ? `Memory ${bytes(u.memUsedBytes)} of ${bytes(u.memTotalBytes)} (${Math.round(mem)}%)`
+      : null,
+    homePct !== undefined && u.homeUsedBytes !== undefined && u.homeTotalBytes
+      ? `Home disk ${bytes(u.homeUsedBytes)} of ${bytes(u.homeTotalBytes)} (${Math.round(homePct)}%)`
+      : null,
+    rootPct !== undefined && u.rootUsedBytes !== undefined && u.rootTotalBytes
+      ? `System disk ${bytes(u.rootUsedBytes)} of ${bytes(u.rootTotalBytes)} (${Math.round(rootPct)}%)`
       : null,
   ]
     .filter(Boolean)
@@ -98,6 +112,20 @@ export function UsageMeter({
               style={{
                 width: `${Math.max(6, Math.min(100, mem))}%`,
                 background: tone(mem),
+              }}
+            />
+          </span>
+        </span>
+      )}
+      {disk !== undefined && (
+        <span className="flex items-center gap-1.5" aria-hidden>
+          <span className={label}>DISK</span>
+          <span className="block h-1 w-7 overflow-hidden rounded-full bg-selected">
+            <span
+              className="block h-full rounded-full transition-[width] duration-500 ease-(--ease-spring)"
+              style={{
+                width: `${Math.max(6, Math.min(100, disk))}%`,
+                background: tone(disk),
               }}
             />
           </span>

@@ -87,6 +87,12 @@ const (
 	ProjectClose       = "project.close"
 	TaskAssign         = "task.assign"
 
+	// StorageWorkspaceRemove: a workspace (worktrees) was removed from a
+	// machine, by a user or by the janitor (details.auto).
+	StorageWorkspaceRemove = "storage.workspace_remove"
+	// StorageCacheClear: caches in a machine's home were cleared.
+	StorageCacheClear = "storage.cache_clear"
+
 	OrgProviderPut      = "org.provider.put"
 	OrgProviderDelete   = "org.provider.delete"
 	SessionShareAdd     = "session.share.add"

@@ -53,6 +53,7 @@ import (
 	"github.com/gempir/agenthold/internal/server"
 	"github.com/gempir/agenthold/internal/session"
 	slackapp "github.com/gempir/agenthold/internal/slack"
+	"github.com/gempir/agenthold/internal/storage"
 	"github.com/gempir/agenthold/internal/store"
 	"github.com/gempir/agenthold/internal/store/db"
 	"github.com/gempir/agenthold/internal/tools"
@@ -371,6 +372,18 @@ func run() error {
 		Log: logger, Interval: cfg.Sandbox.IdleCheckInterval,
 	}
 	go sleeper.Run(ctx)
+	janitor := &storage.Janitor{
+		Store: st, Machine: project.NodeMachine(cluster), Sessions: sessions, Audit: auditLog,
+		Log: logger.With("component", "janitor"),
+	}
+	go janitor.Run(ctx)
+	diskMonitor := &storage.Monitor{
+		Store: st, Log: logger.With("component", "disks"), OnLow: janitor.Poke,
+		Stats: func(ctx context.Context, agentID string) (tunnel.Stats, error) {
+			return node.Client(cluster, agentID).Stats(ctx)
+		},
+	}
+	go diskMonitor.Run(ctx)
 	sandboxes.OnChange(func(agentID string, p sandbox.Phase) {
 		if p == sandbox.PhaseRunning {
 			tracker.Touch(agentID) // a fresh boot starts the idle clock
@@ -386,8 +399,8 @@ func run() error {
 	apiSrv := api.New(api.Deps{
 		Push: pushSvc, Store: st, Auth: authSvc, PublicURL: cfg.PublicURL, Sandboxes: sandboxes, Node: cluster, Nodes: cluster, Limits: cfg.Sandbox,
 		Box: box, Egress: directory, Sessions: sessions, Idle: sleeper, Audit: auditLog, Triggers: runner, Logins: loginSvc, Git: gitSvc,
-		Projects: projects,
-		Preview:  previewSvc, Identity: identity, Apps: appsMgr, Images: imageMgr, Activity: activityLog, ServerLog: serverLog,
+		Projects: projects, Janitor: janitor, Disks: diskMonitor,
+		Preview: previewSvc, Identity: identity, Apps: appsMgr, Images: imageMgr, Activity: activityLog, ServerLog: serverLog,
 		ACPStore: acpCatalog, Harnesses: harnessResolver,
 		ShowTestHarness: cfg.TestHarness || driverName == "fake", UserMaxAgents: cfg.Auth.UserMaxAgents,
 	})

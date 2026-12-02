@@ -10,6 +10,7 @@ import (
 )
 
 func TestStreamRoundTrip(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	src, dst := filepath.Join(dir, "src.ext4"), filepath.Join(dir, "dst.ext4")
 	writeSparse(t, src)
@@ -17,7 +18,7 @@ func TestStreamRoundTrip(t *testing.T) {
 	if err := WriteStream(context.Background(), src, &buf); err != nil {
 		t.Fatal(err)
 	}
-	if buf.Len() > 8<<20 {
+	if buf.Len() > 3<<20 {
 		t.Fatalf("stream of a mostly empty disk is %d bytes", buf.Len())
 	}
 	var last int64

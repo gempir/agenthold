@@ -153,7 +153,10 @@ func TestChatEditsFilesAndResumesFromCursor(t *testing.T) {
 	expect(t, "busy", alice.do("POST", "/sessions/"+sess.Id+"/prompt", map[string]string{"text": "again"}, nil), 409)
 	first := st.until(func(ev gen.SessionEvent) bool { return strings.Contains(text([]gen.SessionEvent{ev}), "chunk 2") })
 	_ = st.ws.CloseNow()
-	time.Sleep(500 * time.Millisecond) // the turn continues while nobody watches
+	waitUntil(t, "turn continues while disconnected", 5*time.Second, func() bool {
+		seq, err := e.store.MaxSessionSeq(t.Context(), sess.Id)
+		return err == nil && seq > st.last
+	})
 	st2 := e.stream(alice, sess.Id, st.last)
 	rest := st2.until(isType("turn_end"))
 	all := text(append(first, rest...))

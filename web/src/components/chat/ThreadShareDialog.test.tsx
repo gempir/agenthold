@@ -1,9 +1,9 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { expect, it } from 'bun:test';
 import { ThreadShareDialog } from './ThreadShareDialog';
-import { mockApi } from '@/test-utils';
+import { createTestQueryClient, mockApi } from '@/test-utils';
 
 const alice = {
   id: 'u1',
@@ -92,7 +92,7 @@ it('manages thread shares, creates/revokes a 24h guest link, and sends a handoff
   });
 
   render(
-    <QueryClientProvider client={new QueryClient()}>
+    <QueryClientProvider client={createTestQueryClient()}>
       <ThreadShareDialog
         sessionId="s1"
         sessionTitle="Auth refactor"

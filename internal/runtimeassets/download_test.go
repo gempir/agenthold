@@ -31,23 +31,38 @@ func fastDownloads(t *testing.T) {
 	t.Cleanup(func() { tune = nil })
 }
 
+var bigFixtureBlob struct {
+	once                  sync.Once
+	raw, compressed       []byte
+	rawDigest, compDigest artifact
+	err                   error
+}
+
 // bigFixture is fixture with an incompressible base, so a compressed file big enough to be cut
-// in the middle exists.
+// in the middle exists. The random bytes and zstd stream are built once for the package.
 func bigFixture(t *testing.T) (fixtureManifest, fstest.MapFS, []byte, []byte) {
 	t.Helper()
-	m, files, _, _ := fixture(t)
-	raw := make([]byte, 1<<20)
-	rng := rand.NewChaCha8([32]byte{1})
-	_, _ = rng.Read(raw)
-	enc, err := zstd.NewWriter(nil)
-	if err != nil {
-		t.Fatal(err)
+	bigFixtureBlob.once.Do(func() {
+		raw := make([]byte, 1<<20)
+		rng := rand.NewChaCha8([32]byte{1})
+		_, _ = rng.Read(raw)
+		enc, err := zstd.NewWriter(nil)
+		if err != nil {
+			bigFixtureBlob.err = err
+			return
+		}
+		compressed := enc.EncodeAll(raw, nil)
+		_ = enc.Close()
+		bigFixtureBlob.raw, bigFixtureBlob.compressed = raw, compressed
+		bigFixtureBlob.rawDigest, bigFixtureBlob.compDigest = digest(raw), digest(compressed)
+	})
+	if bigFixtureBlob.err != nil {
+		t.Fatal(bigFixtureBlob.err)
 	}
-	compressed := enc.EncodeAll(raw, nil)
-	_ = enc.Close()
-	m.Base.artifact, m.Base.Compressed = digest(raw), digest(compressed)
+	m, files, _, _ := fixture(t)
+	m.Base.artifact, m.Base.Compressed = bigFixtureBlob.rawDigest, bigFixtureBlob.compDigest
 	setManifest(t, files, m)
-	return m, files, raw, compressed
+	return m, files, bigFixtureBlob.raw, bigFixtureBlob.compressed
 }
 
 type seenRequest struct{ rng, ifRange string }
@@ -414,7 +429,7 @@ func TestConcurrentPreparesDownloadOnce(t *testing.T) {
 	var requests atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requests.Add(1)
-		time.Sleep(100 * time.Millisecond)
+		time.Sleep(30 * time.Millisecond)
 		serveBytes(w, r, compressed, `"v1"`)
 	}))
 	defer srv.Close()
@@ -509,7 +524,7 @@ func TestControllerIsOnlyAskedWhenADownloadIsNeeded(t *testing.T) {
 func TestDownloadRestartingFromZeroDoesNotCountAsProgress(t *testing.T) {
 	fastDownloads(t)
 	tune0 := tune
-	tune = func(d *downloader) { tune0(d); d.giveUp = 300 * time.Millisecond }
+	tune = func(d *downloader) { tune0(d); d.giveUp = 100 * time.Millisecond }
 	m, files, _, compressed := bigFixture(t)
 	var rec recorder
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -538,13 +553,13 @@ func TestDownloadRestartingFromZeroDoesNotCountAsProgress(t *testing.T) {
 func TestDownloadGrowthBeyondTheHighWaterMarkIsProgress(t *testing.T) {
 	fastDownloads(t)
 	tune0 := tune
-	tune = func(d *downloader) { tune0(d); d.giveUp = 300 * time.Millisecond }
+	tune = func(d *downloader) { tune0(d); d.giveUp = 120 * time.Millisecond }
 	m, files, raw, compressed := bigFixture(t)
 	var rec recorder
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		n := rec.add(r)
 		if n < 6 {
-			time.Sleep(100 * time.Millisecond) // longer than giveUp in total: only growth keeps it alive
+			time.Sleep(40 * time.Millisecond) // longer than giveUp in total: only growth keeps it alive
 			dropAfter(w, compressed, "", 100_000*n)
 		}
 		_, _ = w.Write(compressed)

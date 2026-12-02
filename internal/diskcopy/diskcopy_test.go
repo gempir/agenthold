@@ -11,9 +11,9 @@ import (
 	"testing"
 )
 
-const diskSize = 64 << 20
+const diskSize = 8 << 20
 
-// writeSparse makes a 64 MiB file with a little data in a few places, one run
+// writeSparse makes an 8 MiB file with a little data in a few places, one run
 // of explicit zeros inside a data extent, and holes everywhere else.
 func writeSparse(t *testing.T, path string) {
 	t.Helper()
@@ -26,27 +26,25 @@ func writeSparse(t *testing.T, path string) {
 		t.Fatal(err)
 	}
 	pattern := func(seed byte, n int) []byte {
-		b := make([]byte, n)
-		for i := range b {
-			b[i] = seed + byte(i%251)
+		unit := make([]byte, 256)
+		for i := range unit {
+			unit[i] = seed + byte(i)
 		}
-		return b
+		b := bytes.Repeat(unit, n/len(unit)+1)
+		return b[:n]
 	}
 	for _, w := range []struct {
 		off  int64
 		data []byte
 	}{
 		{0, pattern(1, 8192)},
-		{3 << 20, pattern(2, 3<<20)},                   // spans several chunks
-		{20<<20 + 100, append(make([]byte, 20000), 7)}, // data after explicit zeros, unaligned
-		{diskSize - 4096, pattern(3, 4096)},            // the very last block
+		{1 << 20, pattern(2, 1<<20+8192)},             // spans more than one 1 MiB chunk
+		{4<<20 + 100, append(make([]byte, 20000), 7)}, // data after explicit zeros, unaligned
+		{diskSize - 4096, pattern(3, 4096)},           // the very last block
 	} {
 		if _, err = f.WriteAt(w.data, w.off); err != nil {
 			t.Fatal(err)
 		}
-	}
-	if err = f.Sync(); err != nil {
-		t.Fatal(err)
 	}
 }
 
@@ -75,6 +73,7 @@ func equal(t *testing.T, a, b string) {
 }
 
 func TestSparseCopyKeepsContentAndHoles(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	src, dst := filepath.Join(dir, "src.ext4"), filepath.Join(dir, "dst.ext4")
 	writeSparse(t, src)
@@ -90,7 +89,7 @@ func TestSparseCopyKeepsContentAndHoles(t *testing.T) {
 	if st.Size() != diskSize || st.Mode().Perm() != 0o600 {
 		t.Fatalf("size %d mode %v", st.Size(), st.Mode())
 	}
-	// About 3 MiB of data in a 64 MiB file: the copy must not be allocated in
+	// About 1.5 MiB of data in an 8 MiB file: the copy must not be allocated in
 	// full, and not more than the source (APFS allocates in large units).
 	if got, source := allocated(t, dst), allocated(t, src); got > source+(1<<20) || got > diskSize/2 {
 		t.Fatalf("copy allocates %d bytes (source %d): holes were not kept", got, source)
@@ -98,11 +97,12 @@ func TestSparseCopyKeepsContentAndHoles(t *testing.T) {
 }
 
 func TestZeroBlocksInsideDataStayHoles(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	src, dst := filepath.Join(dir, "src"), filepath.Join(dir, "dst")
 	// A fully written file of zeros has no holes in the source, but the copy
 	// should not allocate it.
-	if err := os.WriteFile(src, make([]byte, 8<<20), 0o600); err != nil {
+	if err := os.WriteFile(src, make([]byte, 2<<20), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := Copy(context.Background(), src, dst, Options{NoReflink: true}); err != nil {
@@ -115,6 +115,7 @@ func TestZeroBlocksInsideDataStayHoles(t *testing.T) {
 }
 
 func TestDefaultCopyFallsBackWithoutReflink(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	src, dst := filepath.Join(dir, "src"), filepath.Join(dir, "dst")
 	writeSparse(t, src)
@@ -178,11 +179,11 @@ func TestNotARegularFile(t *testing.T) {
 
 func TestSourceThatShrinksFailsTheCopy(t *testing.T) {
 	// Cut off between extents (after the first chunk), and in the middle of
-	// the 3 MiB extent (after its first chunk): neither may yield a zero tail.
+	// the 1.5 MiB extent (after its first chunk): neither may yield a zero tail.
 	for name, tc := range map[string]struct {
 		after int
 		to    int64
-	}{"between extents": {1, 512 << 10}, "inside an extent": {2, 3<<20 + 512<<10}} {
+	}{"between extents": {1, 512 << 10}, "inside an extent": {2, 1<<20 + 512<<10}} {
 		t.Run(name, func(t *testing.T) {
 			dir := t.TempDir()
 			src, dst := filepath.Join(dir, "src"), filepath.Join(dir, "dst")

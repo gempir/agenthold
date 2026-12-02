@@ -1,9 +1,9 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { expect, it } from 'bun:test';
 import type { Agent, AgentMove } from '@/api/queries';
-import { mockApi } from '@/test-utils';
+import { createTestQueryClient, mockApi } from '@/test-utils';
 import { MoveAgent } from './MoveAgent';
 
 const user = { id: 'u1', email: 'a@x.io', name: 'Alice', avatarUrl: '' };
@@ -64,7 +64,7 @@ const move = (over: Partial<AgentMove> = {}): AgentMove => ({
 });
 
 function renderCard() {
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const qc = createTestQueryClient();
   render(
     <QueryClientProvider client={qc}>
       <MoveAgent agent={agent} />

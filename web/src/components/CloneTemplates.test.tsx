@@ -6,7 +6,7 @@ import {
   within,
 } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import {
   createMemoryHistory,
   createRootRoute,
@@ -15,7 +15,7 @@ import {
 } from '@tanstack/react-router';
 import { expect, it } from 'bun:test';
 import type { Agent } from '@/api/queries';
-import { mockApi, renderApp } from '@/test-utils';
+import { createTestQueryClient, mockApi, renderApp } from '@/test-utils';
 import { NewAgentDialog } from './AgentsSection';
 
 const me = {
@@ -58,7 +58,7 @@ const limits = {
 };
 
 function renderDialog() {
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const qc = createTestQueryClient();
   const router = createRouter({
     routeTree: createRootRoute({
       component: () => <NewAgentDialog onClose={() => {}} />,

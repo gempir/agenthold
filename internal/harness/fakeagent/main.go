@@ -216,7 +216,7 @@ func (a *agent) fail(step, action, arg string) error {
 	case "slow", "quiet":
 		secs, _ := strconv.ParseFloat(arg, 64)
 		for end := time.Now().Add(time.Duration(secs * float64(time.Second))); time.Now().Before(end); {
-			time.Sleep(100 * time.Millisecond)
+			time.Sleep(25 * time.Millisecond)
 			if action == "slow" {
 				fmt.Fprintf(os.Stderr, "fakeagent: still working on %s\n", step)
 			}

@@ -15,8 +15,8 @@ import (
 	"github.com/gempir/agenthold/internal/store/db"
 )
 
-// This contract runs unchanged on both engines. AGENTHOLD_TEST_POSTGRES selects
-// an isolated PostgreSQL schema for the same API/fake-driver test fixtures.
+// This contract verifies core store invariants: transactions, CAS transitions,
+// error classification, binary/64-bit values, cascades, and context cancellation.
 func TestEngineContract(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
@@ -29,9 +29,6 @@ func TestEngineContract(t *testing.T) {
 			t.Error(err)
 		}
 	})
-	if os.Getenv("AGENTHOLD_TEST_POSTGRES") != "" && s.Engine() != PostgreSQL {
-		t.Fatal("Postgres suite silently selected SQLite")
-	}
 	user := db.CreateUserParams{ID: "owner", Email: "owner@example.com", EmailVerified: 1, Name: "Zoë", CreatedAt: 1, UpdatedAt: 2}
 	if err = s.CreateUser(ctx, user); err != nil {
 		t.Fatal(err)

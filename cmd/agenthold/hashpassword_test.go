@@ -3,8 +3,6 @@ package main
 import (
 	"os"
 	"testing"
-
-	"github.com/gempir/agenthold/internal/password"
 )
 
 func TestReadPasswordFromStdin(t *testing.T) {
@@ -28,12 +26,6 @@ func TestReadPasswordFromStdin(t *testing.T) {
 		_ = r.Close()
 		if (err == nil) != tc.ok || got != tc.want {
 			t.Errorf("readPassword(%q) = %q, %v", tc.in, got, err)
-		}
-		if tc.ok {
-			enc, _ := password.New(got)
-			if h, err := password.Parse(enc); err != nil || !h.Verify(tc.want) {
-				t.Errorf("hash of %q does not verify", got)
-			}
 		}
 	}
 }

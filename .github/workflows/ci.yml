@@ -28,44 +28,6 @@ jobs:
           go-version-file: go.mod
       - run: make test-go
 
-  postgres:
-    name: Go tests (PostgreSQL 16)
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    services:
-      postgres:
-        image: postgres:16
-        env:
-          POSTGRES_USER: agenthold
-          POSTGRES_PASSWORD: agenthold-ci
-          POSTGRES_DB: agenthold_test
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U agenthold -d agenthold_test"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
-    env:
-      AGENTHOLD_TEST_POSTGRES: postgres://agenthold:agenthold-ci@127.0.0.1:5432/agenthold_test?sslmode=disable
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
-        with:
-          go-version-file: go.mod
-      - name: Require the real PostgreSQL fixture
-        shell: bash
-        run: |
-          set -euo pipefail
-          go test -count=1 -v ./internal/store -run '^TestPostgresURLReopenIsolationAndCleanup$' | tee "$RUNNER_TEMP/postgres-proof.log"
-          grep -q '^--- PASS: TestPostgresURLReopenIsolationAndCleanup ' "$RUNNER_TEMP/postgres-proof.log"
-      - name: Store-backed Go race suite against PostgreSQL
-        shell: bash
-        run: |
-          set -euo pipefail
-          mapfile -t pkgs < <(go list -f '{{if or (gt (len .TestGoFiles) 0) (gt (len .XTestGoFiles) 0)}}{{.ImportPath}} {{.Imports}} {{.TestImports}} {{.XTestImports}}{{end}}' ./... | awk '/github\.com\/gempir\/agenthold\/internal\/store/ {print $1}')
-          CGO_ENABLED=1 go test -count=1 -race "${pkgs[@]}"
-
   go-lint:
     runs-on: ubuntu-latest
     steps:

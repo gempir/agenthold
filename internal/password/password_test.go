@@ -20,12 +20,23 @@ func TestHashVerify(t *testing.T) {
 	if !h.Verify("correct horse") {
 		t.Fatal("right password rejected")
 	}
-	if h.Verify("correct horse ") || h.Verify("") {
-		t.Fatal("wrong password accepted")
-	}
-	other, _ := New("correct horse")
-	if other == enc {
+
+	// Verify rejection and salt randomness with low-cost parameters to avoid
+	// burning seconds in OWASP parameters under -race.
+	fastA := HashForTest("correct horse")
+	fastB := HashForTest("correct horse")
+	if fastA == fastB {
 		t.Fatal("salt not random")
+	}
+	fh, err := Parse(fastA)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !fh.Verify("correct horse") {
+		t.Fatal("fast right password rejected")
+	}
+	if fh.Verify("correct horse ") || fh.Verify("") {
+		t.Fatal("wrong password accepted")
 	}
 }
 

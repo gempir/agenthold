@@ -39,6 +39,7 @@ func TestTokenScriptCreatesAndPromptsAgent(t *testing.T) {
 	}
 
 	script := e.tokenClient(tok.Token)
+	expect(t, "token cannot mint token", script.do("POST", "/me/tokens", map[string]any{"name": "persist"}, nil), 403)
 	var me gen.Me
 	expect(t, "me via token", script.do("GET", "/me", nil, &me), 200)
 	var ag gen.Agent

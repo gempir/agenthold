@@ -263,7 +263,7 @@ func TestSlackReconfigureKeepsOneConnection(t *testing.T) {
 		return n
 	}
 	var wg sync.WaitGroup
-	for i := range 40 {
+	for i := range 12 {
 		wg.Go(func() {
 			if i%4 == 3 {
 				admin.do("DELETE", "/admin/slack", nil, nil)

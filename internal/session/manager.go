@@ -119,7 +119,27 @@ type Manager struct {
 	// commandsLogged: session id -> the slash commands last logged for it
 	// (see publishCommands).
 	commandsLogged sync.Map
+
+	// Optional per-Manager timeout overrides (tests); zero uses the package default.
+	openTimeout time.Duration
+	setupIdle   time.Duration
+	setupCap    time.Duration
+	cancelGrace time.Duration
+	exitWait    time.Duration
 }
+
+func durOr(override, fallback time.Duration) time.Duration {
+	if override > 0 {
+		return override
+	}
+	return fallback
+}
+
+func (m *Manager) openTimeoutDur() time.Duration { return durOr(m.openTimeout, openTimeout) }
+func (m *Manager) setupIdleDur() time.Duration   { return durOr(m.setupIdle, setupIdle) }
+func (m *Manager) setupCapDur() time.Duration    { return durOr(m.setupCap, setupCap) }
+func (m *Manager) cancelGraceDur() time.Duration { return durOr(m.cancelGrace, cancelGrace) }
+func (m *Manager) exitWaitDur() time.Duration    { return durOr(m.exitWait, exitWait) }
 
 // Resolver resolves built-in and user-configured ACP Store / local ACP
 // harnesses, installing Registry agents into the sandbox on demand.
@@ -882,7 +902,8 @@ func (m *Manager) step(ctx context.Context, conn *harnessConn, method string, fn
 	done := make(chan error, 1)
 	start := time.Now()
 	go func() { done <- fn(sctx) }()
-	timer := time.NewTimer(setupIdle)
+	idleLimit, capLimit := m.setupIdleDur(), m.setupCapDur()
+	timer := time.NewTimer(idleLimit)
 	defer timer.Stop()
 	for {
 		select {
@@ -898,8 +919,8 @@ func (m *Manager) step(ctx context.Context, conn *harnessConn, method string, fn
 			return err
 		case <-timer.C:
 			idle, total := conn.idleSince(start), time.Since(start)
-			if idle < setupIdle && total < setupCap {
-				timer.Reset(min(setupIdle-idle, setupCap-total))
+			if idle < idleLimit && total < capLimit {
+				timer.Reset(min(idleLimit-idle, capLimit-total))
 				continue
 			}
 			cancel()
@@ -908,10 +929,10 @@ func (m *Manager) step(ctx context.Context, conn *harnessConn, method string, fn
 			if conn.ended() {
 				return conn.failure()
 			}
-			if idle >= setupIdle {
-				return &stepTimeout{fmt.Sprintf("%s did not answer %s and showed no activity for %s", conn.name, method, setupIdle)}
+			if idle >= idleLimit {
+				return &stepTimeout{fmt.Sprintf("%s did not answer %s and showed no activity for %s", conn.name, method, idleLimit)}
 			}
-			return &stepTimeout{fmt.Sprintf("%s was still working on %s after %s, the limit", conn.name, method, setupCap)}
+			return &stepTimeout{fmt.Sprintf("%s was still working on %s after %s, the limit", conn.name, method, capLimit)}
 		}
 	}
 }
@@ -1381,7 +1402,8 @@ func (m *Manager) Cancel(ctx context.Context, sessionID string) error {
 	t.cancelPermissions()
 	conn, acpID, prompting := t.conn, t.acpID, t.prompting
 	if prompting && !again {
-		t.killTimer = time.AfterFunc(cancelGrace, func() { m.cancelExpired(t) })
+		grace := m.cancelGraceDur()
+		t.killTimer = time.AfterFunc(grace, func() { m.cancelExpired(t) })
 	}
 	m.mu.Unlock()
 	if !prompting {
@@ -1407,7 +1429,7 @@ func (m *Manager) cancelExpired(t *turn) {
 		conn.staleWhy = conn.name + " did not stop a cancelled turn and was restarted once no conversation used it"
 	}
 	m.mu.Unlock()
-	why := fmt.Sprintf("%s did not stop within %s after the turn was cancelled", conn.name, cancelGrace)
+	why := fmt.Sprintf("%s did not stop within %s after the turn was cancelled", conn.name, m.cancelGraceDur())
 	if others {
 		t.stopPrompt(&stoppedError{msg: why + "; the turn was ended, and the harness restarts once the agent's other conversations are done"})
 		return
@@ -1734,8 +1756,9 @@ func (m *Manager) connectionFor(ctx context.Context, agentID, harnessID string, 
 // the opening (a remote node that hangs must not hold the agent's startup
 // lock forever).
 func (m *Manager) open(ctx context.Context, hc *harnessConn, ts *tunnel.Session, cmd []string, env map[string]string) (*tunnel.Process, error) {
+	openLimit := m.openTimeoutDur()
 	sctx, scancel := context.WithCancel(m.ctx)
-	octx, ocancel := context.WithTimeout(ctx, openTimeout)
+	octx, ocancel := context.WithTimeout(ctx, openLimit)
 	defer ocancel()
 	detach := context.AfterFunc(octx, scancel)
 	proc, err := ts.StartHarness(sctx, cmd, env, func(line string) {
@@ -1753,7 +1776,7 @@ func (m *Manager) open(ctx context.Context, hc *harnessConn, ts *tunnel.Session,
 		case ctx.Err() != nil:
 			return nil, ctx.Err()
 		case errors.Is(octx.Err(), context.DeadlineExceeded):
-			return nil, fmt.Errorf("could not start %s: the sandbox did not open the harness within %s", hc.name, openTimeout)
+			return nil, fmt.Errorf("could not start %s: the sandbox did not open the harness within %s", hc.name, openLimit)
 		}
 		return nil, fmt.Errorf("could not start %s: %w", hc.name, err)
 	}

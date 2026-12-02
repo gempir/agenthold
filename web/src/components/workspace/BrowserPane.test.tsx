@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { expect, it, vi } from 'bun:test';
 import type { BrowserState, Exposure } from '@/api/queries';
 import {
@@ -13,7 +13,7 @@ import {
 } from '@/components/workspace/BrowserPane';
 import { formatContext } from '@/lib/composerContext';
 import { getDraft } from '@/lib/drafts';
-import { mockApi } from '@/test-utils';
+import { createTestQueryClient, mockApi } from '@/test-utils';
 
 const exposure = (port: number, name: string): Exposure => ({
   id: `exp_${port}`,
@@ -61,7 +61,7 @@ function renderPane(
 ) {
   const api = mockApi(routes);
   render(
-    <QueryClientProvider client={new QueryClient()}>
+    <QueryClientProvider client={createTestQueryClient()}>
       <BrowserPane agentId="a1" canUse composerKey="s1" {...props} />
     </QueryClientProvider>,
   );

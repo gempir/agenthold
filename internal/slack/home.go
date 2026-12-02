@@ -14,8 +14,8 @@ func (s *Service) publishHome(ctx context.Context, team, slackUser string) {
 	if c == nil || slackUser == "" {
 		return
 	}
-	blocks := []slackgo.Block{slackgo.NewHeaderBlock(plain("agenthold"))}
-	uctx, u, ok, err := s.linkedUser(ctx, team, slackUser)
+	var blocks []slackgo.Block
+	_, u, ok, err := s.linkedUser(ctx, team, slackUser)
 	switch {
 	case err != nil:
 		return
@@ -27,29 +27,6 @@ func (s *Service) publishHome(ctx context.Context, team, slackUser string) {
 		blocks = append(blocks, link...)
 	default:
 		blocks = append(blocks, contextBlock("Connected as *"+escape(u.Name)+"* · <"+s.o.PublicURL+"|open agenthold>"))
-		agents, err := s.usableAgents(uctx)
-		if err != nil {
-			blocks = append(blocks, sectionBlock(":warning: "+escape(s.errorText(err))))
-			break
-		}
-		blocks = append(blocks, sectionBlock("*Your agents*"))
-		if len(agents) == 0 {
-			blocks = append(blocks, sectionBlock("No agents yet. <"+s.o.PublicURL+"/new|Create one in agenthold>."))
-		}
-		for i, a := range agents {
-			if i == 15 {
-				break
-			}
-			blocks = append(blocks, agentBlocks(a, false)...)
-		}
-		chats := s.recentChats(uctx, agents, 10)
-		if len(chats) > 0 {
-			blocks = append(blocks, slackgo.NewDividerBlock(), sectionBlock("*Recent threads*"))
-			for _, ch := range chats {
-				blocks = append(blocks, chatBlocks(s, ch)...)
-			}
-		}
-		blocks = append(blocks, slackgo.NewDividerBlock(), contextBlock("Message me in the Messages tab, or mention me in a channel. `/agenthold help` lists the commands."))
 	}
 	view := slackgo.HomeTabViewRequest{Type: slackgo.VTHomeTab, Blocks: slackgo.Blocks{BlockSet: blocks}}
 	if _, err := c.PublishViewContext(ctx, slackgo.PublishViewContextRequest{UserID: slackUser, View: view}); err != nil && ctx.Err() == nil {
@@ -62,8 +39,9 @@ var (
 	botScopes = []string{
 		"app_mentions:read", "chat:write", "commands", "im:history", "im:read", "im:write",
 		"channels:history", "groups:history", "mpim:history", "reactions:write", "users:read",
+		"code_channels:manage", "channels:read", "groups:read",
 	}
-	botEvents = []string{"app_mention", "message.im", "message.channels", "message.groups", "message.mpim", "app_home_opened"}
+	botEvents = []string{"app_mention", "message.im", "message.channels", "message.groups", "message.mpim", "app_home_opened", "member_joined_channel"}
 )
 
 // Manifest implements api.Slack: the Slack app manifest for this server.
@@ -87,7 +65,8 @@ func (s *Service) Manifest() map[string]any {
 			"app_home": map[string]any{
 				"home_tab_enabled": true, "messages_tab_enabled": true, "messages_tab_read_only_enabled": false,
 			},
-			"bot_user": map[string]any{"display_name": "agenthold", "always_online": true},
+			"code_channels": map[string]any{"enabled": true},
+			"bot_user":      map[string]any{"display_name": "agenthold", "always_online": true},
 			"slash_commands": []any{map[string]any{
 				"command": "/agenthold", "description": "Start and continue agenthold threads",
 				"usage_hint": "help | agents | use <agent> | new [agent] [message] | threads [agent] | link | unlink", "should_escape": false,

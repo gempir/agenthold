@@ -65,6 +65,7 @@ func (k threadKey) String() string { return k.team + "/" + k.channel + "/" + k.t
 // installation is the connected app (without its tokens).
 type installation struct {
 	teamID, teamName, botUserID, botID string
+	botToken                           string // for Web API methods slack-go lacks
 	updatedAt                          time.Time
 }
 
@@ -105,6 +106,9 @@ type Service struct {
 	// prompted is when an unlinked Slack user was last asked to link in a
 	// thread (thread/user → time).
 	prompted map[string]time.Time
+	// codeOffUntil is when to try opening code channels again after Slack
+	// refused them.
+	codeOffUntil time.Time
 }
 
 type sentPrompt struct {
@@ -278,7 +282,7 @@ func (s *Service) use(row db.SlackInstallation, bot, app string) {
 		return
 	}
 	s.client = client
-	s.inst = installation{teamID: row.TeamID, teamName: row.TeamName, botUserID: row.BotUserID, botID: row.BotID, updatedAt: time.Unix(row.UpdatedAt, 0).UTC()}
+	s.inst = installation{teamID: row.TeamID, teamName: row.TeamName, botUserID: row.BotUserID, botID: row.BotID, botToken: bot, updatedAt: time.Unix(row.UpdatedAt, 0).UTC()}
 	s.connected, s.lastErr = false, ""
 	if s.o.NoSocket {
 		return

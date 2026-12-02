@@ -32,6 +32,9 @@ type fakeSlack struct {
 	// fail, when set, makes a call fail with the Slack error it returns
 	// (none for "").
 	fail func(slackCall) string
+	// codeChannels makes agents.conversations.create work (it is refused
+	// otherwise, as in a workspace without Slack Code).
+	codeChannels bool
 }
 
 // failWith sets the fake's failure rule.
@@ -131,6 +134,19 @@ func (f *fakeSlack) serve(w http.ResponseWriter, r *http.Request) {
 		out["message_ts"] = ts
 	case "users.info":
 		out["user"] = map[string]any{"id": call.params.Get("user"), "name": "slack-" + call.params.Get("user"), "profile": map[string]any{"display_name": "Display " + call.params.Get("user")}}
+	case "agents.conversations.create":
+		f.mu.Lock()
+		on := f.codeChannels
+		f.mu.Unlock()
+		if !on {
+			out = map[string]any{"ok": false, "error": "unknown_method"}
+			break
+		}
+		out["channel"] = map[string]any{"id": "CCODE" + strings.TrimPrefix(ts, "1700000000.")}
+	case "chat.startStream":
+		out["channel"], out["ts"] = call.body["channel"], ts
+	case "conversations.members":
+		out["members"] = []string{"UBOT", "U1", "U2"}
 	case "conversations.open":
 		out["channel"] = map[string]any{"id": "D" + call.params.Get("users")}
 	case "views.open", "views.update", "views.publish":

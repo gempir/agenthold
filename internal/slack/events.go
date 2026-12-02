@@ -35,6 +35,8 @@ func (s *Service) HandleEvent(ctx context.Context, e slackevents.EventsAPIEvent)
 		s.incoming(ctx, incoming{team: team, channel: ev.Channel, user: ev.User, text: ev.Text, ts: ev.TimeStamp, threadTS: ev.ThreadTimeStamp, mention: true})
 	case *slackevents.MessageEvent:
 		s.onMessage(ctx, team, ev)
+	case *slackevents.MemberJoinedChannelEvent:
+		s.onMemberJoined(ctx, team, ev.Channel, ev.User)
 	case *slackevents.AppHomeOpenedEvent:
 		if ev.Tab == "home" {
 			s.publishHome(ctx, team, ev.User)
@@ -61,6 +63,10 @@ func (s *Service) onMessage(ctx context.Context, team string, ev *slackevents.Me
 	if inst.botUserID != "" && strings.Contains(ev.Text, "<@"+inst.botUserID+">") {
 		return
 	}
+	if _, ok := s.codeChannel(ctx, team, ev.Channel); ok {
+		s.incoming(ctx, in)
+		return
+	}
 	if in.threadTS == "" || in.threadTS == in.ts {
 		return
 	}
@@ -82,6 +88,10 @@ func (s *Service) incoming(ctx context.Context, in incoming) {
 	threadTS := in.threadTS
 	if threadTS == "" {
 		threadTS = in.ts
+	}
+	if cc, ok := s.codeChannel(ctx, in.team, in.channel); ok && !in.dm {
+		s.codeIncoming(ctx, in, text, cc)
+		return
 	}
 	r := reply{channel: in.channel, threadTS: threadTS, user: in.user}
 	uctx, u, ok, err := s.linkedUser(ctx, in.team, in.user)
@@ -273,8 +283,16 @@ func (s *Service) startChat(ctx context.Context, c chatStart) {
 	}
 	sess := gen.Session(res.(gen.CreateSession201JSONResponse))
 	blocks, text := s.headerBlocks(uctx, sess, c.agent)
-	channel, threadTS, headerTS := c.channel, c.threadTS, ""
-	if threadTS == "" {
+	channel, threadTS, headerTS, msgTS := c.channel, c.threadTS, "", c.msgTS
+	code := false
+	// A mention that starts a conversation in a channel gets a Slack Code
+	// channel of its own, when the workspace allows it.
+	if c.threadTS != "" && c.threadTS == c.msgTS && !strings.HasPrefix(c.channel, "D") {
+		if ch, ts, ok := s.openCodeChannel(ctx, c, sess, blocks, text); ok {
+			channel, threadTS, headerTS, msgTS, code = ch, ts, ts, "", true
+		}
+	}
+	if !code && threadTS == "" {
 		ch, ts, err := s.postTo(ctx, c.channel, "", text, blocks)
 		if err != nil {
 			_, _ = s.o.API.DeleteSession(uctx, gen.DeleteSessionRequestObject{SessionId: sess.Id})
@@ -286,15 +304,20 @@ func (s *Service) startChat(ctx context.Context, c chatStart) {
 			return
 		}
 		channel, threadTS, headerTS = ch, ts, ts
-	} else if ts, err := s.post(ctx, channel, threadTS, text, blocks); err == nil {
-		headerTS = ts
+	} else if !code {
+		if ts, err := s.post(ctx, channel, threadTS, text, blocks); err == nil {
+			headerTS = ts
+		}
 	}
 	key := threadKey{c.team, channel, threadTS}
 	if err := s.bind(ctx, key, sess.Id, c.agent.Id, c.userID, headerTS); err != nil {
 		s.lg.Warn("bind slack thread", "err", err)
 		return
 	}
-	if c.text != "" && c.msgTS == "" {
+	if code {
+		s.registerCodeChannel(ctx, c, channel, threadTS, sess.Id)
+	}
+	if c.text != "" && msgTS == "" {
 		// A slash command's text is not in the channel: show it.
 		name := "You"
 		if u, err := s.o.Store.GetUser(ctx, c.userID); err == nil {
@@ -303,7 +326,7 @@ func (s *Service) startChat(ctx context.Context, c chatStart) {
 		_, _ = s.post(ctx, channel, threadTS, name+": "+truncate(c.text, 200), []slackgo.Block{sectionBlock("*" + escape(name) + "*: " + escape(truncate(c.text, 2800)))})
 	}
 	if c.text != "" {
-		s.enqueue(key, sess.Id, &queued{userID: c.userID, slackUser: c.slackUser, text: c.text, msgTS: c.msgTS})
+		s.enqueue(key, sess.Id, &queued{userID: c.userID, slackUser: c.slackUser, text: c.text, msgTS: msgTS})
 	}
 }
 

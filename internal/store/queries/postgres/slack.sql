@@ -75,3 +75,13 @@ INSERT INTO slack_channel_agents (team_id, channel_id, agent_id, set_by, updated
 VALUES ($1, $2, $3, $4, $5)
 ON CONFLICT (team_id, channel_id) DO UPDATE SET agent_id = excluded.agent_id, set_by = excluded.set_by,
     updated_at = excluded.updated_at;
+
+-- name: CreateSlackCodeChannel :exec
+INSERT INTO slack_code_channels (team_id, channel_id, thread_ts, session_id, agent_id, created_by, created_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7);
+
+-- name: GetSlackCodeChannel :one
+SELECT * FROM slack_code_channels WHERE team_id = $1 AND channel_id = $2;
+
+-- name: ListSlackCodeChannels :many
+SELECT * FROM slack_code_channels WHERE team_id = $1 ORDER BY created_at;

@@ -62,6 +62,10 @@ type thread struct {
 	replaying bool
 	// gone is set once the thread is unbound: the worker stops.
 	gone bool
+	// code is set for the header thread of a code channel, whose turns
+	// stream; lastUser is the Slack user whose prompt started the turn.
+	code     bool
+	lastUser string
 }
 
 // queued is a message written in the thread, waiting to be sent.
@@ -89,6 +93,10 @@ type turnView struct {
 	// retryAt.
 	fails   int
 	retryAt time.Time
+	// stream is the turn's stream (code channels); noStream sends the
+	// turn as ordinary messages.
+	stream   streamState
+	noStream bool
 }
 
 type toolView struct{ id, title, status string }
@@ -156,6 +164,9 @@ func (t *thread) run() {
 		return
 	}
 	t.row, t.cursor = row, row.LastSeq
+	if cc, ok := t.s.codeChannel(ctx, t.key.team, t.key.channel); ok && cc.ThreadTs == t.key.ts {
+		t.code = true
+	}
 	t.saved = cursorState{row.LastSeq, row.TurnSeq, row.TurnTs}
 	if row.TurnSeq > 0 {
 		t.resume(ctx)
@@ -298,7 +309,7 @@ replay:
 	}
 	t.replaying, t.cursor = false, end
 	if tv := t.turn; tv != nil {
-		tv.ts, tv.dirty = t.row.TurnTs, true
+		tv.ts, tv.dirty, tv.noStream = t.row.TurnTs, true, true
 	}
 }
 
@@ -530,6 +541,11 @@ func (t *thread) split(ctx context.Context, tv *turnView) {
 	blocks := []slackgo.Block{markdownBlock(head)}
 	switch {
 	case t.replaying:
+	case tv.stream.open:
+		t.closeStream(ctx, tv, []any{map[string]any{"type": "markdown_text", "text": head[min(tv.stream.sent, len(head)):]}})
+		tv.stream.sent, tv.ts = 0, ""
+		tv.text, tv.pushed, tv.dirty, tv.fails, tv.retryAt = rest, time.Time{}, true, 0, time.Time{}
+		return
 	case tv.ts == "":
 		_, _ = t.s.post(ctx, t.key.channel, t.key.ts, truncate(head, 150), blocks)
 	default:
@@ -745,6 +761,9 @@ func (t *thread) push(ctx context.Context, tv *turnView, force bool) time.Durati
 			}
 		}
 	}
+	if t.streaming(tv) && t.pushStream(ctx, tv) {
+		return 0
+	}
 	blocks, text := t.render(tv)
 	var err error
 	if tv.ts == "" {
@@ -858,6 +877,7 @@ func (t *thread) sendQueued(ctx context.Context) {
 			t.markWaiting(ctx)
 			return
 		}
+		t.lastUser = q.slackUser
 		err := t.s.promptAs(ctx, t, q)
 		if busy(err) {
 			t.markWaiting(ctx)

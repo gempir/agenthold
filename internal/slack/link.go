@@ -178,6 +178,7 @@ func (s *Service) Link(ctx context.Context, code, userID string) (gen.SlackIdent
 	}
 	slackUser := row.SlackUserID
 	s.goTracked(func() {
+		s.syncLinked(s.ctx, row.TeamID, slackUser)
 		text := ":white_check_mark: Your Slack account is now connected to agenthold as " + name + ". Message me here, mention me in a channel, or type `/agenthold help`."
 		_, _ = s.post(s.ctx, slackUser, "", "Connected to agenthold", []slackgo.Block{sectionBlock(text)})
 	})

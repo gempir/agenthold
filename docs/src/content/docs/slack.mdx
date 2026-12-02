@@ -20,8 +20,10 @@ An admin (a user with the [Admin role](/auth/#roles)) connects one workspace per
    `GET /api/v1/admin/slack/manifest` URL-encoded. It sets up the bot user, the App Home (messages and home tab),
    Socket Mode, interactivity, the `/agenthold` command, the bot scopes (`app_mentions:read`, `chat:write`,
    `commands`, `im:history`, `im:read`, `im:write`, `channels:history`, `groups:history`, `mpim:history`,
-   `reactions:write`, `users:read`) and the bot events (`app_mention`, `message.im`, `message.channels`,
-   `message.groups`, `message.mpim`, `app_home_opened`).
+   `reactions:write`, `users:read`, `code_channels:manage`, `channels:read`, `groups:read`) and the bot events
+   (`app_mention`, `message.im`, `message.channels`, `message.groups`, `message.mpim`, `app_home_opened`,
+   `member_joined_channel`), and enables [Slack Code](#slack-code-channels) channels. Apps created from an
+   older manifest need these added.
 2. Install the app to the workspace (**Install App**) and copy the **Bot User OAuth Token** (`xoxb-…`).
 3. Under **Basic Information → App-Level Tokens**, create a token with the `connections:write` scope (`xapp-…`).
 4. Paste both tokens in **Settings → Slack** (`PUT /api/v1/admin/slack`). agenthold checks the bot token with
@@ -78,7 +80,27 @@ as small notes.
 | `/agenthold threads [agent]` | recent threads (settled ones are marked): **Continue in Slack** posts a new Slack thread bound to it, with its last answer; **Open in web**. `chats` still works. |
 | `/agenthold link` / `unlink` | connects or disconnects your agenthold account |
 
-The **Home** tab of the app lists your agents and recent threads the same way.
+The **Home** tab only says *Connected as <you> · open agenthold* (or offers the link, when you have not linked).
+
+## Slack Code channels
+
+With [Slack Code](https://docs.slack.dev/ai/slack-code/) enabled (the manifest does it), a mention that starts a
+conversation in a channel opens a **code channel** (`agents.conversations.create`) for it, with the agenthold
+thread bound to the channel: every message there goes to the thread, and the answer is rendered under the bot's
+header message. The context bar links to the thread in agenthold. If Slack refuses code channels (the feature or
+the `code_channels:manage` scope is missing), the bot falls back to a Slack thread under the mention.
+
+- **Matching.** People in a code channel have to link their Slack account to agenthold (the same link flow). A
+  member who joins, or writes, without a link is asked to connect (only they see it) and their messages are not
+  sent. A linked member is matched to their agenthold user, and the thread is **shared with them as a
+  collaborator**, so it shows under their shared threads. Linking later shares every code channel the person is in.
+  Each message is sent as its author.
+- **Streaming.** In a code channel a turn is one [streamed message](https://docs.slack.dev/ai/developing-agents/)
+  (`chat.startStream`, `appendStream`, `stopStream`): tool calls show as tasks, the answer streams in, and the
+  footer closes it. The channel's working indicator is on while a turn runs. Slack ends a stream after 10 minutes,
+  so the bot closes it after 8 and goes on in ordinary updated messages; if Slack refuses streaming, the turn
+  uses those messages from the start. A streamed message has no **Stop** button (Slack accepts blocks only when a
+  stream ends).
 
 ## What is mirrored
 

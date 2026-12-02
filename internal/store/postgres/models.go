@@ -461,6 +461,16 @@ type SlackChannelAgent struct {
 	UpdatedAt int64
 }
 
+type SlackCodeChannel struct {
+	TeamID    string
+	ChannelID string
+	ThreadTs  string
+	SessionID string
+	AgentID   string
+	CreatedBy string
+	CreatedAt int64
+}
+
 type SlackInstallation struct {
 	ID        int64
 	BotToken  []byte

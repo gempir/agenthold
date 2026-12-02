@@ -53,6 +53,7 @@ type Querier interface {
 	CreateSessionGuestLink(ctx context.Context, arg CreateSessionGuestLinkParams) error
 	CreateSessionGuestRequest(ctx context.Context, arg CreateSessionGuestRequestParams) error
 	CreateSessionReviewComment(ctx context.Context, arg CreateSessionReviewCommentParams) error
+	CreateSlackCodeChannel(ctx context.Context, arg CreateSlackCodeChannelParams) error
 	CreateSlackLinkCode(ctx context.Context, arg CreateSlackLinkCodeParams) error
 	CreateSlackThread(ctx context.Context, arg CreateSlackThreadParams) error
 	CreateUser(ctx context.Context, arg CreateUserParams) error
@@ -144,6 +145,7 @@ type Querier interface {
 	GetSessionUser(ctx context.Context, arg GetSessionUserParams) (GetSessionUserRow, error)
 	GetShare(ctx context.Context, arg GetShareParams) (AgentShare, error)
 	GetSlackChannelAgent(ctx context.Context, arg GetSlackChannelAgentParams) (SlackChannelAgent, error)
+	GetSlackCodeChannel(ctx context.Context, arg GetSlackCodeChannelParams) (SlackCodeChannel, error)
 	GetSlackInstallation(ctx context.Context) (SlackInstallation, error)
 	GetSlackLinkCode(ctx context.Context, codeHash string) (SlackLinkCode, error)
 	GetSlackThread(ctx context.Context, arg GetSlackThreadParams) (SlackThread, error)
@@ -205,6 +207,7 @@ type Querier interface {
 	ListSessionQueuedMessages(ctx context.Context, sessionID string) ([]SessionQueuedMessage, error)
 	ListSessionReviewComments(ctx context.Context, sessionID string) ([]SessionReviewComment, error)
 	ListSessionShares(ctx context.Context, sessionID string) ([]ListSessionSharesRow, error)
+	ListSlackCodeChannels(ctx context.Context, teamID string) ([]SlackCodeChannel, error)
 	ListSlackThreadSessions(ctx context.Context) ([]string, error)
 	ListSlackThreads(ctx context.Context) ([]SlackThread, error)
 	ListSlackThreadsOfSession(ctx context.Context, sessionID string) ([]SlackThread, error)

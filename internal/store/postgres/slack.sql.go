@@ -9,6 +9,34 @@ import (
 	"context"
 )
 
+const createSlackCodeChannel = `-- name: CreateSlackCodeChannel :exec
+INSERT INTO slack_code_channels (team_id, channel_id, thread_ts, session_id, agent_id, created_by, created_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
+`
+
+type CreateSlackCodeChannelParams struct {
+	TeamID    string
+	ChannelID string
+	ThreadTs  string
+	SessionID string
+	AgentID   string
+	CreatedBy string
+	CreatedAt int64
+}
+
+func (q *Queries) CreateSlackCodeChannel(ctx context.Context, arg CreateSlackCodeChannelParams) error {
+	_, err := q.db.ExecContext(ctx, createSlackCodeChannel,
+		arg.TeamID,
+		arg.ChannelID,
+		arg.ThreadTs,
+		arg.SessionID,
+		arg.AgentID,
+		arg.CreatedBy,
+		arg.CreatedAt,
+	)
+	return err
+}
+
 const createSlackLinkCode = `-- name: CreateSlackLinkCode :exec
 INSERT INTO slack_link_codes (code_hash, team_id, slack_user_id, slack_name, team_name, expires_at)
 VALUES ($1, $2, $3, $4, $5, $6)
@@ -166,6 +194,30 @@ func (q *Queries) GetSlackChannelAgent(ctx context.Context, arg GetSlackChannelA
 	return i, err
 }
 
+const getSlackCodeChannel = `-- name: GetSlackCodeChannel :one
+SELECT team_id, channel_id, thread_ts, session_id, agent_id, created_by, created_at FROM slack_code_channels WHERE team_id = $1 AND channel_id = $2
+`
+
+type GetSlackCodeChannelParams struct {
+	TeamID    string
+	ChannelID string
+}
+
+func (q *Queries) GetSlackCodeChannel(ctx context.Context, arg GetSlackCodeChannelParams) (SlackCodeChannel, error) {
+	row := q.db.QueryRowContext(ctx, getSlackCodeChannel, arg.TeamID, arg.ChannelID)
+	var i SlackCodeChannel
+	err := row.Scan(
+		&i.TeamID,
+		&i.ChannelID,
+		&i.ThreadTs,
+		&i.SessionID,
+		&i.AgentID,
+		&i.CreatedBy,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
 const getSlackInstallation = `-- name: GetSlackInstallation :one
 SELECT id, bot_token, app_token, team_id, team_name, bot_user_id, bot_id, enabled, updated_by, updated_at FROM slack_installation WHERE id = 1
 `
@@ -256,6 +308,41 @@ func (q *Queries) GetSlackUser(ctx context.Context, arg GetSlackUserParams) (Sla
 		&i.CreatedAt,
 	)
 	return i, err
+}
+
+const listSlackCodeChannels = `-- name: ListSlackCodeChannels :many
+SELECT team_id, channel_id, thread_ts, session_id, agent_id, created_by, created_at FROM slack_code_channels WHERE team_id = $1 ORDER BY created_at
+`
+
+func (q *Queries) ListSlackCodeChannels(ctx context.Context, teamID string) ([]SlackCodeChannel, error) {
+	rows, err := q.db.QueryContext(ctx, listSlackCodeChannels, teamID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SlackCodeChannel{}
+	for rows.Next() {
+		var i SlackCodeChannel
+		if err := rows.Scan(
+			&i.TeamID,
+			&i.ChannelID,
+			&i.ThreadTs,
+			&i.SessionID,
+			&i.AgentID,
+			&i.CreatedBy,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listSlackThreadSessions = `-- name: ListSlackThreadSessions :many

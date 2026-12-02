@@ -227,6 +227,10 @@ func (p postgresQueries) CreateSessionReviewComment(ctx context.Context, arg db.
 	return p.q.CreateSessionReviewComment(ctx, postgres.CreateSessionReviewCommentParams(arg))
 }
 
+func (p postgresQueries) CreateSlackCodeChannel(ctx context.Context, arg db.CreateSlackCodeChannelParams) error {
+	return p.q.CreateSlackCodeChannel(ctx, postgres.CreateSlackCodeChannelParams(arg))
+}
+
 func (p postgresQueries) CreateSlackLinkCode(ctx context.Context, arg db.CreateSlackLinkCodeParams) error {
 	return p.q.CreateSlackLinkCode(ctx, postgres.CreateSlackLinkCodeParams(arg))
 }
@@ -659,6 +663,11 @@ func (p postgresQueries) GetShare(ctx context.Context, arg db.GetShareParams) (d
 func (p postgresQueries) GetSlackChannelAgent(ctx context.Context, arg db.GetSlackChannelAgentParams) (db.SlackChannelAgent, error) {
 	value, err := p.q.GetSlackChannelAgent(ctx, postgres.GetSlackChannelAgentParams(arg))
 	return db.SlackChannelAgent(value), err
+}
+
+func (p postgresQueries) GetSlackCodeChannel(ctx context.Context, arg db.GetSlackCodeChannelParams) (db.SlackCodeChannel, error) {
+	value, err := p.q.GetSlackCodeChannel(ctx, postgres.GetSlackCodeChannelParams(arg))
+	return db.SlackCodeChannel(value), err
 }
 
 func (p postgresQueries) GetSlackInstallation(ctx context.Context) (db.SlackInstallation, error) {
@@ -1261,6 +1270,18 @@ func (p postgresQueries) ListSessionShares(ctx context.Context, sessionID string
 	result := make([]db.ListSessionSharesRow, 0, len(value))
 	for _, row := range value {
 		result = append(result, db.ListSessionSharesRow{User: db.User(row.User), Role: row.Role, CreatedBy: row.CreatedBy, SharedAt: row.SharedAt})
+	}
+	return result, nil
+}
+
+func (p postgresQueries) ListSlackCodeChannels(ctx context.Context, teamID string) ([]db.SlackCodeChannel, error) {
+	value, err := p.q.ListSlackCodeChannels(ctx, teamID)
+	if err != nil {
+		return nil, err
+	}
+	result := make([]db.SlackCodeChannel, 0, len(value))
+	for _, row := range value {
+		result = append(result, db.SlackCodeChannel(row))
 	}
 	return result, nil
 }

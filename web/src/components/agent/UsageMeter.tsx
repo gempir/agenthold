@@ -1,19 +1,19 @@
-import { type ReactNode, useEffect, useRef, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { agentUsageQuery } from '@/api/queries';
-import { bytes } from '@/lib/overview';
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { agentUsageQuery } from "@/api/queries";
+import { bytes } from "@/lib/overview";
 
 const POINTS = 24;
-const W = 36;
-const H = 14;
+const W = 52;
+const H = 10;
 
 /** Bar colour by load: calm, then warning, then danger. */
 const tone = (pct: number) =>
   pct >= 90
-    ? 'var(--color-destructive)'
+    ? "var(--color-destructive)"
     : pct >= 70
-      ? 'var(--color-warning)'
-      : 'var(--color-muted-foreground)';
+      ? "var(--color-warning)"
+      : "var(--color-muted-foreground)";
 
 /**
  * A tiny CPU history sparkline and memory bar for the thread bar: how full the
@@ -29,10 +29,10 @@ export function UsageMeter({
 }) {
   const q = useQuery({ ...agentUsageQuery(agentId), enabled: running });
   const [hist, setHist] = useState<number[]>([]);
-  const last = useRef('');
+  const last = useRef("");
   const u = running ? q.data?.usage : undefined;
   const cpu = u?.cpuPercent;
-  const at = u?.sampledAt ?? '';
+  const at = u?.sampledAt ?? "";
   useEffect(() => {
     if (cpu === undefined || at === last.current) return;
     last.current = at;
@@ -54,18 +54,18 @@ export function UsageMeter({
       : null,
   ]
     .filter(Boolean)
-    .join(' · ');
+    .join(" · ");
   return (
     <div
       data-testid="usage-meter"
       title={title}
       aria-label={title}
       role="img"
-      className="mr-1 hidden shrink-0 items-center gap-3.5 @3xl/topbar:flex"
+      className="mr-1 hidden shrink-0 items-center gap-2.5 @3xl/topbar:flex"
     >
       {cpu !== undefined && (
         <Metric label="CPU" value={`${Math.round(cpu)}%`}>
-          <svg width={W} height={H} className="overflow-visible">
+          <svg width={W} height={H} className="block overflow-visible">
             <line
               x1={0}
               x2={W}
@@ -119,12 +119,12 @@ export function gbOf(used: number, total: number): string {
   const f = (n: number) => {
     const g = n / GB;
     if (g >= 100) return String(Math.round(g));
-    return g.toFixed(1).replace(/\.0$/, '');
+    return g.toFixed(1).replace(/\.0$/, "");
   };
   return `${f(used)} / ${f(total)} GB`;
 }
 
-/** A label beside a stacked small value and its graphic. */
+/** A value over its graphic over a tiny label; every column has the same width and rows so they align. */
 function Metric({
   label,
   value,
@@ -138,17 +138,17 @@ function Metric({
 }) {
   return (
     <span
-      className="grid grid-cols-[auto_auto] items-center gap-x-1.5 gap-y-[3px]"
+      className="flex w-[52px] flex-col items-stretch gap-[3px]"
       aria-hidden
       data-testid={testId}
     >
-      <span className="col-start-2 text-[9px] leading-none font-medium whitespace-nowrap text-muted-foreground tabular-nums">
+      <span className="text-center text-[9px] leading-none font-medium whitespace-nowrap text-muted-foreground tabular-nums">
         {value}
       </span>
-      <span className="text-[10px] leading-none font-medium text-subtle-foreground">
+      <span className="flex h-[10px] items-end">{children}</span>
+      <span className="text-center text-[7px] leading-none font-semibold tracking-wider text-subtle-foreground">
         {label}
       </span>
-      {children}
     </span>
   );
 }
@@ -156,7 +156,7 @@ function Metric({
 /** A thin fill bar, at least wide enough to read as present. */
 function Bar({ pct }: { pct: number }) {
   return (
-    <span className="block h-1 w-full min-w-9 overflow-hidden rounded-full bg-selected">
+    <span className="mb-[3px] block h-1 w-full overflow-hidden rounded-full bg-selected">
       <span
         className="block h-full rounded-full transition-[width] duration-500 ease-(--ease-spring)"
         style={{

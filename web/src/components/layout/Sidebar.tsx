@@ -44,7 +44,7 @@ import { appsQuery, meQuery, type Agent, type SessionGit } from '@/api/queries';
 import { bytes, mib, vcpus } from '@/lib/overview';
 import { ROLE_LABEL } from '@/lib/roles';
 import { AgentStateDot } from '@/components/AgentStateBadge';
-import { AgentAvatar } from '@/components/AgentAvatar';
+import { AgentAvatar, blobCss, blobFor } from '@/components/AgentAvatar';
 import { Avatar } from '@/components/Avatar';
 import { HarnessIcon } from '@/components/HarnessIcon';
 import { ErrorText } from '@/components/Spinner';
@@ -829,16 +829,9 @@ function ThreadCard({
     (session.queuedCount ?? 0) > 0 ||
     Boolean(subthreads?.some((c) => c.session.running));
 
-  // Working: the blob grows to span both rows and indents the text.
   const working = session.running || waiting;
-  const avatar = (
-    <AgentAvatar
-      name={agent.name}
-      state={agent.state}
-      active={working}
-      className={working ? 'row-span-2 size-9 self-center' : 'size-4'}
-    />
-  );
+  // The agent's own color, so the spinner matches its blob.
+  const tint = blobCss(blobFor(agent.name).colors[0]);
 
   const wakeAt = scheduledWake(session);
   const status = hasDraft ? (
@@ -901,15 +894,11 @@ function ThreadCard({
           search={{ s: session.id }}
           aria-current={active ? 'page' : undefined}
           className={cn(
-            'grid gap-0.5 rounded-lg px-2.5 py-1.5 transition-colors hover:bg-hover',
-            working
-              ? 'grid-cols-[auto_minmax(0,1fr)] gap-x-2.5'
-              : 'grid-cols-1',
+            'grid grid-cols-1 gap-0.5 rounded-lg px-2.5 py-1.5 transition-colors hover:bg-hover',
             active && 'bg-selected',
             menuOpen && 'bg-hover',
           )}
         >
-          {working && avatar}
           <span
             className={cn(
               'flex min-w-0 items-center gap-1.5 text-sm leading-5 font-medium text-foreground',
@@ -945,9 +934,34 @@ function ThreadCard({
             ) : (
               <span className="min-w-0 flex-1 truncate">{title}</span>
             )}
+            {working && (
+              <span
+                className={cn(
+                  'ml-1 flex shrink-0 items-center',
+                  canManage &&
+                    'group-focus-within/thread:hidden group-hover/thread:hidden',
+                  menuOpen && 'hidden',
+                )}
+              >
+                <Loader2
+                  role="img"
+                  aria-label={session.running ? 'running' : 'waiting'}
+                  style={{ color: tint }}
+                  className={cn(
+                    'size-3.5 shrink-0',
+                    session.running && 'animate-spin',
+                  )}
+                />
+              </span>
+            )}
           </span>
           <span className="flex h-4 min-w-0 items-center gap-1.5 text-2xs text-subtle-foreground">
-            {!working && avatar}
+            <AgentAvatar
+              name={agent.name}
+              state={agent.state}
+              active={working}
+              className="size-4"
+            />
             {by && (
               <span className="max-w-[45%] min-w-0 shrink-0 truncate text-muted-foreground">
                 {by}

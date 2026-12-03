@@ -6,9 +6,6 @@ import {
   ArrowUpRight,
   Bot,
   Check,
-  FolderGit2,
-  FolderKanban,
-  GitBranch,
   Loader2,
   PanelRight,
   Settings2,
@@ -322,57 +319,6 @@ export function AgentPage({
                   </span>
                 )}
               </Crumb>
-              {selected.project ? (
-                <Link
-                  to="/projects/$projectId"
-                  params={{ projectId: selected.project.id }}
-                  data-testid="topbar-git"
-                  title={[
-                    selected.project.name,
-                    selected.project.branch ||
-                      (selected.project.direct ? 'main checkouts' : ''),
-                  ]
-                    .filter(Boolean)
-                    .join(' · ')}
-                  className="ml-1 hidden h-6 min-w-0 shrink-[4] items-center gap-1.5 rounded-lg px-1.5 text-xs text-subtle-foreground transition-colors hover:bg-hover hover:text-foreground @5xl/topbar:flex"
-                >
-                  <FolderKanban className="size-3 shrink-0" aria-hidden />
-                  <span className="max-w-28 truncate">
-                    {selected.project.name}
-                  </span>
-                  {selected.project.branch && (
-                    <>
-                      <GitBranch className="size-3 shrink-0" aria-hidden />
-                      <span className="max-w-28 truncate font-mono text-2xs">
-                        {selected.project.branch}
-                      </span>
-                    </>
-                  )}
-                </Link>
-              ) : (
-                (selected.git?.project || selected.git?.branch) && (
-                  <span
-                    data-testid="topbar-git"
-                    title={[selected.git.project, selected.git.branch]
-                      .filter(Boolean)
-                      .join(' · ')}
-                    className="ml-1 hidden h-6 min-w-0 shrink-[4] items-center gap-1.5 px-1.5 text-xs text-subtle-foreground @5xl/topbar:flex"
-                  >
-                    <FolderGit2 className="size-3 shrink-0" aria-hidden />
-                    <span className="max-w-28 truncate">
-                      {selected.git.project}
-                    </span>
-                    {selected.git.branch && (
-                      <>
-                        <GitBranch className="size-3 shrink-0" aria-hidden />
-                        <span className="max-w-28 truncate font-mono text-2xs">
-                          {selected.git.branch}
-                        </span>
-                      </>
-                    )}
-                  </span>
-                )
-              )}
             </>
           )}
         </TopBar>

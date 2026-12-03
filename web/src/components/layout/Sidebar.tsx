@@ -847,12 +847,6 @@ function ThreadCard({
       <RotateCw className="size-3 animate-spin" aria-hidden />
       Retry {session.retry.attempt}/{session.retry.maxAttempts}
     </span>
-  ) : session.running ? (
-    <Loader2
-      role="img"
-      aria-label="running"
-      className="size-3.5 shrink-0 animate-spin text-info"
-    />
   ) : wakeAt !== undefined ? (
     <span
       className="flex shrink-0 items-center gap-0.5 text-2xs font-medium text-info tabular-nums"
@@ -866,12 +860,6 @@ function ThreadCard({
       <AlertCircle className="size-3" aria-hidden />
       Failed
     </span>
-  ) : waiting ? (
-    <Loader2
-      role="img"
-      aria-label="waiting"
-      className="size-3.5 shrink-0 text-muted-foreground"
-    />
   ) : done ? (
     <span className="flex shrink-0 items-center gap-0.5 text-2xs font-medium text-success">
       <Check className="size-3" aria-hidden />
@@ -942,21 +930,12 @@ function ThreadCard({
             ) : (
               <span className="min-w-0 flex-1 truncate">{title}</span>
             )}
-            <span
-              className={cn(
-                'ml-1 flex shrink-0 items-center',
-                canManage &&
-                  'group-focus-within/thread:hidden group-hover/thread:hidden',
-                menuOpen && 'hidden',
-              )}
-            >
-              {status}
-            </span>
           </span>
           <span className="flex h-4 min-w-0 items-center gap-1.5 text-2xs text-subtle-foreground">
             <AgentAvatar
               name={agent.name}
               state={agent.state}
+              active={session.running || waiting}
               className="size-4"
             />
             {by && (
@@ -972,6 +951,16 @@ function ThreadCard({
               />
             )}
             {hasGit(gitOf(session)) && <GitLine git={gitOf(session)!} />}
+            <span
+              className={cn(
+                'ml-auto flex shrink-0 items-center',
+                canManage &&
+                  'group-focus-within/thread:hidden group-hover/thread:hidden',
+                menuOpen && 'hidden',
+              )}
+            >
+              {status}
+            </span>
           </span>
         </Link>
 

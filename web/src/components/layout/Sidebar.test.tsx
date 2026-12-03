@@ -412,11 +412,12 @@ it('nests active sub-threads under their parent thread in the sidebar', async ()
   expect(within(link).getByRole('img', { name: 'running' })).toBeVisible();
 });
 
-it('shows a static waiting icon for an idle thread with queued messages', async () => {
+it('animates the agent for an idle thread with queued messages', async () => {
   setup([session({ queuedCount: 2 })]);
   renderApp('/settings/threads');
   const link = await screen.findByRole('link', { name: /Fix the build/ });
-  expect(within(link).getByRole('img', { name: 'waiting' })).toBeVisible();
+  expect(within(link).queryByRole('img', { name: 'waiting' })).toBeNull();
+  expect(link.querySelector('.agent-avatar[data-active]')).not.toBeNull();
 });
 
 it('puts pinned threads first and shows Snoozed above Settled', async () => {

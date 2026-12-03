@@ -296,7 +296,7 @@ it('lands in the most recent thread across agents', async () => {
     expect.stringContaining('Older'),
   ]);
   expect(rows[0]).toHaveAttribute('aria-current', 'page');
-  expect(within(rows[0]).getByRole('img', { name: 'running' })).toBeVisible();
+  expect(rows[0].querySelector('.agent-avatar[data-active]')).not.toBeNull();
   // The sidebar search filters threads.
   await userEvent.type(
     screen.getByRole('searchbox', { name: 'Search threads, agents and apps' }),

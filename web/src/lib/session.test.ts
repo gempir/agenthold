@@ -436,3 +436,69 @@ it('folds context compactions into one marker and resets the usage', () => {
     { kind: 'compaction', seq: 5, status: 'failed' },
   ]);
 });
+
+it('folds retry transitions per attempt, settles open retries on turn_end, and keeps them outside work groups', () => {
+  n = 0;
+  const s = fold([
+    ev('prompt', { text: 'deploy', user: { name: 'Dana' } }),
+    upd({
+      sessionUpdate: 'agent_thought_chunk',
+      content: { text: 'checking' },
+    }),
+    ev('retry', {
+      attempt: 1,
+      maxAttempts: 3,
+      status: 'waiting',
+      reason: 'The server restarted during this turn',
+      backoffMs: 2000,
+      retryAt: '2030-01-01T00:00:02Z',
+    }),
+    ev('retry', {
+      attempt: 1,
+      maxAttempts: 3,
+      status: 'retrying',
+      reason: 'The server restarted during this turn',
+    }),
+    ev('retry', {
+      attempt: 2,
+      maxAttempts: 3,
+      status: 'waiting',
+      reason: 'Lost the connection',
+      backoffMs: 5000,
+      retryAt: '2030-01-01T00:00:07Z',
+    }),
+    ev('retry', {
+      attempt: 2,
+      maxAttempts: 3,
+      status: 'retrying',
+    }),
+    ev('turn_end', { stopReason: 'end_turn' }),
+  ]);
+  const retries = s.items.filter((i) => i.kind === 'retry');
+  expect(retries).toEqual([
+    {
+      kind: 'retry',
+      seq: 3,
+      attempt: 1,
+      maxAttempts: 3,
+      status: 'failed',
+      reason: 'The server restarted during this turn',
+      backoffMs: 2000,
+      retryAt: undefined,
+    },
+    {
+      kind: 'retry',
+      seq: 5,
+      attempt: 2,
+      maxAttempts: 3,
+      status: 'succeeded',
+      reason: 'Lost the connection',
+      backoffMs: 5000,
+      retryAt: undefined,
+    },
+  ]);
+  const groups = groupItems(s.items);
+  expect(groups.some((g) => g.kind === 'item' && g.item.kind === 'retry')).toBe(
+    true,
+  );
+});

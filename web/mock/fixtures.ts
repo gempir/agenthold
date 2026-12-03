@@ -117,6 +117,17 @@ export const sessions: S['Session'][] = [
   session('s2', 'a1', 'Improve pasting of big text blobs', 5, {
     project: project('agenthold', 'agenthold/rj9m1605bf'),
   }),
+  session('s-retry', 'a1', 'Recover after controller deploy restart', 0, {
+    running: true,
+    retry: {
+      attempt: 2,
+      maxAttempts: 3,
+      status: 'waiting',
+      reason: 'The server restarted during this turn',
+      retryAt: new Date(Date.now() + 45_000).toISOString(),
+    },
+    project: project('agenthold', 'agenthold/retry-demo'),
+  }),
   session('s3', 'a3', 'What is this project?', 10, {
     project: project('pullrequest.review', ''),
     lastTurnFailed: true,
@@ -609,4 +620,48 @@ export const conversation: Event[] = [
     'git commit -qm "Remember projects when a thread starts"',
     'in_progress',
   ),
+];
+
+export const retryConversation: Event[] = [
+  prompt('Run the deploy verification suite and summarize the results.'),
+  bash('go test ./internal/session/...', 'completed', 'ok'),
+  {
+    type: 'retry',
+    data: {
+      attempt: 1,
+      maxAttempts: 3,
+      status: 'succeeded',
+      reason:
+        'Lost the connection to the agent’s sandbox while Claude Code was running',
+      backoffMs: 2000,
+    },
+  },
+  say(
+    'All session tests passed on the first automatic retry after the tunnel reconnected.',
+  ),
+  turnEnd,
+  prompt('Now run the full integration suite and deploy the release.'),
+  bash('make test-go', 'in_progress'),
+  {
+    type: 'retry',
+    data: {
+      attempt: 1,
+      maxAttempts: 3,
+      status: 'failed',
+      reason: 'The server restarted during this turn',
+      backoffMs: 2000,
+    },
+  },
+  {
+    type: 'retry',
+    data: {
+      attempt: 2,
+      maxAttempts: 3,
+      status: 'waiting',
+      reason:
+        'Lost the connection to the agent’s sandbox while Claude Code was running',
+      backoffMs: 5000,
+      retryAt: new Date(Date.now() + 45_000).toISOString(),
+    },
+  },
 ];

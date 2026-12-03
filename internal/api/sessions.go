@@ -141,6 +141,22 @@ func (a *API) apiSessionWith(ctx context.Context, s db.AgentSession, agentHarnes
 		f := true
 		out.LastTurnFailed = &f
 	}
+	if r := a.Sessions.RetryState(s.ID); r != nil {
+		st := gen.SessionRetryStatus(r.Status)
+		sr := gen.SessionRetry{
+			Attempt:     r.Attempt,
+			MaxAttempts: r.MaxAttempts,
+			Status:      st,
+		}
+		if r.Reason != "" {
+			sr.Reason = &r.Reason
+		}
+		if !r.RetryAt.IsZero() {
+			at := r.RetryAt.UTC()
+			sr.RetryAt = &at
+		}
+		out.Retry = &sr
+	}
 	if s.PinnedAt.Valid {
 		p := ts(s.PinnedAt.Int64)
 		out.PinnedAt = &p
@@ -791,8 +807,8 @@ func (a *API) stream(w http.ResponseWriter, r *http.Request) {
 			if wsjson.Write(streamCtx, ws, apiEvent(e)) != nil {
 				return
 			}
-			if e.Type == session.EventPrompt || e.Type == session.EventTurnEnd {
-				running = e.Type == session.EventPrompt
+			if e.Type == session.EventPrompt || e.Type == session.EventTurnEnd || (e.Type == session.EventRetry && !running) {
+				running = e.Type != session.EventTurnEnd
 				_ = wsjson.Write(streamCtx, ws, map[string]any{"type": "status", "running": running})
 			}
 		case <-tick.C:

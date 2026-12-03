@@ -24,6 +24,7 @@ const (
 	EventTurnEnd            = "turn_end"            // {stopReason}
 	EventError              = "error"               // {message}
 	EventNotice             = "notice"              // {message}
+	EventRetry              = "retry"               // {attempt, maxAttempts, status, reason, backoffMs, retryAt}
 	EventSubthread          = "subthread"           // {sessionId, agentId, title, harness, model, status, summary}
 	EventVisual             = "visual"              // {title, html, height}
 	EventMCPApp             = "mcp_app"             // {title, html, server, toolCallId, resourceUri, actions, height}

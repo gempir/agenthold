@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { Loader2 } from 'lucide-react';
+import { Check, CircleAlert, Loader2, RotateCw } from 'lucide-react';
 import { elapsed, useNow } from '@/lib/time';
-import type { CompactionItem } from '@/lib/session';
+import type { CompactionItem, RetryItem } from '@/lib/session';
+import { cn } from '@/lib/utils';
 
 export function ChatNotice({ children }: { children: string }) {
   return (
@@ -55,8 +56,168 @@ export function CompactionMarker({ item }: { item: CompactionItem }) {
   );
 }
 
+function formatBackoff(ms: number): string {
+  if (ms < 1000) return `${ms}ms`;
+  const secs = Math.round(ms / 100) / 10;
+  return `${Number.isInteger(secs) ? secs.toFixed(0) : secs.toFixed(1)}s`;
+}
+
+/** Obvious inline card for an automatic retry (backoff countdown, active retry, or outcome). */
+export function RetryBanner({ item }: { item: RetryItem }) {
+  const isWaiting = item.status === 'waiting';
+  const isRetrying = item.status === 'retrying';
+  const isActive = isWaiting || isRetrying;
+  const now = useNow(isWaiting ? 250 : 60_000);
+
+  let countdownLabel = '';
+  if (isWaiting) {
+    const targetMs = item.retryAt ? Date.parse(item.retryAt) : Number.NaN;
+    if (Number.isFinite(targetMs)) {
+      const remMs = Math.max(0, targetMs - now);
+      countdownLabel =
+        remMs > 0
+          ? `Retrying in ${Math.ceil(remMs / 1000)}s`
+          : 'Starting retry…';
+    } else if (item.backoffMs) {
+      countdownLabel = `Retrying in ${formatBackoff(item.backoffMs)}`;
+    } else {
+      countdownLabel = 'Waiting to retry…';
+    }
+  }
+
+  const cardClass = isActive
+    ? 'border-warning/35 bg-warning-soft'
+    : item.status === 'succeeded'
+      ? 'border-success/30 bg-success-soft'
+      : item.status === 'failed'
+        ? 'border-destructive/30 bg-destructive-soft'
+        : 'border-border bg-card/70';
+
+  const title = isWaiting
+    ? `Automatic retry · Attempt ${item.attempt} of ${item.maxAttempts}`
+    : isRetrying
+      ? `Retrying turn · Attempt ${item.attempt} of ${item.maxAttempts}`
+      : item.status === 'succeeded'
+        ? `Recovered on retry ${item.attempt} of ${item.maxAttempts}`
+        : item.status === 'failed'
+          ? `Retry ${item.attempt} of ${item.maxAttempts} failed`
+          : `Retry ${item.attempt} of ${item.maxAttempts} cancelled`;
+
+  const badge = isWaiting ? (
+    <span className="shrink-0 rounded-md border border-warning/30 bg-background/60 px-2 py-0.5 text-2xs font-medium text-warning tabular-nums">
+      {countdownLabel}
+    </span>
+  ) : isRetrying ? (
+    <span className="shrink-0 rounded-md border border-warning/30 bg-background/60 px-2 py-0.5 text-2xs font-medium text-warning">
+      <span className="shimmer">Running</span>
+    </span>
+  ) : item.status === 'succeeded' ? (
+    <span className="shrink-0 rounded-md border border-success/25 bg-background/50 px-2 py-0.5 text-2xs font-medium text-success">
+      Recovered
+    </span>
+  ) : item.status === 'failed' ? (
+    <span className="shrink-0 rounded-md border border-destructive/25 bg-background/50 px-2 py-0.5 text-2xs font-medium text-destructive">
+      Failed
+    </span>
+  ) : null;
+
+  return (
+    <div
+      role={isActive ? 'status' : undefined}
+      data-testid="retry-banner"
+      data-retry-status={item.status}
+      className={cn(
+        'materialize grid gap-2 rounded-xl border px-3.5 py-2.5 text-sm shadow-xs',
+        cardClass,
+      )}
+    >
+      <div className="flex flex-wrap items-center gap-2">
+        {item.status === 'succeeded' ? (
+          <Check className="size-4 shrink-0 text-success" aria-hidden />
+        ) : item.status === 'failed' ? (
+          <CircleAlert
+            className="size-4 shrink-0 text-destructive"
+            aria-hidden
+          />
+        ) : (
+          <RotateCw
+            className={cn(
+              'size-4 shrink-0',
+              isActive ? 'text-warning' : 'text-muted-foreground',
+              isRetrying && 'animate-spin',
+            )}
+            aria-hidden
+          />
+        )}
+        <span
+          className={cn(
+            'min-w-0 flex-1 font-medium',
+            item.status === 'failed'
+              ? 'text-destructive'
+              : item.status === 'cancelled'
+                ? 'text-muted-foreground'
+                : 'text-foreground',
+          )}
+        >
+          {title}
+        </span>
+        {badge}
+      </div>
+
+      {isActive && item.maxAttempts > 1 && (
+        <div
+          aria-hidden
+          className="flex items-center gap-1.5"
+          title={`Attempt ${item.attempt} of ${item.maxAttempts}`}
+        >
+          {Array.from({ length: item.maxAttempts }, (_, i) => {
+            const step = i + 1;
+            return (
+              <span
+                key={step}
+                className={cn(
+                  'h-1 flex-1 rounded-full transition-colors',
+                  step < item.attempt
+                    ? 'bg-warning/50'
+                    : step === item.attempt
+                      ? 'bg-warning'
+                      : 'bg-warning/15',
+                )}
+              />
+            );
+          })}
+        </div>
+      )}
+
+      {(item.reason || (isWaiting && item.backoffMs)) && (
+        <p className="text-xs leading-relaxed text-muted-foreground">
+          {item.reason && (
+            <span>
+              {item.status === 'succeeded'
+                ? `After: ${item.reason}`
+                : item.reason}
+            </span>
+          )}
+          {isWaiting && item.backoffMs ? (
+            <span className="tabular-nums">
+              {item.reason ? ' · ' : ''}
+              {formatBackoff(item.backoffMs)} backoff
+            </span>
+          ) : null}
+        </p>
+      )}
+    </div>
+  );
+}
+
 /** "Working 12s", counted from when this component mounted. */
-export function WorkingStatus({ label = 'Working' }: { label?: string }) {
+export function WorkingStatus({
+  label = 'Working',
+  tone = 'info',
+}: {
+  label?: string;
+  tone?: 'info' | 'warning';
+}) {
   const [start] = useState(() => Date.now());
   const now = useNow(1000);
   return (
@@ -64,7 +225,13 @@ export function WorkingStatus({ label = 'Working' }: { label?: string }) {
       role="status"
       className="flex items-center gap-2 text-sm text-muted-foreground"
     >
-      <Loader2 className="size-3.5 animate-spin text-info" aria-hidden />
+      <Loader2
+        className={cn(
+          'size-3.5 animate-spin',
+          tone === 'warning' ? 'text-warning' : 'text-info',
+        )}
+        aria-hidden
+      />
       <span className="shimmer">{label}</span>{' '}
       <span className="text-subtle-foreground tabular-nums">
         {elapsed(now - start)}

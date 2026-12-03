@@ -4324,6 +4324,8 @@ export interface components {
             queuedCount?: number;
             title: string;
             running: boolean;
+            /** @description Present while the current turn is automatically retrying after an interruption (such as a server restart or dropped connection). */
+            retry?: components["schemas"]["SessionRetry"];
             /** @description The last turn ended in an error (cleared when the next turn starts); absent otherwise. */
             lastTurnFailed?: boolean;
             /** @description Working directory relative to the agent's home directory. */
@@ -4472,6 +4474,15 @@ export interface components {
             /** @description The home guide template; empty restores the default. */
             homeGuide?: string;
         };
+        SessionRetry: {
+            attempt: number;
+            maxAttempts: number;
+            /** @enum {string} */
+            status: "waiting" | "retrying";
+            reason?: string;
+            /** Format: date-time */
+            retryAt?: string;
+        };
         SessionEvent: {
             /** Format: int64 */
             seq: number;
@@ -4482,14 +4493,15 @@ export interface components {
              *     (discriminated by "sessionUpdate"); permission: {requestId,
              *     toolCall, options[{optionId,name,kind}], policy};
              *     permission_resolved: {requestId, optionId, by}; turn_end:
-             *     {stopReason}; error/notice: {message}; subthread: {sessionId,
-             *     agentId, title, harness, model, status, summary};
+             *     {stopReason}; error/notice: {message}; retry: {attempt,
+             *     maxAttempts, status, reason, backoffMs, retryAt}; subthread:
+             *     {sessionId, agentId, title, harness, model, status, summary};
              *     visual:
              *     {title, html, height}; mcp_app: {title, html, server,
              *     toolCallId, resourceUri, actions, height}.
              * @enum {string}
              */
-            type: "prompt" | "update" | "permission" | "permission_resolved" | "turn_end" | "error" | "notice" | "subthread" | "visual" | "mcp_app";
+            type: "prompt" | "update" | "permission" | "permission_resolved" | "turn_end" | "error" | "notice" | "retry" | "subthread" | "visual" | "mcp_app";
             userId?: string;
             data: {
                 [key: string]: unknown;

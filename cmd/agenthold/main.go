@@ -415,6 +415,7 @@ func run() error {
 		logger.Error("start slack", "err", err)
 	}
 	defer slackSvc.Close()
+	sessions.ResumeInterrupted()
 
 	srvCfg := server.Config{Web: web.Dist(), Logger: logger, API: apiSrv.Mount, DL: downloads}
 	if cfg.DevProxy != "" {

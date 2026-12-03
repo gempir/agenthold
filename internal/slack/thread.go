@@ -389,6 +389,25 @@ func (t *thread) apply(ctx context.Context, ev session.Event) {
 		t.onPermission(ctx, ev)
 	case session.EventPermissionResolved:
 		t.onPermissionResolved(ctx, ev)
+	case session.EventRetry:
+		var d struct {
+			Attempt     int    `json:"attempt"`
+			MaxAttempts int    `json:"maxAttempts"`
+			Status      string `json:"status"`
+			Reason      string `json:"reason"`
+			BackoffMs   int64  `json:"backoffMs"`
+		}
+		_ = json.Unmarshal(ev.Data, &d)
+		if t.replaying || d.Status != "waiting" {
+			return
+		}
+		t.flush(ctx, true)
+		wait := (time.Duration(d.BackoffMs) * time.Millisecond).Round(time.Second)
+		msg := fmt.Sprintf("Retrying (%d/%d) in %s", d.Attempt, d.MaxAttempts, wait)
+		if d.Reason != "" {
+			msg += ": " + d.Reason
+		}
+		_, _ = t.s.post(ctx, t.key.channel, t.key.ts, msg, []slackgo.Block{contextBlock(":arrows_counterclockwise: " + escape(truncate(msg, 2900)))})
 	case session.EventNotice, session.EventError:
 		var d struct {
 			Message string `json:"message"`

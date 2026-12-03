@@ -72,11 +72,12 @@ type harnessConn struct {
 	defaults map[string]string          // config option values of the first fresh session (nil: none yet)
 	gaveUp   map[string]bool            // "option=value" the harness refused or did not answer
 	// startModel is the model the harness got in its environment ('' none).
-	startModel string
-	errLines   []string
-	reason     string // why the connection was closed, if the server closed it
-	done       chan struct{}
-	once       sync.Once
+	startModel   string
+	errLines     []string
+	reason       string // why the connection was closed, if the server closed it
+	nonRetryable bool   // true when the close reason is permanent (not worth auto-retrying)
+	done         chan struct{}
+	once         sync.Once
 }
 
 var _ acp.Client = (*harnessConn)(nil)
@@ -128,9 +129,9 @@ func (c *harnessConn) start(proc *tunnel.Process, env map[string]string) {
 			case <-c.done:
 			case <-time.After(c.m.exitWaitDur()):
 				if c.adapter.EffectiveProtocol() == harness.ProtocolACP {
-					c.setReason(c.name + " stopped speaking ACP (its output ended or was not valid ACP), so it was stopped; send the message again to retry")
+					c.setReason(c.name + " stopped speaking ACP (its output ended or was not valid ACP), so it was stopped")
 				} else {
-					c.setReason(c.name + " stopped speaking its protocol (its output ended or was invalid), so it was stopped; send the message again to retry")
+					c.setReason(c.name + " stopped speaking its protocol (its output ended or was invalid), so it was stopped")
 				}
 			}
 		case <-c.done:
@@ -503,12 +504,35 @@ func (c *harnessConn) setReason(reason string) {
 	}
 }
 
+func (c *harnessConn) setReasonPermanent(reason string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.reason == "" {
+		c.reason = reason
+		c.nonRetryable = true
+	}
+}
+
 // close stops the harness. reason (if not empty) is what turns using it
 // report; otherwise failure describes how the process ended.
 func (c *harnessConn) close(reason string) {
+	c.closeWith(reason, false)
+}
+
+// closePermanent stops the harness with a reason that turns should not
+// automatically retry (for example an intentional sandbox stop or refusal).
+func (c *harnessConn) closePermanent(reason string) {
+	c.closeWith(reason, true)
+}
+
+func (c *harnessConn) closeWith(reason string, permanent bool) {
 	c.once.Do(func() {
 		if reason != "" {
-			c.setReason(reason)
+			if permanent {
+				c.setReasonPermanent(reason)
+			} else {
+				c.setReason(reason)
+			}
 		}
 		close(c.done)
 		if c.proto != nil {
@@ -525,7 +549,10 @@ func (c *harnessConn) close(reason string) {
 }
 
 // stoppedError is the error of a turn whose harness stopped.
-type stoppedError struct{ msg string }
+type stoppedError struct {
+	msg       string
+	retryable bool
+}
 
 func (e *stoppedError) Error() string { return e.msg }
 
@@ -533,45 +560,48 @@ func (e *stoppedError) Error() string { return e.msg }
 func (c *harnessConn) failure() error {
 	c.mu.Lock()
 	reason := c.reason
+	nonRetryable := c.nonRetryable
 	c.mu.Unlock()
+	retryable := !nonRetryable
 	msg := reason
 	if msg == "" {
-		msg = c.describeExit()
+		msg, retryable = c.describeExit()
 	}
 	if tail := c.stderrTail(); tail != "" {
 		msg += "\n\n" + tail
 	}
-	return &stoppedError{msg: msg}
+	return &stoppedError{msg: msg, retryable: retryable}
 }
 
-// describeExit says how the harness process ended.
-func (c *harnessConn) describeExit() string {
+// describeExit says how the harness process ended and whether an automatic
+// retry is worthwhile.
+func (c *harnessConn) describeExit() (string, bool) {
 	if c.proc == nil {
-		return c.name + " did not start"
+		return c.name + " did not start", true
 	}
 	select {
 	case <-c.proc.Done():
 	case <-time.After(c.m.exitWaitDur()):
-		return c.name + " stopped"
+		return c.name + " stopped", true
 	}
 	code, err := c.proc.ExitCode()
 	var re *tunnel.RemoteError
 	switch {
 	case errors.As(err, &re):
-		return "could not run " + c.name + ": " + re.Msg
+		return "could not run " + c.name + ": " + re.Msg, false
 	case err != nil:
-		return "lost the connection to the agent's sandbox while " + c.name + " was running; send the message again to retry"
+		return "lost the connection to the agent's sandbox while " + c.name + " was running", true
 	case c.proc.StoppedBySandbox():
 		// The stderr tail carries sandboxd's reason.
-		return c.name + " was stopped by the sandbox; send the message again to retry"
+		return c.name + " was stopped by the sandbox", true
 	case code == 128+9:
-		return c.name + " was killed (signal 9; it may have run out of memory); send the message again to retry"
+		return c.name + " was killed (signal 9; it may have run out of memory)", true
 	case code > 128:
-		return fmt.Sprintf("%s was killed by signal %d; send the message again to retry", c.name, code-128)
+		return fmt.Sprintf("%s was killed by signal %d", c.name, code-128), true
 	case code == 0:
-		return c.name + " exited unexpectedly; send the message again to retry"
+		return c.name + " exited unexpectedly", true
 	default:
-		return fmt.Sprintf("%s exited with code %d; send the message again to retry", c.name, code)
+		return fmt.Sprintf("%s exited with code %d", c.name, code), true
 	}
 }
 

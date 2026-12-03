@@ -5113,6 +5113,9 @@ components:
           description: Number of follow-up messages currently waiting in this session's queue.
         title: { type: string }
         running: { type: boolean }
+        retry:
+          $ref: "#/components/schemas/SessionRetry"
+          description: "Present while the current turn is automatically retrying after an interruption (such as a server restart or dropped connection)."
         lastTurnFailed: { type: boolean, description: "The last turn ended in an error (cleared when the next turn starts); absent otherwise." }
         cwd: { type: string, description: "Working directory relative to the agent's home directory." }
         git:
@@ -5290,6 +5293,16 @@ components:
         projectGuide: { type: string, maxLength: 20000, description: "The project guide template; empty restores the default." }
         homeGuide: { type: string, maxLength: 20000, description: "The home guide template; empty restores the default." }
 
+    SessionRetry:
+      type: object
+      required: [attempt, maxAttempts, status]
+      properties:
+        attempt: { type: integer, minimum: 1 }
+        maxAttempts: { type: integer, minimum: 1 }
+        status: { type: string, enum: [waiting, retrying] }
+        reason: { type: string }
+        retryAt: { type: string, format: date-time }
+
     SessionEvent:
       type: object
       required: [seq, at, type, data]
@@ -5298,14 +5311,15 @@ components:
         at: { type: string, format: date-time }
         type:
           type: string
-          enum: [prompt, update, permission, permission_resolved, turn_end, error, notice, subthread, visual, mcp_app]
+          enum: [prompt, update, permission, permission_resolved, turn_end, error, notice, retry, subthread, visual, mcp_app]
           description: |
             prompt: {text, user{id,name}}; update: an ACP SessionUpdate
             (discriminated by "sessionUpdate"); permission: {requestId,
             toolCall, options[{optionId,name,kind}], policy};
             permission_resolved: {requestId, optionId, by}; turn_end:
-            {stopReason}; error/notice: {message}; subthread: {sessionId,
-            agentId, title, harness, model, status, summary};
+            {stopReason}; error/notice: {message}; retry: {attempt,
+            maxAttempts, status, reason, backoffMs, retryAt}; subthread:
+            {sessionId, agentId, title, harness, model, status, summary};
             visual:
             {title, html, height}; mcp_app: {title, html, server,
             toolCallId, resourceUri, actions, height}.

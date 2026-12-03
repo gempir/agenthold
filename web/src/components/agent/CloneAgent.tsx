@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { api, unwrap } from '@/api/client';
 import { agentsQuery, type Agent } from '@/api/queries';
+import { AgentNameInput } from '@/components/AgentNameInput';
 import { ErrorText } from '@/components/Spinner';
 import { Button } from '@/components/ui/button';
 import {
@@ -13,7 +14,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
+import { generateAgentName } from '@/lib/agentNames';
 
 /** Copy a machine, or start a new agent from a template (the same thing). */
 export function CloneAgent({ agent }: { agent: Agent }) {
@@ -74,7 +75,12 @@ export function CloneAgent({ agent }: { agent: Agent }) {
           variant="outline"
           disabled={agent.needsRebuild}
           onClick={() => {
-            setName(template ? '' : `${agent.name} copy`);
+            const existing = (qc.getQueryData(agentsQuery.queryKey) ?? []).map(
+              (a) => a.name,
+            );
+            setName(
+              template ? generateAgentName(existing) : `${agent.name} copy`,
+            );
             setAsTemplate(false);
             setOpen(true);
           }}
@@ -99,15 +105,21 @@ export function CloneAgent({ agent }: { agent: Agent }) {
               clone.mutate();
             }}
           >
-            <label className="grid gap-1 text-sm">
-              Name
-              <Input
-                required
-                autoFocus
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-              />
-            </label>
+            <AgentNameInput
+              value={name}
+              onChange={setName}
+              selectOnMount={template}
+              onReroll={() =>
+                setName((cur) =>
+                  generateAgentName([
+                    ...(qc.getQueryData(agentsQuery.queryKey) ?? []).map(
+                      (a) => a.name,
+                    ),
+                    cur,
+                  ]),
+                )
+              }
+            />
             <label className="flex items-center gap-2 text-sm">
               <input
                 type="checkbox"

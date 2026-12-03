@@ -8,6 +8,8 @@ import {
   RouterProvider,
 } from '@tanstack/react-router';
 import { expect, it } from 'bun:test';
+import { agentsQuery, type Agent } from '@/api/queries';
+import { CUTE_AGENT_NAMES } from '@/lib/agentNames';
 import { createTestQueryClient, mockApi } from '@/test-utils';
 import { NewAgentDialog } from './AgentsSection';
 
@@ -254,8 +256,59 @@ it('lets the user pick a ready custom image and sends imageId', async () => {
   const select = await screen.findByLabelText('Image');
   expect(screen.queryByRole('option', { name: /Draft Image/ })).toBeNull();
   await userEvent.selectOptions(select, 'img_py');
-  await userEvent.type(screen.getByLabelText('Name'), 'ml-bot');
+  const name = screen.getByLabelText('Name');
+  await userEvent.clear(name);
+  await userEvent.type(name, 'ml-bot');
   await userEvent.click(screen.getByRole('button', { name: 'Create' }));
   const post = calls.find((c) => c.key === 'POST /agents');
   expect(post?.body).toMatchObject({ name: 'ml-bot', imageId: 'img_py' });
+});
+
+it('pre-fills a cute lowercase name, lets you reroll it, and still allows custom names', async () => {
+  const { calls } = mockApi({
+    'GET /sandbox/limits': limits,
+    'GET /harnesses': [],
+    'POST /agents': { status: 500, body: { error: 'stop' } },
+  });
+  const qc = createTestQueryClient();
+  // Seed almost every name as taken so we also verify existing agents are avoided.
+  const taken = CUTE_AGENT_NAMES.slice(0, -2);
+  qc.setQueryData(
+    agentsQuery.queryKey,
+    taken.map((name, i) => ({ id: `a_${i}`, name }) as Agent),
+  );
+  const router = createRouter({
+    routeTree: createRootRoute({
+      component: () => <NewAgentDialog onClose={() => {}} />,
+    }),
+    history: createMemoryHistory(),
+  });
+  render(
+    <QueryClientProvider client={qc}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
+
+  const input = (await screen.findByLabelText('Name')) as HTMLInputElement;
+  await screen.findByDisplayValue('4096');
+  const first = input.value;
+  expect(CUTE_AGENT_NAMES.slice(-2)).toContain(first);
+
+  await userEvent.click(
+    screen.getByRole('button', { name: 'Generate random name' }),
+  );
+  const second = input.value;
+  expect(CUTE_AGENT_NAMES.slice(-2)).toContain(second);
+  expect(second).not.toBe(first);
+
+  await userEvent.click(screen.getByRole('button', { name: 'Create' }));
+  expect(calls.find((c) => c.key === 'POST /agents')?.body).toMatchObject({
+    name: second,
+  });
+
+  await userEvent.clear(input);
+  await userEvent.type(input, 'custom-agent');
+  await userEvent.click(screen.getByRole('button', { name: 'Create' }));
+  const posts = calls.filter((c) => c.key === 'POST /agents');
+  expect(posts[posts.length - 1].body).toMatchObject({ name: 'custom-agent' });
 });

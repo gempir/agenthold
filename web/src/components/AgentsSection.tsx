@@ -17,7 +17,9 @@ import {
 import { cn } from '@/lib/utils';
 import { quotaFull, quotaText } from '@/lib/roles';
 import { AgentAvatar } from '@/components/AgentAvatar';
+import { AgentNameInput } from '@/components/AgentNameInput';
 import { AgentStateBadge } from '@/components/AgentStateBadge';
+import { generateAgentName } from '@/lib/agentNames';
 import { ErrorText, Loading } from '@/components/Spinner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -146,7 +148,11 @@ export function NewAgentDialog({ onClose }: { onClose: () => void }) {
     setPickedHarnesses(
       on ? [...installs, id] : installs.filter((x) => x !== id),
     );
-  const [name, setName] = useState('');
+  const [name, setName] = useState(() =>
+    generateAgentName(
+      (qc.getQueryData(agentsQuery.queryKey) ?? []).map((a) => a.name),
+    ),
+  );
   // undefined until the user edits the field: the server's default.
   const [cpusEdit, setCpus] = useState<string>();
   const [memEdit, setMem] = useState<string>();
@@ -249,15 +255,22 @@ export function NewAgentDialog({ onClose }: { onClose: () => void }) {
               </Select>
             </label>
           )}
-          <label className="grid gap-1 text-sm">
-            Name
-            <Input
-              required
-              autoFocus
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-            />
-          </label>
+          <AgentNameInput
+            value={name}
+            onChange={setName}
+            selectOnMount
+            onReroll={() =>
+              setName((cur) =>
+                generateAgentName([
+                  ...(qc.getQueryData(agentsQuery.queryKey) ?? []).map(
+                    (a) => a.name,
+                  ),
+                  ...templates.map((t) => t.name),
+                  cur,
+                ]),
+              )
+            }
+          />
           {template ? (
             <p className="text-sm text-muted-foreground">
               A copy of {template.name}: its files, {template.cpus} CPUs,{' '}

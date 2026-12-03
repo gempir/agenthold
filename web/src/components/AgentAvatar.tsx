@@ -113,7 +113,7 @@ export function blobFor(name: string): AgentBlob {
   };
 }
 
-const css = ({ dl, chroma, hue }: BlobColor) =>
+export const blobCss = ({ dl, chroma, hue }: BlobColor) =>
   `oklch(calc(var(--blob-l) + ${dl}) ${chroma} ${hue})`;
 
 export type Mood = 'awake' | 'asleep' | 'busy' | 'offline' | 'broken';
@@ -169,8 +169,11 @@ export function AgentAvatar({
         </clipPath>
         {[c1, c2].map((c, i) => (
           <radialGradient key={i} id={`${id}g${i}`}>
-            <stop offset="0" style={{ stopColor: css(c) }} />
-            <stop offset="1" style={{ stopColor: css(c), stopOpacity: 0 }} />
+            <stop offset="0" style={{ stopColor: blobCss(c) }} />
+            <stop
+              offset="1"
+              style={{ stopColor: blobCss(c), stopOpacity: 0 }}
+            />
           </radialGradient>
         ))}
         <radialGradient id={`${id}h`} cx="0.3" cy="0.25" r="0.6">
@@ -180,7 +183,7 @@ export function AgentAvatar({
       </defs>
       <g className="avatar-body">
         <g clipPath={`url(#${id}c)`}>
-          <rect width={S} height={S} style={{ fill: css(base) }} />
+          <rect width={S} height={S} style={{ fill: blobCss(base) }} />
           <g className="avatar-mesh">
             {blob.spots.map((s, i) => (
               <g key={i} className={`avatar-spot avatar-spot-${i}`}>

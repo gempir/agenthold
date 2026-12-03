@@ -99,6 +99,7 @@ type Manager struct {
 
 	mu      sync.Mutex
 	closing bool                     // Close was called: no new turns or connections
+	resumed bool                     // ResumeInterrupted already ran
 	conns   map[connKey]*harnessConn // by agent + harness id
 	turns   map[string]*turn         // by session id
 	// starting serializes harness startup per agent+harness (a size-1 channel,
@@ -120,12 +121,15 @@ type Manager struct {
 	// (see publishCommands).
 	commandsLogged sync.Map
 
-	// Optional per-Manager timeout overrides (tests); zero uses the package default.
-	openTimeout time.Duration
-	setupIdle   time.Duration
-	setupCap    time.Duration
-	cancelGrace time.Duration
-	exitWait    time.Duration
+	// Optional per-Manager overrides (tests); zero uses the package default.
+	openTimeout       time.Duration
+	setupIdle         time.Duration
+	setupCap          time.Duration
+	cancelGrace       time.Duration
+	exitWait          time.Duration
+	maxRetries        int             // <0 disables retries, 0 uses defaultMaxTurnRetries
+	retryBackoffs     []time.Duration // nil uses defaultRetryBackoffs
+	interruptedMaxAge time.Duration   // 0 uses defaultInterruptedMaxAge
 }
 
 func durOr(override, fallback time.Duration) time.Duration {
@@ -209,10 +213,12 @@ type turn struct {
 	touchedDir  bool
 	killTimer   *time.Timer                            // armed by Cancel
 	perms       map[string]chan acp.PermissionOptionId // pending permission requests
+	retry       *RetryState                            // active automatic retry, if any
 }
 
-// NewManager returns a session manager. Turns that were running when the
-// server stopped are ended in their logs.
+// NewManager returns a session manager. When wake is non-nil, turns that were
+// running when a previous server process stopped are automatically resumed and
+// retried; when wake is nil, call ResumeInterrupted after SetWaker.
 func NewManager(st *store.Store, wake Waker, lg *slog.Logger) *Manager {
 	if lg == nil {
 		lg = slog.Default()
@@ -223,7 +229,9 @@ func NewManager(st *store.Store, wake Waker, lg *slog.Logger) *Manager {
 		conns: map[connKey]*harnessConn{}, turns: map[string]*turn{}, starting: map[connKey]chan struct{}{},
 		warming: map[string]bool{},
 	}
-	m.endInterruptedTurns(ctx)
+	if wake != nil {
+		m.ResumeInterrupted()
+	}
 	go m.closeIdleSessionsLoop()
 	return m
 }
@@ -290,28 +298,6 @@ func (m *Manager) closeIdleSessions(now time.Time) {
 		} else {
 			m.lg.Info("harness: closed an idle session; the next message resumes it", "agent", x.c.agentID, "session", x.s.sessionID, "idleFor", sessionIdleClose)
 		}
-	}
-}
-
-// endInterruptedTurns closes turns that a previous server process left
-// open: their harness died with the tunnel, so they can never finish. A turn
-// is open when its session's last prompt has no turn_end after it, which
-// also covers a crash between the status update and turn_end; once closed
-// it is not found again, so repeated restarts add nothing.
-func (m *Manager) endInterruptedTurns(ctx context.Context) {
-	ids, err := m.store.ListUnfinishedSessions(ctx)
-	if err != nil {
-		m.lg.Warn("list interrupted turns", "err", err)
-	}
-	for _, sid := range ids {
-		if err := m.log.append(ctx, sid, EventError, "", map[string]string{"message": "The server restarted during this turn, which stopped it. Send the message again to retry."}); err != nil {
-			m.lg.Warn("end interrupted turn", "session", sid, "err", err)
-			continue
-		}
-		_ = m.log.append(ctx, sid, EventTurnEnd, "", map[string]any{"stopReason": "error"})
-	}
-	if err := m.store.ResetRunningSessions(ctx); err != nil {
-		m.lg.Warn("reset running sessions", "err", err)
 	}
 }
 
@@ -439,7 +425,8 @@ func (m *Manager) SetWorkspaces(w Workspaces) { m.workspaces = w }
 func (m *Manager) SetWaker(w Waker) { m.wake = w }
 
 // Close stops all harness connections and waits for turns to end. Running
-// turns end with an error in their logs.
+// turns are left open in their logs so the restarted server automatically
+// retries them on startup.
 func (m *Manager) Close() {
 	m.mu.Lock()
 	m.closing = true // no turn or connection is added after this
@@ -449,7 +436,7 @@ func (m *Manager) Close() {
 	}
 	m.mu.Unlock()
 	for _, c := range conns {
-		c.close("the server shut down during the turn; send the message again to retry")
+		c.close("the server shut down during the turn")
 	}
 	m.cancel()
 	m.wg.Wait()
@@ -685,22 +672,6 @@ func (m *Manager) PromptWith(ctx context.Context, sessionID, userID, userName, t
 	// The log and the session row outlive the request and the turn's
 	// contexts: whatever happens, the turn's end is recorded.
 	lctx := context.WithoutCancel(ctx)
-	release := func() {
-		stopSetup()
-		stopPrompt(nil)
-		m.mu.Lock()
-		delete(m.turns, sessionID)
-		var retire *harnessConn
-		why := ""
-		if c := t.conn; c != nil && c.stale && !m.inUse(c) {
-			retire, why = c, c.staleWhy
-		}
-		m.mu.Unlock()
-		if retire != nil {
-			retire.close(why)
-		}
-		m.touch(sess.AgentID)
-	}
 
 	promptData := map[string]any{"text": text, "user": map[string]string{"id": userID, "name": userName}}
 	if len(opts.Images) > 0 {
@@ -712,14 +683,14 @@ func (m *Manager) PromptWith(ctx context.Context, sessionID, userID, userName, t
 	}
 	promptSeq, err := m.log.appendSeq(lctx, sessionID, EventPrompt, userID, promptData)
 	if err != nil {
-		release()
+		m.releaseTurn(t)
 		m.wg.Done()
 		return err
 	}
 	// A new turn is activity: it unsettles a settled session.
 	if err := m.store.MarkSessionRunning(lctx, db.MarkSessionRunningParams{UpdatedAt: time.Now().Unix(), ID: sessionID}); err != nil {
 		_ = m.log.append(lctx, sessionID, EventError, "", map[string]string{"message": "Could not start the turn: " + err.Error()})
-		release()
+		m.releaseTurn(t)
 		_ = m.log.append(lctx, sessionID, EventTurnEnd, "", map[string]any{"stopReason": "error"})
 		m.notifySession(lctx, sessionID, "Turn failed", false)
 		m.wg.Done()
@@ -734,69 +705,290 @@ func (m *Manager) PromptWith(ctx context.Context, sessionID, userID, userName, t
 		}
 	}
 
-	go func() {
-		defer m.wg.Done()
-		end, err := m.run(t, sess, text, opts.Images, promptSeq, status)
-		m.mu.Lock()
-		t.finished = true
-		if t.killTimer != nil {
-			t.killTimer.Stop()
-		}
-		t.cancelPermissions()
-		cancelled := t.cancelled
-		steering := t.steering
-		touched := touchedPlace{path: t.touchedPath, dir: t.touchedDir}
-		m.mu.Unlock()
-		if c := t.conn; c != nil && !c.closed() {
-			m.refreshSessionGit(lctx, c, sess, touched)
-		}
-		switch {
-		case err != nil && cancelled:
-			// What failed after a cancel is the cancel taking effect, unless
-			// the harness had to be given up for it.
-			var se *stoppedError
-			if errors.As(err, &se) {
-				_ = m.log.append(lctx, sessionID, EventNotice, "", map[string]string{"message": err.Error()})
-			}
-			end = map[string]any{"stopReason": string(acp.StopReasonCancelled)}
-		case err != nil:
-			m.lg.Warn("turn failed", "session", sessionID, "err", err)
-			// Turn errors auto-wake a snoozed thread so the user sees the failure.
-			_, _ = m.store.UnsnoozeSession(lctx, sessionID)
-			_ = m.log.append(lctx, sessionID, EventError, "", map[string]string{"message": err.Error()})
-			end = map[string]any{"stopReason": "error"}
-		}
-		// The turn is over for new prompts before anyone can see turn_end:
-		// a client that reacts to turn_end by prompting again must not get a
-		// "turn already running" conflict.
-		if err := m.store.SetSessionStatus(lctx, db.SetSessionStatusParams{Status: "idle", UpdatedAt: time.Now().Unix(), ID: sessionID}); err != nil {
-			m.lg.Warn("session status", "session", sessionID, "err", err)
-		}
-		if failed := err != nil && !cancelled; failed {
-			if err := m.store.SetSessionTurnFailed(lctx, db.SetSessionTurnFailedParams{LastTurnFailed: true, ID: sessionID}); err != nil {
-				m.lg.Warn("session turn failed flag", "session", sessionID, "err", err)
-			}
-		}
-		release()
-		_ = m.log.append(lctx, sessionID, EventTurnEnd, "", end)
-		if !cancelled {
-			title := "Turn completed"
-			if err != nil {
-				title = "Turn failed"
-			}
-			m.notifySession(lctx, sessionID, title, err == nil)
-		}
-		if err == nil && t.conn != nil {
-			m.probeLater(t.conn)
-		}
-		// Auto-drain the persistent follow-up queue after normal completion, or
-		// immediately after a steer-initiated interruption. A manual Stop/cancel
-		// (cancelled && !steering) pauses the queue until the user sends or resumes.
-		if (err == nil && !cancelled) || (cancelled && steering) {
-			m.drainQueue(lctx, sessionID)
-		}
-	}()
+	spec := turnSpec{
+		sess:      sess,
+		userID:    userID,
+		userName:  userName,
+		text:      text,
+		images:    opts.Images,
+		promptSeq: promptSeq,
+		opts:      opts,
+		status:    status,
+	}
+	go m.executeTurn(lctx, t, spec)
 	return nil
+}
+
+func (m *Manager) releaseTurn(t *turn) {
+	t.stopSetup()
+	t.stopPrompt(nil)
+	m.mu.Lock()
+	delete(m.turns, t.sessionID)
+	var retire *harnessConn
+	why := ""
+	if c := t.conn; c != nil && c.stale && !m.inUse(c) {
+		retire, why = c, c.staleWhy
+	}
+	m.mu.Unlock()
+	if retire != nil {
+		retire.close(why)
+	}
+	m.touch(t.agentID)
+}
+
+func (m *Manager) leaveTurnOpenOnShutdown(t *turn) {
+	m.mu.Lock()
+	t.finished = true
+	t.retry = nil
+	if t.killTimer != nil {
+		t.killTimer.Stop()
+	}
+	t.cancelPermissions()
+	m.mu.Unlock()
+	m.releaseTurn(t)
+}
+
+func (m *Manager) checkShutdownLeaveOpen(t *turn) bool {
+	m.mu.Lock()
+	cancelled := t.cancelled
+	m.mu.Unlock()
+	if !cancelled && m.shuttingDown() {
+		m.leaveTurnOpenOnShutdown(t)
+		return true
+	}
+	return false
+}
+
+// executeTurn runs a turn with up to 3 automatic retries and incremental
+// backoff on server restarts or other external/transient failures.
+func (m *Manager) executeTurn(lctx context.Context, t *turn, spec turnSpec) {
+	defer m.wg.Done()
+	sessionID := spec.sess.ID
+	maxRetries := m.maxRetriesCount()
+	attempt := spec.priorRetries
+	var end map[string]any
+	var err error
+
+	if spec.resumeReason != "" {
+		attempt++
+		backoff := m.retryBackoff(attempt)
+		retryAt := time.Now().Add(backoff).UTC()
+		m.setTurnRetry(t, &RetryState{
+			Attempt:     attempt,
+			MaxAttempts: maxRetries,
+			Status:      "waiting",
+			Reason:      spec.resumeReason,
+			RetryAt:     retryAt,
+		})
+		m.emitRetry(lctx, sessionID, retryEvent{
+			Attempt:     attempt,
+			MaxAttempts: maxRetries,
+			Status:      "waiting",
+			Reason:      spec.resumeReason,
+			BackoffMs:   backoff.Milliseconds(),
+			RetryAt:     retryAt.Format(time.RFC3339Nano),
+		})
+		if !m.waitBackoff(t, backoff) {
+			if m.checkShutdownLeaveOpen(t) {
+				return
+			}
+			m.emitRetry(lctx, sessionID, retryEvent{
+				Attempt:     attempt,
+				MaxAttempts: maxRetries,
+				Status:      "cancelled",
+				Reason:      spec.resumeReason,
+			})
+			m.finishTurn(lctx, t, spec.sess, nil, context.Canceled, 0)
+			return
+		}
+		m.setTurnRetry(t, &RetryState{
+			Attempt:     attempt,
+			MaxAttempts: maxRetries,
+			Status:      "retrying",
+			Reason:      spec.resumeReason,
+		})
+		m.emitRetry(lctx, sessionID, retryEvent{
+			Attempt:     attempt,
+			MaxAttempts: maxRetries,
+			Status:      "retrying",
+			Reason:      spec.resumeReason,
+		})
+	}
+
+	retriesExhausted := 0
+	for {
+		end, err = m.run(t, spec.sess, spec.text, spec.images, spec.promptSeq, spec.status)
+		if err == nil {
+			if attempt > 0 {
+				m.emitRetry(lctx, sessionID, retryEvent{
+					Attempt:     attempt,
+					MaxAttempts: maxRetries,
+					Status:      "succeeded",
+				})
+			}
+			break
+		}
+
+		m.mu.Lock()
+		cancelled := t.cancelled
+		m.mu.Unlock()
+		if cancelled {
+			if attempt > 0 {
+				m.emitRetry(lctx, sessionID, retryEvent{
+					Attempt:     attempt,
+					MaxAttempts: maxRetries,
+					Status:      "cancelled",
+				})
+			}
+			break
+		}
+		if m.shuttingDown() {
+			// Leave the turn open (no EventError / EventTurnEnd) so the
+			// restarted server automatically retries it via ResumeInterrupted.
+			m.leaveTurnOpenOnShutdown(t)
+			return
+		}
+
+		reason := retryReason(err)
+		if attempt > 0 {
+			m.emitRetry(lctx, sessionID, retryEvent{
+				Attempt:     attempt,
+				MaxAttempts: maxRetries,
+				Status:      "failed",
+				Reason:      reason,
+			})
+		}
+		if !m.isRetryable(lctx, spec.sess.AgentID, err) {
+			break
+		}
+		if attempt >= maxRetries {
+			retriesExhausted = attempt
+			break
+		}
+
+		attempt++
+		backoff := m.retryBackoff(attempt)
+		retryAt := time.Now().Add(backoff).UTC()
+		m.mu.Lock()
+		t.conn = nil
+		t.acpID = ""
+		t.prompting = false
+		t.cancelPermissions()
+		t.retry = &RetryState{
+			Attempt:     attempt,
+			MaxAttempts: maxRetries,
+			Status:      "waiting",
+			Reason:      reason,
+			RetryAt:     retryAt,
+		}
+		m.mu.Unlock()
+
+		m.lg.Warn("turn interrupted, scheduling automatic retry",
+			"session", sessionID, "agent", spec.sess.AgentID,
+			"attempt", attempt, "maxAttempts", maxRetries,
+			"backoff", backoff.String(), "err", err)
+		m.emitRetry(lctx, sessionID, retryEvent{
+			Attempt:     attempt,
+			MaxAttempts: maxRetries,
+			Status:      "waiting",
+			Reason:      reason,
+			BackoffMs:   backoff.Milliseconds(),
+			RetryAt:     retryAt.Format(time.RFC3339Nano),
+		})
+		if !m.waitBackoff(t, backoff) {
+			if m.checkShutdownLeaveOpen(t) {
+				return
+			}
+			m.emitRetry(lctx, sessionID, retryEvent{
+				Attempt:     attempt,
+				MaxAttempts: maxRetries,
+				Status:      "cancelled",
+				Reason:      reason,
+			})
+			err = context.Canceled
+			break
+		}
+		m.setTurnRetry(t, &RetryState{
+			Attempt:     attempt,
+			MaxAttempts: maxRetries,
+			Status:      "retrying",
+			Reason:      reason,
+		})
+		m.emitRetry(lctx, sessionID, retryEvent{
+			Attempt:     attempt,
+			MaxAttempts: maxRetries,
+			Status:      "retrying",
+			Reason:      reason,
+		})
+	}
+	m.finishTurn(lctx, t, spec.sess, end, err, retriesExhausted)
+}
+
+func (m *Manager) finishTurn(lctx context.Context, t *turn, sess db.AgentSession, end map[string]any, err error, retriesExhausted int) {
+	sessionID := sess.ID
+	m.mu.Lock()
+	t.finished = true
+	t.retry = nil
+	if t.killTimer != nil {
+		t.killTimer.Stop()
+	}
+	t.cancelPermissions()
+	cancelled := t.cancelled
+	steering := t.steering
+	touched := touchedPlace{path: t.touchedPath, dir: t.touchedDir}
+	m.mu.Unlock()
+	if c := t.conn; c != nil && !c.closed() {
+		m.refreshSessionGit(lctx, c, sess, touched)
+	}
+	switch {
+	case err != nil && cancelled:
+		// What failed after a cancel is the cancel taking effect, unless
+		// the harness had to be given up for it.
+		var se *stoppedError
+		if errors.As(err, &se) {
+			_ = m.log.append(lctx, sessionID, EventNotice, "", map[string]string{"message": err.Error()})
+		}
+		end = map[string]any{"stopReason": string(acp.StopReasonCancelled)}
+	case err != nil:
+		m.lg.Warn("turn failed", "session", sessionID, "err", err)
+		// Turn errors auto-wake a snoozed thread so the user sees the failure.
+		_, _ = m.store.UnsnoozeSession(lctx, sessionID)
+		errMsg := err.Error()
+		if retriesExhausted > 0 {
+			errMsg = formatExhaustedError(err, retriesExhausted)
+		}
+		_ = m.log.append(lctx, sessionID, EventError, "", map[string]string{"message": errMsg})
+		end = map[string]any{"stopReason": "error"}
+	}
+	// The turn is over for new prompts before anyone can see turn_end:
+	// a client that reacts to turn_end by prompting again must not get a
+	// "turn already running" conflict.
+	if err := m.store.SetSessionStatus(lctx, db.SetSessionStatusParams{Status: "idle", UpdatedAt: time.Now().Unix(), ID: sessionID}); err != nil {
+		m.lg.Warn("session status", "session", sessionID, "err", err)
+	}
+	if failed := err != nil && !cancelled; failed {
+		if err := m.store.SetSessionTurnFailed(lctx, db.SetSessionTurnFailedParams{LastTurnFailed: true, ID: sessionID}); err != nil {
+			m.lg.Warn("session turn failed flag", "session", sessionID, "err", err)
+		}
+	}
+	m.releaseTurn(t)
+	_ = m.log.append(lctx, sessionID, EventTurnEnd, "", end)
+	if !cancelled {
+		title := "Turn completed"
+		if err != nil {
+			title = "Turn failed"
+		}
+		m.notifySession(lctx, sessionID, title, err == nil)
+	}
+	if err == nil && t.conn != nil {
+		m.probeLater(t.conn)
+	}
+	// Auto-drain the persistent follow-up queue after normal completion, or
+	// immediately after a steer-initiated interruption. A manual Stop/cancel
+	// (cancelled && !steering) pauses the queue until the user sends or resumes.
+	if (err == nil && !cancelled) || (cancelled && steering) {
+		m.drainQueue(lctx, sessionID)
+	}
 }
 
 func titleFrom(text string) string {
@@ -870,7 +1062,7 @@ func (m *Manager) run(t *turn, sess db.AgentSession, text string, images []Promp
 			return nil, conn.failure()
 		}
 		if m.shuttingDown() {
-			return nil, errors.New("the server shut down during the turn; send the message again to retry")
+			return nil, errors.New("the server shut down during the turn")
 		}
 		if authRequired(err) {
 			return nil, errLoginNeeded
@@ -949,9 +1141,9 @@ func (m *Manager) giveUp(t *turn, conn *harnessConn, why string) error {
 	}
 	m.mu.Unlock()
 	if others {
-		return &stoppedError{msg: why + "; this turn was stopped, and the harness restarts once the agent's other conversations are done"}
+		return &stoppedError{msg: why + "; this turn was stopped, and the harness restarts once the agent's other conversations are done", retryable: false}
 	}
-	conn.close(why + ", so it was stopped; send the message again to retry")
+	conn.close(why + ", so it was stopped")
 	return conn.failure()
 }
 
@@ -1104,7 +1296,7 @@ func (m *Manager) activate(ctx context.Context, t *turn, conn *harnessConn, sess
 		case conn.closed() || ctx.Err() != nil:
 			return "", "", 0, err
 		}
-		return "", "", 0, fmt.Errorf("%s could not start a session: %w", conn.name, err)
+		return "", "", 0, &permanentError{fmt.Errorf("%s could not start a session: %w", conn.name, err)}
 	}
 
 	prevHarness := sess.AcpHarness
@@ -1271,6 +1463,11 @@ func (m *Manager) Ask(ctx context.Context, sessionID, userID, userName, text str
 				case "tool_call":
 					answer.Reset() // keep the final answer, not the narration before tools
 				}
+			case EventRetry:
+				var r retryEvent
+				if json.Unmarshal(ev.Data, &r) == nil && (r.Status == "waiting" || r.Status == "retrying") {
+					answer.Reset()
+				}
 			case EventError:
 				var e struct {
 					Message string `json:"message"`
@@ -1331,6 +1528,11 @@ func (m *Manager) WaitTurn(ctx context.Context, sessionID string) (string, error
 			case "agent_message_chunk":
 				answer.WriteString(u.Content.Text)
 			case "tool_call":
+				answer.Reset()
+			}
+		case EventRetry:
+			var r retryEvent
+			if json.Unmarshal(ev.Data, &r) == nil && (r.Status == "waiting" || r.Status == "retrying") {
 				answer.Reset()
 			}
 		case EventError:
@@ -1431,10 +1633,10 @@ func (m *Manager) cancelExpired(t *turn) {
 	m.mu.Unlock()
 	why := fmt.Sprintf("%s did not stop within %s after the turn was cancelled", conn.name, m.cancelGraceDur())
 	if others {
-		t.stopPrompt(&stoppedError{msg: why + "; the turn was ended, and the harness restarts once the agent's other conversations are done"})
+		t.stopPrompt(&stoppedError{msg: why + "; the turn was ended, and the harness restarts once the agent's other conversations are done", retryable: false})
 		return
 	}
-	conn.close(why + ", so it was stopped")
+	conn.closePermanent(why + ", so it was stopped")
 }
 
 // cancelPermissions answers pending permission requests with "cancelled"
@@ -1517,7 +1719,7 @@ func (m *Manager) Disconnect(agentID string) {
 	}
 	m.mu.Unlock()
 	for _, c := range cs {
-		c.close("the harness was stopped because the agent's sandbox is stopping or its settings changed")
+		c.closePermanent("the harness was stopped because the agent's sandbox is stopping or its settings changed")
 	}
 }
 
@@ -1636,7 +1838,7 @@ func (m *Manager) connectionFor(ctx context.Context, agentID, harnessID string, 
 		ad, ok = harness.Get(harnessID)
 	}
 	if !ok {
-		return nil, fmt.Errorf("unknown harness %q", harnessID)
+		return nil, &permanentError{fmt.Errorf("unknown harness %q", harnessID)}
 	}
 	status := func(msg string) {
 		if notice != nil {
@@ -1729,7 +1931,7 @@ func (m *Manager) connectionFor(ctx context.Context, agentID, harnessID string, 
 		case errors.As(err, &st):
 			return nil, m.giveUp(nil, hc, st.msg)
 		case errors.As(err, &re):
-			hc.close(fmt.Sprintf("%s refused initialize: %v", ad.Name, err))
+			hc.closePermanent(fmt.Sprintf("%s refused initialize: %v", ad.Name, err))
 		default:
 			hc.close(fmt.Sprintf("%s did not start: %v", ad.Name, err))
 		}

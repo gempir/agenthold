@@ -172,23 +172,33 @@ alongside built-in harnesses in agent settings and the model picker rail.
 
 ### When a harness fails
 
-Every turn ends with a `turn_end` event, and the session is idle again before it is sent. When the harness fails, an
-`error` event before it says what happened and the turn ends with `stopReason: "error"`; the next message starts a
-fresh harness process and restores the conversation (`session/resume` or `session/load`) where the harness supports it.
+When a turn is interrupted by a server restart, a dropped sandbox tunnel, a setup timeout, or an unexpected harness
+exit/crash, agenthold automatically retries the turn up to **3 times** with incremental backoff (`2s`, `5s`, `10s`)
+instead of making you resend your message. Each retry emits `retry` events shown as a prominent retry banner in the
+thread (with attempt count, reason, and live countdown) and a `Retry N/3` badge in the sidebar. Clicking **Stop**
+during backoff cancels immediately. Graceful server shutdowns leave running turns open so the restarted server resumes
+and retries them on boot (counting toward the same 3-retry budget).
+
+Permanent failures—such as missing logins, intentional sandbox stops, missing binaries, or explicit prompt refusals
+(usage limits)—fail immediately without retrying. Once a turn fails (either permanently or after exhausting all 3
+automatic retries), an `error` event says what happened and the turn ends with `stopReason: "error"`; the next message
+starts a fresh harness process and restores the conversation (`session/resume` or `session/load`) where the harness
+supports it.
 
 | What happens | What the session shows |
 | --- | --- |
-| The harness binary is missing or exits (any code, including at startup) | that it could not run or exited with code N, with the end of its stderr |
-| It is killed by something else (signal 9, usually the guest's OOM killer) | that it was killed and may have run out of memory |
-| sandboxd stops it (it closed its stdout but kept running) | that the sandbox stopped it, and why |
-| A setup request (`initialize`, `authenticate`, `session/new`, `session/resume`) shows no activity (ACP messages or stderr) for 2 minutes, or takes over 15 | which request timed out; the harness is stopped |
+| The harness binary is missing or exits (any code, including at startup) | missing binaries fail immediately; unexpected exits are retried up to 3 times before reporting the exit code and stderr tail |
+| It is killed by something else (signal 9, usually the guest's OOM killer) | retried up to 3 times; if all fail, reports that it was killed and may have run out of memory |
+| sandboxd stops it (it closed its stdout but kept running) | retried up to 3 times; if all fail, reports that the sandbox stopped it and why |
+| A setup request (`initialize`, `authenticate`, `session/new`, `session/resume`) shows no activity (ACP messages or stderr) for 2 minutes, or takes over 15 | retried up to 3 times when no other conversation uses the harness; otherwise stops this turn and restarts once others finish |
 | `session/resume` or `session/load` fails or times out | a notice that the conversation could not be restored; the turn continues in a fresh session |
-| It answers the prompt with an error (a usage or rate limit, a refused request) | the harness's own message, for example `Codex failed the prompt: You've hit your usage limit. …` |
-| It asks for a login | auto-authentication is tried first (API key methods), then a hint to connect a login |
-| It writes output that is not ACP, or a line over 10 MB | that it stopped speaking ACP; the process is stopped |
-| The sandbox does not start (10 minutes) or does not open the harness stream (2 minutes) | which one |
-| The tunnel drops, the sandbox stops, or the server shuts down during a turn | which one; the harness is stopped with the stream |
-| The server crashed during a turn | on the next start: that the server restarted during the turn |
+| It answers the prompt with an error (a usage or rate limit, a refused request) | fails immediately with the harness's own message, for example `Codex failed the prompt: You've hit your usage limit. …` |
+| It asks for a login | auto-authentication is tried first (API key methods), then fails immediately with a hint to connect a login |
+| It writes output that is not ACP, or a line over 10 MB | retried up to 3 times; if all fail, reports that it stopped speaking ACP |
+| The sandbox does not start (10 minutes) or does not open the harness stream (2 minutes) | retried up to 3 times before reporting which one |
+| The tunnel drops during a turn | retried up to 3 times with incremental backoff once the sandbox reconnects |
+| The sandbox stops intentionally or settings change during a turn | fails immediately without waking the sandbox back up |
+| The server shuts down or crashes during a turn | on restart, automatically resumed and retried (up to 3 retries total across restarts) with a retry banner showing the restart |
 
 Provider errors come from the harness, so how fast a turn fails depends on its retries:
 

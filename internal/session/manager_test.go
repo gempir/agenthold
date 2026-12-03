@@ -111,6 +111,7 @@ func newEnv(t *testing.T) *env {
 		return hub.Wait(wctx, id)
 	}
 	m := NewManager(st, wake, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	m.retryBackoffs = []time.Duration{10 * time.Millisecond, 20 * time.Millisecond, 40 * time.Millisecond}
 	s, err := m.Create(ctx, agentID, "u_1", "")
 	if err != nil {
 		t.Fatal(err)
@@ -329,24 +330,28 @@ func TestHarnessMissing(t *testing.T) {
 func TestHarnessExitsAtStart(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
-	e.script("start exit 3")
-	e.failed("hello", "exited with code 3", "scripted exit at start")
+	e.script("start exit 3", "start exit 3", "start exit 3", "start exit 3")
+	e.failed("hello", "exited with code 3", "scripted exit at start", "failed after 3 automatic retries")
 }
 
 func TestHarnessKilledAtStart(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
-	e.script("start kill")
-	e.failed("hello", "was killed (signal 9")
+	e.script("start kill", "start kill", "start kill", "start kill")
+	e.failed("hello", "was killed (signal 9", "failed after 3 automatic retries")
 }
 
 func TestInitializeHangs(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
 	e.m.setupIdle = 150 * time.Millisecond
-	e.script("initialize hang")
+	e.script("initialize hang", "initialize hang", "initialize hang", "initialize hang")
 	e.failed("hello", "did not answer initialize and showed no activity for 150ms", "send the message again")
-	e.waitDead(e.pids()[0])
+	pids := e.pids()
+	if len(pids) != 5 {
+		t.Fatalf("expected 4 hung + 1 live harness processes, got %v", pids)
+	}
+	e.waitDead(pids[:4]...)
 }
 
 func TestInitializeError(t *testing.T) {
@@ -360,9 +365,13 @@ func TestSessionNewHangs(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
 	e.m.setupIdle = 150 * time.Millisecond
-	e.script("session/new hang")
+	e.script("session/new hang", "session/new hang", "session/new hang", "session/new hang")
 	e.failed("hello", "did not answer session/new and showed no activity for 150ms")
-	e.waitDead(e.pids()[0])
+	pids := e.pids()
+	if len(pids) != 5 {
+		t.Fatalf("expected 4 hung + 1 live harness processes, got %v", pids)
+	}
+	e.waitDead(pids[:4]...)
 }
 
 func TestSessionNewError(t *testing.T) {
@@ -405,7 +414,7 @@ func TestQuietSetupTimesOut(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
 	e.m.setupIdle = 150 * time.Millisecond
-	e.script("session/new quiet 0.5")
+	e.script("session/new quiet 0.5", "session/new quiet 0.5", "session/new quiet 0.5", "session/new quiet 0.5")
 	e.failed("hello", "did not answer session/new and showed no activity for 150ms")
 }
 
@@ -414,7 +423,7 @@ func TestSetupCap(t *testing.T) {
 	e := newEnv(t)
 	e.m.setupIdle = 400 * time.Millisecond
 	e.m.setupCap = 700 * time.Millisecond
-	e.script("session/new slow 2")
+	e.script("session/new slow 2", "session/new slow 2", "session/new slow 2", "session/new slow 2")
 	e.failed("hello", "was still working on session/new after 700ms, the limit")
 }
 
@@ -592,7 +601,12 @@ func TestAuthenticateHangs(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
 	e.m.setupIdle = 150 * time.Millisecond
-	e.script("session/new auth", "authenticate hang")
+	e.script(
+		"session/new auth", "authenticate hang",
+		"session/new auth", "authenticate hang",
+		"session/new auth", "authenticate hang",
+		"session/new auth", "authenticate hang",
+	)
 	e.failed("hello", "did not answer authenticate and showed no activity for 150ms")
 }
 
@@ -790,11 +804,26 @@ func TestCancelRacesTurnEnd(t *testing.T) {
 func TestTunnelDropsMidTurn(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
-	sub := e.startAndWait("slow 50")
+	sub := e.startAndWait("slow 5")
+	firstPID := e.pids()[0]
 	e.hub.Disconnect(agentID)
-	e.expectError(e.wait(sub, 10*time.Second), "lost the connection to the agent's sandbox")
-	e.waitDead(e.pids()[0])
-	e.ok("again") // sandboxd dials again
+	// sandboxd dials back in and the manager retries automatically without
+	// forcing the user to resend.
+	r := e.wait(sub, 15*time.Second)
+	if r.stop != "end_turn" || len(r.errs) != 0 {
+		t.Fatalf("expected automatic retry recovery, got stop %q errors %q", r.stop, r.errs)
+	}
+	var sawRetry bool
+	for _, ev := range r.events {
+		if ev.Type == EventRetry && strings.Contains(string(ev.Data), "lost the connection to the agent's sandbox") {
+			sawRetry = true
+		}
+	}
+	if !sawRetry {
+		t.Fatalf("expected retry event for lost connection, got %+v", r.events)
+	}
+	e.waitDead(firstPID)
+	e.ok("again")
 }
 
 func TestSandboxStopsMidTurn(t *testing.T) {
@@ -809,12 +838,45 @@ func TestSandboxStopsMidTurn(t *testing.T) {
 func TestServerShutdownMidTurn(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
-	sub := e.startAndWait("hang")
+	wake := e.m.wake
+	_ = e.startAndWait("slow 5")
+	firstPID := e.pids()[0]
 	e.m.Close()
-	e.expectError(e.wait(sub, 5*time.Second), "server shut down")
+	e.waitDead(firstPID)
 	if err := e.m.Prompt(context.Background(), e.sid, "u_1", "U", "late", nil); err == nil {
 		t.Fatal("prompt accepted after Close")
 	}
+	// The turn was left open for recovery; a restarted manager automatically
+	// retries it and completes without user intervention.
+	m2 := NewManager(e.st, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	m2.retryBackoffs = []time.Duration{10 * time.Millisecond, 20 * time.Millisecond, 40 * time.Millisecond}
+	m2.SetWaker(wake)
+	t.Cleanup(m2.Close)
+	e.m = m2
+	m2.ResumeInterrupted()
+	m2.Wait()
+
+	evs, sub, err := m2.Subscribe(context.Background(), e.sid, 0, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sub.Close()
+	var sawRetry, sawEnd bool
+	for _, ev := range evs {
+		if ev.Type == EventRetry && strings.Contains(string(ev.Data), "server restarted") {
+			sawRetry = true
+		}
+		if ev.Type == EventTurnEnd && strings.Contains(string(ev.Data), `"end_turn"`) {
+			sawEnd = true
+		}
+		if ev.Type == EventError {
+			t.Fatalf("unexpected error event after restart recovery: %s", string(ev.Data))
+		}
+	}
+	if !sawRetry || !sawEnd {
+		t.Fatalf("expected retry and end_turn after restart, got %+v", evs)
+	}
+	e.ok("again")
 }
 
 func TestServerCrashMidTurn(t *testing.T) {
@@ -829,39 +891,59 @@ func TestServerCrashMidTurn(t *testing.T) {
 	// What crashes leave behind: a prompt without turn_end, with the session
 	// still running (crash during the turn) or already idle (crash between
 	// the status update and turn_end).
-	if err := e.m.log.append(ctx, e.sid, EventPrompt, "u_1", map[string]string{"text": "cut off"}); err != nil {
+	if err := e.m.log.append(ctx, e.sid, EventPrompt, "u_1", map[string]any{"text": "cut off one", "user": map[string]string{"id": "u_1", "name": "U"}}); err != nil {
 		t.Fatal(err)
 	}
 	if err := e.st.SetSessionStatus(ctx, db.SetSessionStatusParams{Status: "running", UpdatedAt: 1, ID: e.sid}); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.m.log.append(ctx, s2.ID, EventPrompt, "u_1", map[string]string{"text": "cut off"}); err != nil {
+	if err := e.m.log.append(ctx, s2.ID, EventPrompt, "u_1", map[string]any{"text": "cut off two", "user": map[string]string{"id": "u_1", "name": "U"}}); err != nil {
 		t.Fatal(err)
 	}
-	for range 2 { // a second restart adds nothing
-		m2 := NewManager(e.st, nil, nil)
-		m2.Close()
-	}
+	// A manager constructed without a waker does not corrupt unfinished turns.
+	mNoWake := NewManager(e.st, nil, nil)
+	mNoWake.Close()
+
+	// Starting a fresh manager with a waker resumes and automatically retries both.
+	wake := e.m.wake
+	e.m.Close()
+	m3 := NewManager(e.st, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	m3.retryBackoffs = []time.Duration{10 * time.Millisecond, 20 * time.Millisecond, 40 * time.Millisecond}
+	m3.SetWaker(wake)
+	t.Cleanup(m3.Close)
+	e.m = m3
+	m3.ResumeInterrupted()
+	m3.Wait()
+
 	for _, sid := range []string{e.sid, s2.ID} {
-		seq, _ := e.st.MaxSessionSeq(ctx, sid)
-		evs, sub, err := e.m.Subscribe(ctx, sid, seq-3, nil)
+		evs, sub, err := m3.Subscribe(ctx, sid, 0, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
 		sub.Close()
-		if len(evs) != 3 || evs[0].Type != EventPrompt || evs[1].Type != EventError || !strings.Contains(string(evs[1].Data), "server restarted") || evs[2].Type != EventTurnEnd {
-			t.Fatalf("session %s: events %+v", sid, evs)
+		var sawRetry, sawEnd bool
+		for _, ev := range evs {
+			if ev.Type == EventRetry && strings.Contains(string(ev.Data), "server restarted") {
+				sawRetry = true
+			}
+			if ev.Type == EventTurnEnd && strings.Contains(string(ev.Data), `"end_turn"`) {
+				sawEnd = true
+			}
+			if ev.Type == EventError {
+				t.Fatalf("session %s: unexpected error %s", sid, string(ev.Data))
+			}
+		}
+		if !sawRetry || !sawEnd {
+			t.Fatalf("session %s: expected retry and end_turn, got %+v", sid, evs)
 		}
 		if s, _ := e.st.GetAgentSession(ctx, sid); s.Status != "idle" {
 			t.Fatalf("status %q", s.Status)
 		}
 	}
-	// The manager's in-memory sequence numbers are stale after another
-	// manager wrote to the log: continue with a fresh one, like a restart.
-	m3 := NewManager(e.st, e.m.wake, nil)
-	t.Cleanup(m3.Close)
-	e.m.Close()
-	e.m = m3
+	// A subsequent restart adds nothing once the turns completed.
+	m4 := NewManager(e.st, wake, nil)
+	t.Cleanup(m4.Close)
+	e.m = m4
 	e.ok("again")
 }
 

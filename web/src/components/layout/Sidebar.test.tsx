@@ -526,6 +526,26 @@ it('marks a thread whose last turn errored as Failed, not Done', async () => {
   expect(within(card).queryByText('Done')).toBeNull();
 });
 
+it('shows an amber Retry attempt badge in the sidebar while a thread is automatically retrying', async () => {
+  setup([
+    session({
+      running: true,
+      retry: {
+        attempt: 2,
+        maxAttempts: 3,
+        status: 'waiting',
+        reason: 'The server restarted during this turn',
+      },
+    }),
+  ]);
+  renderApp('/settings/threads');
+  const threads = await screen.findByRole('list', { name: 'Threads' });
+  const card = (await within(threads).findByText('Fix the build')).closest(
+    'li',
+  )!;
+  expect(within(card).getByText('Retry 2/3')).toBeVisible();
+});
+
 it('lists threads with a scheduled wake-up in an open Scheduled section above Settled', async () => {
   const soon = new Date(Date.now() + 12 * 60_000).toISOString();
   const later = new Date(Date.now() + 3 * 3600_000).toISOString();

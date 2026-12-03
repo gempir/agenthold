@@ -23,9 +23,11 @@ function logOf(sessionId: string) {
     const events =
       sessionId === 's1'
         ? fx.conversation
-        : s
-          ? fx.conversation.slice(0, 6)
-          : [];
+        : sessionId === 's-retry'
+          ? fx.retryConversation
+          : s
+            ? fx.conversation.slice(0, 6)
+            : [];
     for (const e of events) append(sessionId, e);
   }
   return log;

@@ -29,6 +29,7 @@ import {
   Pin,
   PinOff,
   Plus,
+  RotateCw,
   Search,
   Settings,
   SquarePen,
@@ -833,6 +834,18 @@ function ThreadCard({
       <PenLine className="size-3" aria-hidden />
       Draft
     </span>
+  ) : session.running && session.retry ? (
+    <span
+      className="flex shrink-0 items-center gap-1 text-2xs font-medium text-warning tabular-nums"
+      title={
+        session.retry.reason
+          ? `Retrying (${session.retry.attempt}/${session.retry.maxAttempts}): ${session.retry.reason}`
+          : `Retrying (${session.retry.attempt}/${session.retry.maxAttempts})`
+      }
+    >
+      <RotateCw className="size-3 animate-spin" aria-hidden />
+      Retry {session.retry.attempt}/{session.retry.maxAttempts}
+    </span>
   ) : session.running ? (
     <Loader2
       role="img"
@@ -1153,7 +1166,19 @@ function ThreadCard({
                     className="size-3 shrink-0"
                   />
                   <span className="min-w-0 flex-1 truncate">{subTitle}</span>
-                  {sub.running ? (
+                  {sub.running && sub.retry ? (
+                    <span
+                      className="flex shrink-0 items-center gap-0.5 text-2xs font-medium text-warning tabular-nums"
+                      title={
+                        sub.retry.reason
+                          ? `Retrying (${sub.retry.attempt}/${sub.retry.maxAttempts}): ${sub.retry.reason}`
+                          : `Retrying (${sub.retry.attempt}/${sub.retry.maxAttempts})`
+                      }
+                    >
+                      <RotateCw className="size-3 animate-spin" aria-hidden />
+                      {sub.retry.attempt}/{sub.retry.maxAttempts}
+                    </span>
+                  ) : sub.running ? (
                     <Loader2
                       role="img"
                       aria-label="running"

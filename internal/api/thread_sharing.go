@@ -662,8 +662,8 @@ func (a *API) streamGuestThread(w http.ResponseWriter, r *http.Request) {
 			if wsjson.Write(ctx, ws, apiEvent(e)) != nil {
 				return
 			}
-			if e.Type == session.EventPrompt || e.Type == session.EventTurnEnd {
-				running = e.Type == session.EventPrompt
+			if e.Type == session.EventPrompt || e.Type == session.EventTurnEnd || (e.Type == session.EventRetry && !running) {
+				running = e.Type != session.EventTurnEnd
 				_ = wsjson.Write(ctx, ws, map[string]any{"type": "status", "running": running})
 			}
 		case <-tick.C:

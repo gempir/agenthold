@@ -802,3 +802,65 @@ it('offers the harness commands in the slash menu and marks compactions', async 
   await userEvent.type(screen.getByLabelText('Message'), '/cont');
   expect(screen.getByText('Show context usage')).toBeTruthy();
 });
+
+it('shows obvious retry progress in the timeline and working status, then marks recovery', async () => {
+  mockApi({});
+  renderChat(true);
+  const sock = FakeSocket.all[0];
+  act(() => {
+    sock.emit({ type: 'status', running: true });
+    sock.emit(ev(1, 'prompt', { text: 'fix tests', user: { name: 'Dana' } }));
+    sock.emit(
+      ev(2, 'retry', {
+        attempt: 1,
+        maxAttempts: 3,
+        status: 'waiting',
+        reason: 'The server restarted during this turn',
+        backoffMs: 2000,
+        retryAt: new Date(Date.now() + 5000).toISOString(),
+      }),
+    );
+  });
+  const banner = await screen.findByTestId('retry-banner');
+  expect(banner).toHaveAttribute('data-retry-status', 'waiting');
+  expect(banner).toHaveTextContent('Automatic retry · Attempt 1 of 3');
+  expect(banner).toHaveTextContent('The server restarted during this turn');
+  expect(banner).toHaveTextContent('2s backoff');
+  expect(screen.getByText(/Retrying \(1\/3\)…/)).toBeInTheDocument();
+
+  act(() => {
+    sock.emit(
+      ev(3, 'retry', {
+        attempt: 1,
+        maxAttempts: 3,
+        status: 'retrying',
+      }),
+    );
+  });
+  expect(screen.getByTestId('retry-banner')).toHaveAttribute(
+    'data-retry-status',
+    'retrying',
+  );
+  expect(screen.getByTestId('retry-banner')).toHaveTextContent(
+    'Retrying turn · Attempt 1 of 3',
+  );
+
+  act(() => {
+    sock.emit(
+      ev(4, 'retry', {
+        attempt: 1,
+        maxAttempts: 3,
+        status: 'succeeded',
+      }),
+    );
+    sock.emit(ev(5, 'turn_end', { stopReason: 'end_turn' }));
+    sock.emit({ type: 'status', running: false });
+  });
+  expect(screen.getByTestId('retry-banner')).toHaveAttribute(
+    'data-retry-status',
+    'succeeded',
+  );
+  expect(screen.getByTestId('retry-banner')).toHaveTextContent(
+    'Recovered on retry 1 of 3',
+  );
+});

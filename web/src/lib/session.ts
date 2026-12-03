@@ -119,8 +119,24 @@ export type ChatItem =
       resolved?: { optionId: string; by: string };
     }
   | CompactionItem
+  | RetryItem
   | { kind: 'turn_end'; seq: number; stopReason: string }
   | { kind: 'notice' | 'error'; seq: number; message: string };
+
+export type RetryStatus =
+  'waiting' | 'retrying' | 'succeeded' | 'failed' | 'cancelled';
+
+/** An automatic retry attempt after a server restart or transient interruption. */
+export interface RetryItem {
+  kind: 'retry';
+  seq: number;
+  attempt: number;
+  maxAttempts: number;
+  status: RetryStatus;
+  reason?: string;
+  backoffMs?: number;
+  retryAt?: string;
+}
 
 /** A context compaction: the harness summarized the conversation to free
  * context, on request (/compact) or on its own (auto). */
@@ -446,6 +462,68 @@ function applyCompaction(s: ChatState, seq: number, u: Obj): ChatState {
   return { ...s, items: [...s.items, item], usage };
 }
 
+function applyRetry(s: ChatState, seq: number, d: Obj): ChatState {
+  const attempt =
+    typeof d.attempt === 'number' && d.attempt >= 1 ? Math.floor(d.attempt) : 1;
+  const maxAttempts =
+    typeof d.maxAttempts === 'number' && d.maxAttempts >= 1
+      ? Math.floor(d.maxAttempts)
+      : 3;
+  const rawStatus = str(d.status);
+  const status: RetryStatus =
+    rawStatus === 'waiting' ||
+    rawStatus === 'retrying' ||
+    rawStatus === 'succeeded' ||
+    rawStatus === 'failed' ||
+    rawStatus === 'cancelled'
+      ? rawStatus
+      : 'retrying';
+  const reason = str(d.reason) || undefined;
+  const backoffMsVal = num(d.backoffMs);
+  const retryAt = str(d.retryAt) || undefined;
+
+  // Search back to the latest user prompt for an existing card of this attempt.
+  let existing = -1;
+  const items = s.items.slice();
+  for (let i = items.length - 1; i >= 0; i--) {
+    const it = items[i];
+    if (it.kind === 'user') break;
+    if (it.kind === 'retry') {
+      if (it.attempt === attempt && existing < 0) {
+        existing = i;
+      } else if (
+        it.attempt < attempt &&
+        (it.status === 'waiting' || it.status === 'retrying')
+      ) {
+        items[i] = { ...it, status: 'failed' };
+      }
+    }
+  }
+  if (existing >= 0) {
+    const prev = items[existing] as RetryItem;
+    items[existing] = {
+      ...prev,
+      maxAttempts,
+      status,
+      reason: reason ?? prev.reason,
+      backoffMs: backoffMsVal ?? prev.backoffMs,
+      retryAt: status === 'waiting' ? (retryAt ?? prev.retryAt) : undefined,
+    };
+    return { ...s, items };
+  }
+  const item: RetryItem = {
+    kind: 'retry',
+    seq,
+    attempt,
+    maxAttempts,
+    status,
+    ...(reason ? { reason } : {}),
+    ...(backoffMsVal !== undefined ? { backoffMs: backoffMsVal } : {}),
+    ...(status === 'waiting' && retryAt ? { retryAt } : {}),
+  };
+  return { ...s, items: [...items, item] };
+}
+
 function applyUpdate(s: ChatState, seq: number, u: Obj): ChatState {
   switch (u.sessionUpdate) {
     case 'agent_message_chunk':
@@ -567,19 +645,37 @@ export function applyEvent(s: ChatState, ev: SessionEvent): ChatState {
       };
       break;
     }
-    case 'turn_end':
+    case 'turn_end': {
+      const stopReason = str(d.stopReason);
+      const retrySettled: RetryStatus =
+        stopReason === 'end_turn' || !stopReason
+          ? 'succeeded'
+          : stopReason === 'cancelled'
+            ? 'cancelled'
+            : 'failed';
       next = {
         ...s,
         items: [
-          // A compaction still open when its turn ends did not finish.
-          ...s.items.map((it) =>
-            it.kind === 'compaction' && it.status === 'in_progress'
-              ? { ...it, status: 'failed' as const }
-              : it,
-          ),
-          { kind: 'turn_end', seq: ev.seq, stopReason: str(d.stopReason) },
+          // Settle any open compaction or retry still in progress when the turn ends.
+          ...s.items.map((it) => {
+            if (it.kind === 'compaction' && it.status === 'in_progress') {
+              return { ...it, status: 'failed' as const };
+            }
+            if (
+              it.kind === 'retry' &&
+              (it.status === 'waiting' || it.status === 'retrying')
+            ) {
+              return { ...it, status: retrySettled, retryAt: undefined };
+            }
+            return it;
+          }),
+          { kind: 'turn_end', seq: ev.seq, stopReason },
         ],
       };
+      break;
+    }
+    case 'retry':
+      next = applyRetry(s, ev.seq, d);
       break;
     case 'error':
     case 'notice':

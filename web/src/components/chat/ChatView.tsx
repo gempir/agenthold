@@ -23,6 +23,7 @@ import {
   ListTodo,
   Loader2,
   MessageSquare,
+  RotateCw,
   ShieldCheck,
   ShieldQuestion,
   X,
@@ -46,6 +47,7 @@ import {
   ChatNotice,
   CompactionMarker,
   formatTokens,
+  RetryBanner,
   WorkingStatus,
 } from '@/components/chat/ChatStatus';
 import { UserMessage } from '@/components/chat/UserMessage';
@@ -377,7 +379,12 @@ function SubthreadCard({
         <span className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">
           {title}
         </span>
-        {status === 'running' ? (
+        {status === 'running' && live?.retry ? (
+          <span className="flex shrink-0 items-center gap-1 rounded-md border border-warning/30 bg-warning-soft px-2 py-0.5 text-2xs font-medium text-warning tabular-nums">
+            <RotateCw className="size-3 animate-spin" aria-hidden />
+            Retrying {live.retry.attempt}/{live.retry.maxAttempts}
+          </span>
+        ) : status === 'running' ? (
           <span className="flex shrink-0 items-center gap-1 rounded-md border border-info/25 bg-info-soft px-2 py-0.5 text-2xs font-medium text-info">
             <Loader2 className="size-3 animate-spin" aria-hidden />
             Working
@@ -537,6 +544,8 @@ function Item({
       return <ChatNotice>{item.message}</ChatNotice>;
     case 'compaction':
       return <CompactionMarker item={item} />;
+    case 'retry':
+      return <RetryBanner item={item} />;
   }
 }
 
@@ -1231,6 +1240,16 @@ export default function ChatView({
           void qc.invalidateQueries({
             queryKey: modelsQuery(agentId).queryKey,
           });
+          void qc.invalidateQueries({
+            queryKey: ['agents', agentId, 'sessions'],
+          });
+        }
+      },
+      onRetry: () => {
+        if (agentId) {
+          void qc.invalidateQueries({
+            queryKey: ['agents', agentId, 'sessions'],
+          });
         }
       },
       onGuestRequest: handleGuestRequest,
@@ -1329,6 +1348,35 @@ export default function ChatView({
   const last = state.items[state.items.length - 1];
   const awaitingPermission =
     last?.kind === 'permission' && !last.resolved && running;
+  let activeRetry: {
+    attempt: number;
+    maxAttempts: number;
+    status: 'waiting' | 'retrying';
+  } | null = null;
+  if (running) {
+    for (let i = state.items.length - 1; i >= 0; i--) {
+      const it = state.items[i];
+      if (it.kind === 'user' || it.kind === 'turn_end') break;
+      if (
+        it.kind === 'retry' &&
+        (it.status === 'waiting' || it.status === 'retrying')
+      ) {
+        activeRetry = {
+          attempt: it.attempt,
+          maxAttempts: it.maxAttempts,
+          status: it.status,
+        };
+        break;
+      }
+    }
+    if (!activeRetry && session?.retry) {
+      activeRetry = {
+        attempt: session.retry.attempt,
+        maxAttempts: session.retry.maxAttempts,
+        status: session.retry.status,
+      };
+    }
+  }
 
   return (
     <div ref={containerRef} className="relative flex min-h-0 flex-1 flex-col">
@@ -1402,12 +1450,17 @@ export default function ChatView({
           )}
           {running && (
             <WorkingStatus
+              tone={activeRetry ? 'warning' : 'info'}
               label={
-                agentState === 'sleeping' || agentState === 'starting'
-                  ? 'Waking the agent…'
-                  : awaitingPermission
-                    ? 'Waiting for approval'
-                    : 'Working'
+                activeRetry
+                  ? activeRetry.status === 'waiting'
+                    ? `Retrying (${activeRetry.attempt}/${activeRetry.maxAttempts})…`
+                    : `Retrying (${activeRetry.attempt}/${activeRetry.maxAttempts})`
+                  : agentState === 'sleeping' || agentState === 'starting'
+                    ? 'Waking the agent…'
+                    : awaitingPermission
+                      ? 'Waiting for approval'
+                      : 'Working'
               }
             />
           )}

@@ -829,6 +829,17 @@ function ThreadCard({
     (session.queuedCount ?? 0) > 0 ||
     Boolean(subthreads?.some((c) => c.session.running));
 
+  // Working: the blob grows to span both rows and indents the text.
+  const working = session.running || waiting;
+  const avatar = (
+    <AgentAvatar
+      name={agent.name}
+      state={agent.state}
+      active={working}
+      className={working ? 'row-span-2 size-9 self-center' : 'size-4'}
+    />
+  );
+
   const wakeAt = scheduledWake(session);
   const status = hasDraft ? (
     <span className="flex shrink-0 items-center gap-1 text-2xs font-medium text-warning">
@@ -890,11 +901,15 @@ function ThreadCard({
           search={{ s: session.id }}
           aria-current={active ? 'page' : undefined}
           className={cn(
-            'grid grid-cols-1 gap-0.5 rounded-lg px-2.5 py-1.5 transition-colors hover:bg-hover',
+            'grid gap-0.5 rounded-lg px-2.5 py-1.5 transition-colors hover:bg-hover',
+            working
+              ? 'grid-cols-[auto_minmax(0,1fr)] gap-x-2.5'
+              : 'grid-cols-1',
             active && 'bg-selected',
             menuOpen && 'bg-hover',
           )}
         >
+          {working && avatar}
           <span
             className={cn(
               'flex min-w-0 items-center gap-1.5 text-sm leading-5 font-medium text-foreground',
@@ -932,12 +947,7 @@ function ThreadCard({
             )}
           </span>
           <span className="flex h-4 min-w-0 items-center gap-1.5 text-2xs text-subtle-foreground">
-            <AgentAvatar
-              name={agent.name}
-              state={agent.state}
-              active={session.running || waiting}
-              className="size-4"
-            />
+            {!working && avatar}
             {by && (
               <span className="max-w-[45%] min-w-0 shrink-0 truncate text-muted-foreground">
                 {by}

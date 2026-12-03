@@ -8,7 +8,12 @@ export interface ShellState {
   collapsed: boolean;
   setCollapsed: (c: boolean) => void;
   openNewAgent: () => void;
+  /** What the sidebar lists: threads, or (from its bottom menu) agents or apps. */
+  sidebarView: SidebarView;
+  setSidebarView: (v: SidebarView) => void;
 }
+
+export type SidebarView = 'threads' | 'agents' | 'apps';
 
 export const ShellContext = createContext<ShellState | null>(null);
 

@@ -723,6 +723,7 @@ func (c *harnessConn) SessionUpdate(ctx context.Context, n acp.SessionNotificati
 	if at := c.promptAt.Swap(0); at != 0 {
 		c.m.lg.Info("harness: first update of the turn", "agent", c.agentID, "session", sessionID, "took", time.Since(time.Unix(0, at)))
 	}
+	c.m.noteRetryRecovered(ctx, sessionID)
 	if tc := n.Update.ToolCall; tc != nil {
 		if len(tc.Locations) > 0 {
 			c.m.noteLocations(sessionID, tc.Locations)

@@ -106,6 +106,27 @@ func (m *Manager) setTurnRetry(t *turn, st *RetryState) {
 	m.mu.Unlock()
 }
 
+// noteRetryRecovered ends the visible retry of sessionID's turn as soon as the
+// harness produces output again: the turn is running normally, so the retry
+// succeeded. The turn itself may go on for a long time.
+func (m *Manager) noteRetryRecovered(ctx context.Context, sessionID string) {
+	m.mu.Lock()
+	t := m.turns[sessionID]
+	if t == nil || t.retry == nil || t.retry.Status != "retrying" {
+		m.mu.Unlock()
+		return
+	}
+	st := *t.retry
+	t.retry = nil
+	t.recovered = st.Attempt
+	m.mu.Unlock()
+	m.emitRetry(context.WithoutCancel(ctx), sessionID, retryEvent{
+		Attempt:     st.Attempt,
+		MaxAttempts: st.MaxAttempts,
+		Status:      "succeeded",
+	})
+}
+
 func (m *Manager) emitRetry(ctx context.Context, sessionID string, ev retryEvent) {
 	if err := m.log.append(ctx, sessionID, EventRetry, "", ev); err != nil {
 		m.lg.Warn("append retry event", "session", sessionID, "attempt", ev.Attempt, "status", ev.Status, "err", err)

@@ -140,6 +140,9 @@ export const sessions: S['Session'][] = [
   session('s8', 'a1', 'Sketch the delegate flow', 900, {
     git: { project: 'agenthold', branch: 'delegates' },
   }),
+  session('s9', 'a6', 'Benchmark GPU inference on lab node', 240, {
+    git: { project: 'homelab', branch: 'bench' },
+  }),
   ...Array.from({ length: 24 }, (_, i) =>
     session(
       `z${i}`,

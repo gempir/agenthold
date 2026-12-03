@@ -65,6 +65,11 @@ export const agents: S['Agent'][] = [
   agent('a3', 'reviewer', { harness: 'codex' }),
   agent('a4', 'infra', { state: 'starting' }),
   agent('a5', 'home-bot', { state: 'error', stateError: 'boot failed' }),
+  agent('a6', 'lab-runner', {
+    state: 'unreachable',
+    nodeId: 'n3',
+    nodeName: 'lab',
+  }),
 ];
 
 const session = (
@@ -338,6 +343,18 @@ export const nodes: S['NodeInfo'][] = [
     freeDiskBytes: 800 * GIB,
     lastSeen: ago(0),
   },
+  {
+    id: 'n3',
+    name: 'lab',
+    online: false,
+    local: false,
+    arch: 'amd64',
+    agents: 1,
+    cpus: 8,
+    availableMemoryBytes: 12 * GIB,
+    freeDiskBytes: 200 * GIB,
+    lastSeen: ago(45),
+  },
 ];
 
 export const images: S['ImageList'] = {
@@ -409,9 +426,9 @@ export const overview = (): S['AdminOverview'] => ({
     ...(a.state === 'running' && { usage: usage() }),
   })),
   totals: {
-    machines: 5,
-    byState: { running: 2, sleeping: 1, starting: 1, error: 1 },
-    allocated: size(5, 13, 26),
+    machines: 6,
+    byState: { running: 2, sleeping: 1, starting: 1, error: 1, unreachable: 1 },
+    allocated: size(6, 15, 30),
     running: size(4, 11, 22),
   },
 });

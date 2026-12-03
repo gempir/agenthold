@@ -116,18 +116,20 @@ export function blobFor(name: string): AgentBlob {
 const css = ({ dl, chroma, hue }: BlobColor) =>
   `oklch(calc(var(--blob-l) + ${dl}) ${chroma} ${hue})`;
 
-export type Mood = 'awake' | 'asleep' | 'busy' | 'broken';
+export type Mood = 'awake' | 'asleep' | 'busy' | 'offline' | 'broken';
 
 export function moodFor(state: SandboxState): Mood {
   if (state === 'sleeping') return 'asleep';
-  if (state === 'error' || state === 'unreachable') return 'broken';
+  if (state === 'unreachable') return 'offline';
+  if (state === 'error') return 'broken';
   if (isTransient(state)) return 'busy';
   return 'awake';
 }
 
 /** An agent's gradient blob. Its look comes from the name. Given a state, it
- * also shows it: colors fade while asleep, swirl while waking or stopping, and
- * a red dot marks errors. Without a state it is decoration only. */
+ * also shows it: opacity softens while asleep, turns monochrome and faded when
+ * offline, swirls while waking or stopping, and a red dot marks errors.
+ * Without a state it is decoration only. */
 export function AgentAvatar({
   name,
   state,

@@ -45,13 +45,15 @@ it('maps states to moods', () => {
   expect(moodFor('sleeping')).toBe('asleep');
   expect(moodFor('starting')).toBe('busy');
   expect(moodFor('error')).toBe('broken');
-  expect(moodFor('unreachable')).toBe('broken');
+  expect(moodFor('unreachable')).toBe('offline');
 });
 
 it('labels the blob with the state, and hides it without one', () => {
   const { getByRole, container } = render(
     <>
       <AgentAvatar name="x" state="sleeping" />
+      <AgentAvatar name="x" state="unreachable" />
+      <AgentAvatar name="x" state="error" />
       <AgentAvatar name="x" />
     </>,
   );
@@ -59,9 +61,16 @@ it('labels the blob with the state, and hides it without one', () => {
     'data-mood',
     'asleep',
   );
-  const [, plain] = container.querySelectorAll('svg');
+  const offline = getByRole('img', { name: 'Node offline' });
+  expect(offline).toHaveAttribute('data-mood', 'offline');
+  expect(offline.querySelector('.fill-destructive')).toBeNull();
+  const broken = getByRole('img', { name: 'Error' });
+  expect(broken).toHaveAttribute('data-mood', 'broken');
+  expect(broken.querySelector('.fill-destructive')).not.toBeNull();
+  const svgs = container.querySelectorAll('svg');
+  const plain = svgs[svgs.length - 1];
   expect(plain).toHaveAttribute('aria-hidden', 'true');
-  // Two avatars of one agent on a page do not share gradient ids.
+  // Multiple avatars of one agent on a page do not share gradient ids.
   const ids = [...container.querySelectorAll('[id]')].map((e) => e.id);
   expect(new Set(ids).size).toBe(ids.length);
 });

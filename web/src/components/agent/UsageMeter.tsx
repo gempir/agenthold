@@ -1,7 +1,7 @@
-import { type ReactNode, useEffect, useRef, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { agentUsageQuery } from "@/api/queries";
-import { bytes } from "@/lib/overview";
+import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { agentUsageQuery } from '@/api/queries';
+import { bytes } from '@/lib/overview';
 
 const POINTS = 24;
 const W = 52;
@@ -10,10 +10,10 @@ const H = 10;
 /** Bar colour by load: calm, then warning, then danger. */
 const tone = (pct: number) =>
   pct >= 90
-    ? "var(--color-destructive)"
+    ? 'var(--color-destructive)'
     : pct >= 70
-      ? "var(--color-warning)"
-      : "var(--color-muted-foreground)";
+      ? 'var(--color-warning)'
+      : 'var(--color-muted-foreground)';
 
 /**
  * A tiny CPU history sparkline and memory bar for the thread bar: how full the
@@ -29,10 +29,10 @@ export function UsageMeter({
 }) {
   const q = useQuery({ ...agentUsageQuery(agentId), enabled: running });
   const [hist, setHist] = useState<number[]>([]);
-  const last = useRef("");
+  const last = useRef('');
   const u = running ? q.data?.usage : undefined;
   const cpu = u?.cpuPercent;
-  const at = u?.sampledAt ?? "";
+  const at = u?.sampledAt ?? '';
   useEffect(() => {
     if (cpu === undefined || at === last.current) return;
     last.current = at;
@@ -54,7 +54,7 @@ export function UsageMeter({
       : null,
   ]
     .filter(Boolean)
-    .join(" · ");
+    .join(' · ');
   return (
     <div
       data-testid="usage-meter"
@@ -119,7 +119,7 @@ export function gbOf(used: number, total: number): string {
   const f = (n: number) => {
     const g = n / GB;
     if (g >= 100) return String(Math.round(g));
-    return g.toFixed(1).replace(/\.0$/, "");
+    return g.toFixed(1).replace(/\.0$/, '');
   };
   return `${f(used)} / ${f(total)} GB`;
 }

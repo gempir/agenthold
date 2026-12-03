@@ -568,7 +568,7 @@ func (s *Service) SaveCLILoginFiles(ctx context.Context, userID, userRole, toolI
 	for p, data := range files {
 		cp, err := CleanRelPath(p)
 		if err != nil {
-			return UserToolStatus{}, fmt.Errorf("%w: %v", ErrValidation, err)
+			return UserToolStatus{}, fmt.Errorf("%w: %w", ErrValidation, err)
 		}
 		if len(data) > MaxCapturedFileBytes {
 			return UserToolStatus{}, fmt.Errorf("%w: captured file %s exceeds limit", ErrValidation, cp)

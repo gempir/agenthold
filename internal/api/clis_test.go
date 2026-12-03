@@ -136,13 +136,12 @@ func TestCLIOAuth2BrowserFlow(t *testing.T) {
 	admin := e.login("admin", "Admin", "admin@example.com")
 	alice := e.login("alice", "Alice", "alice@example.com")
 
-	var idp *httptest.Server
-	idp = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	idp := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/token":
 			_ = r.ParseForm()
 			if r.Form.Get("code") != "oauth-code-123" {
-				http.Error(w, `{"error":"invalid_grant"}`, 400)
+				http.Error(w, `{"error":"invalid_grant"}`, http.StatusBadRequest)
 				return
 			}
 			_ = json.NewEncoder(w).Encode(map[string]any{

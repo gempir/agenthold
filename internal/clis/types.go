@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"net/url"
 	"path"
 	"regexp"
@@ -331,7 +332,7 @@ func ValidateTool(slug, name, description *string, cfg *ToolConfig, allowedRoles
 	for p, body := range cfg.Files {
 		cp, err := CleanRelPath(p)
 		if err != nil {
-			return fmt.Errorf("%w: file %q: %v", ErrValidation, p, err)
+			return fmt.Errorf("%w: file %q: %w", ErrValidation, p, err)
 		}
 		if len(body) > MaxFileContentBytes {
 			return fmt.Errorf("%w: file %q exceeds %d bytes", ErrValidation, cp, MaxFileContentBytes)
@@ -372,7 +373,7 @@ func validateAuthConfig(a *AuthConfig) error {
 	a.HelpURL = strings.TrimSpace(a.HelpURL)
 	if a.HelpURL != "" {
 		if err := validateHTTPURL(a.HelpURL); err != nil {
-			return fmt.Errorf("%w: helpUrl: %v", ErrValidation, err)
+			return fmt.Errorf("%w: helpUrl: %w", ErrValidation, err)
 		}
 	}
 
@@ -411,13 +412,13 @@ func validateAuthConfig(a *AuthConfig) error {
 		}
 		if a.Verify != nil && strings.TrimSpace(a.Verify.URL) != "" {
 			if err := validateHTTPURL(a.Verify.URL); err != nil {
-				return fmt.Errorf("%w: verify.url: %v", ErrValidation, err)
+				return fmt.Errorf("%w: verify.url: %w", ErrValidation, err)
 			}
 			if a.Verify.Method == "" {
-				a.Verify.Method = "GET"
+				a.Verify.Method = http.MethodGet
 			}
 			a.Verify.Method = strings.ToUpper(strings.TrimSpace(a.Verify.Method))
-			if a.Verify.Method != "GET" && a.Verify.Method != "POST" && a.Verify.Method != "HEAD" {
+			if a.Verify.Method != http.MethodGet && a.Verify.Method != http.MethodPost && a.Verify.Method != http.MethodHead {
 				return fmt.Errorf("%w: verify.method must be GET, POST, or HEAD", ErrValidation)
 			}
 		}
@@ -453,7 +454,7 @@ func validateAuthConfig(a *AuthConfig) error {
 		} {
 			if pair[1] != "" {
 				if err := validateHTTPURL(pair[1]); err != nil {
-					return fmt.Errorf("%w: oauth.%s: %v", ErrValidation, pair[0], err)
+					return fmt.Errorf("%w: oauth.%s: %w", ErrValidation, pair[0], err)
 				}
 			}
 		}
@@ -492,7 +493,7 @@ func validateAuthConfig(a *AuthConfig) error {
 		for _, p := range cl.CredentialPaths {
 			cp, err := CleanRelPath(p)
 			if err != nil {
-				return fmt.Errorf("%w: cliLogin.credentialPaths %q: %v", ErrValidation, p, err)
+				return fmt.Errorf("%w: cliLogin.credentialPaths %q: %w", ErrValidation, p, err)
 			}
 			if !slices.Contains(cleanPaths, cp) {
 				cleanPaths = append(cleanPaths, cp)
@@ -501,7 +502,7 @@ func validateAuthConfig(a *AuthConfig) error {
 		cl.CredentialPaths = cleanPaths
 		if cl.URLPattern != "" {
 			if _, err := regexp.Compile(cl.URLPattern); err != nil {
-				return fmt.Errorf("%w: cliLogin.urlPattern: %v", ErrValidation, err)
+				return fmt.Errorf("%w: cliLogin.urlPattern: %w", ErrValidation, err)
 			}
 		}
 		cl.CallbackMode = strings.ToLower(strings.TrimSpace(cl.CallbackMode))
@@ -561,7 +562,7 @@ func validateEgressConfig(eg *EgressAuthConfig, fields []FieldSpec) error {
 	}
 	r := secrets.Rule{Hosts: eg.Hosts, Header: checkHeader, Template: "{{.Value}}"}
 	if err := r.Validate(); err != nil {
-		return fmt.Errorf("%w: egress: %v", ErrValidation, err)
+		return fmt.Errorf("%w: egress: %w", ErrValidation, err)
 	}
 	if eg.Template != "" {
 		// Validate template syntax with dummy field values.
@@ -570,7 +571,7 @@ func validateEgressConfig(eg *EgressAuthConfig, fields []FieldSpec) error {
 			sample[f.Name] = "sample"
 		}
 		if _, err := RenderHeaderTemplate(eg.Template, sample); err != nil {
-			return fmt.Errorf("%w: egress.template: %v", ErrValidation, err)
+			return fmt.Errorf("%w: egress.template: %w", ErrValidation, err)
 		}
 	}
 	if strings.ContainsAny(eg.PlaceholderPrefix, "\r\n\x00 ") {

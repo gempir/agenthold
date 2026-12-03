@@ -35,6 +35,7 @@ import { SectionHeader } from '@/components/ui/section-header';
 import { Select } from '@/components/ui/select';
 import { nodeChoice, nodeLabel } from '@/lib/nodes';
 
+/** Each row opens the agent's settings: this list lives in the settings. */
 export function AgentList({ agents }: { agents: Agent[] }) {
   if (agents.length === 0)
     return <p className="text-sm text-muted-foreground">No agents yet.</p>;
@@ -46,7 +47,7 @@ export function AgentList({ agents }: { agents: Agent[] }) {
       {agents.map((a) => (
         <li key={a.id}>
           <Link
-            to="/a/$agentId"
+            to="/a/$agentId/settings"
             params={{ agentId: a.id }}
             className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-4 py-3 text-sm transition-colors hover:bg-hover"
           >

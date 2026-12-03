@@ -602,7 +602,7 @@ func TestGitHubConnect(t *testing.T) {
 	var poll gen.GitHubDevicePoll
 	expect(t, "bob poll", bob.do("POST", "/me/git/github/device/"+flow.Id, nil, nil), 404)
 	expect(t, "poll early", alice.do("POST", "/me/git/github/device/"+flow.Id, nil, &poll), 200)
-	if poll.Status != gen.Pending {
+	if poll.Status != gen.GitHubDevicePollStatusPending {
 		t.Fatalf("poll %+v", poll)
 	}
 	approved = true
@@ -611,7 +611,7 @@ func TestGitHubConnect(t *testing.T) {
 	if code != 200 || strings.Contains(body, "gho_connected") {
 		t.Fatalf("poll: %d %s", code, body)
 	}
-	if err := json.Unmarshal([]byte(body), &poll); err != nil || poll.Status != gen.Connected || poll.Credential == nil ||
+	if err := json.Unmarshal([]byte(body), &poll); err != nil || poll.Status != gen.GitHubDevicePollStatusConnected || poll.Credential == nil ||
 		poll.Credential.Source != gen.GitCredentialSourceGithub || poll.Credential.Account == nil || *poll.Credential.Account != "alice-gh" {
 		t.Fatalf("connected %+v %v", poll, err)
 	}

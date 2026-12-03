@@ -116,6 +116,22 @@ type AuditLog struct {
 	Details string
 }
 
+type CliTool struct {
+	ID                          string
+	Slug                        string
+	Name                        string
+	Description                 string
+	ConfigJson                  string
+	OauthClientSecretCiphertext []byte
+	OrgCredentialCiphertext     []byte
+	OrgCredentialLabel          string
+	AllowedRolesJson            string
+	Enabled                     int64
+	CreatedBy                   string
+	CreatedAt                   int64
+	UpdatedAt                   int64
+}
+
 type CustomHarness struct {
 	ID               string
 	OwnerID          string
@@ -529,6 +545,20 @@ type User struct {
 	ThreadAutoSettleDays int64
 	ProjectGuide         string
 	HomeGuide            string
+}
+
+type UserCliCredential struct {
+	ID           string
+	UserID       string
+	CliToolID    string
+	Mode         string
+	Ciphertext   []byte
+	Label        string
+	ExpiresAt    int64
+	RefreshError string
+	CreatedAt    int64
+	UpdatedAt    int64
+	LastUsedAt   int64
 }
 
 type UserGitConfig struct {

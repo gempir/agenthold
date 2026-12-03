@@ -28,6 +28,7 @@ import (
 	"github.com/gempir/agenthold/internal/apps"
 	"github.com/gempir/agenthold/internal/audit"
 	"github.com/gempir/agenthold/internal/auth"
+	"github.com/gempir/agenthold/internal/clis"
 	"github.com/gempir/agenthold/internal/config"
 	"github.com/gempir/agenthold/internal/dl"
 	"github.com/gempir/agenthold/internal/egress"
@@ -188,6 +189,8 @@ func run() error {
 		gitSvc.GitHub = &git.Connector{Config: cfg.Git.GitHub, Log: logger.With("component", "git")}
 	}
 	directory.Git = gitSvc
+	cliSvc := &clis.Service{Store: st, Box: box, Audit: auditLog, Log: logger.With("component", "clis"), Invalidate: directory.Invalidate}
+	directory.CLIs = cliSvc
 
 	// The built-in node exists only when this host runs VMs (or uses the fake driver).
 	clusterCfg := node.ClusterConfig{Store: st, CA: ca, Log: logger}
@@ -234,15 +237,6 @@ func run() error {
 	}
 	go func() { _ = pusher.ServeIntercepts(ctx) }()
 	specForAgent := egress.SpecFunc(st, cfg.Egress.ExplicitPort)
-	if driverName == "firecracker" {
-		baseSpec := specForAgent
-		baseRevision := cfg.Sandbox.Firecracker.BaseImage
-		specForAgent = func(a db.Agent) sandbox.Spec {
-			s := baseSpec(a)
-			s.Image = baseRevision
-			return s
-		}
-	}
 	// Services and the commit identity reach every machine in its boot files.
 	imageMgr := images.NewManager(images.Config{
 		Store:             st,
@@ -255,6 +249,48 @@ func run() error {
 		return fmt.Errorf("reconcile image builds: %w", err)
 	}
 	defer imageMgr.Close()
+	{
+		baseSpec := specForAgent
+		baseRevision := cfg.Sandbox.Firecracker.BaseImage
+		specForAgent = func(a db.Agent) sandbox.Spec {
+			s := baseSpec(a)
+			if driverName == "firecracker" {
+				s.Image = baseRevision
+			}
+			for k, v := range cliSvc.Env(context.Background(), a) {
+				s.Env[k] = v
+			}
+			if ref := imageMgr.ManagedLayerRef(context.Background(), clis.ManagedImageID); ref != "" {
+				s.Layers = append(s.Layers, ref)
+			}
+			return s
+		}
+	}
+	cliSvc.PushAgentFiles = func(pctx context.Context, userID string) {
+		var agents []db.Agent
+		if userID != "" {
+			if rows, err := st.ListUserAgents(pctx, userID); err == nil {
+				for _, r := range rows {
+					if r.Agent.OwnerID == userID && r.Agent.Kind != "app" {
+						agents = append(agents, r.Agent)
+					}
+				}
+			}
+		} else if rows, err := st.ListAllMachines(pctx); err == nil {
+			for _, r := range rows {
+				if r.Agent.Kind != "app" {
+					agents = append(agents, r.Agent)
+				}
+			}
+		}
+		for _, ag := range agents {
+			if ok, err := cluster.Connected(pctx, ag.ID); err == nil && ok {
+				if err := cliSvc.Prepare(pctx, ag, node.Client(cluster, ag.ID)); err != nil {
+					logger.Warn("sync cli files to running agent", "agent", ag.ID, "err", err)
+				}
+			}
+		}
+	}
 	appsMgr := &apps.Manager{Store: st, Node: cluster, Audit: auditLog, Limits: cfg.Apps, Log: logger}
 	sandboxes := sandbox.NewManagerWithNode(st, cluster, specForAgent, sandbox.Options{
 		LastActivity:  activityLog.Last,
@@ -310,17 +346,20 @@ func run() error {
 	sessions.Notifier = pushSvc
 	sessions.SetResolver(harnessResolver)
 	sessions.SetLogins(loginSvc)
+	sessions.SetCLIs(cliSvc)
 	sessions.SetModelProbe(true)
 	sessions.SetAudit(auditLog)
 	projects := &project.Service{
 		Store: st, Machine: project.NodeMachine(cluster), Sessions: sessions, Log: logger,
-		Scripts: &scripts.Runner{Apps: appsMgr, Log: logger.With("component", "scripts")},
+		Scripts:  &scripts.Runner{Apps: appsMgr, Log: logger.With("component", "scripts")},
+		CLIGuide: cliSvc.GuideSection,
 	}
 	sessions.SetWorkspaces(projects)
 	go (&session.AutoSettler{Store: st, Audit: auditLog, Log: logger}).Run(ctx)
 	loginSvc.Restart = sessions.Restart
 	go loginSvc.Run(ctx)
 	go gitSvc.Run(ctx)
+	go cliSvc.Run(ctx)
 	runner := &trigger.Runner{Store: st, Sessions: sessions, Audit: auditLog}
 	go (&trigger.Scheduler{Runner: runner, Log: logger.With("component", "trigger")}).Run(ctx)
 	platformTools := tools.Provider{PlatformCommand: sandbox.SandboxdDir + "/sandboxd"}
@@ -385,7 +424,7 @@ func run() error {
 
 	apiSrv := api.New(api.Deps{
 		Push: pushSvc, Store: st, Auth: authSvc, PublicURL: cfg.PublicURL, Sandboxes: sandboxes, Node: cluster, Nodes: cluster, Limits: cfg.Sandbox,
-		Box: box, Egress: directory, Sessions: sessions, Idle: sleeper, Audit: auditLog, Triggers: runner, Logins: loginSvc, Git: gitSvc,
+		Box: box, Egress: directory, Sessions: sessions, Idle: sleeper, Audit: auditLog, Triggers: runner, Logins: loginSvc, Git: gitSvc, CLIs: cliSvc,
 		Projects: projects,
 		Preview:  previewSvc, Identity: identity, Apps: appsMgr, Images: imageMgr, Activity: activityLog, ServerLog: serverLog,
 		ACPStore: acpCatalog, Harnesses: harnessResolver,

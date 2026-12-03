@@ -113,6 +113,7 @@ type Manager struct {
 	// their cwd says.
 	workspaces Workspaces
 	logins     Logins
+	clis       CLIs
 	resolver   Resolver
 	catMu      sync.Mutex // serializes model catalog updates
 	qmu        sync.Mutex // serializes queue enqueue/pop transitions
@@ -163,6 +164,16 @@ type Logins interface {
 
 // SetLogins sets the account logins provider.
 func (m *Manager) SetLogins(l Logins) { m.logins = l }
+
+// CLIs delivers org-configured CLI files, environment variables, and AGENTS.md hints.
+type CLIs interface {
+	Prepare(ctx context.Context, agent db.Agent, ts *tunnel.Session) error
+	Env(ctx context.Context, agent db.Agent) map[string]string
+	GuideSection(ctx context.Context, agent db.Agent) string
+}
+
+// SetCLIs sets the org CLI tools provider.
+func (m *Manager) SetCLIs(c CLIs) { m.clis = c }
 
 // Restart stops the agent's harnesses so the next turn starts them with current
 // settings (an account login changed). Running turns finish first.
@@ -403,6 +414,13 @@ const homeGuide = "AGENTS.md"
 // the user or the agent wrote themselves (without agenthold's marker) stays.
 func (m *Manager) writeHomeGuide(ctx context.Context, ts *tunnel.Session, sess db.AgentSession) error {
 	want := guide.Render(guide.For(ctx, m.store, sess).Home, nil)
+	if m.clis != nil {
+		if ag, err := m.store.GetAgent(ctx, sess.AgentID); err == nil {
+			if sec := m.clis.GuideSection(ctx, ag); sec != "" {
+				want = strings.TrimRight(want, "\n") + "\n\n" + sec + "\n"
+			}
+		}
+	}
 	var have bytes.Buffer
 	if err := ts.ReadFile(ctx, homeGuide, nil, &have); err == nil {
 		if have.String() == want || !strings.Contains(have.String(), guide.Marker) {
@@ -1901,6 +1919,14 @@ func (m *Manager) connectionFor(ctx context.Context, agentID, harnessID string, 
 			env[k] = v
 		}
 		m.lg.Info("harness: account login prepared", "agent", agentID, "harness", harnessID, "took", time.Since(lbegan))
+	}
+	if m.clis != nil {
+		if err := m.clis.Prepare(ctx, agent, ts); err != nil {
+			m.lg.Warn("cli tools prepare failed", "agent", agentID, "err", err)
+		}
+		for k, v := range m.clis.Env(ctx, agent) {
+			env[k] = v
+		}
 	}
 
 	hc := newHarnessConn(m, agentID, ad, ts)

@@ -665,3 +665,230 @@ export const retryConversation: Event[] = [
     },
   },
 ];
+
+export const cliPresets: components['schemas']['CLIPreset'][] = [
+  {
+    id: 'gcx',
+    name: 'Grafana CLI (gcx) — Service Account Token',
+    description:
+      'Pre-configures gcx with your Grafana server and injects users’ service account tokens through the egress proxy.',
+    category: 'Observability',
+    slug: 'gcx',
+    toolName: 'Grafana CLI (gcx)',
+    toolDescription:
+      'Query Grafana dashboards, alerts, logs, and manage resources as code.',
+    config: {
+      install: {
+        script:
+          'arch=$(dpkg --print-architecture)\ncurl -fsSL "https://github.com/grafana/gcx/releases/download/v1.3.0/gcx_linux_${arch}.tar.gz" | tar -xz -C /usr/local/bin gcx',
+      },
+      instructions:
+        '`gcx` is installed and pre-configured for the `default` Grafana context.',
+      env: { GCX_KEYCHAIN: 'off', GRAFANA_TOKEN: '{{placeholder}}' },
+      files: {
+        '.config/gcx/config.yaml':
+          'credentials:\n  keychain: off\nstacks:\n  default:\n    grafana:\n      server: https://myorg.grafana.net\ncontexts:\n  default:\n    stack: default\ncurrent-context: default\n',
+      },
+      auth: {
+        mode: 'token',
+        allowOrgFallback: true,
+        helpText:
+          'Create a Grafana Service Account token and paste it below. The token stays in the egress proxy.',
+        helpUrl: 'https://myorg.grafana.net/org/serviceaccounts',
+        fields: [
+          {
+            name: 'token',
+            label: 'Service Account Token',
+            placeholder: 'glsa_...',
+            secret: true,
+            required: true,
+          },
+        ],
+        egress: {
+          hosts: ['myorg.grafana.net'],
+          header: 'Authorization',
+          placeholderOnly: true,
+        },
+      },
+    },
+  },
+  {
+    id: 'custom-oauth2',
+    name: 'Custom CLI — OAuth2 / OIDC Browser Sign-in',
+    description:
+      'Standard OAuth2/OIDC with centralized token refresh and proxy injection.',
+    category: 'Custom',
+    slug: 'work-cli',
+    toolName: 'Work CLI',
+    toolDescription: 'Internal company CLI authenticated via OIDC.',
+    config: {
+      auth: {
+        mode: 'oauth2',
+        oauth: {
+          flow: 'authorization_code',
+          issuer: 'https://auth.example.com',
+          clientId: 'work-cli',
+          scopes: ['openid', 'profile', 'email', 'offline_access'],
+        },
+        egress: {
+          hosts: ['api.example.com'],
+          header: 'Authorization',
+          placeholderOnly: true,
+        },
+      },
+    },
+  },
+];
+
+export const cliToolsList: components['schemas']['CLIToolsList'] = {
+  layer: {
+    hasInstall: true,
+    latestRevision: 3,
+    readyArches: ['amd64', 'arm64'],
+    building: false,
+    latestBuildStatus: 'ready',
+    builds: [
+      {
+        id: 'bld_cli_3',
+        imageId: 'sys_cli_tools',
+        revision: 3,
+        arch: 'arm64',
+        nodeId: 'local',
+        status: 'ready',
+        error: '',
+        layerSha256: 'abc123',
+        layerSize: 42_000_000,
+        zstdSize: 15_000_000,
+        createdAt: '2026-06-01T09:00:00Z',
+        finishedAt: '2026-06-01T09:00:42Z',
+      },
+    ],
+  },
+  tools: [
+    {
+      id: 'cli_gcx',
+      slug: 'gcx',
+      name: 'Grafana CLI (gcx)',
+      description:
+        'Query Grafana dashboards, alerts, logs, and manage resources as code.',
+      config: cliPresets[0].config,
+      allowedRoles: ['admin', 'user'],
+      enabled: true,
+      hasClientSecret: false,
+      hasOrgCredential: true,
+      orgCredentialLabel: 'readonly-bot@myorg.grafana.net',
+      connectedUsers: 6,
+      inSandbox: false,
+      createdAt: '2026-05-20T10:00:00Z',
+      updatedAt: '2026-06-01T09:00:00Z',
+    },
+    {
+      id: 'cli_work',
+      slug: 'work-cli',
+      name: 'Work CLI',
+      description: 'Internal deployment and service inspection CLI.',
+      config: cliPresets[1].config,
+      allowedRoles: ['admin', 'user'],
+      enabled: true,
+      hasClientSecret: true,
+      hasOrgCredential: false,
+      orgCredentialLabel: '',
+      connectedUsers: 4,
+      inSandbox: false,
+      createdAt: '2026-05-22T12:00:00Z',
+      updatedAt: '2026-05-28T15:00:00Z',
+    },
+    {
+      id: 'cli_ops',
+      slug: 'ops-login',
+      name: 'Grafana Cloud (gcx login)',
+      description: 'Interactive browser login for Grafana Cloud.',
+      config: {
+        auth: {
+          mode: 'cli_login',
+          inSandbox: true,
+          helpText:
+            'Click Sign in to run gcx login in a clean session and sync your config.',
+          cliLogin: {
+            command: 'gcx login',
+            credentialPaths: ['.config/gcx/config.yaml'],
+            callbackMode: 'auto',
+          },
+        },
+      },
+      allowedRoles: ['admin'],
+      enabled: true,
+      hasClientSecret: false,
+      hasOrgCredential: false,
+      orgCredentialLabel: '',
+      connectedUsers: 1,
+      inSandbox: true,
+      createdAt: '2026-05-25T10:00:00Z',
+      updatedAt: '2026-05-25T10:00:00Z',
+    },
+  ],
+};
+
+export const myCLIs: components['schemas']['UserCLIStatus'][] = [
+  {
+    id: 'cli_gcx',
+    slug: 'gcx',
+    name: 'Grafana CLI (gcx)',
+    description:
+      'Query Grafana dashboards, alerts, logs, and manage resources as code.',
+    authMode: 'token',
+    helpText:
+      'Create a Grafana Service Account token and paste it below. The token stays in the egress proxy.',
+    helpUrl: 'https://myorg.grafana.net/org/serviceaccounts',
+    fields: [
+      {
+        name: 'token',
+        label: 'Service Account Token',
+        placeholder: 'glsa_...',
+        secret: true,
+        required: true,
+      },
+    ],
+    connected: true,
+    source: 'org_fallback',
+    label: 'readonly-bot@myorg.grafana.net',
+    inSandbox: false,
+    hasOrgFallback: true,
+    orgFallbackLabel: 'readonly-bot@myorg.grafana.net',
+    allowOrgFallback: true,
+  },
+  {
+    id: 'cli_work',
+    slug: 'work-cli',
+    name: 'Work CLI',
+    description: 'Internal deployment and service inspection CLI.',
+    authMode: 'oauth2',
+    oauthFlow: 'authorization_code',
+    helpText: 'Sign in with your corporate OIDC account.',
+    connected: true,
+    source: 'user',
+    label: 'ada@example.com',
+    inSandbox: false,
+    expiresAt: '2026-12-03T20:00:00Z',
+    hasOrgFallback: false,
+    orgFallbackLabel: '',
+    allowOrgFallback: false,
+  },
+  {
+    id: 'cli_ops',
+    slug: 'ops-login',
+    name: 'Grafana Cloud (gcx login)',
+    description: 'Interactive browser login for Grafana Cloud.',
+    authMode: 'cli_login',
+    callbackMode: 'auto',
+    helpText:
+      'Click Sign in to run gcx login in a clean session and sync your config.',
+    connected: false,
+    source: 'none',
+    label: '',
+    inSandbox: true,
+    hasOrgFallback: false,
+    orgFallbackLabel: '',
+    allowOrgFallback: false,
+  },
+];

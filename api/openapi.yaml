@@ -53,6 +53,8 @@ tags:
     description: Linking Slack users to agenthold accounts.
   - name: git
     description: Git author identity, proxy-injected HTTPS credentials, repositories, branches and worktrees.
+  - name: clis
+    description: Organization-managed CLI tools, shared installation layer, and per-user authentication.
   - name: meta
 
 paths:
@@ -4220,6 +4222,352 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/PushResult" }
 
+  /cli-presets:
+    get:
+      operationId: listCLIPresets
+      tags: [clis]
+      description: Built-in starter CLI tool templates. Admins only.
+      responses:
+        "200":
+          description: Starter presets.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/CLIPreset" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+
+  /cli-tools:
+    get:
+      operationId: listCLITools
+      tags: [clis]
+      description: Lists all organization CLI tool definitions and the shared CLI layer build state. Admins only.
+      responses:
+        "200":
+          description: CLI tools and shared layer status.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CLIToolsList" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+    post:
+      operationId: createCLITool
+      tags: [clis]
+      description: Registers a new organization CLI tool and rebuilds the shared CLI layer when install steps are present. Admins only.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CLIToolInput" }
+      responses:
+        "201":
+          description: Created CLI tool.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CLITool" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+
+  /cli-tools/{toolId}:
+    parameters:
+      - { name: toolId, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: getCLITool
+      tags: [clis]
+      description: Returns one CLI tool definition. Admins only.
+      responses:
+        "200":
+          description: The CLI tool.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CLITool" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+    put:
+      operationId: updateCLITool
+      tags: [clis]
+      description: Updates a CLI tool definition. Admins only.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CLIToolInput" }
+      responses:
+        "200":
+          description: Updated CLI tool.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CLITool" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+    delete:
+      operationId: deleteCLITool
+      tags: [clis]
+      description: Deletes a CLI tool and all user credentials attached to it. Admins only.
+      responses:
+        "204": { description: Deleted. }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /cli-tools/{toolId}/org-credential:
+    parameters:
+      - { name: toolId, in: path, required: true, schema: { type: string } }
+    put:
+      operationId: setCLIToolOrgCredential
+      tags: [clis]
+      description: Stores a shared organization fallback token credential for toolId. Admins only.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CLITokenConnectInput" }
+      responses:
+        "200":
+          description: Updated CLI tool.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CLITool" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+    delete:
+      operationId: clearCLIToolOrgCredential
+      tags: [clis]
+      description: Removes the shared organization fallback credential from toolId. Admins only.
+      responses:
+        "204": { description: Cleared. }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /cli-tools/layer/build:
+    post:
+      operationId: buildCLILayer
+      tags: [clis]
+      description: Rebuilds the shared read-only CLI tools layer across connected node architectures. Admins only.
+      responses:
+        "202":
+          description: Build scheduled.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/ImageBuild" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+
+  /cli-tools/layer/builds/{buildId}:
+    parameters:
+      - { name: buildId, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: getCLILayerBuild
+      tags: [clis]
+      description: Returns a build record and live log of the shared CLI tools layer. Admins only.
+      responses:
+        "200":
+          description: Build details with log.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ImageBuildDetail" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /me/clis:
+    get:
+      operationId: listMyCLIs
+      tags: [clis]
+      description: Lists CLI tools enabled for the current user along with their connection status.
+      responses:
+        "200":
+          description: User's CLI tools and connection status.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/UserCLIStatus" }
+        "401": { $ref: "#/components/responses/Error" }
+
+  /me/clis/{toolId}:
+    parameters:
+      - { name: toolId, in: path, required: true, schema: { type: string } }
+    delete:
+      operationId: disconnectCLI
+      tags: [clis]
+      description: Disconnects the current user's personal credential for toolId.
+      responses:
+        "204": { description: Disconnected. }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /me/clis/{toolId}/token:
+    parameters:
+      - { name: toolId, in: path, required: true, schema: { type: string } }
+    put:
+      operationId: connectCLIToken
+      tags: [clis]
+      description: Connects a token/API-key/basic-auth credential for toolId (verifying it if configured).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CLITokenConnectInput" }
+      responses:
+        "200":
+          description: Updated connection status.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UserCLIStatus" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /me/clis/{toolId}/oauth/start:
+    parameters:
+      - { name: toolId, in: path, required: true, schema: { type: string } }
+    post:
+      operationId: startCLIOAuth
+      tags: [clis]
+      description: Starts an OAuth2 Authorization Code + PKCE or Device Authorization flow for toolId.
+      responses:
+        "200":
+          description: Flow initiation payload.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CLIOAuthStart" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /me/clis/{toolId}/oauth/poll:
+    parameters:
+      - { name: toolId, in: path, required: true, schema: { type: string } }
+    post:
+      operationId: pollCLIOAuthDevice
+      tags: [clis]
+      description: Polls a pending OAuth2 Device Authorization flow.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [flowId]
+              properties:
+                flowId: { type: string }
+      responses:
+        "200":
+          description: Poll result.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CLIOAuthDevicePoll" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /me/clis/{toolId}/cli-login/start:
+    parameters:
+      - { name: toolId, in: path, required: true, schema: { type: string } }
+    post:
+      operationId: startCLILogin
+      tags: [clis]
+      description: Starts an interactive CLI login inside a throwaway $HOME on one of the user's sandboxes.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                agentId: { type: string }
+      responses:
+        "200":
+          description: Interactive login flow state.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CLILoginFlow" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "504": { $ref: "#/components/responses/Error" }
+
+  /me/clis/{toolId}/cli-login/{flowId}:
+    parameters:
+      - { name: toolId, in: path, required: true, schema: { type: string } }
+      - { name: flowId, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: pollCLILogin
+      tags: [clis]
+      description: Polls the status and latest output of an interactive CLI login session.
+      responses:
+        "200":
+          description: Current flow state.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CLILoginFlow" }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /me/clis/{toolId}/cli-login/submit:
+    parameters:
+      - { name: toolId, in: path, required: true, schema: { type: string } }
+    post:
+      operationId: submitCLILogin
+      tags: [clis]
+      description: Delivers an authorization code (stdin) or replays a localhost callback URL inside the throwaway sandbox and captures the saved credential files.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [flowId, input]
+              properties:
+                flowId: { type: string }
+                input: { type: string }
+      responses:
+        "200":
+          description: Updated flow state.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CLILoginFlow" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /me/clis/{toolId}/cli-login/cancel:
+    parameters:
+      - { name: toolId, in: path, required: true, schema: { type: string } }
+    post:
+      operationId: cancelCLILogin
+      tags: [clis]
+      description: Cancels a running interactive CLI login flow and deletes its throwaway home.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [flowId]
+              properties:
+                flowId: { type: string }
+      responses:
+        "204": { description: Cancelled. }
+        "401": { $ref: "#/components/responses/Error" }
+
 security:
   - session: []
   - token: []
@@ -6544,3 +6892,270 @@ components:
     PushSubscriptionList:
       type: array
       items: { $ref: "#/components/schemas/PushSubscription" }
+
+    CLIInstallConfig:
+      type: object
+      properties:
+        aptPackages:
+          type: array
+          items: { type: string }
+        script: { type: string }
+
+    CLIFieldSpec:
+      type: object
+      required: [name, label]
+      properties:
+        name: { type: string }
+        label: { type: string }
+        placeholder: { type: string }
+        secret: { type: boolean }
+        required: { type: boolean }
+        default: { type: string }
+
+    CLIEgressAuthConfig:
+      type: object
+      required: [hosts]
+      properties:
+        hosts:
+          type: array
+          items: { type: string }
+        header: { type: string }
+        template: { type: string }
+        placeholderOnly: { type: boolean }
+        placeholderPrefix: { type: string }
+        pathPrefixes:
+          type: array
+          items: { type: string }
+
+    CLIVerifyConfig:
+      type: object
+      required: [url]
+      properties:
+        url: { type: string }
+        method: { type: string }
+        labelJsonPath: { type: string }
+
+    CLIOAuth2Config:
+      type: object
+      required: [clientId]
+      properties:
+        flow:
+          type: string
+          enum: [authorization_code, device]
+        issuer: { type: string }
+        authorizeUrl: { type: string }
+        tokenUrl: { type: string }
+        deviceAuthUrl: { type: string }
+        userinfoUrl: { type: string }
+        labelJsonPath: { type: string }
+        clientId: { type: string }
+        scopes:
+          type: array
+          items: { type: string }
+
+    CLILoginConfig:
+      type: object
+      required: [command, credentialPaths]
+      properties:
+        command: { type: string }
+        credentialPaths:
+          type: array
+          items: { type: string }
+        env:
+          type: object
+          additionalProperties: { type: string }
+        urlPattern: { type: string }
+        callbackMode:
+          type: string
+          enum: [auto, stdin, localhost_replay, poll]
+
+    CLIAuthConfig:
+      type: object
+      required: [mode]
+      properties:
+        mode:
+          type: string
+          enum: [none, token, oauth2, cli_login]
+        allowOrgFallback: { type: boolean }
+        helpText: { type: string }
+        helpUrl: { type: string }
+        inSandbox: { type: boolean }
+        fields:
+          type: array
+          items: { $ref: "#/components/schemas/CLIFieldSpec" }
+        egress: { $ref: "#/components/schemas/CLIEgressAuthConfig" }
+        verify: { $ref: "#/components/schemas/CLIVerifyConfig" }
+        oauth: { $ref: "#/components/schemas/CLIOAuth2Config" }
+        cliLogin: { $ref: "#/components/schemas/CLILoginConfig" }
+
+    CLIToolConfig:
+      type: object
+      required: [auth]
+      properties:
+        install: { $ref: "#/components/schemas/CLIInstallConfig" }
+        instructions: { type: string }
+        env:
+          type: object
+          additionalProperties: { type: string }
+        files:
+          type: object
+          additionalProperties: { type: string }
+        auth: { $ref: "#/components/schemas/CLIAuthConfig" }
+
+    CLIToolInput:
+      type: object
+      required: [slug, name, config]
+      properties:
+        slug: { type: string }
+        name: { type: string }
+        description: { type: string }
+        config: { $ref: "#/components/schemas/CLIToolConfig" }
+        oauthClientSecret: { type: string }
+        allowedRoles:
+          type: array
+          items: { type: string }
+        enabled: { type: boolean }
+
+    CLITool:
+      type: object
+      required: [id, slug, name, description, config, allowedRoles, enabled, hasClientSecret, hasOrgCredential, orgCredentialLabel, connectedUsers, inSandbox, createdAt, updatedAt]
+      properties:
+        id: { type: string }
+        slug: { type: string }
+        name: { type: string }
+        description: { type: string }
+        config: { $ref: "#/components/schemas/CLIToolConfig" }
+        allowedRoles:
+          type: array
+          items: { type: string }
+        enabled: { type: boolean }
+        hasClientSecret: { type: boolean }
+        hasOrgCredential: { type: boolean }
+        orgCredentialLabel: { type: string }
+        connectedUsers: { type: integer, format: int64 }
+        inSandbox: { type: boolean }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    CLILayerStatus:
+      type: object
+      required: [hasInstall, latestRevision, readyArches, building, builds]
+      properties:
+        hasInstall: { type: boolean }
+        latestRevision: { type: integer, format: int64 }
+        readyArches:
+          type: array
+          items: { type: string }
+        building: { type: boolean }
+        latestBuildStatus:
+          type: string
+          enum: [queued, building, ready, failed]
+        builds:
+          type: array
+          items: { $ref: "#/components/schemas/ImageBuild" }
+
+    CLIToolsList:
+      type: object
+      required: [tools, layer]
+      properties:
+        tools:
+          type: array
+          items: { $ref: "#/components/schemas/CLITool" }
+        layer: { $ref: "#/components/schemas/CLILayerStatus" }
+
+    CLIPreset:
+      type: object
+      required: [id, name, description, category, slug, toolName, toolDescription, config]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        description: { type: string }
+        category: { type: string }
+        slug: { type: string }
+        toolName: { type: string }
+        toolDescription: { type: string }
+        config: { $ref: "#/components/schemas/CLIToolConfig" }
+
+    CLITokenConnectInput:
+      type: object
+      required: [fields]
+      properties:
+        fields:
+          type: object
+          additionalProperties: { type: string }
+
+    UserCLIStatus:
+      type: object
+      required: [id, slug, name, description, authMode, connected, source, label, inSandbox, hasOrgFallback, orgFallbackLabel, allowOrgFallback]
+      properties:
+        id: { type: string }
+        slug: { type: string }
+        name: { type: string }
+        description: { type: string }
+        instructions: { type: string }
+        authMode:
+          type: string
+          enum: [none, token, oauth2, cli_login]
+        oauthFlow:
+          type: string
+          enum: [authorization_code, device]
+        callbackMode:
+          type: string
+          enum: [auto, stdin, localhost_replay, poll]
+        helpText: { type: string }
+        helpUrl: { type: string }
+        fields:
+          type: array
+          items: { $ref: "#/components/schemas/CLIFieldSpec" }
+        connected: { type: boolean }
+        source:
+          type: string
+          enum: [user, org_fallback, none]
+        label: { type: string }
+        inSandbox: { type: boolean }
+        expiresAt: { type: string, format: date-time }
+        lastUsedAt: { type: string, format: date-time }
+        refreshError: { type: string }
+        hasOrgFallback: { type: boolean }
+        orgFallbackLabel: { type: string }
+        allowOrgFallback: { type: boolean }
+
+    CLIOAuthStart:
+      type: object
+      required: [flow]
+      properties:
+        flow:
+          type: string
+          enum: [authorization_code, device]
+        authorizationUrl: { type: string }
+        flowId: { type: string }
+        userCode: { type: string }
+        verificationUri: { type: string }
+        verificationUriComplete: { type: string }
+        expiresIn: { type: integer }
+        interval: { type: integer }
+
+    CLIOAuthDevicePoll:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [pending, connected, expired, denied]
+        label: { type: string }
+        interval: { type: integer }
+        message: { type: string }
+
+    CLILoginFlow:
+      type: object
+      required: [flowId, status]
+      properties:
+        flowId: { type: string }
+        status:
+          type: string
+          enum: [waiting, completed, failed]
+        authorizationUrl: { type: string }
+        output: { type: string }
+        callbackMode: { type: string }
+        message: { type: string }
+        label: { type: string }

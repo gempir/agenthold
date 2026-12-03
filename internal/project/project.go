@@ -193,7 +193,9 @@ type Service struct {
 	// Scripts runs the project scripts of new worktrees and settled
 	// threads (nil: none run).
 	Scripts *scripts.Runner
-	Log     *slog.Logger
+	// CLIGuide appends the Available CLIs section to project AGENTS.md when non-empty.
+	CLIGuide func(ctx context.Context, ag db.Agent) string
+	Log      *slog.Logger
 }
 
 func (s *Service) logger() *slog.Logger {
@@ -315,6 +317,13 @@ func (s *Service) Prepare(ctx context.Context, ts *tunnel.Session, sess db.Agent
 		return "", fmt.Errorf("project directory: %w", err)
 	}
 	body := Guide(guide.For(ctx, s.Store, sess).Project, p, sources, sess)
+	if s.CLIGuide != nil {
+		if ag, err := s.Store.GetAgent(ctx, sess.AgentID); err == nil {
+			if sec := s.CLIGuide(ctx, ag); sec != "" {
+				body = strings.TrimRight(body, "\n") + "\n\n" + sec + "\n"
+			}
+		}
+	}
 	if err := ts.WriteFile(ctx, path.Join(cwd, "AGENTS.md"), 0o644, bytes.NewReader([]byte(body))); err != nil {
 		return "", fmt.Errorf("write AGENTS.md: %w", err)
 	}

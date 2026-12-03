@@ -1,0 +1,679 @@
+// Package clis manages organization-wide CLI tools, their installation layer,
+// preset config files, and per-user (or org-fallback) authentication across
+// token/API-key, OAuth2/OIDC, and interactive CLI login modes.
+package clis
+
+import (
+	"bytes"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/url"
+	"path"
+	"regexp"
+	"slices"
+	"strings"
+	"text/template"
+
+	"github.com/gempir/agenthold/internal/secrets"
+	"github.com/gempir/agenthold/internal/store/db"
+)
+
+// CLI authentication, OAuth2, callback, and credential source constants.
+const (
+	// ManagedImageID is the reserved images.id used to build and distribute the
+	// shared read-only ext4 layer containing all enabled CLI install scripts.
+	ManagedImageID = "sys_cli_tools"
+	// ManagedImageName is the display name of the managed CLI tools layer.
+	ManagedImageName = "Managed CLI Tools"
+
+	AuthModeNone     = "none"
+	AuthModeToken    = "token"
+	AuthModeOAuth2   = "oauth2"
+	AuthModeCLILogin = "cli_login"
+
+	OAuthFlowAuthCode = "authorization_code"
+	OAuthFlowDevice   = "device"
+
+	CLILoginCallbackAuto            = "auto"
+	CLILoginCallbackStdin           = "stdin"
+	CLILoginCallbackLocalhostReplay = "localhost_replay"
+	CLILoginCallbackPoll            = "poll"
+
+	CredSourceUser        = "user"
+	CredSourceOrgFallback = "org_fallback"
+	CredSourceNone        = "none"
+
+	// PlaceholderPrefix marks deterministic non-secret placeholders placed in
+	// sandbox env/files and swapped by the egress proxy on allowed hosts.
+	PlaceholderPrefix = "agenthold-cli-"
+
+	// managedManifestPath tracks home-relative files written by this package so
+	// disabled or disconnected CLIs can clean up only files we wrote.
+	managedManifestPath = ".cache/agenthold-cli-files.json"
+
+	MaxInstallScriptBytes = 64 << 10
+	MaxFileContentBytes   = 256 << 10
+	MaxFilesPerTool       = 20
+	MaxEnvPerTool         = 50
+	MaxCapturedFileBytes  = 512 << 10
+	MaxCapturedTotalBytes = 2 << 20
+)
+
+// Sentinel errors returned by Service.
+var (
+	ErrNotFound         = errors.New("CLI tool not found")
+	ErrSlugTaken        = errors.New("a CLI tool with that slug already exists")
+	ErrValidation       = errors.New("invalid CLI tool configuration")
+	ErrCredentialNotSet = errors.New("CLI credential not connected")
+	ErrNotAllowed       = errors.New("this CLI tool is not available for your role")
+	ErrFlowNotFound     = errors.New("sign-in session expired or not found; start sign-in again")
+)
+
+var (
+	slugRe   = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,39}$`)
+	envKeyRe = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,127}$`)
+	fieldRe  = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9_-]{0,63}$`)
+	aptPkgRe = regexp.MustCompile(`^[a-z0-9][a-z0-9+.:-]{0,127}$`)
+)
+
+// ToolConfig is the declarative specification stored in cli_tools.config_json.
+type ToolConfig struct {
+	Install      InstallConfig     `json:"install,omitempty"`
+	Instructions string            `json:"instructions,omitempty"`
+	Env          map[string]string `json:"env,omitempty"`
+	Files        map[string]string `json:"files,omitempty"`
+	Auth         AuthConfig        `json:"auth"`
+}
+
+// InstallConfig defines how the CLI binary is installed into the shared
+// read-only org-clis ext4 layer. Leave empty when the binary is already baked
+// into the base or custom image.
+type InstallConfig struct {
+	AptPackages []string `json:"aptPackages,omitempty"`
+	Script      string   `json:"script,omitempty"`
+}
+
+// AuthConfig describes how users authenticate to the CLI and how credentials
+// are delivered to sandboxes.
+type AuthConfig struct {
+	Mode             string            `json:"mode"`
+	AllowOrgFallback bool              `json:"allowOrgFallback,omitempty"`
+	HelpText         string            `json:"helpText,omitempty"`
+	HelpURL          string            `json:"helpUrl,omitempty"`
+	InSandbox        bool              `json:"inSandbox,omitempty"`
+	Fields           []FieldSpec       `json:"fields,omitempty"`
+	Egress           *EgressAuthConfig `json:"egress,omitempty"`
+	Verify           *VerifyConfig     `json:"verify,omitempty"`
+	OAuth            *OAuth2Config     `json:"oauth,omitempty"`
+	CLILogin         *CLILoginConfig   `json:"cliLogin,omitempty"`
+}
+
+// FieldSpec defines one input field for token/API-key/basic-auth credentials.
+type FieldSpec struct {
+	Name        string `json:"name"`
+	Label       string `json:"label"`
+	Placeholder string `json:"placeholder,omitempty"`
+	Secret      bool   `json:"secret,omitempty"`
+	Required    bool   `json:"required,omitempty"`
+	Default     string `json:"default,omitempty"`
+}
+
+// EgressAuthConfig tells the egress proxy which hosts and headers receive the
+// real credential (so it never enters the sandbox).
+type EgressAuthConfig struct {
+	Hosts             []string `json:"hosts"`
+	Header            string   `json:"header,omitempty"`
+	Template          string   `json:"template,omitempty"`
+	PlaceholderOnly   bool     `json:"placeholderOnly,omitempty"`
+	PlaceholderPrefix string   `json:"placeholderPrefix,omitempty"`
+	PathPrefixes      []string `json:"pathPrefixes,omitempty"`
+}
+
+// VerifyConfig optionally validates a token credential against an HTTP endpoint
+// and extracts a non-revealing display label (such as an email or username).
+type VerifyConfig struct {
+	URL           string `json:"url"`
+	Method        string `json:"method,omitempty"`
+	LabelJSONPath string `json:"labelJsonPath,omitempty"`
+}
+
+// OAuth2Config configures standard OAuth2 / OIDC authentication.
+// The client secret is stored separately encrypted in cli_tools.oauth_client_secret_ciphertext.
+type OAuth2Config struct {
+	Flow          string   `json:"flow,omitempty"`
+	Issuer        string   `json:"issuer,omitempty"`
+	AuthorizeURL  string   `json:"authorizeUrl,omitempty"`
+	TokenURL      string   `json:"tokenUrl,omitempty"`
+	DeviceAuthURL string   `json:"deviceAuthUrl,omitempty"`
+	UserinfoURL   string   `json:"userinfoUrl,omitempty"`
+	LabelJSONPath string   `json:"labelJsonPath,omitempty"`
+	ClientID      string   `json:"clientId"`
+	Scopes        []string `json:"scopes,omitempty"`
+}
+
+// CLILoginConfig configures interactive sign-in inside a throwaway $HOME,
+// capturing the credential files written by the CLI.
+type CLILoginConfig struct {
+	Command         string            `json:"command"`
+	CredentialPaths []string          `json:"credentialPaths"`
+	Env             map[string]string `json:"env,omitempty"`
+	URLPattern      string            `json:"urlPattern,omitempty"`
+	CallbackMode    string            `json:"callbackMode,omitempty"`
+}
+
+// TokenPayload is the encrypted JSON payload for AuthModeToken credentials.
+type TokenPayload struct {
+	Fields map[string]string `json:"fields"`
+}
+
+// OAuth2Payload is the encrypted JSON payload for AuthModeOAuth2 credentials.
+type OAuth2Payload struct {
+	AccessToken  string `json:"accessToken"`
+	RefreshToken string `json:"refreshToken,omitempty"`
+	TokenType    string `json:"tokenType,omitempty"`
+	Scope        string `json:"scope,omitempty"`
+	ExpiresAt    int64  `json:"expiresAt,omitempty"`
+}
+
+// CLILoginPayload is the encrypted JSON payload for AuthModeCLILogin credentials.
+type CLILoginPayload struct {
+	Files map[string][]byte `json:"files"`
+}
+
+// ToolSummary pairs a DB cli_tools row with parsed config and metadata.
+type ToolSummary struct {
+	Row              db.CliTool
+	Config           ToolConfig
+	AllowedRoles     []string
+	HasClientSecret  bool
+	HasOrgCredential bool
+	ConnectedUsers   int64
+}
+
+// UserToolStatus describes a CLI tool from a specific user's point of view.
+type UserToolStatus struct {
+	Tool             ToolSummary
+	Connected        bool
+	Source           string // user | org_fallback | none
+	Label            string
+	InSandbox        bool
+	ExpiresAt        int64
+	LastUsedAt       int64
+	RefreshError     string
+	HasOrgFallback   bool
+	OrgFallbackLabel string
+}
+
+// Placeholder returns the deterministic non-secret placeholder string for slug.
+func Placeholder(slug string, eg *EgressAuthConfig) string {
+	prefix := ""
+	if eg != nil {
+		prefix = eg.PlaceholderPrefix
+	}
+	return prefix + PlaceholderPrefix + slug + "-token"
+}
+
+// IsInSandbox reports whether credentials for cfg must live inside the sandbox.
+func IsInSandbox(cfg ToolConfig) bool {
+	switch cfg.Auth.Mode {
+	case AuthModeCLILogin:
+		return true
+	case AuthModeToken:
+		return cfg.Auth.InSandbox || cfg.Auth.Egress == nil || len(cfg.Auth.Egress.Hosts) == 0
+	default:
+		return false
+	}
+}
+
+// ParseToolConfig unmarshals config_json and allowed_roles_json from a DB row.
+func ParseToolConfig(row db.CliTool) (ToolConfig, []string, error) {
+	var cfg ToolConfig
+	if strings.TrimSpace(row.ConfigJson) != "" {
+		if err := json.Unmarshal([]byte(row.ConfigJson), &cfg); err != nil {
+			return ToolConfig{}, nil, fmt.Errorf("parse cli tool %s config: %w", row.Slug, err)
+		}
+	}
+	if cfg.Auth.Mode == "" {
+		cfg.Auth.Mode = AuthModeNone
+	}
+	var roles []string
+	if strings.TrimSpace(row.AllowedRolesJson) != "" {
+		_ = json.Unmarshal([]byte(row.AllowedRolesJson), &roles)
+	}
+	if len(roles) == 0 {
+		roles = []string{"admin", "user"}
+	}
+	return cfg, roles, nil
+}
+
+// RoleAllowed reports whether role may access a tool with allowedRoles.
+func RoleAllowed(role string, allowedRoles []string) bool {
+	r := strings.ToLower(strings.TrimSpace(role))
+	if r == "admin" {
+		return true
+	}
+	if len(allowedRoles) == 0 {
+		return true
+	}
+	return slices.Contains(allowedRoles, r)
+}
+
+// ValidateTool validates and normalizes a CLI tool's fields and configuration.
+func ValidateTool(slug, name, description *string, cfg *ToolConfig, allowedRoles *[]string) error {
+	*slug = strings.ToLower(strings.TrimSpace(*slug))
+	if !slugRe.MatchString(*slug) {
+		return fmt.Errorf("%w: slug must be lowercase letters, digits and hyphens (1-40 chars)", ErrValidation)
+	}
+	*name = strings.TrimSpace(*name)
+	if *name == "" || len(*name) > 80 {
+		return fmt.Errorf("%w: name must be 1 to 80 characters", ErrValidation)
+	}
+	*description = strings.TrimSpace(*description)
+	if len(*description) > 500 {
+		return fmt.Errorf("%w: description must be at most 500 characters", ErrValidation)
+	}
+	cfg.Instructions = strings.TrimSpace(cfg.Instructions)
+	if len(cfg.Instructions) > 2000 {
+		return fmt.Errorf("%w: instructions must be at most 2000 characters", ErrValidation)
+	}
+
+	// Install config
+	if len(cfg.Install.Script) > MaxInstallScriptBytes {
+		return fmt.Errorf("%w: install script exceeds %d bytes", ErrValidation, MaxInstallScriptBytes)
+	}
+	if strings.ContainsRune(cfg.Install.Script, '\x00') {
+		return fmt.Errorf("%w: install script contains NUL byte", ErrValidation)
+	}
+	if len(cfg.Install.AptPackages) > 50 {
+		return fmt.Errorf("%w: at most 50 apt packages per CLI", ErrValidation)
+	}
+	seenPkg := map[string]bool{}
+	var cleanPkgs []string
+	for _, p := range cfg.Install.AptPackages {
+		p = strings.TrimSpace(p)
+		if p == "" {
+			continue
+		}
+		if !aptPkgRe.MatchString(p) {
+			return fmt.Errorf("%w: invalid apt package %q", ErrValidation, p)
+		}
+		if !seenPkg[p] {
+			seenPkg[p] = true
+			cleanPkgs = append(cleanPkgs, p)
+		}
+	}
+	cfg.Install.AptPackages = cleanPkgs
+
+	// Env
+	if len(cfg.Env) > MaxEnvPerTool {
+		return fmt.Errorf("%w: at most %d environment variables", ErrValidation, MaxEnvPerTool)
+	}
+	cleanEnv := make(map[string]string, len(cfg.Env))
+	for k, v := range cfg.Env {
+		k = strings.TrimSpace(k)
+		if !envKeyRe.MatchString(k) {
+			return fmt.Errorf("%w: invalid environment variable %q", ErrValidation, k)
+		}
+		if strings.ContainsAny(v, "\x00\r\n") {
+			return fmt.Errorf("%w: environment variable %q must be single-line", ErrValidation, k)
+		}
+		cleanEnv[k] = v
+	}
+	cfg.Env = cleanEnv
+
+	// Files
+	if len(cfg.Files) > MaxFilesPerTool {
+		return fmt.Errorf("%w: at most %d preset files", ErrValidation, MaxFilesPerTool)
+	}
+	cleanFiles := make(map[string]string, len(cfg.Files))
+	for p, body := range cfg.Files {
+		cp, err := CleanRelPath(p)
+		if err != nil {
+			return fmt.Errorf("%w: file %q: %w", ErrValidation, p, err)
+		}
+		if len(body) > MaxFileContentBytes {
+			return fmt.Errorf("%w: file %q exceeds %d bytes", ErrValidation, cp, MaxFileContentBytes)
+		}
+		cleanFiles[cp] = body
+	}
+	cfg.Files = cleanFiles
+
+	// Allowed roles
+	var cleanRoles []string
+	for _, r := range *allowedRoles {
+		r = strings.ToLower(strings.TrimSpace(r))
+		if r != "admin" && r != "user" {
+			return fmt.Errorf("%w: unknown role %q (use admin or user)", ErrValidation, r)
+		}
+		if !slices.Contains(cleanRoles, r) {
+			cleanRoles = append(cleanRoles, r)
+		}
+	}
+	if len(cleanRoles) == 0 {
+		cleanRoles = []string{"admin", "user"}
+	}
+	*allowedRoles = cleanRoles
+
+	// Auth config
+	if err := validateAuthConfig(&cfg.Auth); err != nil {
+		return err
+	}
+	return nil
+}
+
+func validateAuthConfig(a *AuthConfig) error {
+	a.Mode = strings.ToLower(strings.TrimSpace(a.Mode))
+	if a.Mode == "" {
+		a.Mode = AuthModeNone
+	}
+	a.HelpText = strings.TrimSpace(a.HelpText)
+	a.HelpURL = strings.TrimSpace(a.HelpURL)
+	if a.HelpURL != "" {
+		if err := validateHTTPURL(a.HelpURL); err != nil {
+			return fmt.Errorf("%w: helpUrl: %w", ErrValidation, err)
+		}
+	}
+
+	switch a.Mode {
+	case AuthModeNone:
+		a.AllowOrgFallback = false
+		return nil
+
+	case AuthModeToken:
+		if len(a.Fields) == 0 {
+			a.Fields = []FieldSpec{{Name: "token", Label: "API Token", Secret: true, Required: true}}
+		}
+		seen := map[string]bool{}
+		for i := range a.Fields {
+			f := &a.Fields[i]
+			f.Name = strings.TrimSpace(f.Name)
+			f.Label = strings.TrimSpace(f.Label)
+			if !fieldRe.MatchString(f.Name) {
+				return fmt.Errorf("%w: invalid field name %q", ErrValidation, f.Name)
+			}
+			if seen[f.Name] {
+				return fmt.Errorf("%w: duplicate field name %q", ErrValidation, f.Name)
+			}
+			seen[f.Name] = true
+			if f.Label == "" {
+				f.Label = f.Name
+			}
+		}
+		if !a.InSandbox {
+			if a.Egress == nil || len(a.Egress.Hosts) == 0 {
+				return fmt.Errorf("%w: token mode requires egress hosts (or enable inSandbox)", ErrValidation)
+			}
+			if err := validateEgressConfig(a.Egress, a.Fields); err != nil {
+				return err
+			}
+		}
+		if a.Verify != nil && strings.TrimSpace(a.Verify.URL) != "" {
+			if err := validateHTTPURL(a.Verify.URL); err != nil {
+				return fmt.Errorf("%w: verify.url: %w", ErrValidation, err)
+			}
+			if a.Verify.Method == "" {
+				a.Verify.Method = http.MethodGet
+			}
+			a.Verify.Method = strings.ToUpper(strings.TrimSpace(a.Verify.Method))
+			if a.Verify.Method != http.MethodGet && a.Verify.Method != http.MethodPost && a.Verify.Method != http.MethodHead {
+				return fmt.Errorf("%w: verify.method must be GET, POST, or HEAD", ErrValidation)
+			}
+		}
+		return nil
+
+	case AuthModeOAuth2:
+		if a.OAuth == nil {
+			return fmt.Errorf("%w: oauth2 mode requires oauth configuration", ErrValidation)
+		}
+		o := a.OAuth
+		o.Flow = strings.ToLower(strings.TrimSpace(o.Flow))
+		if o.Flow == "" {
+			o.Flow = OAuthFlowAuthCode
+		}
+		if o.Flow != OAuthFlowAuthCode && o.Flow != OAuthFlowDevice {
+			return fmt.Errorf("%w: oauth.flow must be authorization_code or device", ErrValidation)
+		}
+		o.ClientID = strings.TrimSpace(o.ClientID)
+		if o.ClientID == "" {
+			return fmt.Errorf("%w: oauth.clientId is required", ErrValidation)
+		}
+		o.Issuer = strings.TrimSpace(o.Issuer)
+		o.AuthorizeURL = strings.TrimSpace(o.AuthorizeURL)
+		o.TokenURL = strings.TrimSpace(o.TokenURL)
+		o.DeviceAuthURL = strings.TrimSpace(o.DeviceAuthURL)
+		o.UserinfoURL = strings.TrimSpace(o.UserinfoURL)
+		for _, pair := range [][2]string{
+			{"issuer", o.Issuer},
+			{"authorizeUrl", o.AuthorizeURL},
+			{"tokenUrl", o.TokenURL},
+			{"deviceAuthUrl", o.DeviceAuthURL},
+			{"userinfoUrl", o.UserinfoURL},
+		} {
+			if pair[1] != "" {
+				if err := validateHTTPURL(pair[1]); err != nil {
+					return fmt.Errorf("%w: oauth.%s: %w", ErrValidation, pair[0], err)
+				}
+			}
+		}
+		if o.Issuer == "" {
+			if o.TokenURL == "" {
+				return fmt.Errorf("%w: oauth.tokenUrl or oauth.issuer is required", ErrValidation)
+			}
+			if o.Flow == OAuthFlowAuthCode && o.AuthorizeURL == "" {
+				return fmt.Errorf("%w: oauth.authorizeUrl or oauth.issuer is required", ErrValidation)
+			}
+			if o.Flow == OAuthFlowDevice && o.DeviceAuthURL == "" {
+				return fmt.Errorf("%w: oauth.deviceAuthUrl or oauth.issuer is required", ErrValidation)
+			}
+		}
+		if a.Egress == nil || len(a.Egress.Hosts) == 0 {
+			return fmt.Errorf("%w: oauth2 mode requires egress hosts", ErrValidation)
+		}
+		return validateEgressConfig(a.Egress, nil)
+
+	case AuthModeCLILogin:
+		if a.CLILogin == nil {
+			return fmt.Errorf("%w: cli_login mode requires cliLogin configuration", ErrValidation)
+		}
+		cl := a.CLILogin
+		cl.Command = strings.TrimSpace(cl.Command)
+		if cl.Command == "" {
+			return fmt.Errorf("%w: cliLogin.command is required", ErrValidation)
+		}
+		if strings.ContainsRune(cl.Command, '\x00') {
+			return fmt.Errorf("%w: cliLogin.command contains NUL byte", ErrValidation)
+		}
+		if len(cl.CredentialPaths) == 0 {
+			return fmt.Errorf("%w: cliLogin.credentialPaths requires at least one path", ErrValidation)
+		}
+		cleanPaths := make([]string, 0, len(cl.CredentialPaths))
+		for _, p := range cl.CredentialPaths {
+			cp, err := CleanRelPath(p)
+			if err != nil {
+				return fmt.Errorf("%w: cliLogin.credentialPaths %q: %w", ErrValidation, p, err)
+			}
+			if !slices.Contains(cleanPaths, cp) {
+				cleanPaths = append(cleanPaths, cp)
+			}
+		}
+		cl.CredentialPaths = cleanPaths
+		if cl.URLPattern != "" {
+			if _, err := regexp.Compile(cl.URLPattern); err != nil {
+				return fmt.Errorf("%w: cliLogin.urlPattern: %w", ErrValidation, err)
+			}
+		}
+		cl.CallbackMode = strings.ToLower(strings.TrimSpace(cl.CallbackMode))
+		if cl.CallbackMode == "" {
+			cl.CallbackMode = CLILoginCallbackAuto
+		}
+		switch cl.CallbackMode {
+		case CLILoginCallbackAuto, CLILoginCallbackStdin, CLILoginCallbackLocalhostReplay, CLILoginCallbackPoll:
+		default:
+			return fmt.Errorf("%w: invalid cliLogin.callbackMode %q", ErrValidation, cl.CallbackMode)
+		}
+		cleanEnv := map[string]string{}
+		for k, v := range cl.Env {
+			k = strings.TrimSpace(k)
+			if !envKeyRe.MatchString(k) {
+				return fmt.Errorf("%w: invalid cliLogin.env key %q", ErrValidation, k)
+			}
+			if strings.ContainsAny(v, "\x00\r\n") {
+				return fmt.Errorf("%w: cliLogin.env %q must be single-line", ErrValidation, k)
+			}
+			cleanEnv[k] = v
+		}
+		cl.Env = cleanEnv
+		a.InSandbox = true
+		return nil
+
+	default:
+		return fmt.Errorf("%w: unknown auth mode %q", ErrValidation, a.Mode)
+	}
+}
+
+func validateEgressConfig(eg *EgressAuthConfig, fields []FieldSpec) error {
+	var cleanHosts []string
+	for _, h := range eg.Hosts {
+		h = strings.ToLower(strings.TrimSpace(h))
+		if h == "" {
+			continue
+		}
+		if !slices.Contains(cleanHosts, h) {
+			cleanHosts = append(cleanHosts, h)
+		}
+	}
+	if len(cleanHosts) == 0 {
+		return fmt.Errorf("%w: at least one egress host is required", ErrValidation)
+	}
+	eg.Hosts = cleanHosts
+	eg.Header = strings.TrimSpace(eg.Header)
+	if eg.Header != "" {
+		if strings.ContainsAny(eg.Header, " :\r\n") {
+			return fmt.Errorf("%w: egress header %q is invalid", ErrValidation, eg.Header)
+		}
+	}
+	// Validate hosts through secrets.Rule.Validate using a placeholder header when header is blank.
+	checkHeader := eg.Header
+	if checkHeader == "" {
+		checkHeader = "Authorization"
+	}
+	r := secrets.Rule{Hosts: eg.Hosts, Header: checkHeader, Template: "{{.Value}}"}
+	if err := r.Validate(); err != nil {
+		return fmt.Errorf("%w: egress: %w", ErrValidation, err)
+	}
+	if eg.Template != "" {
+		// Validate template syntax with dummy field values.
+		sample := map[string]string{"Value": "sample", "value": "sample", "token": "sample"}
+		for _, f := range fields {
+			sample[f.Name] = "sample"
+		}
+		if _, err := RenderHeaderTemplate(eg.Template, sample); err != nil {
+			return fmt.Errorf("%w: egress.template: %w", ErrValidation, err)
+		}
+	}
+	if strings.ContainsAny(eg.PlaceholderPrefix, "\r\n\x00 ") {
+		return fmt.Errorf("%w: egress.placeholderPrefix must not contain spaces or line breaks", ErrValidation)
+	}
+	return nil
+}
+
+// CleanRelPath validates and cleans a home-relative file path.
+func CleanRelPath(p string) (string, error) {
+	p = strings.TrimSpace(p)
+	if p == "" {
+		return "", errors.New("path is empty")
+	}
+	if strings.ContainsAny(p, "\x00\r\n") {
+		return "", errors.New("path contains invalid characters")
+	}
+	if strings.HasPrefix(p, "/") || strings.HasPrefix(p, "~") {
+		return "", errors.New("path must be relative to home (for example .config/gcx/config.yaml)")
+	}
+	cleaned := path.Clean(p)
+	if cleaned == "." || cleaned == ".." || strings.HasPrefix(cleaned, "../") {
+		return "", errors.New("path must stay inside home")
+	}
+	return cleaned, nil
+}
+
+func validateHTTPURL(raw string) error {
+	u, err := url.Parse(raw)
+	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
+		return errors.New("must be a valid http(s) URL")
+	}
+	return nil
+}
+
+var headerTemplateFuncs = template.FuncMap{
+	"base64": func(s string) string { return base64.StdEncoding.EncodeToString([]byte(s)) },
+}
+
+// RenderHeaderTemplate renders an egress header template using field values.
+func RenderHeaderTemplate(tmpl string, data map[string]string) (string, error) {
+	if strings.TrimSpace(tmpl) == "" {
+		if v, ok := data["Value"]; ok {
+			return v, nil
+		}
+		return "", nil
+	}
+	t, err := template.New("hdr").Funcs(headerTemplateFuncs).Option("missingkey=error").Parse(tmpl)
+	if err != nil {
+		return "", err
+	}
+	var buf bytes.Buffer
+	if err := t.Execute(&buf, data); err != nil {
+		return "", err
+	}
+	out := buf.String()
+	if strings.ContainsAny(out, "\r\n") {
+		return "", errors.New("rendered header contains line break")
+	}
+	return out, nil
+}
+
+// RenderSimpleTemplate substitutes {{placeholder}}, {{user.email}}, {{user.name}},
+// and {{field.<name>}} in preset env vars and config files.
+func RenderSimpleTemplate(src string, vars map[string]string) string {
+	if !strings.Contains(src, "{{") {
+		return src
+	}
+	pairs := make([]string, 0, len(vars)*2)
+	for k, v := range vars {
+		pairs = append(pairs, "{{"+k+"}}", v)
+	}
+	return strings.NewReplacer(pairs...).Replace(src)
+}
+
+// JSONPathString extracts a dotted path (like "email" or "user.login") from a
+// JSON object, returning "" if absent or non-scalar.
+func JSONPathString(data []byte, dotted string) string {
+	dotted = strings.TrimSpace(dotted)
+	if dotted == "" || len(data) == 0 {
+		return ""
+	}
+	var cur any
+	if err := json.Unmarshal(data, &cur); err != nil {
+		return ""
+	}
+	for _, seg := range strings.Split(dotted, ".") {
+		m, ok := cur.(map[string]any)
+		if !ok {
+			return ""
+		}
+		cur, ok = m[seg]
+		if !ok {
+			return ""
+		}
+	}
+	switch v := cur.(type) {
+	case string:
+		return strings.TrimSpace(v)
+	case float64:
+		return fmt.Sprintf("%v", v)
+	default:
+		return ""
+	}
+}

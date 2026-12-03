@@ -96,6 +96,15 @@ const (
 	GuestRequestApprove = "session.guest_request.approve"
 	GuestRequestDismiss = "session.guest_request.dismiss"
 	SessionHandoff      = "session.handoff"
+
+	CLIToolCreate       = "cli_tool.create"
+	CLIToolUpdate       = "cli_tool.update"
+	CLIToolDelete       = "cli_tool.delete"
+	CLIToolOrgCredPut   = "cli_tool.org_credential.put"
+	CLIToolOrgCredDel   = "cli_tool.org_credential.delete"
+	CLICredConnect      = "cli_credential.connect"
+	CLICredDisconnect   = "cli_credential.disconnect"
+	CLICredRefreshError = "cli_credential.refresh_failed"
 )
 
 // Entry is one audit record. AgentID is empty for account-level actions.

@@ -159,7 +159,7 @@ func (a *API) CreateImage(ctx context.Context, req gen.CreateImageRequestObject)
 
 // GetImage implements gen.StrictServerInterface.
 func (a *API) GetImage(ctx context.Context, req gen.GetImageRequestObject) (gen.GetImageResponseObject, error) {
-	if a.Images == nil {
+	if a.Images == nil || images.IsManagedImage(req.ImageId) {
 		return nil, errNotFound
 	}
 	u := me(ctx)
@@ -208,7 +208,7 @@ func (a *API) UpdateImage(ctx context.Context, req gen.UpdateImageRequestObject)
 	if err := a.requireAdmin(ctx); err != nil {
 		return nil, err
 	}
-	if a.Images == nil {
+	if a.Images == nil || images.IsManagedImage(req.ImageId) {
 		return nil, errNotFound
 	}
 	img, err := a.Images.Update(ctx, me(ctx).ID, req.ImageId, imageInputToRecipe(*req.Body))
@@ -223,7 +223,7 @@ func (a *API) DeleteImage(ctx context.Context, req gen.DeleteImageRequestObject)
 	if err := a.requireAdmin(ctx); err != nil {
 		return nil, err
 	}
-	if a.Images == nil {
+	if a.Images == nil || images.IsManagedImage(req.ImageId) {
 		return nil, errNotFound
 	}
 	if err := a.Images.Delete(ctx, req.ImageId); err != nil {

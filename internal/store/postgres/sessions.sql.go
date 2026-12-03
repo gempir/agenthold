@@ -708,6 +708,70 @@ func (q *Queries) ListSessionQueuedMessages(ctx context.Context, sessionID strin
 	return items, nil
 }
 
+const listSettledWorkspaceSessions = `-- name: ListSettledWorkspaceSessions :many
+SELECT id, agent_id, acp_session_id, title, status, created_by, created_at, updated_at, origin_agent_id, origin_session_id, model, model_options, cwd, git_project, git_branch, git_repo_path, settled_at, settled_by, unsettled_at, acp_harness, handoff_seq, project_id, project_branch, harness, pinned_at, snoozed_until, permission_mode, parent_kind, last_turn_failed, wake_at, wake_prompt, wake_by FROM agent_sessions
+WHERE project_branch <> '' AND settled_at IS NOT NULL AND settled_at <= CAST($1 AS BIGINT)
+ORDER BY agent_id, settled_at
+`
+
+// Settled project threads with a workspace of their own that were settled
+// before the cutoff: the candidates of the workspace tidier.
+func (q *Queries) ListSettledWorkspaceSessions(ctx context.Context, cutoff int64) ([]AgentSession, error) {
+	rows, err := q.db.QueryContext(ctx, listSettledWorkspaceSessions, cutoff)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AgentSession{}
+	for rows.Next() {
+		var i AgentSession
+		if err := rows.Scan(
+			&i.ID,
+			&i.AgentID,
+			&i.AcpSessionID,
+			&i.Title,
+			&i.Status,
+			&i.CreatedBy,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.OriginAgentID,
+			&i.OriginSessionID,
+			&i.Model,
+			&i.ModelOptions,
+			&i.Cwd,
+			&i.GitProject,
+			&i.GitBranch,
+			&i.GitRepoPath,
+			&i.SettledAt,
+			&i.SettledBy,
+			&i.UnsettledAt,
+			&i.AcpHarness,
+			&i.HandoffSeq,
+			&i.ProjectID,
+			&i.ProjectBranch,
+			&i.Harness,
+			&i.PinnedAt,
+			&i.SnoozedUntil,
+			&i.PermissionMode,
+			&i.ParentKind,
+			&i.LastTurnFailed,
+			&i.WakeAt,
+			&i.WakePrompt,
+			&i.WakeBy,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listUnfinishedSessions = `-- name: ListUnfinishedSessions :many
 SELECT p.session_id FROM agent_session_events p
 WHERE p.type = 'prompt'

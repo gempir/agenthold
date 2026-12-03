@@ -318,6 +318,7 @@ func run() error {
 	}
 	sessions.SetWorkspaces(projects)
 	go (&session.AutoSettler{Store: st, Audit: auditLog, Log: logger}).Run(ctx)
+	go (&project.WorkspaceTidier{Store: st, Projects: projects, Running: sessions.Running, Log: logger.With("component", "tidy")}).Run(ctx)
 	loginSvc.Restart = sessions.Restart
 	go loginSvc.Run(ctx)
 	go gitSvc.Run(ctx)

@@ -214,6 +214,7 @@ type turn struct {
 	killTimer   *time.Timer                            // armed by Cancel
 	perms       map[string]chan acp.PermissionOptionId // pending permission requests
 	retry       *RetryState                            // active automatic retry, if any
+	recovered   int                                    // retry attempt already reported as succeeded
 }
 
 // NewManager returns a session manager. When wake is non-nil, turns that were
@@ -819,7 +820,10 @@ func (m *Manager) executeTurn(lctx context.Context, t *turn, spec turnSpec) {
 	for {
 		end, err = m.run(t, spec.sess, spec.text, spec.images, spec.promptSeq, spec.status)
 		if err == nil {
-			if attempt > 0 {
+			m.mu.Lock()
+			recovered := t.recovered == attempt
+			m.mu.Unlock()
+			if attempt > 0 && !recovered {
 				m.emitRetry(lctx, sessionID, retryEvent{
 					Attempt:     attempt,
 					MaxAttempts: maxRetries,

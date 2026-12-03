@@ -574,3 +574,68 @@ it('lists threads with a scheduled wake-up in an open Scheduled section above Se
   expect(scheduledHeader).toHaveAttribute('aria-expanded', 'false');
   expect(localStorage.getItem('agenthold.sidebar.scheduledOpen')).toBe('0');
 });
+
+it('reflects offline and sleeping agent states on sidebar thread avatars', async () => {
+  localStorage.setItem(`agenthold.${SETTLED_OPEN_PREF}`, '1');
+  const sleeping = agent({ id: 'a1', name: 'web-dev', state: 'sleeping' });
+  const offline = agent({
+    id: 'a2',
+    name: 'lab-runner',
+    state: 'unreachable',
+  });
+  mockApi({
+    'GET /me': me,
+    'GET /harnesses': [],
+    'GET /apps': [],
+    'GET /agents': [sleeping, offline],
+    'GET /agents/a1': sleeping,
+    'GET /agents/a2': offline,
+    'GET /agents/a1/sessions': [
+      session({ id: 's1', agentId: 'a1', title: 'Asleep active thread' }),
+      settled(0),
+    ],
+    'GET /agents/a2/sessions': [
+      session({ id: 's2', agentId: 'a2', title: 'Offline active thread' }),
+      session({
+        id: 'old1',
+        agentId: 'a2',
+        title: 'Offline settled thread',
+        updatedAt: '2029-12-29T00:00:00Z',
+        settledAt: '2030-01-01T00:00:00Z',
+        settledBy: 'user',
+      }),
+    ],
+  });
+  renderApp('/settings/threads');
+  const threads = await screen.findByRole('list', { name: 'Threads' });
+  const asleepCard = (
+    await within(threads).findByText('Asleep active thread')
+  ).closest('li')!;
+  expect(asleepCard.querySelector('svg.agent-avatar')).toHaveAttribute(
+    'data-mood',
+    'asleep',
+  );
+  const offlineCard = within(threads)
+    .getByText('Offline active thread')
+    .closest('li')!;
+  expect(offlineCard.querySelector('svg.agent-avatar')).toHaveAttribute(
+    'data-mood',
+    'offline',
+  );
+
+  const settledList = screen.getByRole('list', { name: 'Settled threads' });
+  const asleepSettled = within(settledList)
+    .getByText('Old thread 0')
+    .closest('li')!;
+  expect(asleepSettled.querySelector('svg.agent-avatar')).toHaveAttribute(
+    'data-mood',
+    'asleep',
+  );
+  const offlineSettled = within(settledList)
+    .getByText('Offline settled thread')
+    .closest('li')!;
+  expect(offlineSettled.querySelector('svg.agent-avatar')).toHaveAttribute(
+    'data-mood',
+    'offline',
+  );
+});

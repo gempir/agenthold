@@ -940,7 +940,11 @@ function ThreadCard({
             </span>
           </span>
           <span className="flex h-4 min-w-0 items-center gap-1.5 text-2xs text-subtle-foreground">
-            <AgentAvatar name={agent.name} className="size-4" />
+            <AgentAvatar
+              name={agent.name}
+              state={agent.state}
+              className="size-4"
+            />
             {by && (
               <span className="max-w-[45%] min-w-0 shrink-0 truncate text-muted-foreground">
                 {by}
@@ -1210,7 +1214,7 @@ function SettledRow({
           active && 'bg-selected',
         )}
       >
-        <AgentAvatar name={agent.name} className="size-4" />
+        <AgentAvatar name={agent.name} state={agent.state} className="size-4" />
         <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground group-hover:text-foreground">
           {title}
         </span>

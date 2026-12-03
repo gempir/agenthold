@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { agentUsageQuery } from '@/api/queries';
 import { bytes } from '@/lib/overview';
@@ -39,31 +39,32 @@ export function UsageMeter({
     setHist((h) => [...h, cpu].slice(-POINTS));
   }, [cpu, at]);
   if (!u) return null;
-  const mem =
-    u.memTotalBytes && u.memUsedBytes !== undefined
-      ? (u.memUsedBytes / u.memTotalBytes) * 100
-      : undefined;
+  const pct = (used?: number, total?: number) =>
+    total && used !== undefined ? (used / total) * 100 : undefined;
+  const mem = pct(u.memUsedBytes, u.memTotalBytes);
+  const disk = pct(u.homeUsedBytes, u.homeTotalBytes);
   const bw = W / POINTS;
   const title = [
     cpu !== undefined ? `CPU ${Math.round(cpu)}%` : null,
-    mem !== undefined && u.memUsedBytes !== undefined && u.memTotalBytes
-      ? `Memory ${bytes(u.memUsedBytes)} of ${bytes(u.memTotalBytes)} (${Math.round(mem)}%)`
+    mem !== undefined
+      ? `Memory ${bytes(u.memUsedBytes!)} of ${bytes(u.memTotalBytes!)} (${Math.round(mem)}%)`
+      : null,
+    disk !== undefined
+      ? `Disk ${bytes(u.homeUsedBytes!)} of ${bytes(u.homeTotalBytes!)} (${Math.round(disk)}%)`
       : null,
   ]
     .filter(Boolean)
     .join(' · ');
-  const label = 'text-[10px] leading-none font-medium text-subtle-foreground';
   return (
     <div
       data-testid="usage-meter"
       title={title}
       aria-label={title}
       role="img"
-      className="mr-1 hidden shrink-0 items-center gap-2.5 @3xl/topbar:flex"
+      className="mr-1 hidden shrink-0 items-center gap-3.5 @3xl/topbar:flex"
     >
       {cpu !== undefined && (
-        <span className="flex items-center gap-1.5" aria-hidden>
-          <span className={label}>CPU</span>
+        <Metric label="CPU" value={`${Math.round(cpu)}%`}>
           <svg width={W} height={H} className="overflow-visible">
             <line
               x1={0}
@@ -87,22 +88,82 @@ export function UsageMeter({
               );
             })}
           </svg>
-        </span>
+        </Metric>
       )}
       {mem !== undefined && (
-        <span className="flex items-center gap-1.5" aria-hidden>
-          <span className={label}>MEM</span>
-          <span className="block h-1 w-7 overflow-hidden rounded-full bg-selected">
-            <span
-              className="block h-full rounded-full transition-[width] duration-500 ease-(--ease-spring)"
-              style={{
-                width: `${Math.max(6, Math.min(100, mem))}%`,
-                background: tone(mem),
-              }}
-            />
-          </span>
-        </span>
+        <Metric
+          label="MEM"
+          value={gbOf(u.memUsedBytes!, u.memTotalBytes!)}
+          testId="usage-mem"
+        >
+          <Bar pct={mem} />
+        </Metric>
+      )}
+      {disk !== undefined && (
+        <Metric
+          label="DISK"
+          value={gbOf(u.homeUsedBytes!, u.homeTotalBytes!)}
+          testId="usage-disk"
+        >
+          <Bar pct={disk} />
+        </Metric>
       )}
     </div>
+  );
+}
+
+const GB = 1024 ** 3;
+
+/** "3.2 / 8 GB": used and total in GiB, compact enough for the thread bar. */
+export function gbOf(used: number, total: number): string {
+  const f = (n: number) => {
+    const g = n / GB;
+    if (g >= 100) return String(Math.round(g));
+    return g.toFixed(1).replace(/\.0$/, '');
+  };
+  return `${f(used)} / ${f(total)} GB`;
+}
+
+/** A label beside a stacked small value and its graphic. */
+function Metric({
+  label,
+  value,
+  testId,
+  children,
+}: {
+  label: string;
+  value: string;
+  testId?: string;
+  children: ReactNode;
+}) {
+  return (
+    <span
+      className="grid grid-cols-[auto_auto] items-center gap-x-1.5 gap-y-[3px]"
+      aria-hidden
+      data-testid={testId}
+    >
+      <span className="col-start-2 text-[9px] leading-none font-medium whitespace-nowrap text-muted-foreground tabular-nums">
+        {value}
+      </span>
+      <span className="text-[10px] leading-none font-medium text-subtle-foreground">
+        {label}
+      </span>
+      {children}
+    </span>
+  );
+}
+
+/** A thin fill bar, at least wide enough to read as present. */
+function Bar({ pct }: { pct: number }) {
+  return (
+    <span className="block h-1 w-full min-w-9 overflow-hidden rounded-full bg-selected">
+      <span
+        className="block h-full rounded-full transition-[width] duration-500 ease-(--ease-spring)"
+        style={{
+          width: `${Math.max(6, Math.min(100, pct))}%`,
+          background: tone(pct),
+        }}
+      />
+    </span>
   );
 }

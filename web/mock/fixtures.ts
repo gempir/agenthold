@@ -372,7 +372,7 @@ export const usage = (): S['OverviewUsage'] => ({
   memUsedBytes: 3.2 * GIB,
   memTotalBytes: 8 * GIB,
   homeUsedBytes: 2 * GIB,
-  homeTotalBytes: 10 * GIB,
+  homeTotalBytes: 20 * GIB,
 });
 
 const size = (machines: number, cpus: number, gib: number) => ({

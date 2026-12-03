@@ -190,12 +190,8 @@ it('folds and unfolds the Settled section, remembering it, with Show more', asyn
   renderApp('/settings/threads');
   const header = await screen.findByRole('button', { name: /Settled/ });
   await waitFor(() => expect(header).toHaveTextContent('13'));
-  expect(header).toHaveAttribute('aria-expanded', 'false');
-  expect(screen.queryByRole('list', { name: 'Settled threads' })).toBeNull();
-
-  await userEvent.click(header);
+  // Open by default.
   expect(header).toHaveAttribute('aria-expanded', 'true');
-  expect(localStorage.getItem(`agenthold.${SETTLED_OPEN_PREF}`)).toBe('1');
   const list = screen.getByRole('list', { name: 'Settled threads' });
   expect(within(list).getAllByRole('link')).toHaveLength(10);
   await userEvent.click(
@@ -208,7 +204,8 @@ it('folds and unfolds the Settled section, remembering it, with Show more', asyn
 
   await userEvent.click(header);
   expect(header).toHaveAttribute('aria-expanded', 'false');
-  expect(localStorage.getItem(`agenthold.${SETTLED_OPEN_PREF}`)).toBe('');
+  expect(localStorage.getItem(`agenthold.${SETTLED_OPEN_PREF}`)).toBe('0');
+  expect(screen.queryByRole('list', { name: 'Settled threads' })).toBeNull();
 });
 
 it('unsettles a settled thread from its row', async () => {
@@ -259,21 +256,21 @@ it('settles and unsettles from the thread view header', async () => {
   );
 });
 
-it('shows the branch of active and settled threads', async () => {
+it('groups active threads under their project, without project or branch in the row', async () => {
   setup([
     session({ git: { project: 'web', branch: 'feat/login' } }),
     { ...settled(0), git: { project: 'web', branch: 'fix/old-bug' } },
   ]);
   renderApp('/settings/threads');
   const threads = await screen.findByRole('list', { name: 'Threads' });
-  expect(await within(threads).findByTestId('chat-git')).toHaveTextContent(
-    'feat/login',
-  );
-  await userEvent.click(screen.getByRole('button', { name: /Settled/ }));
+  const header = await within(threads).findByRole('button', { name: /web/ });
+  expect(header).toHaveAttribute('aria-expanded', 'true');
+  expect(within(threads).queryByTestId('chat-git')).toBeNull();
+  expect(screen.queryByText('feat/login')).toBeNull();
   const list = screen.getByRole('list', { name: 'Settled threads' });
-  expect(within(list).getByTestId('chat-branch')).toHaveTextContent(
-    'fix/old-bug',
-  );
+  expect(within(list).queryByTestId('chat-branch')).toBeNull();
+  await userEvent.click(header);
+  expect(header).toHaveAttribute('aria-expanded', 'false');
 });
 
 it('switches the sidebar between threads, agents and apps from the footer bar', async () => {

@@ -17,8 +17,6 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
-  FolderGit2,
-  GitBranch,
   Layers,
   Loader2,
   LogOut,
@@ -112,8 +110,10 @@ export function Sidebar() {
   const { sidebarView: view, setSidebarView: setView } = useShell();
   const [query, setQuery] = useState('');
   const [settledLimit, setSettledLimit] = useState(SETTLED_PREVIEW);
+  // Project groups are open unless folded here.
+  const [foldedGroups, setFoldedGroups] = useState<Set<string>>(new Set());
   const [settledOpen, setSettledOpenState] = useState(
-    () => readPref(SETTLED_OPEN_PREF, '') === '1',
+    () => readPref(SETTLED_OPEN_PREF, '1') === '1',
   );
   const [snoozedOpen, setSnoozedOpen] = useState(true);
   const [scheduledOpen, setScheduledOpenState] = useState(
@@ -203,7 +203,7 @@ export function Sidebar() {
   };
   const setSettledOpen = (o: boolean) => {
     setSettledOpenState(o);
-    writePref(SETTLED_OPEN_PREF, o ? '1' : '');
+    writePref(SETTLED_OPEN_PREF, o ? '1' : '0');
   };
 
   const q = query.trim().toLowerCase();
@@ -262,6 +262,20 @@ export function Sidebar() {
   for (const list of childrenByParent.values()) {
     list.sort((a, b) => a.session.createdAt.localeCompare(b.session.createdAt));
   }
+  // Active threads group under their project, in order of first appearance.
+  const groups: { name: string; chats: ChatEntry[] }[] = [];
+  for (const c of topActive) {
+    const name = gitOf(c.session)?.project || 'No project';
+    let g = groups.find((x) => x.name === name);
+    if (!g) groups.push((g = { name, chats: [] }));
+    g.chats.push(c);
+  }
+  const toggleGroup = (name: string) =>
+    setFoldedGroups((f) => {
+      const n = new Set(f);
+      if (!n.delete(name)) n.add(name);
+      return n;
+    });
   // A search looks into folded threads too.
   const showSnoozed = snoozedOpen || (!!q && snoozed.length > 0);
   const showScheduled = scheduledOpen || (!!q && scheduled.length > 0);
@@ -352,10 +366,24 @@ export function Sidebar() {
                   <DraftRow key={agent.id} agent={agent} query={q} />
                 ) : null,
               )}
-              <li className="hidden px-2.5 py-2 text-xs text-subtle-foreground only:block">
-                No active threads.
-              </li>
-              {topActive.map(renderThread)}
+              {topActive.length === 0 && (
+                <li className="px-2.5 py-2 text-xs text-subtle-foreground">
+                  No active threads.
+                </li>
+              )}
+              {groups.map((g) => (
+                <li key={g.name}>
+                  <ThreadSection
+                    label={g.name}
+                    count={g.chats.length}
+                    open={!foldedGroups.has(g.name)}
+                    onToggle={() => toggleGroup(g.name)}
+                    unbounded
+                  >
+                    {g.chats.map(renderThread)}
+                  </ThreadSection>
+                </li>
+              ))}
             </ul>
           </div>
 
@@ -501,8 +529,10 @@ function ThreadSection({
   count,
   open,
   onToggle,
+  unbounded,
   children,
 }: {
+  unbounded?: boolean;
   label: string;
   count: number;
   open: boolean;
@@ -533,7 +563,10 @@ function ThreadSection({
         id={listId}
         aria-label={label + ' threads'}
         hidden={!open}
-        className="max-h-[40vh] space-y-px overflow-y-auto pb-1"
+        className={cn(
+          'space-y-px pb-1',
+          !unbounded && 'max-h-[40vh] overflow-y-auto',
+        )}
       >
         {open && children}
       </ul>
@@ -870,7 +903,7 @@ function ThreadCard({
       Done
     </span>
   ) : (
-    <span className="shrink-0 text-2xs text-subtle-foreground tabular-nums">
+    <span className="shrink-0 text-2xs text-subtle-foreground/60 tabular-nums">
       {relTime(session.updatedAt, now)}
     </span>
   );
@@ -974,7 +1007,6 @@ function ThreadCard({
                 aria-label={`shared by ${agent.owner.name}`}
               />
             )}
-            {hasGit(gitOf(session)) && <GitLine git={gitOf(session)!} />}
             <span
               className={cn(
                 'ml-auto flex shrink-0 items-center',
@@ -1257,18 +1289,9 @@ function SettledRow({
         <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground group-hover:text-foreground">
           {title}
         </span>
-        {session.git?.branch && (
-          <span
-            data-testid="chat-branch"
-            className="flex max-w-[38%] min-w-0 shrink items-center gap-1 font-mono text-2xs text-subtle-foreground"
-          >
-            <GitBranch className="size-3 shrink-0" aria-hidden />
-            <span className="truncate">{session.git.branch}</span>
-          </span>
-        )}
         <span
           className={cn(
-            'shrink-0 text-2xs text-subtle-foreground tabular-nums',
+            'shrink-0 text-2xs text-subtle-foreground/60 tabular-nums',
             onUnsettle &&
               'group-focus-within:invisible group-hover:invisible [@media(hover:none)]:invisible',
           )}
@@ -1298,51 +1321,11 @@ function SettledRow({
   );
 }
 
-const hasGit = (g?: SessionGit): g is SessionGit =>
-  !!g && !!(g.project || g.branch);
-
 /** Where a thread works: its repository, or for a project thread the
  * project and the thread's branch. */
 const gitOf = (s: ChatEntry['session']): SessionGit | undefined =>
   s.git ??
   (s.project && { project: s.project.name, branch: s.project.branch ?? '' });
-
-/** The project and branch a thread is on, sharing the agent's line. */
-function GitLine({ git }: { git: SessionGit }) {
-  return (
-    <span
-      data-testid="chat-git"
-      title={[git.project, git.branch].filter(Boolean).join(' · ')}
-      className="flex min-w-0 flex-1 items-center gap-1.5"
-    >
-      {git.project && (
-        <span
-          className={cn(
-            'flex min-w-0 items-center gap-1',
-            git.branch && 'max-w-[60%] shrink-0',
-          )}
-        >
-          <FolderGit2 className="size-3 shrink-0 opacity-80" aria-hidden />
-          <span className="truncate">{git.project}</span>
-        </span>
-      )}
-      {git.branch && (
-        <span className="flex min-w-0 items-center gap-1">
-          <GitBranch className="size-3 shrink-0 opacity-80" aria-hidden />
-          <span className="truncate font-mono text-[10px] leading-4">
-            {shortBranch(git)}
-          </span>
-        </span>
-      )}
-    </span>
-  );
-}
-
-/** A thread's own branch is "<project>/<id>": next to the project, the id says it. */
-export const shortBranch = (git: SessionGit) =>
-  git.project && git.branch.startsWith(`${git.project}/`)
-    ? git.branch.slice(git.project.length + 1)
-    : git.branch;
 
 function SkeletonRows({ n, tall }: { n: number; tall?: boolean }) {
   return (

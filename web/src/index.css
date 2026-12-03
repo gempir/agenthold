@@ -91,7 +91,20 @@
     0.996,
     1
   );
+  /* Safe-area insets (notches, Dynamic Island, rounded iPhone bottom). The
+     trimmed bottom inset clears the home indicator and corner radius without
+     leaving a tall empty gap, and collapses to 0 while the keyboard is up. */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom-trim: max(0px, calc(var(--safe-bottom) - 0.625rem));
   color-scheme: dark;
+}
+
+:root[data-keyboard-open='true'] {
+  --safe-bottom: 0px;
+  --safe-bottom-trim: 0px;
 }
 
 :root[data-theme='light'] {
@@ -238,9 +251,19 @@
   body,
   #root {
     height: 100%;
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
+  html {
+    background-color: var(--background);
+    touch-action: manipulation;
+    -webkit-text-size-adjust: 100%;
+    @media (min-width: 768px) {
+      background-color: var(--sidebar);
+    }
   }
   body {
-    @apply bg-sidebar text-foreground antialiased;
+    @apply bg-background text-foreground antialiased md:bg-sidebar;
     font-optical-sizing: auto;
   }
   ::selection {
@@ -426,5 +449,17 @@
 @media (prefers-reduced-motion: reduce) {
   .agent-avatar .avatar-mesh {
     animation: none !important;
+  }
+}
+
+/* iOS Safari zooms the viewport whenever a focused form control is under 16px.
+   Keep touch-device controls at 16px so focusing never triggers auto-zoom. */
+@media (pointer: coarse) {
+  input:not([type='checkbox']):not([type='radio']):not([type='range']):not(
+      [type='file']
+    ),
+  textarea,
+  select {
+    font-size: 16px;
   }
 }

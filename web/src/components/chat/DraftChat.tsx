@@ -23,6 +23,7 @@ import {
   useComposerContext,
   type ComposerContextChip,
 } from '@/lib/composerContext';
+import { isCoarsePointer } from '@/lib/viewport';
 
 export interface DraftSendOptions {
   background?: boolean;
@@ -206,8 +207,8 @@ export function DraftChat({
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-      <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col justify-center px-3 py-10 md:px-8">
+    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-y-contain">
+      <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col justify-center pt-10 pr-[max(1rem,var(--safe-right))] pb-[max(2.5rem,calc(var(--safe-bottom-trim)+1rem))] pl-[max(1rem,var(--safe-left))] md:px-8 md:py-10">
         <div className="mb-7 px-1 text-center">
           <h1 className="text-2xl leading-tight font-semibold tracking-[-0.018em] md:text-[1.75rem]">
             {heading}
@@ -270,7 +271,7 @@ export function DraftChat({
               onChange={setText}
               busy={pending || uploading}
               disabled={disabled}
-              autoFocus
+              autoFocus={!isCoarsePointer()}
               meta={meta}
               agentId={agentId}
               cwd={cwd}

@@ -7,7 +7,7 @@ import { useLogout } from '@/hooks/useLogout';
 export function NoAccess({ user }: { user: User }) {
   const logout = useLogout();
   return (
-    <div className="flex h-dvh items-center justify-center p-6">
+    <div className="fixed inset-x-0 top-(--vv-top,0px) flex h-(--vv-height,100dvh) items-center justify-center bg-background p-6">
       <div className="grid max-w-md gap-4 text-center">
         <ShieldOff
           className="mx-auto size-8 text-muted-foreground"

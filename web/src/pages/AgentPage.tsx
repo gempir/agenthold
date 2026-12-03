@@ -383,7 +383,7 @@ export function AgentPage({
             role="note"
             data-testid="subthread-banner"
             data-subbar=""
-            className="scroll-edge-t relative z-10 flex flex-wrap items-center gap-2 px-3 pb-2 text-xs md:px-4"
+            className="scroll-edge-t relative z-10 flex flex-wrap items-center gap-2 pr-[max(1rem,var(--safe-right))] pb-2 pl-[max(1rem,var(--safe-left))] text-xs md:px-4"
           >
             <Link
               to="/a/$agentId"
@@ -438,7 +438,7 @@ export function AgentPage({
             data-subbar=""
             className="scroll-edge-t relative z-10 text-xs"
           >
-            <div className="flex items-center gap-1 overflow-x-auto px-3 pb-2 [scrollbar-width:none] md:flex-wrap md:px-4">
+            <div className="flex items-center gap-1 overflow-x-auto pr-[max(1rem,var(--safe-right))] pb-2 pl-[max(1rem,var(--safe-left))] [scrollbar-width:none] md:flex-wrap md:px-4">
               <span className="mr-1 shrink-0 text-2xs font-medium text-subtle-foreground">
                 Sub-threads
               </span>

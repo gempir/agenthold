@@ -186,7 +186,7 @@ export function CommandPalette() {
   const current = Math.min(selected, Math.max(0, items.length - 1));
   return (
     <div
-      className="fixed inset-0 z-50 flex justify-center bg-black/45 px-4 pt-[15vh] transition-opacity duration-150 starting:opacity-0"
+      className="fixed inset-x-0 top-(--vv-top,0px) z-50 flex h-(--vv-height,100dvh) justify-center bg-black/45 px-4 pt-[max(1rem,calc(var(--safe-top)+0.75rem))] pb-4 transition-opacity duration-150 md:pt-[15vh] starting:opacity-0"
       onClick={close}
     >
       <div
@@ -237,14 +237,14 @@ export function CommandPalette() {
               setQuery(e.target.value);
               setSelected(0);
             }}
-            className="h-12 w-full bg-transparent text-sm text-foreground placeholder:text-subtle-foreground focus:outline-none"
+            className="h-12 w-full bg-transparent text-base text-foreground placeholder:text-subtle-foreground focus:outline-none md:text-sm"
             placeholder="Search threads, projects, environments and actions…"
           />
         </div>
         <div
           id="command-results"
           role="listbox"
-          className="max-h-[55vh] overflow-auto p-1.5"
+          className="max-h-[min(55vh,calc(100%-5rem))] overflow-auto p-1.5"
         >
           {items.map((item, i) => (
             <button

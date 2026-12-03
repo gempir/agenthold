@@ -295,7 +295,7 @@ export function Sidebar() {
   return (
     <nav
       aria-label="Sidebar"
-      className="flex h-full w-full flex-col bg-sidebar text-sm [--edge-color:var(--sidebar)] [--edge-size:0.5rem]"
+      className="flex h-full w-full flex-col bg-sidebar pt-(--safe-top) pl-(--safe-left) text-sm [--edge-color:var(--sidebar)] [--edge-size:0.5rem]"
     >
       <div className="scroll-edge-t relative z-10 flex h-14 shrink-0 items-center gap-1 px-2.5">
         <Link
@@ -327,7 +327,7 @@ export function Sidebar() {
             placeholder="Search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            className="peer min-w-0 flex-1 bg-transparent text-sm text-foreground placeholder:text-subtle-foreground focus:outline-none"
+            className="peer min-w-0 flex-1 bg-transparent text-base text-foreground placeholder:text-subtle-foreground focus:outline-none md:text-sm"
           />
           <kbd
             aria-hidden
@@ -341,7 +341,7 @@ export function Sidebar() {
 
       {view === 'threads' && (
         <>
-          <div className="min-h-0 flex-1 overflow-y-auto px-2 py-2">
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 py-2">
             <ErrorText error={index.error ?? settle.error} />
             <ErrorText error={actionError} />
             <ul aria-label="Threads" className="grid grid-cols-1 gap-px">
@@ -1357,7 +1357,7 @@ function Footer({
     );
 
   return (
-    <div className="@container relative z-10 shrink-0 px-2 pt-1 pb-2">
+    <div className="@container relative z-10 shrink-0 px-2 pt-1 pb-[max(0.5rem,var(--safe-bottom-trim))]">
       <div className="flex items-center gap-1">
         <Menu
           side="top"

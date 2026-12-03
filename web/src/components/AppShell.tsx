@@ -78,13 +78,13 @@ export function AppShell() {
 
   if (me.isPending)
     return (
-      <div className="flex h-dvh items-center justify-center">
+      <div className="fixed inset-x-0 top-(--vv-top,0px) flex h-(--vv-height,100dvh) items-center justify-center bg-background md:bg-sidebar">
         <Loading />
       </div>
     );
   if (me.error)
     return (
-      <div className="flex h-dvh items-center justify-center p-6">
+      <div className="fixed inset-x-0 top-(--vv-top,0px) flex h-(--vv-height,100dvh) items-center justify-center bg-background p-6 md:bg-sidebar">
         <ErrorText error={me.error} />
       </div>
     );
@@ -93,7 +93,7 @@ export function AppShell() {
 
   return (
     <ShellContext.Provider value={shell}>
-      <div className="flex h-dvh overflow-hidden bg-sidebar">
+      <div className="fixed inset-x-0 top-(--vv-top,0px) flex h-(--vv-height,100dvh) overflow-hidden bg-background md:bg-sidebar">
         {!collapsed && (
           <aside
             style={{ width }}
@@ -122,7 +122,7 @@ export function AppShell() {
           </aside>
         )}
         {drawerPresent && (
-          <div className="fixed inset-0 z-40 md:hidden">
+          <div className="absolute inset-0 z-40 md:hidden">
             <div
               ref={drawerScrim}
               aria-hidden

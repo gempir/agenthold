@@ -859,7 +859,7 @@ const project = (over: Partial<Project> = {}): Project => ({
   ...over,
 });
 
-it('the sidebar shows project and branch of a thread, and nothing for one without', async () => {
+it('the sidebar groups threads under their project header', async () => {
   stubGlobal('WebSocket', FakeSocket);
   mockApi({
     'GET /me': me,
@@ -884,10 +884,11 @@ it('the sidebar shows project and branch of a thread, and nothing for one withou
     expect(rows).toHaveLength(2);
     return rows;
   });
-  const line = within(withGit).getByTestId('chat-git');
-  expect(line).toHaveTextContent('web');
-  expect(line).toHaveTextContent('feat/login');
-  expect(line).toHaveAttribute('title', 'web · feat/login');
+  expect(within(withGit).queryByTestId('chat-git')).toBeNull();
+  expect(within(chats).getByRole('button', { name: /web/ })).toBeVisible();
+  expect(
+    within(chats).getByRole('button', { name: /No project/ }),
+  ).toBeVisible();
   expect(within(plain).queryByTestId('chat-git')).toBeNull();
 });
 

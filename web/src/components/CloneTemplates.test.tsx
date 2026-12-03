@@ -9,6 +9,7 @@ import {
 } from '@tanstack/react-router';
 import { expect, it } from 'bun:test';
 import type { Agent } from '@/api/queries';
+import { CUTE_AGENT_NAMES } from '@/lib/agentNames';
 import { createTestQueryClient, mockApi, renderApp } from '@/test-utils';
 import { NewAgentDialog } from './AgentsSection';
 
@@ -84,7 +85,9 @@ it('offers templates in the new-agent dialog and clones the chosen one', async (
   // The copy brings its own resources: no fields to fill in.
   expect(screen.queryByLabelText('Memory (MB)')).toBeNull();
   expect(screen.getByText(/A copy of toolchain/)).toBeVisible();
-  await userEvent.type(screen.getByLabelText('Name'), 'fresh');
+  const name = screen.getByLabelText('Name');
+  await userEvent.clear(name);
+  await userEvent.type(name, 'fresh');
   await userEvent.click(screen.getByRole('button', { name: 'Create' }));
   await waitFor(() =>
     expect(calls.some((c) => c.key === 'POST /agents/t1/clone')).toBe(true),
@@ -257,4 +260,27 @@ it('asks for a system reset before a clone when changes are pending', async () =
   renderApp('/a/a1/settings');
   expect(await screen.findByText(/Reset the system first/)).toBeVisible();
   expect(screen.getByRole('button', { name: 'Clone' })).toBeDisabled();
+});
+
+it('pre-fills a cute lowercase name when creating from a template and supports reroll', async () => {
+  mockApi({
+    'GET /me': me,
+    'GET /agents': [agent()],
+    'GET /agents/t1': template(),
+    'GET /agents/t1/sessions': [],
+    'GET /harnesses': [],
+  });
+  renderApp('/a/t1/settings');
+  await userEvent.click(
+    await screen.findByRole('button', { name: 'New agent from template' }),
+  );
+  const dialog = await screen.findByRole('dialog');
+  const input = within(dialog).getByLabelText('Name') as HTMLInputElement;
+  const first = input.value;
+  expect(CUTE_AGENT_NAMES).toContain(first);
+  await userEvent.click(
+    within(dialog).getByRole('button', { name: 'Generate random name' }),
+  );
+  expect(CUTE_AGENT_NAMES).toContain(input.value);
+  expect(input.value).not.toBe(first);
 });

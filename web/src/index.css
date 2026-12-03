@@ -426,9 +426,12 @@
   }
 }
 
-/* Agent blobs (AgentAvatar): state shows in color and motion. */
+/* Agent blobs (AgentAvatar): a gooey mass. The body squashes and stretches,
+   the color spots drift inside it and small bubbles rise. Only transforms and
+   opacity animate, so it stays on the compositor at 60 fps. */
 .agent-avatar {
   overflow: visible;
+  --avatar-speed: 1;
   transition:
     filter 300ms,
     opacity 300ms;
@@ -439,18 +442,99 @@
     filter: grayscale(1);
     opacity: 0.5;
   }
-  &[data-mood='busy'] .avatar-mesh {
+  &[data-mood='busy'],
+  &[data-active] {
+    --avatar-speed: 0.55;
+  }
+  .avatar-body,
+  .avatar-spot,
+  .avatar-mesh {
     transform-origin: 16px 16px;
-    animation: avatar-swirl 2.4s linear infinite;
+  }
+  .avatar-body {
+    animation: avatar-goo calc(var(--avatar-dur, 6s) * var(--avatar-speed))
+      ease-in-out var(--avatar-delay, 0s) infinite;
+  }
+  .avatar-spot-0 {
+    animation: avatar-drift-a
+      calc(var(--avatar-dur, 6s) * 1.3 * var(--avatar-speed)) ease-in-out
+      var(--avatar-delay, 0s) infinite;
+  }
+  .avatar-spot-1 {
+    animation: avatar-drift-b
+      calc(var(--avatar-dur, 6s) * 1.7 * var(--avatar-speed)) ease-in-out
+      var(--avatar-delay, 0s) infinite;
+  }
+  .avatar-bubble {
+    fill: white;
+    opacity: 0;
+    animation: avatar-bubble
+      calc(var(--avatar-dur, 6s) * 0.8 * var(--avatar-speed)) ease-in infinite;
+  }
+  &[data-mood='asleep'] .avatar-body {
+    animation-duration: calc(var(--avatar-dur, 6s) * 2);
+  }
+  &[data-mood='offline'] :is(.avatar-body, .avatar-spot, .avatar-bubble) {
+    animation: none;
   }
 }
-@keyframes avatar-swirl {
-  to {
-    transform: rotate(360deg);
+@keyframes avatar-goo {
+  0%,
+  100% {
+    transform: scale(1, 1) rotate(0deg);
+  }
+  25% {
+    transform: scale(1.07, 0.93) rotate(4deg);
+  }
+  50% {
+    transform: scale(0.94, 1.06) rotate(-3deg);
+  }
+  75% {
+    transform: scale(1.04, 0.96) rotate(-5deg);
+  }
+}
+@keyframes avatar-drift-a {
+  0%,
+  100% {
+    transform: translate(0, 0) scale(1);
+  }
+  33% {
+    transform: translate(-5px, 4px) scale(1.15);
+  }
+  66% {
+    transform: translate(4px, -5px) scale(0.9);
+  }
+}
+@keyframes avatar-drift-b {
+  0%,
+  100% {
+    transform: translate(0, 0) scale(1);
+  }
+  40% {
+    transform: translate(5px, -3px) scale(0.9);
+  }
+  70% {
+    transform: translate(-4px, 5px) scale(1.15);
+  }
+}
+@keyframes avatar-bubble {
+  0% {
+    transform: translateY(0);
+    opacity: 0;
+  }
+  15% {
+    opacity: 0.4;
+  }
+  70% {
+    opacity: 0.25;
+  }
+  100% {
+    transform: translateY(-24px);
+    opacity: 0;
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .agent-avatar .avatar-mesh {
+  .agent-avatar :is(.avatar-body, .avatar-spot, .avatar-mesh, .avatar-bubble) {
     animation: none !important;
   }
 }

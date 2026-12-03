@@ -1,4 +1,4 @@
-import { useId } from 'react';
+import { useId, type CSSProperties } from 'react';
 import { isTransient, type SandboxState } from '@/api/queries';
 import { stateLabel } from '@/components/AgentStateBadge';
 import { cn } from '@/lib/utils';
@@ -133,20 +133,31 @@ export function moodFor(state: SandboxState): Mood {
 export function AgentAvatar({
   name,
   state,
+  active,
   className,
 }: {
   name: string;
   state?: SandboxState;
+  /** Works right now: the blob churns faster. */
+  active?: boolean;
   className?: string;
 }) {
   const id = useId().replace(/[^\w-]/g, '');
   const blob = blobFor(name);
   const mood = state ? moodFor(state) : undefined;
   const [base, c1, c2] = blob.colors;
+  // Every blob wobbles at its own pace and phase, so a list of them never pulses in unison.
+  const h = hash(name);
+  const style = {
+    '--avatar-dur': `${5 + (h % 30) / 10}s`,
+    '--avatar-delay': `-${((h >>> 8) % 70) / 10}s`,
+  } as CSSProperties;
   return (
     <svg
       viewBox={`0 0 ${S} ${S}`}
       data-mood={mood}
+      data-active={active || undefined}
+      style={style}
       {...(state
         ? { role: 'img', 'aria-label': stateLabel(state) }
         : { 'aria-hidden': true })}
@@ -167,14 +178,32 @@ export function AgentAvatar({
           <stop offset="1" stopColor="white" stopOpacity="0" />
         </radialGradient>
       </defs>
-      <g clipPath={`url(#${id}c)`}>
-        <rect width={S} height={S} style={{ fill: css(base) }} />
-        <g className="avatar-mesh">
-          {blob.spots.map((s, i) => (
-            <circle key={i} {...s} fill={`url(#${id}g${i})`} />
+      <g className="avatar-body">
+        <g clipPath={`url(#${id}c)`}>
+          <rect width={S} height={S} style={{ fill: css(base) }} />
+          <g className="avatar-mesh">
+            {blob.spots.map((s, i) => (
+              <g key={i} className={`avatar-spot avatar-spot-${i}`}>
+                <circle {...s} fill={`url(#${id}g${i})`} />
+              </g>
+            ))}
+          </g>
+          {[
+            [11, 3],
+            [19, 5],
+            [15, 1],
+          ].map(([x, k]) => (
+            <circle
+              key={x}
+              cx={x}
+              cy={28}
+              r={1.3 + k / 4}
+              className="avatar-bubble"
+              style={{ animationDelay: `calc(var(--avatar-delay) * ${k / 3})` }}
+            />
           ))}
+          <rect width={S} height={S} fill={`url(#${id}h)`} />
         </g>
-        <rect width={S} height={S} fill={`url(#${id}h)`} />
       </g>
       {mood === 'broken' && (
         <circle cx={26} cy={26} r={5} className="fill-destructive" />

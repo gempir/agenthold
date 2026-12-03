@@ -161,7 +161,10 @@ func formatExhaustedError(err error, retries int) string {
 	if err == nil {
 		return ""
 	}
-	msg := err.Error()
+	return formatExhaustedMessage(err.Error(), retries)
+}
+
+func formatExhaustedMessage(msg string, retries int) string {
 	if retries <= 0 {
 		return msg
 	}
@@ -347,7 +350,7 @@ func (m *Manager) ResumeInterrupted() {
 			}
 			errMsg := serverRestartReason + ", which stopped it. Send the message again to retry."
 			if info.priorRetries >= maxRetries && maxRetries > 0 {
-				errMsg = formatExhaustedError(errors.New(serverRestartReason), maxRetries)
+				errMsg = formatExhaustedMessage(serverRestartReason, maxRetries)
 			}
 			if err := m.log.append(ctx, sid, EventError, "", map[string]string{"message": errMsg}); err != nil {
 				m.lg.Warn("end interrupted turn", "session", sid, "err", err)

@@ -149,7 +149,7 @@ export function AgentAvatar({
   // Every blob wobbles at its own pace and phase, so a list of them never pulses in unison.
   const h = hash(name);
   const style = {
-    '--avatar-dur': `${5 + (h % 30) / 10}s`,
+    '--avatar-dur': `${2.5 + (h % 15) / 10}s`,
     '--avatar-delay': `-${((h >>> 8) % 70) / 10}s`,
   } as CSSProperties;
   return (

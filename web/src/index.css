@@ -433,8 +433,11 @@
     filter 300ms,
     opacity 300ms;
   &[data-mood='asleep'] {
-    filter: saturate(0.3);
-    opacity: 0.65;
+    opacity: 0.5;
+  }
+  &[data-mood='offline'] {
+    filter: grayscale(1);
+    opacity: 0.5;
   }
   &[data-mood='busy'] .avatar-mesh {
     transform-origin: 16px 16px;

@@ -1,12 +1,17 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Plus } from 'lucide-react';
 import { AgentsSection, NewAgentDialog } from '@/components/AgentsSection';
 import { SettingsHeader } from '@/components/layout/SettingsLayout';
+import { useShell } from '@/components/layout/shell';
 import { Button } from '@/components/ui/button';
 
 /** Account settings: your agents and agents shared with you. */
 export function AgentsSettingsPage() {
   const [open, setOpen] = useState(false);
+  // The sidebar's Agents view (its bottom menu) lists the agents too, each
+  // opening its settings: show it alongside this page.
+  const { setSidebarView } = useShell();
+  useEffect(() => setSidebarView('agents'), [setSidebarView]);
   return (
     <>
       <SettingsHeader

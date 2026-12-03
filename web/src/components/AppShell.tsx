@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Outlet, useRouterState } from '@tanstack/react-router';
+import { Outlet, useParams, useRouterState } from '@tanstack/react-router';
 import { meQuery } from '@/api/queries';
 import { NewAgentDialog } from '@/components/AgentsSection';
 import { NoAccess } from '@/components/NoAccess';
@@ -12,6 +12,7 @@ import {
   ShellContext,
   writePref,
   type ShellState,
+  type SidebarView,
 } from '@/components/layout/shell';
 import { useDrawer } from '@/components/layout/swipe';
 
@@ -61,6 +62,11 @@ export function AppShell() {
     window.addEventListener('pointerup', up);
   };
   const [newAgent, setNewAgent] = useState(false);
+  const { appId } = useParams({ strict: false }) as { appId?: string };
+  // Shared by the desktop sidebar and the drawer, and settable from pages.
+  const [sidebarView, setSidebarView] = useState<SidebarView>(() =>
+    appId ? 'apps' : 'threads',
+  );
 
   const shell = useMemo<ShellState>(
     () => ({
@@ -72,8 +78,10 @@ export function AppShell() {
         writePref('sidebar', c ? 'collapsed' : 'open');
       },
       openNewAgent: () => setNewAgent(true),
+      sidebarView,
+      setSidebarView,
     }),
-    [drawerOpen, href, collapsed],
+    [drawerOpen, href, collapsed, sidebarView],
   );
 
   if (me.isPending)

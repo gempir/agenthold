@@ -49,7 +49,12 @@ import { Avatar } from '@/components/Avatar';
 import { HarnessIcon } from '@/components/HarnessIcon';
 import { ErrorText } from '@/components/Spinner';
 import { Menu, MenuItem, MenuSeparator } from '@/components/ui/menu';
-import { readPref, useShell, writePref } from '@/components/layout/shell';
+import {
+  readPref,
+  useShell,
+  writePref,
+  type SidebarView,
+} from '@/components/layout/shell';
 import { useChatIndex, type ChatEntry } from '@/hooks/useChatIndex';
 import { useJustFinished } from '@/hooks/useJustFinished';
 import { useLogout } from '@/hooks/useLogout';
@@ -84,8 +89,6 @@ const SEARCH_KEYS = /mac|iphone|ipad/i.test(
   ? '⌘K'
   : 'Ctrl K';
 
-type SidebarView = 'threads' | 'agents' | 'apps';
-
 /** Who may settle: whoever may send prompts to the agent. */
 const canUse = (c: ChatEntry) =>
   c.agent.role === 'owner' || c.agent.role === 'shared';
@@ -106,9 +109,7 @@ export function Sidebar() {
     appId?: string;
   };
   const search = useSearch({ strict: false }) as { s?: string };
-  const [view, setView] = useState<SidebarView>(() =>
-    params.appId ? 'apps' : 'threads',
-  );
+  const { sidebarView: view, setSidebarView: setView } = useShell();
   const [query, setQuery] = useState('');
   const [settledLimit, setSettledLimit] = useState(SETTLED_PREVIEW);
   const [settledOpen, setSettledOpenState] = useState(

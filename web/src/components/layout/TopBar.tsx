@@ -20,7 +20,7 @@ export function TopBar({
   return (
     <div
       className={cn(
-        '@container/topbar scroll-edge-t relative z-20 flex has-[+[data-subbar]]:after:hidden h-12 shrink-0 items-center gap-2 px-3 md:h-11 md:px-4',
+        '@container/topbar scroll-edge-t relative z-20 flex h-[calc(3rem+var(--safe-top))] shrink-0 touch-none items-center gap-2 pt-(--safe-top) pr-[max(0.75rem,var(--safe-right))] pl-[max(0.75rem,var(--safe-left))] has-[+[data-subbar]]:after:hidden md:h-[calc(2.75rem+var(--safe-top))] md:pr-[max(1rem,var(--safe-right))] md:pl-[max(1rem,var(--safe-left))]',
         className,
       )}
     >

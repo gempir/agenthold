@@ -40,7 +40,7 @@ export function EditableTitle({
           if (e.key === 'Enter') save();
           if (e.key === 'Escape') setDraft(null);
         }}
-        className="min-w-0 flex-1 rounded-md border border-border bg-background px-1.5 py-0.5 text-sm font-medium text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="min-w-0 flex-1 rounded-md border border-border bg-background px-1.5 py-0.5 text-base font-medium text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring md:text-sm"
       />
     );
   return (

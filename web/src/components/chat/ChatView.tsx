@@ -113,7 +113,7 @@ function Disclosure({
   children: ReactNode;
 }) {
   return (
-    <div className="text-sm">
+    <div className="min-w-0 text-sm">
       <button
         type="button"
         aria-expanded={open}
@@ -131,7 +131,7 @@ function Disclosure({
         />
       </button>
       {open && (
-        <div className="relative mt-1 ml-1.5 pl-3 before:absolute before:inset-y-1 before:left-0 before:w-px before:bg-border">
+        <div className="relative mt-1 ml-1.5 min-w-0 pl-3 before:absolute before:inset-y-1 before:left-0 before:w-px before:bg-border">
           {children}
         </div>
       )}
@@ -197,7 +197,7 @@ function WorkGroup({
       open={open}
       onToggle={() => setChoice(!open)}
     >
-      <div className="grid gap-px py-0.5">
+      <div className="grid min-w-0 gap-px py-0.5">
         {items.map((it, i) =>
           it.kind === 'tool' ? (
             <ToolCard
@@ -485,7 +485,7 @@ function Item({
       );
     case 'agent':
       return (
-        <div data-assistant-message="true" className="text-prose">
+        <div data-assistant-message="true" className="min-w-0 text-prose">
           <Suspense
             fallback={<p className="whitespace-pre-wrap">{item.text}</p>}
           >
@@ -1281,6 +1281,18 @@ export default function ChatView({
     if (el && stick.current) el.scrollTop = el.scrollHeight;
   }, [state, running]);
 
+  // Keep the latest message pinned above the composer when the viewport
+  // shrinks (e.g. mobile keyboard opening).
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => {
+      if (stick.current) el.scrollTop = el.scrollHeight;
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
   const toBottom = () => {
     const el = scroller.current;
     stick.current = true;
@@ -1344,11 +1356,11 @@ export default function ChatView({
           stick.current = bottom;
           if (bottom !== atBottom) setAtBottom(bottom);
         }}
-        className="min-h-0 flex-1 overflow-y-auto"
+        className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain"
       >
         <div
           className={cn(
-            'mx-auto flex w-full max-w-3xl flex-col gap-4 px-4 pt-6 pb-10 md:px-8',
+            'mx-auto flex w-full max-w-3xl flex-col gap-4 pt-6 pr-[max(1rem,var(--safe-right))] pb-10 pl-[max(1rem,var(--safe-left))] md:px-8',
             compact && 'px-3 pt-4 pb-6 md:px-4',
           )}
         >
@@ -1404,8 +1416,8 @@ export default function ChatView({
 
       <div
         className={cn(
-          'scroll-edge-b relative z-10 mx-auto w-full max-w-3xl shrink-0 px-3 pb-3 md:px-8',
-          compact && 'md:px-3 md:pb-3',
+          'scroll-edge-b relative z-10 mx-auto w-full max-w-3xl shrink-0 pr-[max(1rem,var(--safe-right))] pb-[max(0.75rem,var(--safe-bottom-trim))] pl-[max(1rem,var(--safe-left))] [[data-keyboard-open=true]_&]:pb-2 md:px-8 md:pb-3',
+          compact && 'px-3 pb-3 md:px-3 md:pb-3',
         )}
       >
         {!atBottom && (
@@ -1458,7 +1470,9 @@ export default function ChatView({
           </p>
         )}
         {composerFooter && (
-          <div className="mt-1.5 empty:hidden">{composerFooter}</div>
+          <div className="mt-1.5 empty:hidden [[data-keyboard-open=true]_&]:hidden md:block">
+            {composerFooter}
+          </div>
         )}
       </div>
     </div>

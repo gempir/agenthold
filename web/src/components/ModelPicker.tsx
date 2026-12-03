@@ -974,14 +974,14 @@ function PickerPanel({
                     ? 'Search or type provider/model…'
                     : 'Search models…'
                 }
-                className="h-8 w-full bg-transparent text-sm placeholder:text-muted-foreground focus:outline-none"
+                className="h-8 w-full bg-transparent text-base placeholder:text-muted-foreground focus:outline-none md:text-sm"
               />
             </div>
             <ul
               id={listId}
               role="listbox"
               aria-label="Models"
-              className="min-h-0 flex-1 overflow-y-auto p-0.5"
+              className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-0.5"
             >
               {intro}
               {sections.map((s) => (

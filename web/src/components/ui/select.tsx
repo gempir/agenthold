@@ -8,7 +8,10 @@ import { cn } from '@/lib/utils';
 function Select({ className, ...props }: React.ComponentProps<'select'>) {
   return (
     <span
-      className={cn('relative inline-flex h-8 items-center text-sm', className)}
+      className={cn(
+        'relative inline-flex h-8 items-center text-base md:text-sm',
+        className,
+      )}
     >
       <select
         className="h-full w-full cursor-pointer appearance-none rounded-lg border border-input bg-hover pl-2.5 pr-8 text-[length:inherit] leading-[inherit] text-foreground transition-colors hover:border-border-strong focus-visible:border-ring focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/30 disabled:cursor-not-allowed disabled:opacity-50"

@@ -123,12 +123,12 @@ export function AgentPanel({
       <div
         aria-hidden
         onClick={onClose}
-        className="fixed inset-0 z-30 bg-black/45 transition-opacity duration-200 xl:hidden starting:opacity-0"
+        className="fixed inset-x-0 top-(--vv-top,0px) z-30 h-(--vv-height,100dvh) bg-black/45 transition-opacity duration-200 xl:hidden starting:opacity-0"
       />
       <aside
         aria-label="Agent panel"
         className={cn(
-          'fixed inset-y-0 right-0 z-30 flex w-[min(460px,100vw)] p-2 transition-[translate,opacity] duration-300 ease-(--ease-spring) xl:static xl:z-auto xl:shrink-0 xl:p-0 motion-safe:starting:translate-x-8 starting:opacity-0',
+          'fixed top-(--vv-top,0px) right-0 z-30 flex h-(--vv-height,100dvh) w-[min(460px,100vw)] pt-[max(0.5rem,var(--safe-top))] pr-[max(0.5rem,var(--safe-right))] pb-[max(0.5rem,var(--safe-bottom-trim))] pl-[max(0.5rem,var(--safe-left))] transition-[translate,opacity] duration-300 ease-(--ease-spring) xl:static xl:top-auto xl:z-auto xl:h-auto xl:shrink-0 xl:p-0 motion-safe:starting:translate-x-8 starting:opacity-0',
           wide && 'w-[min(720px,100vw)] xl:w-[min(720px,50vw)]',
         )}
       >

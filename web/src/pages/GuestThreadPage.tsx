@@ -237,7 +237,7 @@ export function GuestThreadPage({ token }: { token: string }) {
 
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-background">
+      <div className="fixed inset-x-0 top-(--vv-top,0px) flex h-(--vv-height,100dvh) items-center justify-center bg-background">
         <Loading />
       </div>
     );
@@ -245,7 +245,7 @@ export function GuestThreadPage({ token }: { token: string }) {
 
   if (loadError || !meta) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-background p-6 text-center">
+      <div className="fixed inset-x-0 top-(--vv-top,0px) flex h-(--vv-height,100dvh) flex-col items-center justify-center gap-3 bg-background p-6 text-center">
         <CircleAlert className="size-8 text-destructive" aria-hidden />
         <h1 className="text-lg font-semibold">Guest link unavailable</h1>
         <p className="max-w-md text-sm text-muted-foreground">
@@ -258,8 +258,8 @@ export function GuestThreadPage({ token }: { token: string }) {
   const groups = groupItems(state.items);
 
   return (
-    <div className="flex min-h-screen flex-col bg-background text-foreground">
-      <header className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-2 border-b bg-background/95 px-4 py-3 backdrop-blur">
+    <div className="fixed inset-x-0 top-(--vv-top,0px) flex h-(--vv-height,100dvh) flex-col overflow-hidden bg-background text-foreground">
+      <header className="z-10 flex shrink-0 touch-none flex-wrap items-center justify-between gap-2 border-b bg-background/95 pt-[max(0.75rem,var(--safe-top))] pr-[max(1rem,var(--safe-right))] pb-3 pl-[max(1rem,var(--safe-left))] backdrop-blur">
         <div className="flex min-w-0 items-center gap-2">
           <Eye className="size-4 shrink-0 text-muted-foreground" aria-hidden />
           <div className="min-w-0">
@@ -288,65 +288,70 @@ export function GuestThreadPage({ token }: { token: string }) {
         </div>
       </header>
 
-      <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-5 px-4 py-6">
-        {state.items.length === 0 && !running && (
-          <p className="py-12 text-center text-sm text-muted-foreground">
-            No messages yet.
-          </p>
-        )}
-        {groups.map((g, i) =>
-          g.kind === 'work' ? (
-            <div
-              key={`w-${g.items[0].seq}-${i}`}
-              className="grid gap-1 border-l pl-3 text-xs text-muted-foreground"
-            >
-              {g.items.map((it, j) => (
-                <GuestItem key={`${it.kind}-${it.seq}-${j}`} item={it} />
-              ))}
-            </div>
-          ) : (
-            <GuestItem
-              key={`${g.item.kind}-${g.item.seq}-${i}`}
-              item={g.item}
-            />
-          ),
-        )}
-        {running && (
-          <p
-            role="status"
-            className="flex items-center gap-2 text-sm text-muted-foreground"
-          >
-            <Loader2 className="size-3.5 animate-spin text-info" aria-hidden />
-            Working…
-          </p>
-        )}
-
-        {pendingRequests.length > 0 && (
-          <section
-            aria-label="Pending guest requests"
-            className="grid gap-2 rounded-lg border border-warning/30 bg-warning-soft p-3 text-sm"
-          >
-            <h2 className="text-xs font-medium text-warning">
-              Pending host approval ({pendingRequests.length})
-            </h2>
-            {pendingRequests.map((r) => (
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain">
+        <main className="mx-auto flex w-full max-w-3xl flex-col gap-5 py-6 pr-[max(1rem,var(--safe-right))] pl-[max(1rem,var(--safe-left))]">
+          {state.items.length === 0 && !running && (
+            <p className="py-12 text-center text-sm text-muted-foreground">
+              No messages yet.
+            </p>
+          )}
+          {groups.map((g, i) =>
+            g.kind === 'work' ? (
               <div
-                key={r.id}
-                className="rounded-lg border bg-background px-3 py-2 text-xs"
+                key={`w-${g.items[0].seq}-${i}`}
+                className="grid gap-1 border-l pl-3 text-xs text-muted-foreground"
               >
-                <span className="font-medium text-foreground">
-                  {r.guestName}
-                </span>
-                <p className="mt-0.5 whitespace-pre-wrap text-muted-foreground">
-                  {r.text}
-                </p>
+                {g.items.map((it, j) => (
+                  <GuestItem key={`${it.kind}-${it.seq}-${j}`} item={it} />
+                ))}
               </div>
-            ))}
-          </section>
-        )}
-      </main>
+            ) : (
+              <GuestItem
+                key={`${g.item.kind}-${g.item.seq}-${i}`}
+                item={g.item}
+              />
+            ),
+          )}
+          {running && (
+            <p
+              role="status"
+              className="flex items-center gap-2 text-sm text-muted-foreground"
+            >
+              <Loader2
+                className="size-3.5 animate-spin text-info"
+                aria-hidden
+              />
+              Working…
+            </p>
+          )}
 
-      <footer className="sticky bottom-0 border-t bg-background/95 px-4 py-3 backdrop-blur">
+          {pendingRequests.length > 0 && (
+            <section
+              aria-label="Pending guest requests"
+              className="grid gap-2 rounded-lg border border-warning/30 bg-warning-soft p-3 text-sm"
+            >
+              <h2 className="text-xs font-medium text-warning">
+                Pending host approval ({pendingRequests.length})
+              </h2>
+              {pendingRequests.map((r) => (
+                <div
+                  key={r.id}
+                  className="rounded-lg border bg-background px-3 py-2 text-xs"
+                >
+                  <span className="font-medium text-foreground">
+                    {r.guestName}
+                  </span>
+                  <p className="mt-0.5 whitespace-pre-wrap text-muted-foreground">
+                    {r.text}
+                  </p>
+                </div>
+              ))}
+            </section>
+          )}
+        </main>
+      </div>
+
+      <footer className="shrink-0 border-t bg-background/95 pt-3 pr-[max(1rem,var(--safe-right))] pb-[max(0.75rem,var(--safe-bottom-trim))] pl-[max(1rem,var(--safe-left))] backdrop-blur [[data-keyboard-open=true]_&]:pb-2">
         <form
           aria-label="Request message"
           onSubmit={(e) => void submitRequest(e)}
@@ -358,7 +363,7 @@ export function GuestThreadPage({ token }: { token: string }) {
               placeholder="Your name (optional)"
               value={guestName}
               onChange={(e) => setGuestName(e.target.value)}
-              className="h-8 w-44 text-xs"
+              className="h-8 w-44 text-base md:text-xs"
             />
             <span className="text-xs text-muted-foreground">
               Messages from guests wait for the thread owner to approve before
@@ -372,7 +377,7 @@ export function GuestThreadPage({ token }: { token: string }) {
               placeholder="Suggest a message for the agent…"
               value={requestText}
               onChange={(e) => setRequestText(e.target.value)}
-              className="min-h-11 flex-1 resize-y rounded-lg border border-input bg-transparent px-3 py-2 text-sm placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+              className="min-h-11 flex-1 resize-y rounded-lg border border-input bg-transparent px-3 py-2 text-base placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none md:text-sm"
             />
             <Button
               type="submit"

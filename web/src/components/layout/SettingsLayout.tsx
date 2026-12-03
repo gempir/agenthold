@@ -27,10 +27,10 @@ export function SettingsLayout({
   return (
     <>
       <TopBar actions={actions}>{crumbs}</TopBar>
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto md:flex-row md:overflow-hidden">
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-y-contain md:flex-row md:overflow-hidden">
         <nav
           aria-label={navLabel}
-          className="shrink-0 overflow-x-auto px-3 py-2 md:w-52 md:overflow-y-auto md:px-3 md:pt-4 md:pb-4"
+          className="shrink-0 overflow-x-auto py-2 pr-[max(0.75rem,var(--safe-right))] pl-[max(0.75rem,var(--safe-left))] md:w-52 md:overflow-y-auto md:px-3 md:pt-4 md:pb-4"
         >
           <ul className="flex items-center gap-0.5 md:flex-col md:items-stretch">
             {nav}
@@ -39,7 +39,7 @@ export function SettingsLayout({
         <div className="min-w-0 flex-1 md:overflow-y-auto">
           <div
             className={cn(
-              'w-full px-4 py-5 md:pt-4 md:pr-8 md:pb-10 md:pl-6',
+              'w-full pt-5 pr-[max(1rem,var(--safe-right))] pb-[max(1.25rem,var(--safe-bottom-trim))] pl-[max(1rem,var(--safe-left))] md:pt-4 md:pr-8 md:pb-10 md:pl-6',
               !wide && 'max-w-3xl',
             )}
           >

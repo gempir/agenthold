@@ -49,3 +49,9 @@ it('labels and highlights fenced code and copies it', async () => {
     await within(ts).findByRole('button', { name: 'Copied' }),
   ).toBeVisible();
 });
+
+it('wraps wide tables in a horizontal scroll container', () => {
+  render(<Markdown text={'| A | B |\n| - | - |\n| 1 | 2 |'} />);
+  const table = screen.getByRole('table');
+  expect(table.parentElement).toHaveClass('overflow-x-auto');
+});

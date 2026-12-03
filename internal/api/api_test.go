@@ -30,6 +30,7 @@ import (
 	"github.com/gempir/agenthold/internal/audit"
 	"github.com/gempir/agenthold/internal/auth"
 	"github.com/gempir/agenthold/internal/auth/authtest"
+	"github.com/gempir/agenthold/internal/clis"
 	"github.com/gempir/agenthold/internal/config"
 	"github.com/gempir/agenthold/internal/egress"
 	"github.com/gempir/agenthold/internal/git"
@@ -75,6 +76,7 @@ type env struct {
 	directory *egress.Directory
 	logins    *logins.Service
 	git       *git.Service
+	clis      *clis.Service
 	store     *store.Store
 	sessions  *session.Manager
 	tracker   *idle.Tracker
@@ -265,6 +267,8 @@ func newEnvOpts(t *testing.T, configure func(*config.Config), remote bool) *env 
 	e.directory = &egress.Directory{Store: st}
 	e.git = &git.Service{Store: st, Box: box, Audit: &audit.Log{Store: st}, Invalidate: e.directory.Invalidate}
 	e.directory.Git = e.git
+	e.clis = &clis.Service{Store: st, Box: box, Audit: &audit.Log{Store: st}, Invalidate: e.directory.Invalidate}
+	e.directory.CLIs = e.clis
 	e.activity = activity.New()
 	activityLog := slog.New(activity.Tap(slog.DiscardHandler, e.activity))
 	e.sandboxes = sandbox.NewManagerWithNode(st, n, egress.SpecFunc(st, 15002), sandbox.Options{
@@ -293,8 +297,9 @@ func newEnvOpts(t *testing.T, configure func(*config.Config), remote bool) *env 
 	e.sessions = session.NewManager(st, nil, activityLog)
 	e.sessions.SetResolver(resolver)
 	e.sessions.SetLogins(e.logins)
+	e.sessions.SetCLIs(e.clis)
 	e.sessions.SetAudit(&audit.Log{Store: st})
-	e.projects = &project.Service{Store: st, Machine: project.NodeMachine(n), Sessions: e.sessions, Scripts: &scripts.Runner{Apps: e.apps}}
+	e.projects = &project.Service{Store: st, Machine: project.NodeMachine(n), Sessions: e.sessions, Scripts: &scripts.Runner{Apps: e.apps}, CLIGuide: e.clis.GuideSection}
 	e.sessions.SetWorkspaces(e.projects)
 	e.logins.Restart = e.sessions.Restart
 	e.sessions.SetTools(tools.Provider{PlatformCommand: sandboxdBin})
@@ -338,7 +343,7 @@ func newEnvOpts(t *testing.T, configure func(*config.Config), remote bool) *env 
 		},
 		Store: st, Auth: authSvc, PublicURL: srv.URL, Sandboxes: e.sandboxes, Node: n, Nodes: nodes, Limits: cfg.Sandbox,
 		Box: box, Egress: e.directory, Sessions: e.sessions, Idle: e.sleeper, Audit: &audit.Log{Store: st}, ShowTestHarness: true,
-		Triggers: &trigger.Runner{Store: st, Sessions: e.sessions, Audit: &audit.Log{Store: st}}, Logins: e.logins, Git: e.git, Projects: e.projects,
+		Triggers: &trigger.Runner{Store: st, Sessions: e.sessions, Audit: &audit.Log{Store: st}}, Logins: e.logins, Git: e.git, CLIs: e.clis, Projects: e.projects,
 		Preview: e.preview, Identity: e.identity, Apps: e.apps, Images: e.images, Activity: e.activity, UserMaxAgents: cfg.Auth.UserMaxAgents,
 		ACPStore: e.acpStore, Harnesses: resolver, Now: e.clock.Now,
 	})

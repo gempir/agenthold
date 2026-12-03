@@ -114,6 +114,11 @@ func (p postgresQueries) CountSessionQueuedMessages(ctx context.Context, session
 	return value, err
 }
 
+func (p postgresQueries) CountUserCLICredentialsByTool(ctx context.Context, cliToolID string) (int64, error) {
+	value, err := p.q.CountUserCLICredentialsByTool(ctx, cliToolID)
+	return value, err
+}
+
 func (p postgresQueries) CountUserIdentities(ctx context.Context, arg db.CountUserIdentitiesParams) (int64, error) {
 	value, err := p.q.CountUserIdentities(ctx, postgres.CountUserIdentitiesParams(arg))
 	return value, err
@@ -133,6 +138,10 @@ func (p postgresQueries) CreateAgentSession(ctx context.Context, arg db.CreateAg
 
 func (p postgresQueries) CreateApp(ctx context.Context, arg db.CreateAppParams) error {
 	return p.q.CreateApp(ctx, postgres.CreateAppParams(arg))
+}
+
+func (p postgresQueries) CreateCLITool(ctx context.Context, arg db.CreateCLIToolParams) error {
+	return p.q.CreateCLITool(ctx, postgres.CreateCLIToolParams(arg))
 }
 
 func (p postgresQueries) CreateClonedAgent(ctx context.Context, arg db.CreateClonedAgentParams) error {
@@ -272,6 +281,11 @@ func (p postgresQueries) DeleteAgentSession(ctx context.Context, id string) erro
 	return p.q.DeleteAgentSession(ctx, id)
 }
 
+func (p postgresQueries) DeleteCLITool(ctx context.Context, id string) (int64, error) {
+	value, err := p.q.DeleteCLITool(ctx, id)
+	return value, err
+}
+
 func (p postgresQueries) DeleteCustomHarness(ctx context.Context, arg db.DeleteCustomHarnessParams) (int64, error) {
 	value, err := p.q.DeleteCustomHarness(ctx, postgres.DeleteCustomHarnessParams(arg))
 	return value, err
@@ -404,6 +418,11 @@ func (p postgresQueries) DeleteStaleNodeJoinTokens(ctx context.Context, before i
 	return p.q.DeleteStaleNodeJoinTokens(ctx, before)
 }
 
+func (p postgresQueries) DeleteUserCLICredential(ctx context.Context, arg db.DeleteUserCLICredentialParams) (int64, error) {
+	value, err := p.q.DeleteUserCLICredential(ctx, postgres.DeleteUserCLICredentialParams(arg))
+	return value, err
+}
+
 func (p postgresQueries) DeleteUserPreviewSessions(ctx context.Context, userID string) error {
 	return p.q.DeleteUserPreviewSessions(ctx, userID)
 }
@@ -478,6 +497,16 @@ func (p postgresQueries) GetAgentSession(ctx context.Context, id string) (db.Age
 func (p postgresQueries) GetAgentWithSandbox(ctx context.Context, id string) (db.GetAgentWithSandboxRow, error) {
 	value, err := p.q.GetAgentWithSandbox(ctx, id)
 	return db.GetAgentWithSandboxRow{Agent: db.Agent(value.Agent), Sandbox: db.Sandbox(value.Sandbox)}, err
+}
+
+func (p postgresQueries) GetCLITool(ctx context.Context, id string) (db.CliTool, error) {
+	value, err := p.q.GetCLITool(ctx, id)
+	return db.CliTool(value), err
+}
+
+func (p postgresQueries) GetCLIToolBySlug(ctx context.Context, slug string) (db.CliTool, error) {
+	value, err := p.q.GetCLIToolBySlug(ctx, slug)
+	return db.CliTool(value), err
 }
 
 func (p postgresQueries) GetCustomHarness(ctx context.Context, id string) (db.CustomHarness, error) {
@@ -698,6 +727,16 @@ func (p postgresQueries) GetTokenUser(ctx context.Context, arg db.GetTokenUserPa
 func (p postgresQueries) GetUser(ctx context.Context, id string) (db.User, error) {
 	value, err := p.q.GetUser(ctx, id)
 	return db.User(value), err
+}
+
+func (p postgresQueries) GetUserCLICredential(ctx context.Context, arg db.GetUserCLICredentialParams) (db.UserCliCredential, error) {
+	value, err := p.q.GetUserCLICredential(ctx, postgres.GetUserCLICredentialParams(arg))
+	return db.UserCliCredential(value), err
+}
+
+func (p postgresQueries) GetUserCLICredentialByID(ctx context.Context, id string) (db.UserCliCredential, error) {
+	value, err := p.q.GetUserCLICredentialByID(ctx, id)
+	return db.UserCliCredential(value), err
 }
 
 func (p postgresQueries) GetUserGitConfig(ctx context.Context, userID string) (db.UserGitConfig, error) {
@@ -926,6 +965,18 @@ func (p postgresQueries) ListAutoSettleCandidates(ctx context.Context, now int64
 	return result, nil
 }
 
+func (p postgresQueries) ListCLITools(ctx context.Context) ([]db.CliTool, error) {
+	value, err := p.q.ListCLITools(ctx)
+	if err != nil {
+		return nil, err
+	}
+	result := make([]db.CliTool, 0, len(value))
+	for _, row := range value {
+		result = append(result, db.CliTool(row))
+	}
+	return result, nil
+}
+
 func (p postgresQueries) ListChildSessions(ctx context.Context, originSessionID string) ([]db.AgentSession, error) {
 	value, err := p.q.ListChildSessions(ctx, originSessionID)
 	if err != nil {
@@ -946,6 +997,18 @@ func (p postgresQueries) ListCustomHarnessesByOwner(ctx context.Context, ownerID
 	result := make([]db.CustomHarness, 0, len(value))
 	for _, row := range value {
 		result = append(result, db.CustomHarness(row))
+	}
+	return result, nil
+}
+
+func (p postgresQueries) ListEnabledCLITools(ctx context.Context) ([]db.CliTool, error) {
+	value, err := p.q.ListEnabledCLITools(ctx)
+	if err != nil {
+		return nil, err
+	}
+	result := make([]db.CliTool, 0, len(value))
+	for _, row := range value {
+		result = append(result, db.CliTool(row))
 	}
 	return result, nil
 }
@@ -1166,6 +1229,18 @@ func (p postgresQueries) ListRefreshableGitCredentials(ctx context.Context, expi
 	return result, nil
 }
 
+func (p postgresQueries) ListRefreshableUserCLICredentials(ctx context.Context, expiresAt int64) ([]db.UserCliCredential, error) {
+	value, err := p.q.ListRefreshableUserCLICredentials(ctx, expiresAt)
+	if err != nil {
+		return nil, err
+	}
+	result := make([]db.UserCliCredential, 0, len(value))
+	for _, row := range value {
+		result = append(result, db.UserCliCredential(row))
+	}
+	return result, nil
+}
+
 func (p postgresQueries) ListSandboxSubnets(ctx context.Context) ([]db.ListSandboxSubnetsRow, error) {
 	value, err := p.q.ListSandboxSubnets(ctx)
 	if err != nil {
@@ -1354,6 +1429,18 @@ func (p postgresQueries) ListUserAudit(ctx context.Context, userID string) ([]db
 	result := make([]db.AuditLog, 0, len(value))
 	for _, row := range value {
 		result = append(result, db.AuditLog(row))
+	}
+	return result, nil
+}
+
+func (p postgresQueries) ListUserCLICredentials(ctx context.Context, userID string) ([]db.UserCliCredential, error) {
+	value, err := p.q.ListUserCLICredentials(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	result := make([]db.UserCliCredential, 0, len(value))
+	for _, row := range value {
+		result = append(result, db.UserCliCredential(row))
 	}
 	return result, nil
 }
@@ -1550,6 +1637,11 @@ func (p postgresQueries) RefreshGitCredential(ctx context.Context, arg db.Refres
 	return value, err
 }
 
+func (p postgresQueries) RefreshUserCLICredential(ctx context.Context, arg db.RefreshUserCLICredentialParams) (int64, error) {
+	value, err := p.q.RefreshUserCLICredential(ctx, postgres.RefreshUserCLICredentialParams(arg))
+	return value, err
+}
+
 func (p postgresQueries) ReleaseExposureName(ctx context.Context, arg db.ReleaseExposureNameParams) error {
 	return p.q.ReleaseExposureName(ctx, postgres.ReleaseExposureNameParams(arg))
 }
@@ -1631,6 +1723,10 @@ func (p postgresQueries) SetAgentTemplate(ctx context.Context, arg db.SetAgentTe
 
 func (p postgresQueries) SetBootToken(ctx context.Context, arg db.SetBootTokenParams) error {
 	return p.q.SetBootToken(ctx, postgres.SetBootTokenParams(arg))
+}
+
+func (p postgresQueries) SetCLIToolOrgCredential(ctx context.Context, arg db.SetCLIToolOrgCredentialParams) error {
+	return p.q.SetCLIToolOrgCredential(ctx, postgres.SetCLIToolOrgCredentialParams(arg))
 }
 
 func (p postgresQueries) SetExposurePort(ctx context.Context, arg db.SetExposurePortParams) error {
@@ -1771,6 +1867,10 @@ func (p postgresQueries) SetSlackThreadHeader(ctx context.Context, arg db.SetSla
 	return p.q.SetSlackThreadHeader(ctx, postgres.SetSlackThreadHeaderParams(arg))
 }
 
+func (p postgresQueries) SetUserCLICredentialRefreshError(ctx context.Context, arg db.SetUserCLICredentialRefreshErrorParams) error {
+	return p.q.SetUserCLICredentialRefreshError(ctx, postgres.SetUserCLICredentialRefreshErrorParams(arg))
+}
+
 func (p postgresQueries) SetUserGuides(ctx context.Context, arg db.SetUserGuidesParams) error {
 	return p.q.SetUserGuides(ctx, postgres.SetUserGuidesParams(arg))
 }
@@ -1836,6 +1936,10 @@ func (p postgresQueries) TouchProviderLogin(ctx context.Context, arg db.TouchPro
 	return p.q.TouchProviderLogin(ctx, postgres.TouchProviderLoginParams(arg))
 }
 
+func (p postgresQueries) TouchUserCLICredential(ctx context.Context, arg db.TouchUserCLICredentialParams) error {
+	return p.q.TouchUserCLICredential(ctx, postgres.TouchUserCLICredentialParams(arg))
+}
+
 func (p postgresQueries) TransitionSandbox(ctx context.Context, arg db.TransitionSandboxParams) (int64, error) {
 	fromStates := arg.FromStates
 	if fromStates == nil {
@@ -1878,6 +1982,10 @@ func (p postgresQueries) UpdateAgent(ctx context.Context, arg db.UpdateAgentPara
 
 func (p postgresQueries) UpdateAgentRepoBranch(ctx context.Context, arg db.UpdateAgentRepoBranchParams) error {
 	return p.q.UpdateAgentRepoBranch(ctx, postgres.UpdateAgentRepoBranchParams(arg))
+}
+
+func (p postgresQueries) UpdateCLITool(ctx context.Context, arg db.UpdateCLIToolParams) error {
+	return p.q.UpdateCLITool(ctx, postgres.UpdateCLIToolParams(arg))
 }
 
 func (p postgresQueries) UpdateCustomHarness(ctx context.Context, arg db.UpdateCustomHarnessParams) error {
@@ -1963,6 +2071,10 @@ func (p postgresQueries) UpsertService(ctx context.Context, arg db.UpsertService
 
 func (p postgresQueries) UpsertSessionShare(ctx context.Context, arg db.UpsertSessionShareParams) error {
 	return p.q.UpsertSessionShare(ctx, postgres.UpsertSessionShareParams(arg))
+}
+
+func (p postgresQueries) UpsertUserCLICredential(ctx context.Context, arg db.UpsertUserCLICredentialParams) error {
+	return p.q.UpsertUserCLICredential(ctx, postgres.UpsertUserCLICredentialParams(arg))
 }
 
 func (p postgresQueries) UpsertUserGitConfig(ctx context.Context, arg db.UpsertUserGitConfigParams) error {

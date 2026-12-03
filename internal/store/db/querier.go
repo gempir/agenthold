@@ -25,11 +25,13 @@ type Querier interface {
 	CountOwnedAgents(ctx context.Context, ownerID string) (int64, error)
 	CountOwnerApps(ctx context.Context, ownerID string) (int64, error)
 	CountSessionQueuedMessages(ctx context.Context, sessionID string) (int64, error)
+	CountUserCLICredentialsByTool(ctx context.Context, cliToolID string) (int64, error)
 	CountUserIdentities(ctx context.Context, arg CountUserIdentitiesParams) (int64, error)
 	CreateAPIToken(ctx context.Context, arg CreateAPITokenParams) error
 	CreateAgent(ctx context.Context, arg CreateAgentParams) error
 	CreateAgentSession(ctx context.Context, arg CreateAgentSessionParams) error
 	CreateApp(ctx context.Context, arg CreateAppParams) error
+	CreateCLITool(ctx context.Context, arg CreateCLIToolParams) error
 	CreateClonedAgent(ctx context.Context, arg CreateClonedAgentParams) error
 	CreateCustomHarness(ctx context.Context, arg CreateCustomHarnessParams) error
 	CreateExposure(ctx context.Context, arg CreateExposureParams) error
@@ -64,6 +66,7 @@ type Querier interface {
 	DeleteAPIToken(ctx context.Context, arg DeleteAPITokenParams) (int64, error)
 	DeleteAgent(ctx context.Context, id string) error
 	DeleteAgentSession(ctx context.Context, id string) error
+	DeleteCLITool(ctx context.Context, id string) (int64, error)
 	DeleteCustomHarness(ctx context.Context, arg DeleteCustomHarnessParams) (int64, error)
 	DeleteExpiredLoginStates(ctx context.Context, expiresAt int64) error
 	DeleteExpiredPreviewCodes(ctx context.Context, expiresAt int64) error
@@ -94,6 +97,7 @@ type Querier interface {
 	DeleteSlackThread(ctx context.Context, arg DeleteSlackThreadParams) error
 	DeleteSlackUser(ctx context.Context, arg DeleteSlackUserParams) (int64, error)
 	DeleteStaleNodeJoinTokens(ctx context.Context, before int64) error
+	DeleteUserCLICredential(ctx context.Context, arg DeleteUserCLICredentialParams) (int64, error)
 	DeleteUserPreviewSessions(ctx context.Context, userID string) error
 	DeleteUserSessions(ctx context.Context, userID string) error
 	DeleteWebhook(ctx context.Context, id string) error
@@ -108,6 +112,8 @@ type Querier interface {
 	GetAgent(ctx context.Context, id string) (Agent, error)
 	GetAgentSession(ctx context.Context, id string) (AgentSession, error)
 	GetAgentWithSandbox(ctx context.Context, id string) (GetAgentWithSandboxRow, error)
+	GetCLITool(ctx context.Context, id string) (CliTool, error)
+	GetCLIToolBySlug(ctx context.Context, slug string) (CliTool, error)
 	GetCustomHarness(ctx context.Context, id string) (CustomHarness, error)
 	GetDefaultImage(ctx context.Context) (Image, error)
 	GetExposure(ctx context.Context, arg GetExposureParams) (Exposure, error)
@@ -152,6 +158,8 @@ type Querier interface {
 	GetSlackUser(ctx context.Context, arg GetSlackUserParams) (SlackUser, error)
 	GetTokenUser(ctx context.Context, arg GetTokenUserParams) (GetTokenUserRow, error)
 	GetUser(ctx context.Context, id string) (User, error)
+	GetUserCLICredential(ctx context.Context, arg GetUserCLICredentialParams) (UserCliCredential, error)
+	GetUserCLICredentialByID(ctx context.Context, id string) (UserCliCredential, error)
 	GetUserGitConfig(ctx context.Context, userID string) (UserGitConfig, error)
 	GetWebhook(ctx context.Context, id string) (Webhook, error)
 	GetWebhookByToken(ctx context.Context, tokenHash string) (Webhook, error)
@@ -178,8 +186,10 @@ type Querier interface {
 	ListAllImageBuilds(ctx context.Context) ([]ImageBuild, error)
 	ListAllMachines(ctx context.Context) ([]ListAllMachinesRow, error)
 	ListAutoSettleCandidates(ctx context.Context, now int64) ([]ListAutoSettleCandidatesRow, error)
+	ListCLITools(ctx context.Context) ([]CliTool, error)
 	ListChildSessions(ctx context.Context, originSessionID string) ([]AgentSession, error)
 	ListCustomHarnessesByOwner(ctx context.Context, ownerID string) ([]CustomHarness, error)
+	ListEnabledCLITools(ctx context.Context) ([]CliTool, error)
 	ListEnabledWorkflows(ctx context.Context) ([]Workflow, error)
 	ListExposures(ctx context.Context, agentID string) ([]Exposure, error)
 	ListGitCredentials(ctx context.Context, userID string) ([]GitCredential, error)
@@ -198,6 +208,7 @@ type Querier interface {
 	ListPushSubscriptions(ctx context.Context, userID string) ([]PushSubscription, error)
 	ListQueuedRunsForWorkflow(ctx context.Context, workflowID string) ([]WorkflowRun, error)
 	ListRefreshableGitCredentials(ctx context.Context, expiresAt int64) ([]GitCredential, error)
+	ListRefreshableUserCLICredentials(ctx context.Context, expiresAt int64) ([]UserCliCredential, error)
 	ListSandboxSubnets(ctx context.Context) ([]ListSandboxSubnetsRow, error)
 	ListSandboxes(ctx context.Context) ([]Sandbox, error)
 	ListServices(ctx context.Context, agentID string) ([]Service, error)
@@ -214,6 +225,7 @@ type Querier interface {
 	ListUnfinishedSessions(ctx context.Context) ([]string, error)
 	ListUserAgents(ctx context.Context, userID string) ([]ListUserAgentsRow, error)
 	ListUserAudit(ctx context.Context, userID string) ([]AuditLog, error)
+	ListUserCLICredentials(ctx context.Context, userID string) ([]UserCliCredential, error)
 	ListUserProviderLogins(ctx context.Context, userID string) ([]ProviderLogin, error)
 	ListUserSharedSessions(ctx context.Context, userID string) ([]ListUserSharedSessionsRow, error)
 	ListUserSharedSessionsForAgent(ctx context.Context, arg ListUserSharedSessionsForAgentParams) ([]ListUserSharedSessionsForAgentRow, error)
@@ -239,6 +251,7 @@ type Querier interface {
 	RecordScheduleRun(ctx context.Context, arg RecordScheduleRunParams) error
 	RecordWebhookDelivery(ctx context.Context, arg RecordWebhookDeliveryParams) error
 	RefreshGitCredential(ctx context.Context, arg RefreshGitCredentialParams) (int64, error)
+	RefreshUserCLICredential(ctx context.Context, arg RefreshUserCLICredentialParams) (int64, error)
 	ReleaseExposureName(ctx context.Context, arg ReleaseExposureNameParams) error
 	RenameSession(ctx context.Context, arg RenameSessionParams) error
 	ReplaceProviderLogin(ctx context.Context, arg ReplaceProviderLoginParams) error
@@ -255,6 +268,7 @@ type Querier interface {
 	SetAgentModel(ctx context.Context, arg SetAgentModelParams) error
 	SetAgentTemplate(ctx context.Context, arg SetAgentTemplateParams) error
 	SetBootToken(ctx context.Context, arg SetBootTokenParams) error
+	SetCLIToolOrgCredential(ctx context.Context, arg SetCLIToolOrgCredentialParams) error
 	SetExposurePort(ctx context.Context, arg SetExposurePortParams) error
 	SetIdentityProviderRole(ctx context.Context, arg SetIdentityProviderRoleParams) error
 	SetImageDefault(ctx context.Context, arg SetImageDefaultParams) error
@@ -289,6 +303,7 @@ type Querier interface {
 	SetSessionWakeup(ctx context.Context, arg SetSessionWakeupParams) error
 	SetSlackThreadCursor(ctx context.Context, arg SetSlackThreadCursorParams) error
 	SetSlackThreadHeader(ctx context.Context, arg SetSlackThreadHeaderParams) error
+	SetUserCLICredentialRefreshError(ctx context.Context, arg SetUserCLICredentialRefreshErrorParams) error
 	SetUserGuides(ctx context.Context, arg SetUserGuidesParams) error
 	SetUserRole(ctx context.Context, arg SetUserRoleParams) error
 	SetUserRoleOverride(ctx context.Context, arg SetUserRoleOverrideParams) error
@@ -304,6 +319,7 @@ type Querier interface {
 	TouchAPIToken(ctx context.Context, arg TouchAPITokenParams) error
 	TouchIdentity(ctx context.Context, arg TouchIdentityParams) error
 	TouchProviderLogin(ctx context.Context, arg TouchProviderLoginParams) error
+	TouchUserCLICredential(ctx context.Context, arg TouchUserCLICredentialParams) error
 	TransitionSandbox(ctx context.Context, arg TransitionSandboxParams) (int64, error)
 	TrimPreviewSessions(ctx context.Context, arg TrimPreviewSessionsParams) error
 	UnpinSession(ctx context.Context, id string) (int64, error)
@@ -312,6 +328,7 @@ type Querier interface {
 	UnsnoozeSession(ctx context.Context, id string) (int64, error)
 	UpdateAgent(ctx context.Context, arg UpdateAgentParams) error
 	UpdateAgentRepoBranch(ctx context.Context, arg UpdateAgentRepoBranchParams) error
+	UpdateCLITool(ctx context.Context, arg UpdateCLIToolParams) error
 	UpdateCustomHarness(ctx context.Context, arg UpdateCustomHarnessParams) error
 	UpdateExposure(ctx context.Context, arg UpdateExposureParams) error
 	UpdateGitCredential(ctx context.Context, arg UpdateGitCredentialParams) error
@@ -333,5 +350,6 @@ type Querier interface {
 	UpsertPushSubscription(ctx context.Context, arg UpsertPushSubscriptionParams) error
 	UpsertService(ctx context.Context, arg UpsertServiceParams) error
 	UpsertSessionShare(ctx context.Context, arg UpsertSessionShareParams) error
+	UpsertUserCLICredential(ctx context.Context, arg UpsertUserCLICredentialParams) error
 	UpsertUserGitConfig(ctx context.Context, arg UpsertUserGitConfigParams) error
 }

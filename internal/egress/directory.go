@@ -24,6 +24,8 @@ type Directory struct {
 	Logins AccountLogins
 	// Git adds the injections of the agent owner's git credentials.
 	Git GitCredentials
+	// CLIs adds the injections and unconnected responders of org-configured CLI tools.
+	CLIs CLICredentials
 	// OnInvalidate schedules a push of the updated controller configuration.
 	OnInvalidate func()
 
@@ -48,6 +50,11 @@ type AccountLogins interface {
 // GitCredentials resolves the account-level git credentials of an agent's owner.
 type GitCredentials interface {
 	Egress(ctx context.Context, a db.Agent) ([]secrets.Injection, error)
+}
+
+// CLICredentials resolves the CLI tool credentials and unconnected responders of an agent's owner.
+type CLICredentials interface {
+	Egress(ctx context.Context, a db.Agent) ([]secrets.Injection, []Responder, error)
 }
 
 // AgentForSource implements Agents.
@@ -115,6 +122,14 @@ func (d *Directory) Agent(ctx context.Context, agentID string) (*Agent, error) {
 		injs, resp, err := d.Logins.Egress(ctx, a)
 		if err != nil {
 			d.logger().Error("egress: account login", "agent", agentID, "err", err)
+		}
+		out.Injections = append(out.Injections, injs...)
+		out.Responders = append(out.Responders, resp...)
+	}
+	if d.CLIs != nil {
+		injs, resp, err := d.CLIs.Egress(ctx, a)
+		if err != nil {
+			d.logger().Error("egress: cli credentials", "agent", agentID, "err", err)
 		}
 		out.Injections = append(out.Injections, injs...)
 		out.Responders = append(out.Responders, resp...)

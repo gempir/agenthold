@@ -15,7 +15,9 @@ import { AppShell } from '@/components/AppShell';
 import { isPanelTab, type PanelTab } from '@/components/agent/AgentPanel';
 import { isAgentSection, type AgentSection } from '@/components/agent/sections';
 import { AccountSettings } from '@/pages/AccountSettings';
+import { AdminCLIsPage } from '@/pages/AdminCLIsPage';
 import { AgentPage } from '@/pages/AgentPage';
+import { CLIsPage } from '@/pages/CLIsPage';
 import { GuestThreadPage } from '@/pages/GuestThreadPage';
 import { AgentSettingsPage } from '@/pages/AgentSettingsPage';
 import { AppPage, isAppSection, type AppSection } from '@/pages/AppPage';
@@ -259,6 +261,27 @@ const imagesRoute = createRoute({
   component: ImagesPage,
 });
 
+const cliToolsRoute = createRoute({
+  getParentRoute: () => settingsRoute,
+  path: '/cli-tools',
+  component: AdminCLIsPage,
+});
+
+const clisRoute = createRoute({
+  getParentRoute: () => settingsRoute,
+  path: '/clis',
+  validateSearch: (
+    s: Record<string, unknown>,
+  ): { connected?: string; error?: string } => ({
+    ...(str(s.connected) && { connected: str(s.connected) }),
+    ...(str(s.error) && { error: str(s.error) }),
+  }),
+  component: function CLIs() {
+    const { connected, error } = clisRoute.useSearch();
+    return <CLIsPage connectedId={connected} oauthError={error} />;
+  },
+});
+
 const providersRoute = createRoute({
   getParentRoute: () => settingsRoute,
   path: '/providers',
@@ -341,7 +364,9 @@ const routeTree = rootRoute.addChildren([
       slackRoute,
       gitRoute,
       providersRoute,
+      clisRoute,
       imagesRoute,
+      cliToolsRoute,
       nodesRoute,
     ]),
   ]),

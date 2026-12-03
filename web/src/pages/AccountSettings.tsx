@@ -13,6 +13,7 @@ import {
   Plug,
   ScrollText,
   Server,
+  Terminal,
   UserRound,
   type LucideIcon,
 } from 'lucide-react';
@@ -71,6 +72,12 @@ export const ACCOUNT_SETTINGS_NAV: {
     group: 'Workspace',
   },
   {
+    to: '/settings/clis',
+    label: 'CLIs',
+    icon: Terminal,
+    group: 'Workspace',
+  },
+  {
     to: '/settings/tokens',
     label: 'API tokens',
     icon: KeyRound,
@@ -100,6 +107,13 @@ export const ACCOUNT_SETTINGS_NAV: {
     to: '/settings/images',
     label: 'Images',
     icon: Layers,
+    group: 'Administration',
+    admin: true,
+  },
+  {
+    to: '/settings/cli-tools',
+    label: 'CLI tools',
+    icon: Terminal,
     group: 'Administration',
     admin: true,
   },

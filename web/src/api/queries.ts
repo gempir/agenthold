@@ -657,3 +657,51 @@ export const agentUsageQuery = (id: string) =>
     refetchIntervalInBackground: false,
     retry: false,
   });
+
+export type CLITool = components['schemas']['CLITool'];
+export type CLIToolInput = components['schemas']['CLIToolInput'];
+export type CLIToolConfig = components['schemas']['CLIToolConfig'];
+export type CLIToolsList = components['schemas']['CLIToolsList'];
+export type CLILayerStatus = components['schemas']['CLILayerStatus'];
+export type CLIPreset = components['schemas']['CLIPreset'];
+export type CLIFieldSpec = components['schemas']['CLIFieldSpec'];
+export type UserCLIStatus = components['schemas']['UserCLIStatus'];
+export type CLIOAuthStart = components['schemas']['CLIOAuthStart'];
+export type CLIOAuthDevicePoll = components['schemas']['CLIOAuthDevicePoll'];
+export type CLILoginFlow = components['schemas']['CLILoginFlow'];
+
+export const cliPresetsQuery = queryOptions({
+  queryKey: ['cli-presets'],
+  queryFn: () => unwrap(api.GET('/cli-presets')),
+  staleTime: Infinity,
+  retry: false,
+});
+
+export const cliToolsQuery = queryOptions({
+  queryKey: ['cli-tools'],
+  queryFn: () => unwrap(api.GET('/cli-tools')),
+  refetchInterval: (q) => (q.state.data?.layer.building ? 2000 : false),
+  retry: false,
+});
+
+export const cliLayerBuildQuery = (buildId: string) =>
+  queryOptions({
+    queryKey: ['cli-tools', 'layer', 'builds', buildId],
+    queryFn: () =>
+      unwrap(
+        api.GET('/cli-tools/layer/builds/{buildId}', {
+          params: { path: { buildId } },
+        }),
+      ),
+    refetchInterval: (q) => {
+      const s = q.state.data?.status;
+      return s === 'queued' || s === 'building' ? 1500 : false;
+    },
+    retry: false,
+  });
+
+export const myCLIsQuery = queryOptions({
+  queryKey: ['me', 'clis'],
+  queryFn: () => unwrap(api.GET('/me/clis')),
+  retry: false,
+});

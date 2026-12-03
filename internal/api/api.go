@@ -17,6 +17,7 @@ import (
 	"github.com/gempir/agenthold/internal/audit"
 	"github.com/gempir/agenthold/internal/auth"
 	"github.com/gempir/agenthold/internal/authz"
+	"github.com/gempir/agenthold/internal/clis"
 	"github.com/gempir/agenthold/internal/config"
 	"github.com/gempir/agenthold/internal/egress"
 	"github.com/gempir/agenthold/internal/git"
@@ -56,6 +57,8 @@ type Deps struct {
 	Logins   *logins.Service
 	// Git keeps users' git settings; nil disables the account endpoints.
 	Git *git.Service
+	// CLIs manages organization CLI tools and per-user credentials.
+	CLIs *clis.Service
 	// Projects works with projects on agents' machines; nil disables them.
 	Projects *project.Service
 	// Apps manages services and apps.
@@ -100,6 +103,7 @@ type API struct {
 	wakes
 	agentLocks keyedLocks
 	authFlows  *harnessAuthManager
+	cliLogins  *cliLoginManager
 }
 
 var _ gen.StrictServerInterface = (*API)(nil)
@@ -129,6 +133,7 @@ func New(d Deps) *API {
 		authz:     authz.Checker{Q: d.Store.Queries},
 		wakes:     wakes{pending: map[string]*wakeCall{}, visitorWake: map[string]time.Time{}, slots: map[string]chan struct{}{}},
 		authFlows: newHarnessAuthManager(),
+		cliLogins: newCLILoginManager(),
 	}
 	a.usage = newUsageCache(a.machineStats, time.Now)
 	return a
@@ -174,6 +179,7 @@ func (a *API) mountAuthenticated(r chi.Router) {
 		r.Use(a.Auth.Middleware, blockDisabled, limitBodies)
 		r.Get("/auth/login/{provider}", a.login)
 		r.Get("/auth/callback/{provider}", a.callback)
+		r.Get("/me/clis/oauth/callback", a.cliOAuthCallback)
 		r.Post("/auth/local", a.localLogin)
 		r.Post("/auth/logout", a.logout)
 		r.Get("/preview/authorize", a.authorizePreview)

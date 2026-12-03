@@ -35,6 +35,8 @@ const (
 	BuiltinBaseID = "base"
 	// BuiltinBaseName is the display name of the built-in default base image.
 	BuiltinBaseName = "agenthold Base"
+	// ManagedCLIImageID is the reserved image ID for the shared org CLI tools layer.
+	ManagedCLIImageID = "sys_cli_tools"
 	// MaxBuildLogBytes bounds the persisted and live-buffered build log per build.
 	MaxBuildLogBytes = 2 << 20
 	// MaxSetupScriptBytes bounds the bash setup script stored in an image recipe.
@@ -42,6 +44,12 @@ const (
 	// MaxAptPackages bounds the APT package list in an image recipe.
 	MaxAptPackages = 200
 )
+
+// IsManagedImage reports whether imageID is an internal platform-managed layer
+// (not user-editable in Custom Images).
+func IsManagedImage(imageID string) bool {
+	return imageID == ManagedCLIImageID
+}
 
 // Sentinel errors returned by Manager.
 var (
@@ -403,6 +411,9 @@ func (m *Manager) List(ctx context.Context) ([]ImageSummary, error) {
 	}
 	out := make([]ImageSummary, 0, len(rows))
 	for _, r := range rows {
+		if IsManagedImage(r.ID) {
+			continue
+		}
 		cnt, err := m.Store.CountImageAgents(ctx, r.ID)
 		if err != nil {
 			return nil, err
@@ -689,12 +700,24 @@ func (m *Manager) ReadyArchesFor(ctx context.Context, imageID string, rev int64)
 	return out, nil
 }
 
-// PrepareLayers ensures the custom image layer required by agent is cached and
-// ref-bound on nodeID before Create or Rebuild executes on that node.
+// PrepareLayers ensures the custom image layer (and managed CLI tools layer,
+// if built for nodeID's arch) required by agent is cached and ref-bound on
+// nodeID before Create or Rebuild executes on that node.
 func (m *Manager) PrepareLayers(ctx context.Context, nodeID string, agent db.Agent) error {
-	if agent.ImageID == "" || agent.ImageRevision == 0 {
-		return nil
+	if agent.ImageID != "" && agent.ImageRevision > 0 {
+		if err := m.prepareOneLayer(ctx, nodeID, agent.ImageID, agent.ImageRevision, true); err != nil {
+			return err
+		}
 	}
+	if row, err := m.Store.GetImage(ctx, ManagedCLIImageID); err == nil && row.LatestRev > 0 {
+		if err := m.prepareOneLayer(ctx, nodeID, ManagedCLIImageID, row.LatestRev, false); err != nil {
+			m.Log.Warn("managed CLI layer unavailable on node", "node", nodeID, "rev", row.LatestRev, "err", err)
+		}
+	}
+	return nil
+}
+
+func (m *Manager) prepareOneLayer(ctx context.Context, nodeID, imageID string, rev int64, required bool) error {
 	if m.Nodes == nil {
 		return ErrNoBuildNode
 	}
@@ -703,15 +726,18 @@ func (m *Manager) PrepareLayers(ctx context.Context, nodeID string, agent db.Age
 		return err
 	}
 	b, err := m.Store.GetImageBuildByRevArch(ctx, db.GetImageBuildByRevArchParams{
-		ImageID: agent.ImageID, Revision: agent.ImageRevision, Arch: arch,
+		ImageID: imageID, Revision: rev, Arch: arch,
 	})
 	if errors.Is(err, sql.ErrNoRows) || (err == nil && b.Status != "ready") {
-		return fmt.Errorf("image %s rev %d has no ready build for %s", agent.ImageID, agent.ImageRevision, arch)
+		if !required {
+			return nil
+		}
+		return fmt.Errorf("image %s rev %d has no ready build for %s", imageID, rev, arch)
 	}
 	if err != nil {
 		return err
 	}
-	ref := LayerRef(agent.ImageID, agent.ImageRevision)
+	ref := LayerRef(imageID, rev)
 	ok, err := host.HasLayer(ctx, ref, b.LayerSha256)
 	if err != nil {
 		return fmt.Errorf("check layer cache on node %s: %w", nodeID, err)
@@ -736,6 +762,60 @@ func (m *Manager) PrepareLayers(ctx context.Context, nodeID string, agent db.Age
 		return fmt.Errorf("push layer to node %s: %w", nodeID, err)
 	}
 	return nil
+}
+
+// SyncManagedLayer upserts a platform-managed layer recipe (such as the shared
+// org CLI tools layer) and schedules a multi-arch build when it has install steps.
+func (m *Manager) SyncManagedLayer(ctx context.Context, userID, imageID, name string, aptPackages []string, setupScript string) ([]db.ImageBuild, error) {
+	if aptPackages == nil {
+		aptPackages = []string{}
+	}
+	aptJSON, _ := json.Marshal(aptPackages)
+	now := m.Now().Unix()
+	err := m.Store.Tx(ctx, func(q *db.Queries) error {
+		if _, err := q.GetImage(ctx, imageID); errors.Is(err, sql.ErrNoRows) {
+			return q.CreateImage(ctx, db.CreateImageParams{
+				ID: imageID, Name: name, Description: "Platform-managed layer for organization CLI tools.",
+				AptPackages: string(aptJSON), SetupScript: setupScript,
+				EnvJson: "{}", IsDefault: 0, CreatedBy: userID, CreatedAt: now, UpdatedAt: now,
+			})
+		} else if err != nil {
+			return err
+		}
+		return q.UpdateImage(ctx, db.UpdateImageParams{
+			ID: imageID, Name: name, Description: "Platform-managed layer for organization CLI tools.",
+			AptPackages: string(aptJSON), SetupScript: setupScript,
+			EnvJson: "{}", UpdatedAt: now,
+		})
+	})
+	if err != nil {
+		return nil, err
+	}
+	if len(aptPackages) == 0 && strings.TrimSpace(setupScript) == "" {
+		return nil, nil
+	}
+	return m.StartBuild(ctx, userID, imageID)
+}
+
+// ManagedLayerSummary returns the build summary of a managed layer, or nil if not created yet.
+func (m *Manager) ManagedLayerSummary(ctx context.Context, imageID string) (*ImageSummary, error) {
+	sum, err := m.Get(ctx, imageID)
+	if errors.Is(err, ErrNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &sum, nil
+}
+
+// ManagedLayerRef returns the ready LayerRef for a managed layer, or "" if none is ready.
+func (m *Manager) ManagedLayerRef(ctx context.Context, imageID string) string {
+	row, err := m.Store.GetImage(ctx, imageID)
+	if err != nil || row.LatestRev <= 0 {
+		return ""
+	}
+	return LayerRef(imageID, row.LatestRev)
 }
 
 // FakeLayerBuilder returns a fast deterministic node.LayerBuilder for the fake

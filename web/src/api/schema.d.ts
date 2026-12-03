@@ -3480,6 +3480,288 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/cli-presets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Built-in starter CLI tool templates. Admins only. */
+        get: operations["listCLIPresets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cli-tools": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Lists all organization CLI tool definitions and the shared CLI layer build state. Admins only. */
+        get: operations["listCLITools"];
+        put?: never;
+        /** @description Registers a new organization CLI tool and rebuilds the shared CLI layer when install steps are present. Admins only. */
+        post: operations["createCLITool"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cli-tools/{toolId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                toolId: string;
+            };
+            cookie?: never;
+        };
+        /** @description Returns one CLI tool definition. Admins only. */
+        get: operations["getCLITool"];
+        /** @description Updates a CLI tool definition. Admins only. */
+        put: operations["updateCLITool"];
+        post?: never;
+        /** @description Deletes a CLI tool and all user credentials attached to it. Admins only. */
+        delete: operations["deleteCLITool"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cli-tools/{toolId}/org-credential": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                toolId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** @description Stores a shared organization fallback token credential for toolId. Admins only. */
+        put: operations["setCLIToolOrgCredential"];
+        post?: never;
+        /** @description Removes the shared organization fallback credential from toolId. Admins only. */
+        delete: operations["clearCLIToolOrgCredential"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cli-tools/layer/build": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Rebuilds the shared read-only CLI tools layer across connected node architectures. Admins only. */
+        post: operations["buildCLILayer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cli-tools/layer/builds/{buildId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                buildId: string;
+            };
+            cookie?: never;
+        };
+        /** @description Returns a build record and live log of the shared CLI tools layer. Admins only. */
+        get: operations["getCLILayerBuild"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/clis": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Lists CLI tools enabled for the current user along with their connection status. */
+        get: operations["listMyCLIs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/clis/{toolId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                toolId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** @description Disconnects the current user's personal credential for toolId. */
+        delete: operations["disconnectCLI"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/clis/{toolId}/token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                toolId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** @description Connects a token/API-key/basic-auth credential for toolId (verifying it if configured). */
+        put: operations["connectCLIToken"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/clis/{toolId}/oauth/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                toolId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Starts an OAuth2 Authorization Code + PKCE or Device Authorization flow for toolId. */
+        post: operations["startCLIOAuth"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/clis/{toolId}/oauth/poll": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                toolId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Polls a pending OAuth2 Device Authorization flow. */
+        post: operations["pollCLIOAuthDevice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/clis/{toolId}/cli-login/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                toolId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Starts an interactive CLI login inside a throwaway $HOME on one of the user's sandboxes. */
+        post: operations["startCLILogin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/clis/{toolId}/cli-login/{flowId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                toolId: string;
+                flowId: string;
+            };
+            cookie?: never;
+        };
+        /** @description Polls the status and latest output of an interactive CLI login session. */
+        get: operations["pollCLILogin"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/clis/{toolId}/cli-login/submit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                toolId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Delivers an authorization code (stdin) or replays a localhost callback URL inside the throwaway sandbox and captures the saved credential files. */
+        post: operations["submitCLILogin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/clis/{toolId}/cli-login/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                toolId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Cancels a running interactive CLI login flow and deletes its throwaway home. */
+        post: operations["cancelCLILogin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -5490,6 +5772,191 @@ export interface components {
             createdAt: number;
         };
         PushSubscriptionList: components["schemas"]["PushSubscription"][];
+        CLIInstallConfig: {
+            aptPackages?: string[];
+            script?: string;
+        };
+        CLIFieldSpec: {
+            name: string;
+            label: string;
+            placeholder?: string;
+            secret?: boolean;
+            required?: boolean;
+            default?: string;
+        };
+        CLIEgressAuthConfig: {
+            hosts: string[];
+            header?: string;
+            template?: string;
+            placeholderOnly?: boolean;
+            placeholderPrefix?: string;
+            pathPrefixes?: string[];
+        };
+        CLIVerifyConfig: {
+            url: string;
+            method?: string;
+            labelJsonPath?: string;
+        };
+        CLIOAuth2Config: {
+            /** @enum {string} */
+            flow?: "authorization_code" | "device";
+            issuer?: string;
+            authorizeUrl?: string;
+            tokenUrl?: string;
+            deviceAuthUrl?: string;
+            userinfoUrl?: string;
+            labelJsonPath?: string;
+            clientId: string;
+            scopes?: string[];
+        };
+        CLILoginConfig: {
+            command: string;
+            credentialPaths: string[];
+            env?: {
+                [key: string]: string;
+            };
+            urlPattern?: string;
+            /** @enum {string} */
+            callbackMode?: "auto" | "stdin" | "localhost_replay" | "poll";
+        };
+        CLIAuthConfig: {
+            /** @enum {string} */
+            mode: "none" | "token" | "oauth2" | "cli_login";
+            allowOrgFallback?: boolean;
+            helpText?: string;
+            helpUrl?: string;
+            inSandbox?: boolean;
+            fields?: components["schemas"]["CLIFieldSpec"][];
+            egress?: components["schemas"]["CLIEgressAuthConfig"];
+            verify?: components["schemas"]["CLIVerifyConfig"];
+            oauth?: components["schemas"]["CLIOAuth2Config"];
+            cliLogin?: components["schemas"]["CLILoginConfig"];
+        };
+        CLIToolConfig: {
+            install?: components["schemas"]["CLIInstallConfig"];
+            instructions?: string;
+            env?: {
+                [key: string]: string;
+            };
+            files?: {
+                [key: string]: string;
+            };
+            auth: components["schemas"]["CLIAuthConfig"];
+        };
+        CLIToolInput: {
+            slug: string;
+            name: string;
+            description?: string;
+            config: components["schemas"]["CLIToolConfig"];
+            oauthClientSecret?: string;
+            allowedRoles?: string[];
+            enabled?: boolean;
+        };
+        CLITool: {
+            id: string;
+            slug: string;
+            name: string;
+            description: string;
+            config: components["schemas"]["CLIToolConfig"];
+            allowedRoles: string[];
+            enabled: boolean;
+            hasClientSecret: boolean;
+            hasOrgCredential: boolean;
+            orgCredentialLabel: string;
+            /** Format: int64 */
+            connectedUsers: number;
+            inSandbox: boolean;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        CLILayerStatus: {
+            hasInstall: boolean;
+            /** Format: int64 */
+            latestRevision: number;
+            readyArches: string[];
+            building: boolean;
+            /** @enum {string} */
+            latestBuildStatus?: "queued" | "building" | "ready" | "failed";
+            builds: components["schemas"]["ImageBuild"][];
+        };
+        CLIToolsList: {
+            tools: components["schemas"]["CLITool"][];
+            layer: components["schemas"]["CLILayerStatus"];
+        };
+        CLIPreset: {
+            id: string;
+            name: string;
+            description: string;
+            category: string;
+            slug: string;
+            toolName: string;
+            toolDescription: string;
+            config: components["schemas"]["CLIToolConfig"];
+        };
+        CLITokenConnectInput: {
+            fields: {
+                [key: string]: string;
+            };
+        };
+        UserCLIStatus: {
+            id: string;
+            slug: string;
+            name: string;
+            description: string;
+            instructions?: string;
+            /** @enum {string} */
+            authMode: "none" | "token" | "oauth2" | "cli_login";
+            /** @enum {string} */
+            oauthFlow?: "authorization_code" | "device";
+            /** @enum {string} */
+            callbackMode?: "auto" | "stdin" | "localhost_replay" | "poll";
+            helpText?: string;
+            helpUrl?: string;
+            fields?: components["schemas"]["CLIFieldSpec"][];
+            connected: boolean;
+            /** @enum {string} */
+            source: "user" | "org_fallback" | "none";
+            label: string;
+            inSandbox: boolean;
+            /** Format: date-time */
+            expiresAt?: string;
+            /** Format: date-time */
+            lastUsedAt?: string;
+            refreshError?: string;
+            hasOrgFallback: boolean;
+            orgFallbackLabel: string;
+            allowOrgFallback: boolean;
+        };
+        CLIOAuthStart: {
+            /** @enum {string} */
+            flow: "authorization_code" | "device";
+            authorizationUrl?: string;
+            flowId?: string;
+            userCode?: string;
+            verificationUri?: string;
+            verificationUriComplete?: string;
+            expiresIn?: number;
+            interval?: number;
+        };
+        CLIOAuthDevicePoll: {
+            /** @enum {string} */
+            status: "pending" | "connected" | "expired" | "denied";
+            label?: string;
+            interval?: number;
+            message?: string;
+        };
+        CLILoginFlow: {
+            flowId: string;
+            /** @enum {string} */
+            status: "waiting" | "completed" | "failed";
+            authorizationUrl?: string;
+            output?: string;
+            callbackMode?: string;
+            message?: string;
+            label?: string;
+        };
     };
     responses: {
         /** @description Error. */
@@ -11424,6 +11891,506 @@ export interface operations {
                     "application/json": components["schemas"]["PushResult"];
                 };
             };
+        };
+    };
+    listCLIPresets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Starter presets. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CLIPreset"][];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    listCLITools: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description CLI tools and shared layer status. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CLIToolsList"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    createCLITool: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CLIToolInput"];
+            };
+        };
+        responses: {
+            /** @description Created CLI tool. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CLITool"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    getCLITool: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                toolId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The CLI tool. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CLITool"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    updateCLITool: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                toolId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CLIToolInput"];
+            };
+        };
+        responses: {
+            /** @description Updated CLI tool. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CLITool"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    deleteCLITool: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                toolId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    setCLIToolOrgCredential: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                toolId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CLITokenConnectInput"];
+            };
+        };
+        responses: {
+            /** @description Updated CLI tool. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CLITool"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    clearCLIToolOrgCredential: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                toolId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cleared. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    buildCLILayer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Build scheduled. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImageBuild"][];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    getCLILayerBuild: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                buildId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Build details with log. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImageBuildDetail"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    listMyCLIs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description User's CLI tools and connection status. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserCLIStatus"][];
+                };
+            };
+            401: components["responses"]["Error"];
+        };
+    };
+    disconnectCLI: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                toolId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Disconnected. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    connectCLIToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                toolId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CLITokenConnectInput"];
+            };
+        };
+        responses: {
+            /** @description Updated connection status. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserCLIStatus"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    startCLIOAuth: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                toolId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Flow initiation payload. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CLIOAuthStart"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    pollCLIOAuthDevice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                toolId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    flowId: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Poll result. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CLIOAuthDevicePoll"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    startCLILogin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                toolId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    agentId?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Interactive login flow state. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CLILoginFlow"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            504: components["responses"]["Error"];
+        };
+    };
+    pollCLILogin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                toolId: string;
+                flowId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current flow state. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CLILoginFlow"];
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    submitCLILogin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                toolId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    flowId: string;
+                    input: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Updated flow state. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CLILoginFlow"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    cancelCLILogin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                toolId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    flowId: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Cancelled. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
         };
     };
 }

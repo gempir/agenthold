@@ -178,9 +178,23 @@ async function handle(req: Request): Promise<Response> {
       append(s.id, { type: 'turn_end', data: { stopReason: 'cancelled' } });
       setRunning(s.id, false);
       break;
-    case 'settle':
+    case 'settle': {
+      // Subthreads and side chats settle with their parent, as on the server.
+      const settle = (id: string) => {
+        for (const c of fx.sessions) {
+          if (
+            c.origin?.sessionId !== id ||
+            (c.parentKind !== 'subthread' && c.parentKind !== 'side_chat')
+          )
+            continue;
+          c.settledAt ??= at;
+          settle(c.id);
+        }
+      };
       s.settledAt = at;
+      settle(s.id);
       break;
+    }
     case 'unsettle':
       delete s.settledAt;
       break;

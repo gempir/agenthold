@@ -461,6 +461,9 @@ func (a *API) CloseSessionProject(ctx context.Context, req gen.CloseSessionProje
 	if err != nil {
 		return nil, err
 	}
+	if err := a.settleSubthreads(ctx, s); err != nil {
+		return nil, err
+	}
 	g, err := a.apiSession(ctx, s)
 	if err != nil {
 		return nil, err

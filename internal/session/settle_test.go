@@ -180,3 +180,70 @@ func TestAutoSettleRechecks(t *testing.T) {
 		t.Fatalf("settled at the cutoff: %d %v", n, err)
 	}
 }
+
+func (e *settleEnv) child(id, parent string, updated int64) {
+	e.linked(id, parent, ParentKindSubthread, updated)
+}
+
+func (e *settleEnv) linked(id, parent, kind string, updated int64) {
+	e.t.Helper()
+	e.session(id, "usr_owner", updated)
+	ctx := context.Background()
+	if err := e.st.SetSessionOrigin(ctx, db.SetSessionOriginParams{OriginAgentID: "agt_1", OriginSessionID: parent, ID: id}); err != nil {
+		e.t.Fatal(err)
+	}
+	if err := e.st.SetSessionParentKind(ctx, db.SetSessionParentKindParams{ParentKind: kind, ID: id}); err != nil {
+		e.t.Fatal(err)
+	}
+}
+
+func TestSettleSubthreads(t *testing.T) {
+	t.Parallel()
+	e := newSettleEnv(t)
+	ctx := context.Background()
+	e.session("ses_p", "usr_owner", 100)
+	e.child("ses_c1", "ses_p", 100)
+	e.child("ses_c2", "ses_p", 100)
+	e.child("ses_g1", "ses_c2", 100)
+	e.session("ses_other", "usr_owner", 100)
+	e.linked("ses_a2a", "ses_p", ParentKindA2A, 100)
+	// ses_c2 is settled already; its subthread is still walked.
+	if _, _, err := Settle(ctx, e.st, "ses_c2", "usr_owner", time.Unix(150, 0)); err != nil {
+		t.Fatal(err)
+	}
+	subs, err := SettleSubthreads(ctx, e.st, "ses_p", "usr_guest", time.Unix(200, 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []string
+	for _, s := range subs {
+		ids = append(ids, s.ID)
+	}
+	if len(ids) != 2 || ids[0] != "ses_c1" || ids[1] != "ses_g1" {
+		t.Fatalf("settled %v, want [ses_c1 ses_g1]", ids)
+	}
+	if s := e.settled("ses_g1"); s.SettledBy != "usr_guest" || s.SettledAt.Int64 != 200 {
+		t.Fatalf("grandchild %+v", s)
+	}
+	if s := e.settled("ses_c2"); s.SettledAt.Int64 != 150 {
+		t.Fatalf("settled child resettled: %+v", s)
+	}
+	if e.settled("ses_other").SettledAt.Valid || e.settled("ses_p").SettledAt.Valid || e.settled("ses_a2a").SettledAt.Valid {
+		t.Fatal("settled an unrelated thread or the parent")
+	}
+}
+
+func TestAutoSettleSettlesSubthreads(t *testing.T) {
+	t.Parallel()
+	e := newSettleEnv(t)
+	now := 10 * day
+	e.session("ses_p", "usr_owner", 1)
+	// The subthread was active recently: it settles with its parent anyway.
+	e.child("ses_c", "ses_p", now-day)
+	if n := e.once(now); n != 2 {
+		t.Fatalf("settled %d, want 2", n)
+	}
+	if s := e.settled("ses_c"); s.SettledBy != SettledByAuto {
+		t.Fatalf("subthread %+v", s)
+	}
+}

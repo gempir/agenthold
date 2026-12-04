@@ -61,6 +61,50 @@ async function runTurn(sessionId: string, text: string) {
   setRunning(sessionId, false);
 }
 
+/** The searchable text of an event, and whether it is a tool call's. */
+function eventText(e: fx.Event): [string, boolean] {
+  const d = e.data as Record<string, unknown>;
+  if (e.type === 'prompt') return [String(d.text ?? ''), false];
+  const content = d.content as { text?: string } | undefined;
+  if (d.sessionUpdate === 'tool_call') {
+    const input = (d.rawInput ?? {}) as Record<string, unknown>;
+    const extra = ['file_path', 'command', 'path']
+      .map((k) => input[k])
+      .filter((v) => typeof v === 'string');
+    return [[d.title, ...extra].join(' '), true];
+  }
+  return [content?.text ?? '', false];
+}
+
+/** Like the server: title and branch first, then the first matching event per thread. */
+function searchSessions(q: string) {
+  const needle = q.toLowerCase();
+  const out: unknown[] = [];
+  for (const s of fx.sessions) {
+    const meta = [s.title, s.git?.branch, s.project?.branch]
+      .join(' ')
+      .toLowerCase();
+    if (meta.includes(needle)) {
+      out.push({ session: s, matchField: 'title', snippet: s.title });
+      continue;
+    }
+    for (const e of logOf(s.id)) {
+      const [text, tool] = eventText(e);
+      const at = text.toLowerCase().indexOf(needle);
+      if (at < 0) continue;
+      const start = Math.max(0, at - 50);
+      out.push({
+        session: s,
+        matchField: tool ? 'tool' : 'message',
+        snippet: (start ? '…' : '') + text.slice(start, start + 160),
+        matchSeq: e.seq,
+      });
+      break;
+    }
+  }
+  return out.slice(0, 30);
+}
+
 const fixed: Record<string, () => unknown> = {
   '/version': () => ({ version: 'v0.0.0-mock', commit: 'mock' }),
   '/me': () => fx.me,
@@ -134,8 +178,13 @@ async function handle(req: Request): Promise<Response> {
       }
       if (sub === 'usage') return json({ usage: fx.usage() });
       if (sub === 'services') return json({ services: [] });
-      if (sub === 'exposures') return json({ exposures: [] });
+      if (sub === 'exposures')
+        return json(id === 'a1' ? fx.exposures : { exposures: [] });
+      if (id === 'a1' && path.endsWith('/git/diff')) return json(fx.gitDiff());
+      if (id === 'a1' && sub === 'scripts') return json(fx.scripts);
     }
+    if (path === '/sessions/search')
+      return json(searchSessions(url.searchParams.get('q') ?? ''));
     if (kind === 'projects' && !sub) {
       const project = fx.projects.find((p) => p.id === id);
       if (project) return json(project);

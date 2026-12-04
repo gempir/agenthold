@@ -38,6 +38,7 @@ import {
   type ComposerSubmitOptions,
 } from '@/components/chat/Composer';
 import { parseSlashCommand } from '@/components/chat/ComposerMenu';
+import { ContextRing } from '@/components/chat/ContextRing';
 import {
   QuoteSelectionPopover,
   RewindAction,
@@ -46,7 +47,6 @@ import { QueuedMessages } from '@/components/chat/QueuedMessages';
 import {
   ChatNotice,
   CompactionMarker,
-  formatTokens,
   RetryBanner,
   WorkingStatus,
 } from '@/components/chat/ChatStatus';
@@ -686,33 +686,6 @@ function GuestRequestCards({
   );
 }
 
-function UsagePill({ usage }: { usage: ContextUsage | null }) {
-  if (!usage || (usage.used <= 0 && usage.size <= 0)) return null;
-  const pct =
-    usage.size > 0
-      ? Math.min(100, Math.round((usage.used / usage.size) * 100))
-      : null;
-  const label =
-    usage.size > 0
-      ? `${formatTokens(usage.used)} / ${formatTokens(usage.size)}`
-      : `${formatTokens(usage.used)} tokens`;
-  return (
-    <span
-      title={
-        pct !== null
-          ? `Context window: ${usage.used.toLocaleString()} / ${usage.size.toLocaleString()} tokens (${pct}%)${pct >= 80 ? '. Nearly full: /compact summarizes earlier messages to free it.' : ''}`
-          : `Tokens used: ${usage.used.toLocaleString()}`
-      }
-      className={cn(
-        'shrink-0 tabular-nums text-xs text-muted-foreground',
-        pct !== null && pct >= 80 && 'text-warning',
-      )}
-    >
-      {label}
-    </span>
-  );
-}
-
 /** The text a /compact sends: the command itself when the harness compacts
  * natively, else a request to summarize (the best a harness without
  * compaction can do). */
@@ -1141,9 +1114,14 @@ function SessionComposer({
         onStop={() => cancel.mutate()}
         meta={
           meta || usage ? (
-            <div className="flex min-w-0 items-center gap-2">
+            <div className="flex min-w-0 flex-wrap items-center gap-1.5">
               {meta}
-              <UsagePill usage={usage ?? null} />
+              <ContextRing
+                usage={usage ?? null}
+                native={nativeCompact}
+                onCompact={() => handleSlashMenuPick('compact')}
+                disabled={offline}
+              />
             </div>
           ) : undefined
         }

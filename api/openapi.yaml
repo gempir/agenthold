@@ -5608,9 +5608,15 @@ components:
       properties:
         session: { $ref: "#/components/schemas/Session" }
         agentName: { type: string }
-        matchField: { type: string, enum: [title, branch, project, message] }
+        matchField:
+          type: string
+          enum: [title, branch, project, message, tool]
+          description: "What matched: the title, branch or project, a message's text, or a tool call (its title, the files it touched, its command)."
         snippet: { type: string }
-        matchSeq: { type: integer, format: int64 }
+        matchSeq:
+          type: integer
+          format: int64
+          description: The matched event's sequence number in the thread (message and tool matches).
 
     UserSettings:
       type: object

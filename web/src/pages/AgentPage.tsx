@@ -9,8 +9,6 @@ import {
   Loader2,
   PanelRight,
   Settings2,
-  Share2,
-  Undo2,
 } from 'lucide-react';
 import {
   agentQuery,
@@ -47,6 +45,7 @@ import { EditableTitle } from '@/components/agent/EditableTitle';
 import { ThreadDetailsCard } from '@/components/agent/ThreadDetailsCard';
 import { resolveFileRef } from '@/lib/files';
 import {
+  DiffPill,
   DraftProjectPicker,
   SessionGitLine,
   gitStartArgs,
@@ -56,8 +55,10 @@ import { HarnessMeta } from '@/components/agent/HarnessMeta';
 import { agentDraftKey } from '@/lib/drafts';
 import { DraftChat } from '@/components/chat/DraftChat';
 import { ThreadShareDialog } from '@/components/chat/ThreadShareDialog';
-import { UsageMeter } from '@/components/agent/UsageMeter';
-import { Crumb, CrumbSep, TopBar } from '@/components/layout/TopBar';
+import { PanelRail } from '@/components/agent/PanelRail';
+import { ThreadActions } from '@/components/agent/ThreadActions';
+import { ThreadStatusChip } from '@/components/agent/ThreadStatus';
+import { Crumb, TopBar } from '@/components/layout/TopBar';
 import { readPref, writePref } from '@/components/layout/shell';
 import { useSettle } from '@/hooks/useSettle';
 import { useStartChat } from '@/hooks/useStartChat';
@@ -194,137 +195,145 @@ export function AgentPage({
         <TopBar
           actions={
             <>
-              <UsageMeter
-                key={String(a.state === 'running')}
-                agentId={a.id}
-                running={a.state === 'running'}
-              />
-              {access.canUse && selected && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="text-muted-foreground"
-                  disabled={settle.isPending}
-                  title={
-                    selected.settledAt ? 'Unsettle thread' : 'Settle thread'
-                  }
-                  onClick={() =>
-                    settle.mutate({
-                      session: selected,
-                      settle: !selected.settledAt,
-                    })
-                  }
-                >
-                  {selected.settledAt ? (
-                    <Undo2 className="size-3.5" aria-hidden />
-                  ) : (
-                    <Check className="size-3.5" aria-hidden />
-                  )}
-                  <span className="sr-only @lg/topbar:not-sr-only">
-                    {selected.settledAt ? 'Unsettle' : 'Settle'}
-                  </span>
-                </Button>
-              )}
-              {selected && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="text-muted-foreground"
-                  title="Share thread"
-                  onClick={() => setShareOpen(true)}
-                >
-                  <Share2 className="size-3.5" aria-hidden />
-                  <span className="sr-only @lg/topbar:not-sr-only">Share</span>
-                </Button>
-              )}
-              {selected && (
-                <span aria-hidden className="mx-1 h-4 w-px bg-border" />
-              )}
               <ThreadDetailsCard
                 agent={a}
                 session={selected}
                 canUse={access.canUse}
                 onOpenDiff={() => onPanel('diff')}
               />
+              {selected ? (
+                <ThreadActions
+                  agentId={agentId}
+                  session={selected}
+                  canUse={access.canUse}
+                  settling={settle.isPending}
+                  onSettle={() =>
+                    settle.mutate({
+                      session: selected,
+                      settle: !selected.settledAt,
+                    })
+                  }
+                  onShare={() => setShareOpen(true)}
+                />
+              ) : (
+                <Button
+                  asChild
+                  variant="ghost"
+                  size="icon-sm"
+                  className="text-muted-foreground"
+                >
+                  <Link
+                    to="/a/$agentId/settings"
+                    params={{ agentId }}
+                    aria-label="Agent settings"
+                    title="Agent settings: open the agent's settings page"
+                  >
+                    <Settings2 className="size-4" />
+                  </Link>
+                </Button>
+              )}
               <Button
                 variant="ghost"
                 size="icon-sm"
-                className={
+                // The rail at the right edge opens the panel on wider screens.
+                className={cn(
+                  'md:hidden',
                   panel
                     ? 'bg-selected text-foreground'
-                    : 'text-muted-foreground'
-                }
+                    : 'text-muted-foreground',
+                )}
                 aria-label="Agent panel"
                 aria-pressed={!!panel}
-                title="Agent panel"
+                title="Agent panel: changes, files, preview and terminal"
                 onClick={() => onPanel(panel ? undefined : 'overview')}
               >
                 <PanelRight className="size-4" />
               </Button>
-              <Button
-                asChild
-                variant="ghost"
-                size="icon-sm"
-                className="text-muted-foreground"
-              >
-                <Link
-                  to="/a/$agentId/settings"
-                  params={{ agentId }}
-                  aria-label="Agent settings"
-                  title="Agent settings"
-                >
-                  <Settings2 className="size-4" />
-                </Link>
-              </Button>
             </>
           }
         >
-          <Crumb current={!selected} className="max-w-[45%] shrink-0">
-            <AgentAvatar
-              name={a.name}
-              state={a.state}
-              active={selected?.running}
-              className="size-5"
-            />
-            <Link
-              to="/a/$agentId"
-              params={{ agentId }}
-              className={cn(
-                'truncate hover:text-foreground',
-                // A narrow bar is for the title; the dot still says its state.
-                selected && '@max-lg/topbar:sr-only',
-              )}
-            >
-              {a.name}
-            </Link>
-          </Crumb>
-          {selected && (
-            <>
-              {isSubthread && selected.origin && (
-                <>
-                  <CrumbSep />
-                  <Crumb className="hidden max-w-[28%] shrink sm:flex">
-                    <Link
-                      to="/a/$agentId"
-                      params={{ agentId }}
-                      search={{ s: selected.origin.sessionId }}
-                      className="truncate hover:text-foreground hover:underline"
-                    >
-                      {parentTitle}
-                    </Link>
-                  </Crumb>
-                </>
-              )}
-              <CrumbSep className="@max-lg/topbar:hidden" />
-              <Crumb current className="min-w-0">
-                <EditableTitle session={selected} canRename={access.canUse} />
-                {selected.settledAt && (
-                  <span className="shrink-0 rounded-md bg-selected px-1.5 py-1 text-2xs leading-none font-normal text-muted-foreground">
-                    Settled
+          {selected ? (
+            <div className="flex min-w-0 flex-1 items-center gap-2.5">
+              <Link
+                to="/a/$agentId"
+                params={{ agentId }}
+                aria-label={`Agent ${a.name}`}
+                title={`${a.name}: start a new thread with this agent`}
+                className="pressable shrink-0 rounded-full"
+              >
+                <AgentAvatar
+                  name={a.name}
+                  state={a.state}
+                  active={selected.running}
+                  className="size-6"
+                />
+              </Link>
+              <div className="flex min-w-0 flex-1 flex-col justify-center">
+                <div className="flex min-w-0 items-center gap-2 text-sm leading-5 font-medium text-foreground">
+                  <span className="flex min-w-0 items-center">
+                    <EditableTitle
+                      session={selected}
+                      canRename={access.canUse}
+                    />
                   </span>
-                )}
-              </Crumb>
-            </>
+                  <ThreadStatusChip
+                    session={selected}
+                    agent={a}
+                    className="hidden @lg/topbar:inline-flex"
+                  />
+                </div>
+                <div className="flex min-w-0 items-center gap-1 text-2xs leading-4 text-subtle-foreground">
+                  {/* A narrow bar is for the title: the status moves down here. */}
+                  <ThreadStatusChip
+                    session={selected}
+                    agent={a}
+                    narrow
+                    className="@lg/topbar:hidden"
+                  />
+                  <Link
+                    to="/a/$agentId"
+                    params={{ agentId }}
+                    className="shrink-0 truncate hover:text-foreground"
+                  >
+                    {a.name}
+                  </Link>
+                  {isSubthread && selected.origin && (
+                    <>
+                      <span aria-hidden>›</span>
+                      <Link
+                        to="/a/$agentId"
+                        params={{ agentId }}
+                        search={{ s: selected.origin.sessionId }}
+                        className="truncate hover:text-foreground hover:underline"
+                      >
+                        {parentTitle}
+                      </Link>
+                    </>
+                  )}
+                  {!isSubthread && (selected.project || selected.git) && (
+                    <>
+                      <span aria-hidden className="hidden @lg/topbar:inline">
+                        ·
+                      </span>
+                      <span className="hidden truncate @lg/topbar:inline">
+                        {selected.project?.name || selected.git?.project}
+                      </span>
+                    </>
+                  )}
+                </div>
+              </div>
+            </div>
+          ) : (
+            <Crumb current className="min-w-0">
+              <AgentAvatar name={a.name} state={a.state} className="size-5" />
+              <Link
+                to="/a/$agentId"
+                params={{ agentId }}
+                className="truncate hover:text-foreground"
+              >
+                {a.name}
+              </Link>
+            </Crumb>
           )}
         </TopBar>
 
@@ -466,16 +475,21 @@ export function AgentPage({
                     session={selected}
                     canUse={access.canUse}
                   />
+                  {selected && (
+                    <SessionGitLine
+                      agent={a}
+                      session={selected}
+                      canUse={access.canUse}
+                    />
+                  )}
+                  {selected && (
+                    <DiffPill
+                      agent={a}
+                      session={selected}
+                      onOpenDiff={() => onPanel('diff')}
+                    />
+                  )}
                 </>
-              }
-              composerFooter={
-                selected && (
-                  <SessionGitLine
-                    agent={a}
-                    session={selected}
-                    canUse={access.canUse}
-                  />
-                )
               }
               notice={notice}
             />
@@ -571,6 +585,13 @@ export function AgentPage({
           actions={actions}
         />
       )}
+      <PanelRail
+        agent={a}
+        session={selected}
+        access={access}
+        panel={panel}
+        onPanel={onPanel}
+      />
       {selected && (
         <ThreadShareDialog
           sessionId={selected.id}

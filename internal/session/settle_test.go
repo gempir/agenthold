@@ -236,7 +236,7 @@ func TestSettleSubthreads(t *testing.T) {
 func TestAutoSettleSettlesSubthreads(t *testing.T) {
 	t.Parallel()
 	e := newSettleEnv(t)
-	now := int64(10 * day)
+	now := 10 * day
 	e.session("ses_p", "usr_owner", 1)
 	// The subthread was active recently: it settles with its parent anyway.
 	e.child("ses_c", "ses_p", now-day)

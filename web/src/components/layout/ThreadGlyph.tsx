@@ -73,9 +73,8 @@ export const STATE_LABEL: Record<ThreadState, string | undefined> = {
 export const agentTint = (name: string) => blobCss(blobFor(name).colors[0]);
 
 /**
- * A thread row's leading mark. With one agent in view it is a small status
- * glyph; when the list spans several agents, the agent's blob with a status
- * badge. Working breathes inside a turning ring in the agent's color, a turn
+ * A thread row's leading mark: the agent's blob with a status badge (or,
+ * with showAgent off, a bare status glyph). Working breathes inside a turning ring in the agent's color, a turn
  * that just finished bounces once, and a thread that waits for the user pings.
  */
 export function ThreadGlyph({
@@ -174,7 +173,6 @@ export function ThreadGlyph({
             name={agent.name}
             state={agent.state}
             active={working}
-            monogram={!working && state !== 'queued'}
             className={working || state === 'queued' ? 'size-3.5' : 'size-5'}
           />
         ) : (

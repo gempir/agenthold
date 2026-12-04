@@ -283,17 +283,6 @@ export function Sidebar() {
       !c.session.snoozed && !scheduledIds.has(c.session.id) && threadMatches(c),
   );
   const settled = index.settled.filter(threadMatches);
-  // Blobs tell agents apart: shown only when the threads in view span
-  // several agents, else every row would wear the same one.
-  const multiAgent =
-    new Set(
-      [
-        ...active,
-        ...snoozed,
-        ...scheduled,
-        ...(settledOpen || q ? settled.slice(0, settledLimit) : []),
-      ].map((c) => c.agent.id),
-    ).size > 1;
   // Threads waiting on the user: an unanswered permission request or a
   // failed turn, newest first.
   const needs = index.active.filter(
@@ -359,7 +348,7 @@ export function Sidebar() {
     >
       <ThreadCard
         chat={c}
-        showAgent={multiAgent}
+        showAgent
         subthreads={childrenByParent.get(c.session.id)}
         activeSessionId={search.s}
         now={now}
@@ -522,7 +511,7 @@ export function Sidebar() {
                       <SettledRow
                         key={c.session.id}
                         chat={c}
-                        showAgent={multiAgent}
+                        showAgent
                         now={now}
                         active={search.s === c.session.id}
                         onUnsettle={

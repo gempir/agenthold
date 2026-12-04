@@ -864,3 +864,64 @@ it('shows obvious retry progress in the timeline and working status, then marks 
     'Recovered on retry 1 of 3',
   );
 });
+
+it('clears the active retry state and returns to Working as soon as harness work resumes, even with stale session.retry', async () => {
+  mockApi({});
+  renderChat(true, undefined, {
+    agentId: 'a1',
+    session: {
+      id: 's1',
+      agentId: 'a1',
+      title: 'Check PR',
+      running: true,
+      retry: {
+        attempt: 1,
+        maxAttempts: 3,
+        status: 'retrying',
+        reason: 'The server restarted during this turn',
+      },
+      createdBy: { id: 'u1', name: 'Dana', email: 'dana@example.com' },
+      createdAt: '2030-01-01T00:00:00Z',
+      updatedAt: '2030-01-01T00:00:00Z',
+    } as Session,
+  });
+  const sock = FakeSocket.all[0];
+  act(() => {
+    sock.emit({ type: 'status', running: true });
+    sock.emit(ev(1, 'prompt', { text: 'check CI', user: { name: 'Dana' } }));
+    sock.emit(
+      ev(2, 'retry', {
+        attempt: 1,
+        maxAttempts: 3,
+        status: 'retrying',
+        reason: 'The server restarted during this turn',
+      }),
+    );
+  });
+  expect(screen.getByTestId('retry-banner')).toHaveAttribute(
+    'data-retry-status',
+    'retrying',
+  );
+  expect(screen.getByText(/Retrying \(1\/3\)/)).toBeInTheDocument();
+
+  act(() => {
+    sock.emit(
+      ev(3, 'update', {
+        sessionUpdate: 'agent_message_chunk',
+        content: {
+          text: 'Picking up where I left off: checking CI on PR #149.',
+        },
+      }),
+    );
+  });
+
+  expect(screen.getByTestId('retry-banner')).toHaveAttribute(
+    'data-retry-status',
+    'succeeded',
+  );
+  expect(screen.getByTestId('retry-banner')).toHaveTextContent(
+    'Recovered on retry 1 of 3',
+  );
+  expect(screen.queryByText(/Retrying \(1\/3\)/)).toBeNull();
+  expect(screen.getByText('Working')).toBeInTheDocument();
+});

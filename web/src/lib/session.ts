@@ -524,23 +524,59 @@ function applyRetry(s: ChatState, seq: number, d: Obj): ChatState {
   return { ...s, items: [...items, item] };
 }
 
+/** Marks any in-flight retry attempt in the current turn as succeeded once the
+ * harness produces real work again (defense-in-depth alongside backend recovery). */
+function settleRetryingOnWork(items: ChatItem[]): ChatItem[] {
+  let changed = false;
+  let next = items;
+  for (let i = items.length - 1; i >= 0; i--) {
+    const it = items[i];
+    if (it.kind === 'user' || it.kind === 'turn_end') break;
+    if (it.kind === 'retry' && it.status === 'retrying') {
+      if (!changed) {
+        next = items.slice();
+        changed = true;
+      }
+      next[i] = { ...it, status: 'succeeded', retryAt: undefined };
+    }
+  }
+  return next;
+}
+
 function applyUpdate(s: ChatState, seq: number, u: Obj): ChatState {
   switch (u.sessionUpdate) {
     case 'agent_message_chunk':
-      return { ...s, items: appendChunk(s.items, 'agent', seq, chunkText(u)) };
+      return {
+        ...s,
+        items: appendChunk(
+          settleRetryingOnWork(s.items),
+          'agent',
+          seq,
+          chunkText(u),
+        ),
+      };
     case 'agent_thought_chunk':
       return {
         ...s,
-        items: appendChunk(s.items, 'thought', seq, chunkText(u)),
+        items: appendChunk(
+          settleRetryingOnWork(s.items),
+          'thought',
+          seq,
+          chunkText(u),
+        ),
       };
     case 'user_message_chunk':
       return { ...s, items: appendChunk(s.items, 'user', seq, chunkText(u)) };
     case 'tool_call':
     case 'tool_call_update':
-      return { ...s, items: upsertTool(s.items, seq, u) };
+      return {
+        ...s,
+        items: upsertTool(settleRetryingOnWork(s.items), seq, u),
+      };
     case 'plan':
       return {
         ...s,
+        items: settleRetryingOnWork(s.items),
         plan: Array.isArray(u.entries) ? (u.entries as PlanEntry[]) : s.plan,
       };
     case 'available_commands_update': {
@@ -565,7 +601,11 @@ function applyUpdate(s: ChatState, seq: number, u: Obj): ChatState {
       };
     }
     case 'context_compaction':
-      return applyCompaction(s, seq, u);
+      return applyCompaction(
+        { ...s, items: settleRetryingOnWork(s.items) },
+        seq,
+        u,
+      );
     case 'usage_update': {
       const used = typeof u.used === 'number' ? u.used : (s.usage?.used ?? 0);
       const size = typeof u.size === 'number' ? u.size : (s.usage?.size ?? 0);
@@ -616,7 +656,7 @@ export function applyEvent(s: ChatState, ev: SessionEvent): ChatState {
       next = {
         ...s,
         items: [
-          ...s.items,
+          ...settleRetryingOnWork(s.items),
           {
             kind: 'permission',
             seq: ev.seq,

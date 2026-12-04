@@ -502,3 +502,60 @@ it('folds retry transitions per attempt, settles open retries on turn_end, and k
     true,
   );
 });
+
+it('marks an in-flight retrying card succeeded once real harness work arrives, but leaves waiting and metadata alone', () => {
+  n = 0;
+  const waiting = fold([
+    ev('prompt', { text: 'check ci', user: { name: 'Dana' } }),
+    ev('retry', {
+      attempt: 1,
+      maxAttempts: 3,
+      status: 'waiting',
+      reason: 'The server restarted during this turn',
+      backoffMs: 2000,
+    }),
+    upd({ sessionUpdate: 'usage_update', used: 100, size: 200_000 }),
+  ]);
+  expect(waiting.items.find((i) => i.kind === 'retry')).toMatchObject({
+    status: 'waiting',
+  });
+
+  const retryingMeta = fold([
+    ev('prompt', { text: 'check ci', user: { name: 'Dana' } }),
+    ev('retry', {
+      attempt: 1,
+      maxAttempts: 3,
+      status: 'retrying',
+      reason: 'The server restarted during this turn',
+    }),
+    upd({ sessionUpdate: 'usage_update', used: 100, size: 200_000 }),
+  ]);
+  expect(retryingMeta.items.find((i) => i.kind === 'retry')).toMatchObject({
+    status: 'retrying',
+  });
+
+  const recovered = fold([
+    ev('prompt', { text: 'check ci', user: { name: 'Dana' } }),
+    ev('retry', {
+      attempt: 1,
+      maxAttempts: 3,
+      status: 'retrying',
+      reason: 'The server restarted during this turn',
+    }),
+    upd({
+      sessionUpdate: 'agent_message_chunk',
+      content: { text: 'Picking up where I left off.' },
+    }),
+    upd({
+      sessionUpdate: 'tool_call',
+      toolCallId: 't1',
+      title: 'Bash',
+      kind: 'execute',
+      status: 'in_progress',
+    }),
+  ]);
+  expect(recovered.items.find((i) => i.kind === 'retry')).toMatchObject({
+    attempt: 1,
+    status: 'succeeded',
+  });
+});

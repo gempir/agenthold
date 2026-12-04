@@ -1354,23 +1354,29 @@ export default function ChatView({
     maxAttempts: number;
     status: 'waiting' | 'retrying';
   } | null = null;
+  let settledRetryAttempt = 0;
   if (running) {
     for (let i = state.items.length - 1; i >= 0; i--) {
       const it = state.items[i];
       if (it.kind === 'user' || it.kind === 'turn_end') break;
-      if (
-        it.kind === 'retry' &&
-        (it.status === 'waiting' || it.status === 'retrying')
-      ) {
-        activeRetry = {
-          attempt: it.attempt,
-          maxAttempts: it.maxAttempts,
-          status: it.status,
-        };
+      if (it.kind === 'retry') {
+        if (it.status === 'waiting' || it.status === 'retrying') {
+          activeRetry = {
+            attempt: it.attempt,
+            maxAttempts: it.maxAttempts,
+            status: it.status,
+          };
+        } else {
+          settledRetryAttempt = Math.max(settledRetryAttempt, it.attempt);
+        }
         break;
       }
     }
-    if (!activeRetry && session?.retry) {
+    if (
+      !activeRetry &&
+      session?.retry &&
+      session.retry.attempt > settledRetryAttempt
+    ) {
       activeRetry = {
         attempt: session.retry.attempt,
         maxAttempts: session.retry.maxAttempts,

@@ -1072,7 +1072,7 @@ it('a ?cwd= preselects the repository of the draft', async () => {
   );
 });
 
-it('a session on a branch shows it in the composer toolbar, copies and refreshes it', async () => {
+it('a session on a branch shows it under the composer, copies and refreshes it', async () => {
   stubGlobal('WebSocket', FakeSocket);
   const { calls } = mockApi({
     'GET /me': me,
@@ -1089,10 +1089,10 @@ it('a session on a branch shows it in the composer toolbar, copies and refreshes
   const badge = await screen.findByTestId('session-git');
   expect(badge).toHaveTextContent('web');
   expect(badge).toHaveTextContent('feat/login');
-  // One chip in the composer's toolbar, the branch without its project.
+  // Under the message box, not inside it.
   expect(
     screen.getByRole('textbox', { name: 'Message' }).closest('form'),
-  ).toContainElement(badge);
+  ).not.toContainElement(badge);
   const writeText = vi.fn(() => Promise.resolve());
   Object.defineProperty(navigator, 'clipboard', {
     value: { writeText },
@@ -1114,110 +1114,6 @@ it('a session on a branch shows it in the composer toolbar, copies and refreshes
         refresh: true,
       },
     ),
-  );
-});
-
-const diffOf = (additions: number, deletions: number) => ({
-  mode: 'uncommitted',
-  repo: {
-    path: 'web',
-    project: 'web',
-    branch: 'feat/login',
-    detached: false,
-    dirty: true,
-    ahead: 0,
-    behind: 0,
-    isWorktree: false,
-  },
-  files: [
-    {
-      path: 'a.ts',
-      status: 'M',
-      additions,
-      deletions,
-      binary: false,
-      truncated: false,
-    },
-  ],
-  additions,
-  deletions,
-  truncated: false,
-});
-
-it('shows a live status chip, the diff pill and the panel rail', async () => {
-  stubGlobal('WebSocket', FakeSocket);
-  mockApi({
-    'GET /me': me,
-    'GET /harnesses': [],
-    'GET /agents/a1': agent({ role: 'owner', state: 'running' }),
-    'GET /agents/a1/sessions': [
-      session({
-        running: true,
-        git: { project: 'web', branch: 'feat/login', repoPath: 'web' },
-      }),
-    ],
-    'GET /agents/a1/git/diff?path=web&mode=uncommitted': diffOf(42, 8),
-  });
-  const { router } = renderApp('/a/a1?s=s1');
-  const status = await screen.findByTestId('thread-status');
-  expect(status).toHaveAttribute('data-status', 'thinking');
-  expect(status).toHaveTextContent(/^thinking · /);
-
-  const pill = await screen.findByTestId('diff-pill');
-  expect(pill).toHaveTextContent('+42 −8');
-  await userEvent.click(pill);
-  await waitFor(() =>
-    expect(router.state.location.search).toEqual({ s: 's1', panel: 'diff' }),
-  );
-
-  const rail = screen.getByRole('navigation', { name: 'Panel tabs' });
-  const diffTab = within(rail).getByRole('button', {
-    name: 'Diff, 42 added and 8 removed lines',
-  });
-  expect(diffTab).toHaveAttribute('aria-pressed', 'true');
-  await userEvent.click(within(rail).getByRole('button', { name: 'Files' }));
-  await waitFor(() =>
-    expect(router.state.location.search).toEqual({ s: 's1', panel: 'files' }),
-  );
-  // The open tab's button closes the panel.
-  await userEvent.click(within(rail).getByRole('button', { name: 'Files' }));
-  await waitFor(() =>
-    expect(router.state.location.search).toEqual({ s: 's1' }),
-  );
-});
-
-it('settles from the split button and shares from its menu', async () => {
-  stubGlobal('WebSocket', FakeSocket);
-  const { calls } = mockApi({
-    'GET /me': me,
-    'GET /harnesses': [],
-    'GET /agents/a1': agent({ role: 'owner', state: 'sleeping' }),
-    'GET /agents/a1/sessions': [session()],
-    'POST /sessions/s1/settle': session({ settledAt: '2030-01-01T00:00:00Z' }),
-  });
-  renderApp('/a/a1?s=s1');
-  expect(await screen.findByTestId('thread-status')).toHaveAttribute(
-    'data-status',
-    'idle',
-  );
-  const group = screen.getByRole('group', { name: 'Thread actions' });
-  await userEvent.click(
-    within(group).getByRole('button', { name: 'More thread actions' }),
-  );
-  const menu = within(group).getByRole('menu');
-  expect(
-    within(menu).getByRole('menuitem', { name: 'Agent settings' }),
-  ).toBeVisible();
-  await userEvent.click(
-    within(menu).getByRole('menuitem', { name: 'Share thread…' }),
-  );
-  expect(await screen.findByRole('dialog')).toBeVisible();
-  await userEvent.keyboard('{Escape}');
-  await userEvent.click(
-    within(group).getByRole('button', { name: 'Settle thread' }),
-  );
-  await waitFor(() =>
-    expect(calls.some((c) => c.key === 'POST /sessions/s1/settle')).toBe(true),
   );
 });
 

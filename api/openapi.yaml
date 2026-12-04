@@ -5465,7 +5465,6 @@ components:
           $ref: "#/components/schemas/SessionRetry"
           description: "Present while the current turn is automatically retrying after an interruption (such as a server restart or dropped connection)."
         lastTurnFailed: { type: boolean, description: "The last turn ended in an error (cleared when the next turn starts); absent otherwise." }
-        awaitingPermission: { type: boolean, description: "The running turn waits for an answer to a permission request; absent otherwise." }
         backgroundTasks:
           type: array
           description: "Background tasks (monitors, background shells, subagents) the agent left running after its turn, oldest first; absent when none run."
@@ -5614,15 +5613,9 @@ components:
       properties:
         session: { $ref: "#/components/schemas/Session" }
         agentName: { type: string }
-        matchField:
-          type: string
-          enum: [title, branch, project, message, tool]
-          description: "What matched: the title, branch or project, a message's text, or a tool call (its title, the files it touched, its command)."
+        matchField: { type: string, enum: [title, branch, project, message] }
         snippet: { type: string }
-        matchSeq:
-          type: integer
-          format: int64
-          description: The matched event's sequence number in the thread (message and tool matches).
+        matchSeq: { type: integer, format: int64 }
 
     UserSettings:
       type: object

@@ -2,13 +2,12 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Bug,
-  ChevronDown,
   ExternalLink,
   FolderGit2,
   GitBranch,
   Hammer,
+  Info,
   Loader2,
-  Moon,
   Play,
   Radio,
   Settings2,
@@ -20,7 +19,6 @@ import { api, unwrap } from '@/api/client';
 import {
   exposuresQuery,
   gitDiffQuery,
-  isTransient,
   projectScriptsQuery,
   servicesQuery,
   type Agent,
@@ -32,15 +30,6 @@ import { AgentAvatar } from '@/components/AgentAvatar';
 import { stateLabel } from '@/components/AgentStateBadge';
 import { ErrorText } from '@/components/Spinner';
 import { Button } from '@/components/ui/button';
-import {
-  hottest,
-  loadOf,
-  LoadBar,
-  Sparkline,
-  toneVar,
-  useMachineUsage,
-  type Reading,
-} from '@/components/agent/UsageMeter';
 import { DiffStat } from '@/components/workspace/DiffPane';
 import { useAgentActions } from '@/hooks/useAgentActions';
 import { cn } from '@/lib/utils';
@@ -56,7 +45,7 @@ const SCRIPT_ICON: Record<ProjectScript['icon'], LucideIcon> = {
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className="grid gap-1.5 px-3.5 py-2.5">
+    <section className="grid gap-1.5 border-t px-3 py-2.5 first:border-t-0">
       <h3 className="text-2xs font-medium text-subtle-foreground">{title}</h3>
       {children}
     </section>
@@ -64,10 +53,8 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 }
 
 /**
- * The machine pill of the thread bar and the popover it opens: the agent's
- * machine at a glance (state and its fullest resource, amber and then red
- * under load), and in the popover the load history of CPU, memory and disk,
- * then the thread's environment: project and branch with what changed, the
+ * The thread's environment at a glance, as a popover from the top bar: the
+ * machine and its state, the project and branch with what changed, the
  * project's scripts and what the agent serves.
  */
 export function ThreadDetailsCard({
@@ -86,7 +73,6 @@ export function ThreadDetailsCard({
 }) {
   const [open, setOpen] = useState(defaultOpen);
   const ref = useRef<HTMLDivElement>(null);
-  const readings = useMachineUsage(agent.id, agent.state === 'running');
   useEffect(() => {
     if (!open) return;
     const down = (e: MouseEvent) => {
@@ -100,32 +86,29 @@ export function ThreadDetailsCard({
       document.removeEventListener('keydown', key);
     };
   }, [open]);
-  const top = hottest(readings);
-  const summary = [
-    `${agent.name}: ${stateLabel(agent.state)}`,
-    ...readings.map((r) => r.detail),
-  ].join(' · ');
   return (
     <div ref={ref} className="relative">
-      <MachinePill
-        agent={agent}
-        top={top}
-        cpu={readings.find((r) => r.key === 'cpu')}
-        open={open}
-        summary={summary}
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        className={open ? 'bg-accent text-foreground' : 'text-muted-foreground'}
+        aria-label="Thread details"
+        aria-expanded={open}
+        title="Thread details"
         onClick={() => setOpen((o) => !o)}
-      />
+      >
+        <Info className="size-4" />
+      </Button>
       {open && (
         <div
           role="dialog"
           aria-label="Thread details"
-          className="material materialize absolute top-full right-0 z-40 mt-2 max-h-[calc(var(--vv-height,100dvh)-5rem)] w-[min(23rem,calc(100vw-1.5rem))] origin-top-right overflow-y-auto overscroll-contain rounded-2xl border border-border py-1 text-sm text-popover-foreground"
+          className="material materialize absolute top-full right-0 z-40 mt-2 w-[min(22rem,calc(100vw-1.5rem))] origin-top-right overflow-hidden rounded-2xl border border-border text-sm text-popover-foreground"
         >
           <ThreadDetails
             agent={agent}
             session={session}
             canUse={canUse}
-            readings={readings}
             onOpenDiff={
               onOpenDiff &&
               (() => {
@@ -140,179 +123,15 @@ export function ThreadDetailsCard({
   );
 }
 
-/** The pill itself: a state dot, the most telling reading, a CPU trace. */
-function MachinePill({
-  agent,
-  top,
-  cpu,
-  open,
-  summary,
-  onClick,
-}: {
-  agent: Agent;
-  top?: Reading;
-  cpu?: Reading;
-  open: boolean;
-  summary: string;
-  onClick: () => void;
-}) {
-  const load = top ? loadOf(top.pct) : 'calm';
-  const transient = isTransient(agent.state);
-  const down = agent.state === 'error' || agent.state === 'unreachable';
-  return (
-    <button
-      type="button"
-      data-testid="machine-pill"
-      data-load={load}
-      aria-label="Machine and thread details"
-      aria-expanded={open}
-      aria-haspopup="dialog"
-      title={summary}
-      onClick={onClick}
-      className={cn(
-        'pressable flex h-7 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium tabular-nums transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
-        open
-          ? 'bg-selected text-foreground'
-          : 'bg-hover text-muted-foreground hover:bg-selected hover:text-foreground',
-        load === 'warn' && 'text-warning hover:text-warning',
-        load === 'hot' && 'text-destructive hover:text-destructive',
-      )}
-    >
-      {agent.state === 'sleeping' ? (
-        <Moon className="size-3 shrink-0 text-subtle-foreground" aria-hidden />
-      ) : transient ? (
-        <Loader2
-          className="size-3 shrink-0 animate-spin text-info"
-          aria-hidden
-        />
-      ) : (
-        <span
-          aria-hidden
-          className={cn(
-            'size-2 shrink-0 rounded-full',
-            down
-              ? 'bg-destructive'
-              : load === 'hot'
-                ? 'bg-destructive'
-                : load === 'warn'
-                  ? 'bg-warning'
-                  : 'bg-success',
-            load !== 'calm' && 'motion-safe:animate-pulse',
-          )}
-        />
-      )}
-      {top ? (
-        <>
-          {cpu && top.key === 'cpu' && cpu.history.length >= 3 && (
-            <MiniTrace values={cpu.history} />
-          )}
-          <span className="hidden text-2xs font-semibold tracking-wide text-subtle-foreground @2xl/topbar:inline">
-            {top.short}
-          </span>
-          <span>{Math.round(top.pct)}%</span>
-        </>
-      ) : (
-        <span className="hidden @md/topbar:inline">
-          {stateLabel(agent.state)}
-        </span>
-      )}
-      <ChevronDown
-        className={cn(
-          'hidden size-3 shrink-0 opacity-60 transition-transform duration-200 @2xl/topbar:block',
-          open && 'rotate-180',
-        )}
-        aria-hidden
-      />
-    </button>
-  );
-}
-
-/** The last minutes of CPU as tiny bars inside the pill. */
-function MiniTrace({ values }: { values: number[] }) {
-  const n = 12;
-  const v = values.slice(-n);
-  const W = 26;
-  const H = 12;
-  const bw = W / n;
-  return (
-    <svg
-      width={W}
-      height={H}
-      className="hidden shrink-0 @3xl/topbar:block"
-      aria-hidden
-    >
-      {v.map((x, i) => {
-        const h = Math.max(1.5, (Math.min(100, x) / 100) * H);
-        return (
-          <rect
-            key={i}
-            x={(n - v.length + i) * bw}
-            y={H - h}
-            width={bw - 0.75}
-            height={h}
-            rx={0.75}
-            fill={toneVar(x)}
-            fillOpacity={i === v.length - 1 ? 1 : 0.55}
-          />
-        );
-      })}
-    </svg>
-  );
-}
-
-/** One resource: name and value over its history (or its fill for disk). */
-function ResourceRow({ r }: { r: Reading }) {
-  return (
-    <li
-      data-testid={`usage-${r.key}`}
-      title={r.detail}
-      className="grid grid-cols-[3.25rem_1fr_auto] items-center gap-3"
-    >
-      <span className="text-xs text-muted-foreground">{r.label}</span>
-      {r.key === 'disk' || r.history.length < 2 ? (
-        <LoadBar pct={r.pct} />
-      ) : (
-        <Sparkline
-          values={r.history}
-          width={150}
-          height={24}
-          className="w-full"
-        />
-      )}
-      <span
-        className={cn(
-          'min-w-[5.5rem] text-right text-xs font-medium tabular-nums',
-          loadOf(r.pct) === 'warn' && 'text-warning',
-          loadOf(r.pct) === 'hot' && 'text-destructive',
-        )}
-      >
-        {r.key === 'cpu' ? (
-          r.value
-        ) : (
-          <>
-            {r.value}{' '}
-            <span className="font-normal text-subtle-foreground">
-              {Math.round(r.pct)}%
-            </span>
-          </>
-        )}
-      </span>
-    </li>
-  );
-}
-
 export function ThreadDetails({
   agent: a,
   session,
   canUse,
-  readings = [],
   onOpenDiff,
 }: {
   agent: Agent;
   session?: Session;
   canUse: boolean;
-  /** The machine's load, shown under its name. */
-  readings?: Reading[];
   onOpenDiff?: () => void;
 }) {
   const { action, busy } = useAgentActions(a);
@@ -336,16 +155,12 @@ export function ThreadDetails({
 
   return (
     <div data-testid="thread-details">
-      <Section title="Machine">
+      <Section title="Environment">
         <div className="flex items-center gap-2">
-          <AgentAvatar name={a.name} state={a.state} className="size-5" />
-          <span className="min-w-0 flex-1 truncate">
-            <span className="font-medium">{a.name}</span>
-            <span className="ml-1.5 text-xs text-muted-foreground">
-              {stateLabel(a.state)}
-              {a.nodeName && ` · ${a.nodeName}`}
-              {` · ${a.cpus} CPU`}
-            </span>
+          <AgentAvatar name={a.name} state={a.state} className="size-4" />
+          <span className="min-w-0 flex-1 truncate font-medium">{a.name}</span>
+          <span className="shrink-0 text-xs text-muted-foreground">
+            {stateLabel(a.state)}
           </span>
           {canUse && (a.state === 'sleeping' || a.state === 'error') && (
             <Button
@@ -370,13 +185,6 @@ export function ThreadDetails({
             </Button>
           )}
         </div>
-        {readings.length > 0 && (
-          <ul aria-label="Machine load" className="mt-1 grid gap-2">
-            {readings.map((r) => (
-              <ResourceRow key={r.key} r={r} />
-            ))}
-          </ul>
-        )}
         <ErrorText error={action.error} />
       </Section>
 
@@ -405,7 +213,7 @@ export function ThreadDetails({
                 title="Uncommitted changes: open the diff"
                 disabled={!onOpenDiff}
                 onClick={onOpenDiff}
-                className="pressable ml-auto shrink-0 rounded-md bg-hover px-1.5 py-0.5 hover:bg-selected"
+                className="ml-auto shrink-0 rounded-md border px-1.5 py-0.5 hover:bg-accent"
               >
                 {diff.data.files.length === 0 ? (
                   <span className="text-muted-foreground">clean</span>
@@ -446,7 +254,7 @@ export function ThreadDetails({
                   href={x.url}
                   target="_blank"
                   rel="noreferrer"
-                  className="flex items-center gap-2 rounded-md px-1 py-0.5 hover:bg-hover"
+                  className="flex items-center gap-2 rounded-md px-1 py-0.5 hover:bg-accent"
                 >
                   <ExternalLink
                     className="size-3.5 shrink-0 text-muted-foreground"
@@ -476,8 +284,8 @@ export function ThreadDetails({
       )}
 
       {!live && (
-        <p className="px-3.5 py-2.5 text-xs text-muted-foreground">
-          Wake the agent to see its load, scripts, changes and servers.
+        <p className="border-t px-3 py-2.5 text-xs text-muted-foreground">
+          Wake the agent to see its scripts, changes and servers.
         </p>
       )}
     </div>

@@ -595,15 +595,6 @@ func (m *Manager) Running(sessionID string) bool {
 	return ok
 }
 
-// AwaitingPermission reports whether the turn running in sessionID waits for
-// an answer to a permission request.
-func (m *Manager) AwaitingPermission(sessionID string) bool {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	t := m.turns[sessionID]
-	return t != nil && len(t.perms) > 0
-}
-
 // BackgroundTasks lists the background tasks (Monitors, background shells,
 // subagents) running in sessionID: they outlive its turn, so a thread with
 // none running may still be at work.

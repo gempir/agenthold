@@ -126,31 +126,20 @@ export function moodFor(state: SandboxState): Mood {
   return 'awake';
 }
 
-/** The letter drawn inside a blob: the name's first letter or digit. */
-export function monogramOf(name: string): string {
-  const m = /[\p{L}\p{N}]/u.exec(name);
-  return m ? m[0].toUpperCase() : '';
-}
-
 /** An agent's gradient blob. Its look comes from the name. Given a state, it
  * also shows it: opacity softens while asleep, turns monochrome and faded when
  * offline, swirls while waking or stopping, and a red dot marks errors.
- * Without a state it is decoration only. With monogram, the name's first
- * letter sits inside, so agents of similar colors still tell apart (meant for
- * sizes of 20px and up). */
+ * Without a state it is decoration only. */
 export function AgentAvatar({
   name,
   state,
   active,
-  monogram,
   className,
 }: {
   name: string;
   state?: SandboxState;
   /** Works right now: the blob churns faster. */
   active?: boolean;
-  /** Draws the name's first letter inside the blob. */
-  monogram?: boolean;
   className?: string;
 }) {
   const id = useId().replace(/[^\w-]/g, '');
@@ -218,18 +207,6 @@ export function AgentAvatar({
           ))}
           <rect width={S} height={S} fill={`url(#${id}h)`} />
         </g>
-        {monogram && (
-          <text
-            x={C}
-            y={C}
-            dy="0.36em"
-            textAnchor="middle"
-            className="avatar-monogram"
-            style={{ fill: `oklch(0.26 0.07 ${base.hue})` }}
-          >
-            {monogramOf(name)}
-          </text>
-        )}
       </g>
       {mood === 'broken' && (
         <circle cx={26} cy={26} r={5} className="fill-destructive" />

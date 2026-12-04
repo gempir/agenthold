@@ -15,7 +15,6 @@ import {
   type SidebarView,
 } from '@/components/layout/shell';
 import { useDrawer } from '@/components/layout/swipe';
-import { cn } from '@/lib/utils';
 
 const DEFAULT_WIDTH = 288;
 const clampWidth = (w: number) => Math.min(560, Math.max(220, Math.round(w)));
@@ -146,13 +145,7 @@ export function AppShell() {
             </aside>
           </div>
         )}
-        {/* On the desktop the content is one sheet lying on the graphite window. */}
-        <main
-          className={cn(
-            'flex min-w-0 flex-1 flex-col overflow-clip bg-background md:my-2 md:mr-2 md:rounded-xl md:shadow-sheet',
-            collapsed && 'md:ml-2',
-          )}
-        >
+        <main className="flex min-w-0 flex-1 flex-col overflow-clip bg-background">
           <Outlet />
         </main>
       </div>

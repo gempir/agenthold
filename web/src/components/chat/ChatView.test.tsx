@@ -88,7 +88,7 @@ it('renders a diff from a tool call and connects with the cursor', async () => {
       }),
     );
   });
-  expect(await screen.findByText('Edited')).toBeInTheDocument();
+  expect(await screen.findByText('Edit main.go')).toBeInTheDocument();
   const diff = screen.getByTestId('diff');
   expect(diff).toHaveTextContent('-b');
   expect(diff).toHaveTextContent('+c');
@@ -184,7 +184,8 @@ it('folds consecutive tool calls into one expandable work row', async () => {
       }),
     );
   });
-  const row = await screen.findByRole('button', { name: /Ran 2 commands/ });
+  const row = await screen.findByRole('button', { name: /Worked/ });
+  expect(row).toHaveTextContent('2 tool calls');
   expect(row).toHaveAttribute('aria-expanded', 'false');
   expect(screen.queryByText('Run ls')).toBeNull();
   await userEvent.click(row);
@@ -213,8 +214,8 @@ it('shows a work row failure only while its latest tool call is failed', () => {
       }),
     );
   });
-  const row = screen.getByRole('button', { name: /Used 1 tool/ });
-  expect(within(row).getByText(/1 failed/)).toHaveClass('text-destructive');
+  const row = screen.getByRole('button', { name: /Worked/ });
+  expect(row).toHaveTextContent('· failed');
 
   act(() => {
     sock.emit(
@@ -226,7 +227,7 @@ it('shows a work row failure only while its latest tool call is failed', () => {
       }),
     );
   });
-  expect(within(row).getByText(/1 failed/)).not.toHaveClass('text-destructive');
+  expect(row).not.toHaveTextContent('· failed');
 
   act(() => {
     sock.emit(
@@ -237,8 +238,7 @@ it('shows a work row failure only while its latest tool call is failed', () => {
       }),
     );
   });
-  expect(row).toHaveTextContent('Used 2 tools');
-  expect(within(row).getByText(/1 failed/)).not.toHaveClass('text-destructive');
+  expect(row).not.toHaveTextContent('· failed');
   fireEvent.click(row);
   expect(screen.getByRole('img', { name: 'failed' })).toBeVisible();
 });
@@ -860,112 +860,7 @@ it('shows obvious retry progress in the timeline and working status, then marks 
     'data-retry-status',
     'succeeded',
   );
-  // Once recovered, the card turns into a quiet marker.
-  const marker = screen.getByTestId('retry-banner');
-  expect(marker).toHaveTextContent('Recovered after server restart');
-  expect(marker).toHaveTextContent('1/3');
-  expect(
-    screen.queryByText('The server restarted during this turn'),
-  ).toBeNull();
-  await userEvent.click(within(marker).getByRole('button'));
-  expect(
-    screen.getByText('The server restarted during this turn'),
-  ).toBeVisible();
-});
-
-it('words tool rows from the thread cwd and sums up what a turn produced', async () => {
-  mockApi({});
-  const wt = '/home/agent/projects/p/.threads/abc/repo';
-  renderChat(true, undefined, {
-    session: { id: 's1', cwd: 'projects/p/.threads/abc' } as Session,
-  });
-  const sock = FakeSocket.all[0];
-  const shell = (seq: number, id: string, command: string, text = '') =>
-    ev(seq, 'update', {
-      sessionUpdate: 'tool_call',
-      toolCallId: id,
-      title: 'Bash',
-      kind: 'execute',
-      status: 'completed',
-      rawInput: { command },
-      content: text
-        ? [{ type: 'content', content: { type: 'text', text } }]
-        : [],
-    });
-  act(() => {
-    sock.emit(ev(1, 'prompt', { text: 'ship it' }));
-    sock.emit(shell(2, 't1', `cd ${wt} && git status -sb`));
-    sock.emit(
-      ev(3, 'update', {
-        sessionUpdate: 'tool_call',
-        toolCallId: 't2',
-        title: 'Edit',
-        kind: 'edit',
-        status: 'completed',
-        rawInput: { file_path: `${wt}/src/a.ts` },
-        content: [
-          {
-            type: 'diff',
-            path: `${wt}/src/a.ts`,
-            oldText: 'a\nb\n',
-            newText: 'a\nc\n',
-          },
-        ],
-      }),
-    );
-    sock.emit(
-      shell(
-        4,
-        't3',
-        'git commit -am "Fix a"',
-        '[main 1234abc] Fix a\n 1 file changed',
-      ),
-    );
-    sock.emit(
-      shell(
-        5,
-        't4',
-        'gh pr create --title "Fix a"',
-        'https://github.com/o/r/pull/9',
-      ),
-    );
-    sock.emit(
-      ev(6, 'update', {
-        sessionUpdate: 'agent_message_chunk',
-        content: { type: 'text', text: 'Opened PR #9.' },
-      }),
-    );
-    sock.emit(ev(7, 'turn_end', { stopReason: 'end_turn' }));
-  });
-
-  const work = await screen.findByRole('button', {
-    name: /Edited 1 file · Ran 3 commands/,
-  });
-  await userEvent.click(work);
-  expect(screen.getByTitle(`cd ${wt} && git status -sb`)).toHaveTextContent(
-    /^Rangit status -sb$/,
+  expect(screen.getByTestId('retry-banner')).toHaveTextContent(
+    'Recovered on retry 1 of 3',
   );
-
-  const outcome = screen.getByTestId('turn-outcome');
-  expect(within(outcome).getByRole('link', { name: /PR #9/ })).toHaveAttribute(
-    'href',
-    'https://github.com/o/r/pull/9',
-  );
-  expect(outcome).toHaveTextContent('Open');
-  expect(outcome).toHaveTextContent('1234abc');
-  expect(outcome).toHaveTextContent('Fix a');
-
-  const changes = screen.getByTestId('turn-changes');
-  const strip = within(changes).getByRole('button', {
-    name: /Changed 1 file/,
-  });
-  expect(strip).toHaveTextContent('+1 −1');
-  await userEvent.click(strip);
-  const file = within(
-    within(changes).getByRole('list', { name: 'Changed files' }),
-  ).getByRole('button', { name: /a\.ts/ });
-  expect(file).toHaveTextContent('src');
-  expect(within(changes).queryByTestId('diff')).toBeNull();
-  await userEvent.click(file);
-  expect(within(changes).getByTestId('diff')).toHaveTextContent('+c');
 });

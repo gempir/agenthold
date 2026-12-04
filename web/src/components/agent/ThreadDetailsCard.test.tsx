@@ -159,7 +159,7 @@ function renderCard(
 it('shows the environment, branch, changes, scripts and servers', async () => {
   const { onOpenDiff } = renderCard(agent());
   await userEvent.click(
-    await screen.findByRole('button', { name: 'Machine and thread details' }),
+    await screen.findByRole('button', { name: 'Thread details' }),
   );
   const card = screen.getByRole('dialog', { name: 'Thread details' });
   expect(card).toHaveTextContent('builder');
@@ -180,36 +180,6 @@ it('shows the environment, branch, changes, scripts and servers', async () => {
   expect(screen.queryByRole('dialog', { name: 'Thread details' })).toBeNull();
 });
 
-it('the machine pill shows the fullest resource and the popover every load', async () => {
-  const GIB = 1024 ** 3;
-  renderCard(agent(), {
-    'GET /agents/a1/usage': {
-      usage: {
-        sampledAt: '2030-01-01T00:00:00Z',
-        cpuPercent: 12,
-        memUsedBytes: 7.2 * GIB,
-        memTotalBytes: 8 * GIB,
-        homeUsedBytes: 2 * GIB,
-        homeTotalBytes: 20 * GIB,
-      },
-    },
-  });
-  const pill = await screen.findByRole('button', {
-    name: 'Machine and thread details',
-  });
-  // Memory is at 90%: the pill says so, in amber.
-  await waitFor(() => expect(pill).toHaveTextContent('90%'));
-  expect(pill).toHaveAttribute('data-load', 'warn');
-  expect(pill.getAttribute('title')).toContain('CPU 12%');
-  await userEvent.click(pill);
-  const load = within(
-    screen.getByRole('dialog', { name: 'Thread details' }),
-  ).getByRole('list', { name: 'Machine load' });
-  expect(within(load).getByTestId('usage-cpu')).toHaveTextContent('12%');
-  expect(within(load).getByTestId('usage-mem')).toHaveTextContent('7.2 / 8 GB');
-  expect(within(load).getByTestId('usage-disk')).toHaveTextContent('2 / 20 GB');
-});
-
 it('runs a project script and shows what it did', async () => {
   const { calls } = renderCard(agent(), {
     'POST /agents/a1/scripts/run': {
@@ -225,7 +195,7 @@ it('runs a project script and shows what it did', async () => {
     },
   });
   await userEvent.click(
-    await screen.findByRole('button', { name: 'Machine and thread details' }),
+    await screen.findByRole('button', { name: 'Thread details' }),
   );
   await userEvent.click(
     await screen.findByRole('button', { name: 'Run Test' }),
@@ -248,7 +218,7 @@ it('offers to wake a sleeping agent and closes on Escape', async () => {
     'POST /agents/a1/start': agent({ state: 'starting' }),
   });
   await userEvent.click(
-    await screen.findByRole('button', { name: 'Machine and thread details' }),
+    await screen.findByRole('button', { name: 'Thread details' }),
   );
   const card = screen.getByRole('dialog', { name: 'Thread details' });
   expect(card).toHaveTextContent('Wake the agent to see');

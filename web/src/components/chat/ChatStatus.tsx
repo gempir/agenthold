@@ -1,12 +1,5 @@
 import { useState } from 'react';
-import {
-  Radar,
-  Check,
-  ChevronRight,
-  CircleAlert,
-  Loader2,
-  RotateCw,
-} from 'lucide-react';
+import { Check, CircleAlert, Loader2, Radar, RotateCw } from 'lucide-react';
 import { elapsed, useNow } from '@/lib/time';
 import type { CompactionItem, RetryItem } from '@/lib/session';
 import type { Session } from '@/api/queries';
@@ -70,78 +63,8 @@ function formatBackoff(ms: number): string {
   return `${Number.isInteger(secs) ? secs.toFixed(0) : secs.toFixed(1)}s`;
 }
 
-/** A retry's cause in a few words: "server restart", "lost connection". */
-export function retryCause(reason?: string): string {
-  const r = reason?.toLowerCase() ?? '';
-  if (/server restart|restarted/.test(r)) return 'server restart';
-  if (/connection|disconnect|tunnel|sandbox/.test(r)) return 'lost connection';
-  if (/rate.?limit|\b429\b/.test(r)) return 'rate limit';
-  if (/overload|\b529\b|\b503\b/.test(r)) return 'overloaded API';
-  if (/time(d)? ?out/.test(r)) return 'timeout';
-  return 'an interruption';
-}
-
-/** A settled retry as a quiet divider line, like a compaction: it worked (or
- * was cancelled), so it only needs to be findable. The cause folds out. */
-function RetryMarker({ item }: { item: RetryItem }) {
-  const [open, setOpen] = useState(false);
-  const ok = item.status === 'succeeded';
-  const label = ok
-    ? `Recovered after ${retryCause(item.reason)}`
-    : `Retry cancelled after ${retryCause(item.reason)}`;
-  return (
-    <div
-      data-testid="retry-banner"
-      data-retry-status={item.status}
-      className="grid gap-1 text-2xs text-subtle-foreground"
-    >
-      <p className="flex items-center gap-3 before:h-px before:min-w-4 before:flex-1 before:bg-divider after:h-px after:min-w-4 after:flex-1 after:bg-divider">
-        <button
-          type="button"
-          aria-expanded={item.reason ? open : undefined}
-          disabled={!item.reason}
-          onClick={() => setOpen((o) => !o)}
-          title={`Automatic retry ${item.attempt} of ${item.maxAttempts}`}
-          className="group pressable flex items-center gap-1.5 rounded-md px-1.5 py-0.5 enabled:hover:bg-hover enabled:hover:text-foreground"
-        >
-          {ok ? (
-            <Check className="size-3 text-success/80" aria-hidden />
-          ) : (
-            <RotateCw className="size-3" aria-hidden />
-          )}
-          <span>{label}</span>
-          <span className="tabular-nums opacity-70">
-            · {item.attempt}/{item.maxAttempts}
-          </span>
-          {item.reason && (
-            <ChevronRight
-              className={cn(
-                'size-3 opacity-50 transition-[rotate,opacity] duration-300 ease-(--ease-spring) group-hover:opacity-100',
-                open && 'rotate-90',
-              )}
-              aria-hidden
-            />
-          )}
-        </button>
-      </p>
-      {open && item.reason && (
-        <p className="materialize mx-auto max-w-md text-center text-xs leading-relaxed text-muted-foreground">
-          {item.reason}
-        </p>
-      )}
-    </div>
-  );
-}
-
-/** An automatic retry: an obvious card while it waits, runs or has failed;
- * a quiet marker once it recovered or was cancelled. */
+/** Obvious inline card for an automatic retry (backoff countdown, active retry, or outcome). */
 export function RetryBanner({ item }: { item: RetryItem }) {
-  if (item.status === 'succeeded' || item.status === 'cancelled')
-    return <RetryMarker item={item} />;
-  return <RetryCard item={item} />;
-}
-
-function RetryCard({ item }: { item: RetryItem }) {
   const isWaiting = item.status === 'waiting';
   const isRetrying = item.status === 'retrying';
   const isActive = isWaiting || isRetrying;

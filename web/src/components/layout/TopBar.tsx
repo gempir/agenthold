@@ -6,7 +6,6 @@ import { cn } from '@/lib/utils';
 
 /**
  * The thin bar above every main view: sidebar toggle, breadcrumb and actions.
- * 3rem tall everywhere; the sidebar's header lines up with it.
  */
 export function TopBar({
   children,
@@ -21,7 +20,7 @@ export function TopBar({
   return (
     <div
       className={cn(
-        '@container/topbar scroll-edge-t relative z-20 flex h-[calc(3rem+var(--safe-top))] shrink-0 touch-none items-center gap-2 pt-(--safe-top) pr-[max(0.75rem,var(--safe-right))] pl-[max(0.75rem,var(--safe-left))] has-[+[data-subbar]]:after:hidden md:pr-[max(1rem,var(--safe-right))] md:pl-[max(1rem,var(--safe-left))]',
+        '@container/topbar scroll-edge-t relative z-20 flex h-[calc(3rem+var(--safe-top))] shrink-0 touch-none items-center gap-2 pt-(--safe-top) pr-[max(0.75rem,var(--safe-right))] pl-[max(0.75rem,var(--safe-left))] has-[+[data-subbar]]:after:hidden md:h-[calc(2.75rem+var(--safe-top))] md:pr-[max(1rem,var(--safe-right))] md:pl-[max(1rem,var(--safe-left))]',
         className,
       )}
     >

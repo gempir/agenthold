@@ -129,6 +129,21 @@ func (a *AutoSettler) Once(ctx context.Context, now time.Time) (int, error) {
 			AgentID: r.AgentID, UserID: r.OwnerID, Action: audit.SessionSettle, Target: r.ID,
 			Details: map[string]any{"reason": "auto", "afterDays": r.ThreadAutoSettleDays, "session": r.Title},
 		})
+		subs, err := SettleSubthreads(ctx, a.Store, r.ID, SettledByAuto, now)
+		for _, c := range subs {
+			settled++
+			owner := r.OwnerID
+			if ag, err := a.Store.GetAgent(ctx, c.AgentID); err == nil {
+				owner = ag.OwnerID
+			}
+			a.Audit.Record(ctx, audit.Entry{
+				AgentID: c.AgentID, UserID: owner, Action: audit.SessionSettle, Target: c.ID,
+				Details: map[string]any{"reason": "parent", "parent": r.ID, "session": c.Title},
+			})
+		}
+		if err != nil {
+			return settled, err
+		}
 	}
 	if settled > 0 {
 		a.logger().Info("auto-settled idle threads", "count", settled)
@@ -141,4 +156,42 @@ func (a *AutoSettler) logger() *slog.Logger {
 		return a.Log
 	}
 	return slog.Default()
+}
+
+// SettleSubthreads settles the active subthreads (and side chats) of
+// sessionID and theirs in turn, for by, and returns the ones it settled. A
+// settled thread's work is done, so the work it delegated is too. Threads
+// other agents were messaged in (a2a) are their own work and stay as they
+// are. Subthreads that are settled already are still walked: theirs may have
+// been unsettled since.
+func SettleSubthreads(ctx context.Context, st *store.Store, sessionID, by string, now time.Time) ([]db.AgentSession, error) {
+	var settled []db.AgentSession
+	seen := map[string]bool{sessionID: true}
+	queue := []string{sessionID}
+	for len(queue) > 0 {
+		id := queue[0]
+		queue = queue[1:]
+		children, err := st.ListChildSessions(ctx, id)
+		if err != nil {
+			return settled, err
+		}
+		for _, c := range children {
+			if seen[c.ID] || (c.ParentKind != ParentKindSubthread && c.ParentKind != ParentKindSideChat) {
+				continue
+			}
+			seen[c.ID] = true
+			queue = append(queue, c.ID)
+			s, changed, err := Settle(ctx, st, c.ID, by, now)
+			if errors.Is(err, ErrNotFound) {
+				continue
+			}
+			if err != nil {
+				return settled, err
+			}
+			if changed {
+				settled = append(settled, s)
+			}
+		}
+	}
+	return settled, nil
 }

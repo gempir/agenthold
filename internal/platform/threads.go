@@ -30,7 +30,8 @@ var threadTools = []map[string]any{
 	{
 		"name": "settle_thread",
 		"description": "Settle a thread of yours: mark it done so it leaves your users' active list. Use it when the " +
-			"work of a thread is finished. Without thread_id it settles the thread you are in. A new message unsettles it.",
+			"work of a thread is finished. Without thread_id it settles the thread you are in. Its subthreads settle with it. " +
+			"A new message unsettles it.",
 		"inputSchema": map[string]any{
 			"type": "object",
 			"properties": map[string]any{
@@ -146,16 +147,33 @@ func (p *Service) settleThread(ctx context.Context, caller db.Agent, id, current
 	if err != nil {
 		return "", err
 	}
-	s, changed, err := session.Settle(ctx, p.Store, s.ID, session.SettledByAgent(caller.ID), time.Now())
+	by, now := session.SettledByAgent(caller.ID), time.Now()
+	s, changed, err := session.Settle(ctx, p.Store, s.ID, by, now)
 	if err != nil {
 		return "", err
 	}
-	if !changed {
-		return fmt.Sprintf("Thread %s (%q) is settled already.", s.ID, s.Title), nil
+	if changed {
+		p.agentAudit(ctx, caller, caller.ID, audit.SessionSettle, s.ID, map[string]any{"session": s.Title})
+		p.Projects.SettleHooks(ctx, s)
 	}
-	p.agentAudit(ctx, caller, caller.ID, audit.SessionSettle, s.ID, map[string]any{"session": s.Title})
-	p.Projects.SettleHooks(ctx, s)
-	return fmt.Sprintf("Settled thread %s (%q). A new message in it makes it active again.", s.ID, s.Title), nil
+	subs, err := session.SettleSubthreads(ctx, p.Store, s.ID, by, now)
+	for _, c := range subs {
+		p.agentAudit(ctx, caller, c.AgentID, audit.SessionSettle, c.ID, map[string]any{"session": c.Title, "reason": "parent", "parent": s.ID})
+		p.Projects.SettleHooks(ctx, c)
+	}
+	if err != nil {
+		return "", err
+	}
+	var msg string
+	if changed {
+		msg = fmt.Sprintf("Settled thread %s (%q). A new message in it makes it active again.", s.ID, s.Title)
+	} else {
+		msg = fmt.Sprintf("Thread %s (%q) is settled already.", s.ID, s.Title)
+	}
+	if len(subs) > 0 {
+		msg += fmt.Sprintf(" Settled %d subthread(s) with it.", len(subs))
+	}
+	return msg, nil
 }
 
 func (p *Service) unsettleThread(ctx context.Context, caller db.Agent, id string) (string, error) {

@@ -38,11 +38,25 @@ func (a *API) SettleSession(ctx context.Context, req gen.SettleSessionRequestObj
 		a.record(ctx, mustAgent(ctx, a, s.AgentID), audit.SessionSettle, s.ID, map[string]any{"session": s.Title})
 		a.Projects.SettleHooks(ctx, s)
 	}
+	if err := a.settleSubthreads(ctx, s); err != nil {
+		return nil, err
+	}
 	g, err := a.apiSession(ctx, s)
 	if err != nil {
 		return nil, err
 	}
 	return gen.SettleSession200JSONResponse(g), nil
+}
+
+// settleSubthreads settles the subthreads of the settled thread parent,
+// recursively, auditing each and running its settle hooks.
+func (a *API) settleSubthreads(ctx context.Context, parent db.AgentSession) error {
+	subs, err := session.SettleSubthreads(ctx, a.Store, parent.ID, me(ctx).ID, time.Now())
+	for _, c := range subs {
+		a.record(ctx, mustAgent(ctx, a, c.AgentID), audit.SessionSettle, c.ID, map[string]any{"session": c.Title, "reason": "parent", "parent": parent.ID})
+		a.Projects.SettleHooks(ctx, c)
+	}
+	return err
 }
 
 // UnsettleSession implements gen.StrictServerInterface.

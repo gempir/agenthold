@@ -205,11 +205,16 @@ export const catalog = (harness: string): S['ModelCatalog'] => ({
   seenAt: ago(10),
   switchable: true,
   customModels: false,
-  defaultModel: harness === 'codex' ? 'gpt' : 'opus',
+  defaultModel: harness === 'codex' ? 'gpt' : 'default',
   models:
     harness === 'codex'
       ? [{ id: 'gpt', name: 'GPT-5.5 Codex', options: [effort] }]
       : [
+          {
+            id: 'default',
+            name: 'Default (recommended)',
+            description: 'Opus 5.5 · Most capable for complex work',
+          },
           {
             id: 'opus',
             name: 'Opus 5.5',
@@ -913,3 +918,102 @@ export const myCLIs: components['schemas']['UserCLIStatus'][] = [
     allowOrgFallback: false,
   },
 ];
+
+/* ---- The open thread's workspace: changes, scripts, served ports ---- */
+
+const repo: S['GitRepo'] = {
+  path: 'projects/agenthold/.threads/4hhq5rrynn/agenthold',
+  project: 'agenthold',
+  branch: 'agenthold/4hhq5rrynn',
+  detached: false,
+  dirty: true,
+  ahead: 2,
+  behind: 0,
+  isWorktree: true,
+};
+
+// s1 sits in a repository on the default model, so the composer shows its
+// branch, changes and the model the default resolves to.
+for (const s of sessions)
+  if (s.id === 's1') {
+    s.git = { project: 'agenthold', branch: repo.branch, repoPath: repo.path };
+    s.cwd = 'projects/agenthold/.threads/4hhq5rrynn';
+    s.model = undefined;
+  }
+
+const diffFile = (
+  path: string,
+  additions: number,
+  deletions: number,
+): S['GitDiffFile'] => ({
+  path,
+  status: 'M',
+  additions,
+  deletions,
+  binary: false,
+  truncated: false,
+  patch: `@@ -1,3 +1,3 @@\n-const old = 1;\n+const next = 2;\n context\n`,
+});
+
+export const gitDiff = (): S['GitDiff'] => ({
+  mode: 'uncommitted',
+  repo,
+  files: [
+    diffFile('web/src/components/agent/GitMeta.tsx', 31, 6),
+    diffFile('web/src/components/chat/NewChat.tsx', 11, 2),
+  ],
+  additions: 42,
+  deletions: 8,
+  truncated: false,
+});
+
+export const scripts: S['ProjectScripts'] = {
+  path: repo.path,
+  source: 'agenthold.json',
+  scripts: [
+    {
+      id: 'dev',
+      name: 'Dev server',
+      command: 'cd web && bun run dev',
+      icon: 'play',
+      runOnWorktreeCreate: false,
+      async: true,
+      stopOnSettle: true,
+      runOnSettle: false,
+      previewUrl: 'https://dev-creator.example.com',
+      autoOpenPreview: false,
+      longRunning: true,
+      status: { state: 'running', restarts: 0 },
+    },
+    {
+      id: 'test',
+      name: 'Test',
+      command: 'make test-web',
+      icon: 'test',
+      runOnWorktreeCreate: false,
+      async: false,
+      stopOnSettle: false,
+      runOnSettle: false,
+      autoOpenPreview: false,
+      longRunning: false,
+    },
+  ],
+};
+
+export const exposures: S['ExposureList'] = {
+  enabled: true,
+  hostSuffix: 'example.com',
+  exposures: [
+    {
+      id: 'x1',
+      agentId: 'a1',
+      port: 5173,
+      name: 'web',
+      access: 'private',
+      wakeOnRequest: false,
+      url: 'https://web-creator.example.com',
+      createdBy: 'u1',
+      createdAt: ago(40),
+    },
+  ],
+};

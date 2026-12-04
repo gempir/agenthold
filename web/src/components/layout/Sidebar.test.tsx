@@ -309,17 +309,19 @@ it('the search looks into settled threads too', async () => {
 it('settles and unsettles from the thread view header', async () => {
   const { calls } = setup([session()]);
   renderApp('/a/a1?s=s1');
-  await userEvent.click(await screen.findByRole('button', { name: 'Settle' }));
+  await userEvent.click(
+    await screen.findByRole('button', { name: 'Settle thread' }),
+  );
   await waitFor(() =>
     expect(calls.some((c) => c.key === 'POST /sessions/s1/settle')).toBe(true),
   );
   expect(
-    await screen.findByRole('button', { name: 'Unsettle' }),
-  ).toHaveAttribute('title', 'Unsettle thread');
-  // The title in the header says it is settled.
-  const crumb = screen.getByText('Fix the build', { ignore: 'nav *' });
-  expect(crumb.closest('button')?.parentElement).toHaveTextContent(
-    'Fix the buildSettled',
+    await screen.findByRole('button', { name: 'Unsettle thread' }),
+  ).toBeInTheDocument();
+  // The status chip beside the title says it is settled.
+  expect(screen.getByTestId('thread-status')).toHaveAttribute(
+    'data-status',
+    'settled',
   );
 });
 

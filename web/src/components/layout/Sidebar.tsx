@@ -1341,6 +1341,32 @@ function ThreadCard({
   );
 }
 
+/** "Watching gh pr checks 146 --watch": the tasks the agent left running
+ * after its turn, which keep the thread at work. */
+function BackgroundLine({
+  tasks,
+}: {
+  tasks: NonNullable<ChatEntry['session']['backgroundTasks']>;
+}) {
+  const first = tasks[0]?.description?.trim();
+  const more = tasks.length - 1;
+  return (
+    <span
+      className="flex min-w-0 items-center gap-1 text-info"
+      title={tasks
+        .map((t) => t.description?.trim() || 'Background task')
+        .join('\n')}
+    >
+      <span className="shrink-0 font-medium">Watching</span>
+      <span className="truncate text-info/75">
+        {first
+          ? `· ${first}${more > 0 ? ` +${more}` : ''}`
+          : `· ${tasks.length} background task${tasks.length === 1 ? '' : 's'}`}
+      </span>
+    </span>
+  );
+}
+
 /** A thread row's second line: what is going on, when anything is. */
 function StatusLine({
   chat: { session, agent },
@@ -1385,6 +1411,8 @@ function StatusLine({
       <span className="shimmer truncate">
         {subthreadsWorking ? 'Working, with sub-threads…' : 'Working…'}
       </span>
+    ) : state === 'background' ? (
+      <BackgroundLine tasks={session.backgroundTasks ?? []} />
     ) : state === 'queued' ? (
       <span className="truncate text-muted-foreground">
         {queued > 0

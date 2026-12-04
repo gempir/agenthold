@@ -7,6 +7,7 @@ export type ThreadStatusKind =
   | 'thinking'
   | 'approval'
   | 'retrying'
+  | 'background'
   | 'failed'
   | 'waiting'
   | 'snoozed'
@@ -41,6 +42,7 @@ export function threadStatus(
     if (s.awaitingPermission) return 'approval';
     return s.retry ? 'retrying' : 'thinking';
   }
+  if (s.backgroundTasks?.length) return 'background';
   if (s.lastTurnFailed) return 'failed';
   if (s.settledAt) return 'settled';
   if (s.snoozed) return 'snoozed';
@@ -53,6 +55,7 @@ const LABEL: Record<ThreadStatusKind, string> = {
   thinking: 'thinking',
   approval: 'needs approval',
   retrying: 'retrying',
+  background: 'watching',
   failed: 'failed',
   waiting: 'waiting for you',
   snoozed: 'snoozed',
@@ -65,6 +68,8 @@ const HINT: Record<ThreadStatusKind, string> = {
   thinking: 'The agent is working on a turn',
   approval: 'The agent waits for you to approve a tool call',
   retrying: 'The turn was interrupted and is being retried',
+  background:
+    'The turn ended, but tasks it started (a monitor, a background shell, a subagent) still run and will wake the agent',
   failed: 'The last turn ended in an error',
   waiting: 'The agent finished its turn and waits for your reply',
   snoozed: 'Snoozed: out of the active list for now',
@@ -90,9 +95,19 @@ export function ThreadStatusChip({
   className?: string;
 }) {
   const kind = threadStatus(session, agent);
-  const working = kind === 'thinking' || kind === 'retrying';
+  const working =
+    kind === 'thinking' || kind === 'retrying' || kind === 'background';
   const now = useNow(1000, working);
-  const time = working ? elapsed(session.updatedAt, now) : '';
+  const since =
+    kind === 'background'
+      ? session.backgroundTasks?.[0]?.startedAt
+      : session.updatedAt;
+  const time = working && since ? elapsed(since, now) : '';
+  const tasks = session.backgroundTasks ?? [];
+  const hint =
+    kind === 'background'
+      ? `${HINT.background}:\n${tasks.map((t) => t.description?.trim() || 'Background task').join('\n')}`
+      : HINT[kind];
   const text = time ? `${LABEL[kind]} · ${time}` : LABEL[kind];
   return (
     <span
@@ -100,7 +115,7 @@ export function ThreadStatusChip({
       aria-hidden={narrow || undefined}
       data-testid={narrow ? undefined : 'thread-status'}
       data-status={kind}
-      title={HINT[kind]}
+      title={hint}
       aria-label={`Thread ${text}`}
       className={cn(
         narrow ? 'h-4 px-1.5' : 'h-5 px-2',

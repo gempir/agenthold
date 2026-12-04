@@ -74,8 +74,11 @@ type claudeProc struct {
 	// subagents) running in this process, by task id, with their start.
 	// They outlive the turn that started them and end with the process.
 	tasks map[string]time.Time
-	done  chan struct{}
-	once  sync.Once
+	// taskDescs are the tasks' descriptions (what Claude Code calls them),
+	// by task id, when it gave one.
+	taskDescs map[string]string
+	done      chan struct{}
+	once      sync.Once
 }
 
 type claudeControlResponse struct {
@@ -592,6 +595,7 @@ func (cp *claudeProc) close() {
 		_ = cp.rw.Close()
 		cp.mu.Lock()
 		cp.tasks = nil
+		cp.taskDescs = nil
 		for id, ch := range cp.pending {
 			ch <- claudeControlResponse{Subtype: "error", Error: "claude code process closed"}
 			delete(cp.pending, id)
@@ -701,8 +705,9 @@ func (cp *claudeProc) handleLine(line []byte) {
 		CompactError    string             `json:"compact_error"`
 		CompactMetadata *claudeCompactMeta `json:"compact_metadata"`
 		// system task_started / task_updated / task_notification
-		TaskID string           `json:"task_id"`
-		Patch  *claudeTaskPatch `json:"patch"`
+		TaskID      string           `json:"task_id"`
+		Patch       *claudeTaskPatch `json:"patch"`
+		Description string           `json:"description"`
 	}
 	if json.Unmarshal(line, &env) != nil {
 		return
@@ -741,7 +746,7 @@ func (cp *claudeProc) handleLine(line []byte) {
 	case "stream_event":
 		cp.handleStreamEvent(env.Event)
 	case "system":
-		cp.handleTask(env.Subtype, env.TaskID, env.Patch)
+		cp.handleTask(env.Subtype, env.TaskID, env.Patch, env.Description)
 		cp.handleSystem(env.Subtype, env.Status, env.CompactResult, env.CompactError, env.CompactMetadata)
 	case "assistant":
 		cp.handleAssistantMessage(env.Message)
@@ -874,7 +879,7 @@ func (cp *claudeProc) handleAssistantMessage(raw json.RawMessage) {
 // handleTask tracks Claude Code's background tasks: task_started begins one,
 // task_notification (sent once, when it is done) or a task_updated to a
 // final status ends it.
-func (cp *claudeProc) handleTask(subtype, taskID string, patch *claudeTaskPatch) {
+func (cp *claudeProc) handleTask(subtype, taskID string, patch *claudeTaskPatch, desc string) {
 	if taskID == "" {
 		return
 	}
@@ -891,13 +896,27 @@ func (cp *claudeProc) handleTask(subtype, taskID string, patch *claudeTaskPatch)
 		if _, ok := cp.tasks[taskID]; !ok {
 			cp.tasks[taskID] = time.Now()
 		}
+		if desc != "" {
+			if cp.taskDescs == nil {
+				cp.taskDescs = map[string]string{}
+			}
+			cp.taskDescs[taskID] = desc
+		}
 	case "task_notification":
 		delete(cp.tasks, taskID)
+		delete(cp.taskDescs, taskID)
 	case "task_updated":
 		if patch != nil {
+			if _, ok := cp.tasks[taskID]; ok && patch.Description != "" {
+				if cp.taskDescs == nil {
+					cp.taskDescs = map[string]string{}
+				}
+				cp.taskDescs[taskID] = patch.Description
+			}
 			switch patch.Status {
 			case "completed", "failed", "stopped", "killed":
 				delete(cp.tasks, taskID)
+				delete(cp.taskDescs, taskID)
 			}
 		}
 	}
@@ -905,7 +924,8 @@ func (cp *claudeProc) handleTask(subtype, taskID string, patch *claudeTaskPatch)
 
 // claudeTaskPatch is what a task_updated changes.
 type claudeTaskPatch struct {
-	Status string `json:"status"`
+	Status      string `json:"status"`
+	Description string `json:"description"`
 }
 
 // maxBackgroundTask bounds how long a background task counts as work: a
@@ -914,21 +934,28 @@ var maxBackgroundTask = 12 * time.Hour
 
 // backgroundTasks counts the session's running background tasks.
 func (p *claudeProtoClient) backgroundTasks(sessionID string) int {
+	return len(p.backgroundTaskList(sessionID))
+}
+
+// backgroundTaskList lists the session's running background tasks, oldest
+// first.
+func (p *claudeProtoClient) backgroundTaskList(sessionID string) []BackgroundTask {
 	p.mu.Lock()
 	cp := p.procs[sessionID]
 	p.mu.Unlock()
 	if cp == nil {
-		return 0
+		return nil
 	}
 	cp.mu.Lock()
 	defer cp.mu.Unlock()
-	n := 0
-	for _, started := range cp.tasks {
+	var out []BackgroundTask
+	for id, started := range cp.tasks {
 		if time.Since(started) < maxBackgroundTask {
-			n++
+			out = append(out, BackgroundTask{Description: cp.taskDescs[id], StartedAt: started})
 		}
 	}
-	return n
+	slices.SortFunc(out, func(a, b BackgroundTask) int { return a.StartedAt.Compare(b.StartedAt) })
+	return out
 }
 
 // claudeCompactMeta is a compact_boundary's compact_metadata.

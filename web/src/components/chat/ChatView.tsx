@@ -46,6 +46,7 @@ import {
 } from '@/components/chat/MessageActions';
 import { QueuedMessages } from '@/components/chat/QueuedMessages';
 import {
+  BackgroundTasksStatus,
   ChatNotice,
   CompactionMarker,
   RetryBanner,
@@ -1599,6 +1600,9 @@ export default function ChatView({
                   onOpen={onOpenActivity}
                   label="Show what happened"
                 />
+              )}
+              {!running && session?.backgroundTasks && (
+                <BackgroundTasksStatus tasks={session.backgroundTasks} />
               )}
               {running && (
                 <WorkingStatus

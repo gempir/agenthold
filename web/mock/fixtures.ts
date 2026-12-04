@@ -162,6 +162,13 @@ export const sessions: S['Session'][] = [
   }),
   session('s8', 'a1', 'Sketch the delegate flow', 900, {
     git: { project: 'agenthold', branch: 'delegates' },
+    // The turn ended; a monitor it started still watches CI.
+    backgroundTasks: [
+      {
+        description: 'gh pr checks 146 --watch',
+        startedAt: ago(4),
+      },
+    ],
   }),
   session('s9', 'a6', 'Benchmark GPU inference on lab node', 240, {
     git: { project: 'homelab', branch: 'bench' },

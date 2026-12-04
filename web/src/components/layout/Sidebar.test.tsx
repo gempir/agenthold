@@ -215,6 +215,28 @@ it('shows each row with its own agent blob', async () => {
   expect(card.querySelector('.avatar-monogram')).toBeNull();
 });
 
+it('shows a thread whose agent left a background task running as watching', async () => {
+  setup([
+    session({
+      id: 's1',
+      title: 'Merge the PR',
+      backgroundTasks: [
+        {
+          description: 'gh pr checks 146 --watch',
+          startedAt: '2030-01-01T00:00:00Z',
+        },
+      ],
+    }),
+  ]);
+  renderApp('/settings/threads');
+  const threads = await screen.findByRole('list', { name: 'Threads' });
+  const row = (await within(threads).findByText('Merge the PR')).closest('li')!;
+  expect(row).toHaveTextContent('Watching· gh pr checks 146 --watch');
+  expect(
+    within(row).getByRole('img', { name: 'watching in the background' }),
+  ).toBeInTheDocument();
+});
+
 it('lists threads waiting for an approval or after a failed turn under Needs you', async () => {
   setup([
     session({

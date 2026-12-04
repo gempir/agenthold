@@ -26,6 +26,9 @@ describe('threadStatus', () => {
         running,
       ),
     ).toBe('retrying');
+    expect(
+      threadStatus(s({ running: true, awaitingPermission: true }), running),
+    ).toBe('approval');
     expect(threadStatus(s({ lastTurnFailed: true }), running)).toBe('failed');
     expect(
       threadStatus(s({ settledAt: '2030-01-01T00:00:00Z' }), running),

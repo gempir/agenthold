@@ -5,6 +5,7 @@ import { cn } from '@/lib/utils';
 
 export type ThreadStatusKind =
   | 'thinking'
+  | 'approval'
   | 'retrying'
   | 'failed'
   | 'waiting'
@@ -36,7 +37,10 @@ export function threadStatus(
   s: Session,
   agent: Pick<Agent, 'state'>,
 ): ThreadStatusKind {
-  if (s.running) return s.retry ? 'retrying' : 'thinking';
+  if (s.running) {
+    if (s.awaitingPermission) return 'approval';
+    return s.retry ? 'retrying' : 'thinking';
+  }
   if (s.lastTurnFailed) return 'failed';
   if (s.settledAt) return 'settled';
   if (s.snoozed) return 'snoozed';
@@ -47,6 +51,7 @@ export function threadStatus(
 
 const LABEL: Record<ThreadStatusKind, string> = {
   thinking: 'thinking',
+  approval: 'needs approval',
   retrying: 'retrying',
   failed: 'failed',
   waiting: 'waiting for you',
@@ -58,6 +63,7 @@ const LABEL: Record<ThreadStatusKind, string> = {
 
 const HINT: Record<ThreadStatusKind, string> = {
   thinking: 'The agent is working on a turn',
+  approval: 'The agent waits for you to approve a tool call',
   retrying: 'The turn was interrupted and is being retried',
   failed: 'The last turn ended in an error',
   waiting: 'The agent finished its turn and waits for your reply',
@@ -101,7 +107,8 @@ export function ThreadStatusChip({
         'inline-flex shrink-0 items-center gap-1 rounded-full text-2xs leading-none font-medium whitespace-nowrap tabular-nums transition-colors',
         working && 'bg-info-soft text-info',
         kind === 'failed' && 'bg-destructive/12 text-destructive',
-        kind === 'waiting' && 'bg-warning-soft text-warning',
+        (kind === 'waiting' || kind === 'approval') &&
+          'bg-warning-soft text-warning',
         (kind === 'settled' ||
           kind === 'idle' ||
           kind === 'snoozed' ||
@@ -117,7 +124,7 @@ export function ThreadStatusChip({
         </span>
       ) : kind === 'failed' ? (
         <CircleAlert className="size-3" aria-hidden />
-      ) : kind === 'waiting' ? (
+      ) : kind === 'waiting' || kind === 'approval' ? (
         <Hand className="size-3" aria-hidden />
       ) : kind === 'settled' ? (
         <Check className="size-3" aria-hidden />

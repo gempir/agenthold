@@ -117,6 +117,7 @@ import {
 import { threadLinkHandlers } from '@/components/agent/panelTabs';
 import type { OpenFile } from '@/components/chat/Markdown';
 import { cn } from '@/lib/utils';
+import { parseSeqHash } from '@/components/layout/CommandPalette';
 
 const Markdown = lazy(() => import('@/components/chat/Markdown'));
 
@@ -1370,6 +1371,31 @@ export default function ChatView({
     if (el && stick.current) el.scrollTop = el.scrollHeight;
   }, [state, running]);
 
+  // A `#seq-<n>` hash (a ⌘K content hit) opens the thread at the item that
+  // holds event n, once the stream has replayed that far, and flashes it.
+  const jumped = useRef('');
+  useLayoutEffect(() => {
+    const hash = typeof window === 'undefined' ? '' : window.location.hash;
+    const target = parseSeqHash(hash);
+    const key = `${sessionId}:${hash}`;
+    if (target === undefined || jumped.current === key) return;
+    if (state.lastSeq < target) return;
+    const sc = scroller.current;
+    const ct = contentRef.current;
+    if (!sc || !ct) return;
+    let el: HTMLElement | undefined;
+    for (const e of ct.querySelectorAll<HTMLElement>('[data-seq]')) {
+      if (Number(e.dataset.seq) <= target) el = e;
+    }
+    if (!el) return;
+    jumped.current = key;
+    stick.current = false;
+    setAtBottom(false);
+    sc.scrollTop = Math.max(0, el.offsetTop - 24);
+    el.classList.add('seq-flash');
+    setTimeout(() => el.classList.remove('seq-flash'), 1800);
+  }, [sessionId, state]);
+
   // Keep the latest message pinned above the composer when the viewport
   // shrinks (e.g. mobile keyboard opening).
   useEffect(() => {
@@ -1543,13 +1569,13 @@ export default function ChatView({
                         : `${g.item.kind}-${g.item.seq}-${i}`
                     }
                   >
-                    {nav ? (
-                      <div {...nav} className="flex min-w-0 flex-col">
-                        {node}
-                      </div>
-                    ) : (
-                      node
-                    )}
+                    <div
+                      {...nav}
+                      data-seq={g.kind === 'work' ? g.items[0].seq : g.item.seq}
+                      className="flex min-w-0 flex-col"
+                    >
+                      {node}
+                    </div>
                     {showEnd && (
                       <div
                         className="grid min-w-0 gap-2"

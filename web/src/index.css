@@ -695,3 +695,22 @@
     transition: none;
   }
 }
+
+/* A ⌘K hit's target item glows once when the transcript jumps to it. */
+@keyframes seq-flash {
+  from {
+    background-color: var(--selected);
+  }
+  to {
+    background-color: transparent;
+  }
+}
+.seq-flash {
+  border-radius: var(--radius-lg);
+  animation: seq-flash 1.8s var(--ease-spring, ease-out);
+}
+@media (prefers-reduced-motion: reduce) {
+  .seq-flash {
+    animation: none;
+  }
+}

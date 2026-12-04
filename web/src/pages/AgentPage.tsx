@@ -282,7 +282,7 @@ export function AgentPage({
                     className="hidden @lg/topbar:inline-flex"
                   />
                 </div>
-                <div className="flex min-w-0 items-center gap-1 text-2xs leading-4 text-subtle-foreground">
+                <div className="flex min-w-0 items-center gap-1.5 text-2xs leading-4 text-subtle-foreground">
                   {/* A narrow bar is for the title: the status moves down here. */}
                   <ThreadStatusChip
                     session={selected}

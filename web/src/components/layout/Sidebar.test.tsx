@@ -166,8 +166,8 @@ it('shows active threads as cards and settles one from its actions menu', async 
     'li',
   )!;
   expect(within(card).queryByText('web-dev')).toBeNull();
-  // One agent in view: no blob on every row, and the time stays in the row.
-  expect(card.querySelector('svg.agent-avatar')).toBeNull();
+  // Every row wears its agent's blob, and the time stays in the row.
+  expect(card.querySelector('svg.agent-avatar')).toBeInTheDocument();
   expect(card.querySelector('time')).toHaveAttribute(
     'dateTime',
     '2030-01-01T00:00:00Z',
@@ -197,7 +197,7 @@ it('shows active threads as cards and settles one from its actions menu', async 
   expect(screen.getByRole('status')).toHaveTextContent('Thread settled');
 });
 
-it('shows the agent blob on rows only when threads of several agents are in view', async () => {
+it('shows each row with its own agent blob', async () => {
   mockApi({
     'GET /me': me,
     'GET /harnesses': [],
@@ -212,7 +212,7 @@ it('shows the agent blob on rows only when threads of several agents are in view
   const threads = await screen.findByRole('list', { name: 'Threads' });
   const card = (await within(threads).findByText('Review it')).closest('li')!;
   expect(card.querySelector('svg.agent-avatar')).toBeInTheDocument();
-  expect(card.querySelector('.avatar-monogram')).toHaveTextContent('R');
+  expect(card.querySelector('.avatar-monogram')).toBeNull();
 });
 
 it('lists threads waiting for an approval or after a failed turn under Needs you', async () => {

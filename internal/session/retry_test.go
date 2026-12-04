@@ -8,6 +8,11 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	acp "github.com/coder/acp-go-sdk"
+
+	"github.com/gempir/agenthold/internal/harness"
+	"github.com/gempir/agenthold/internal/store/db"
 )
 
 func decodeRetries(events []Event) []retryEvent {
@@ -252,5 +257,165 @@ func TestAskResetsPartialAnswerOnRetry(t *testing.T) {
 	}
 	if !strings.HasPrefix(ans, "chunk 1") || strings.Count(ans, "chunk 1") != 1 {
 		t.Fatalf("expected clean retried answer without duplicated chunks, got %q", ans)
+	}
+}
+
+func TestEmitRawUpdateClearsRetryState(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	conn := newHarnessConn(e.m, agentID, &harness.Adapter{ID: "claude-code"}, nil)
+	conn.bind("cl_1", e.sid)
+
+	turn := &turn{
+		sessionID: e.sid,
+		agentID:   agentID,
+		retry: &RetryState{
+			Attempt:     1,
+			MaxAttempts: 3,
+			Status:      "retrying",
+			Reason:      serverRestartReason,
+		},
+		perms: map[string]chan acp.PermissionOptionId{},
+	}
+	e.m.mu.Lock()
+	e.m.turns[e.sid] = turn
+	e.m.mu.Unlock()
+	t.Cleanup(func() {
+		e.m.mu.Lock()
+		delete(e.m.turns, e.sid)
+		e.m.mu.Unlock()
+	})
+
+	// Updates arriving before prompting starts (e.g. session restore) must not clear retry.
+	conn.emitRawUpdate("cl_1", json.RawMessage(`{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"replay"}}`))
+	if rs := e.m.RetryState(e.sid); rs == nil || rs.Status != "retrying" {
+		t.Fatalf("RetryState cleared before prompting: %+v", rs)
+	}
+
+	e.m.mu.Lock()
+	turn.prompting = true
+	e.m.mu.Unlock()
+
+	// Metadata-only usage_update must not clear retry either.
+	conn.emitRawUpdate("cl_1", json.RawMessage(`{"sessionUpdate":"usage_update","used":100,"size":200000}`))
+	if rs := e.m.RetryState(e.sid); rs == nil || rs.Status != "retrying" {
+		t.Fatalf("RetryState cleared by usage_update: %+v", rs)
+	}
+
+	// Real work from a native driver (Claude / Codex) clears retry immediately
+	// and logs retry succeeded before the update itself.
+	conn.emitRawUpdate("cl_1", json.RawMessage(`{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"Picking up where I left off"}}`))
+	if rs := e.m.RetryState(e.sid); rs != nil {
+		t.Fatalf("RetryState = %+v, want nil after native work update", rs)
+	}
+	e.m.mu.Lock()
+	rec := turn.recovered
+	e.m.mu.Unlock()
+	if rec != 1 {
+		t.Fatalf("recovered = %d, want 1", rec)
+	}
+
+	rows, err := e.st.ListSessionEvents(context.Background(), db.ListSessionEventsParams{SessionID: e.sid, Limit: 100})
+	if err != nil {
+		t.Fatal(err)
+	}
+	retryIdx, msgIdx := -1, -1
+	for i, r := range rows {
+		if r.Type == EventRetry && strings.Contains(r.Data, `"status":"succeeded"`) {
+			retryIdx = i
+		}
+		if r.Type == EventUpdate && strings.Contains(r.Data, `Picking up where I left off`) {
+			msgIdx = i
+		}
+	}
+	if retryIdx < 0 || msgIdx < 0 || retryIdx > msgIdx {
+		t.Fatalf("expected retry succeeded event before agent message update; retryIdx=%d msgIdx=%d rows=%+v", retryIdx, msgIdx, rows)
+	}
+}
+
+func TestRequestPermissionClearsRetryState(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	conn := newHarnessConn(e.m, agentID, &harness.Adapter{ID: "claude-code"}, nil)
+	conn.bind("cl_perm", e.sid)
+
+	turn := &turn{
+		sessionID:      e.sid,
+		agentID:        agentID,
+		permissionMode: PermissionFullAccess,
+		prompting:      true,
+		retry: &RetryState{
+			Attempt:     1,
+			MaxAttempts: 3,
+			Status:      "retrying",
+			Reason:      serverRestartReason,
+		},
+		perms: map[string]chan acp.PermissionOptionId{},
+	}
+	e.m.mu.Lock()
+	e.m.turns[e.sid] = turn
+	e.m.mu.Unlock()
+	t.Cleanup(func() {
+		e.m.mu.Lock()
+		delete(e.m.turns, e.sid)
+		e.m.mu.Unlock()
+	})
+
+	_, err := conn.RequestPermission(context.Background(), acp.RequestPermissionRequest{
+		SessionId: acp.SessionId("cl_perm"),
+		ToolCall:  acp.ToolCallUpdate{ToolCallId: "tc_1"},
+		Options: []acp.PermissionOption{
+			{OptionId: "allow", Name: "Allow", Kind: acp.PermissionOptionKindAllowOnce},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rs := e.m.RetryState(e.sid); rs != nil {
+		t.Fatalf("RetryState = %+v, want nil after permission request", rs)
+	}
+}
+
+func TestCancelAfterRetryRecoveryKeepsSucceededStatus(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.m.retryBackoffs = []time.Duration{10 * time.Millisecond, 20 * time.Millisecond, 40 * time.Millisecond}
+	e.script("start exit 3")
+
+	sub := e.start("slow 10")
+	// Wait for the retried attempt to produce output and clear RetryState while still running.
+	deadline := time.Now().Add(5 * time.Second)
+	recovered := false
+	for time.Now().Before(deadline) {
+		evs, s2, err := e.m.Subscribe(context.Background(), e.sid, 0, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s2.Close()
+		for _, rt := range decodeRetries(evs) {
+			if rt.Attempt == 1 && rt.Status == "succeeded" {
+				recovered = true
+				break
+			}
+		}
+		if recovered && e.m.RetryState(e.sid) == nil {
+			break
+		}
+		time.Sleep(15 * time.Millisecond)
+	}
+	if !recovered || e.m.RetryState(e.sid) != nil {
+		t.Fatalf("expected retry 1 to recover before turn ends (recovered=%v retryState=%+v)", recovered, e.m.RetryState(e.sid))
+	}
+
+	if err := e.m.Cancel(context.Background(), e.sid); err != nil {
+		t.Fatal(err)
+	}
+	r := e.wait(sub, 5*time.Second)
+	if r.stop != "cancelled" {
+		t.Fatalf("stop = %q, want cancelled", r.stop)
+	}
+	retries := decodeRetries(r.events)
+	if len(retries) == 0 || retries[len(retries)-1].Status != "succeeded" {
+		t.Fatalf("cancelling after recovery should keep attempt 1 succeeded, got %+v", retries)
 	}
 }

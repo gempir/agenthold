@@ -853,9 +853,10 @@ func (m *Manager) executeTurn(lctx context.Context, t *turn, spec turnSpec) {
 
 		m.mu.Lock()
 		cancelled := t.cancelled
+		recovered := t.recovered == attempt
 		m.mu.Unlock()
 		if cancelled {
-			if attempt > 0 {
+			if attempt > 0 && !recovered {
 				m.emitRetry(lctx, sessionID, retryEvent{
 					Attempt:     attempt,
 					MaxAttempts: maxRetries,

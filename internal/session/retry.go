@@ -106,13 +106,34 @@ func (m *Manager) setTurnRetry(t *turn, st *RetryState) {
 	m.mu.Unlock()
 }
 
+// isTurnWorkUpdate reports whether an ACP update represents real harness work
+// in the current turn (as opposed to metadata like usage_update or user replay).
+func isTurnWorkUpdate(u acp.SessionUpdate) bool {
+	return u.AgentMessageChunk != nil ||
+		u.AgentThoughtChunk != nil ||
+		u.ToolCall != nil ||
+		u.ToolCallUpdate != nil ||
+		u.Plan != nil
+}
+
+// isRawTurnWorkUpdate reports whether a normalized native-driver SessionUpdate
+// represents real harness work in the current turn.
+func isRawTurnWorkUpdate(kind string) bool {
+	switch kind {
+	case "agent_message_chunk", "agent_thought_chunk", "tool_call", "tool_call_update", "plan", "context_compaction":
+		return true
+	default:
+		return false
+	}
+}
+
 // noteRetryRecovered ends the visible retry of sessionID's turn as soon as the
-// harness produces output again: the turn is running normally, so the retry
+// harness produces real work again: the turn is running normally, so the retry
 // succeeded. The turn itself may go on for a long time.
 func (m *Manager) noteRetryRecovered(ctx context.Context, sessionID string) {
 	m.mu.Lock()
 	t := m.turns[sessionID]
-	if t == nil || t.retry == nil || t.retry.Status != "retrying" {
+	if t == nil || !t.prompting || t.retry == nil || t.retry.Status != "retrying" {
 		m.mu.Unlock()
 		return
 	}

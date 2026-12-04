@@ -130,6 +130,16 @@ export const sessions: S['Session'][] = [
     },
     project: project('agenthold', 'agenthold/retry-demo'),
   }),
+  session(
+    's-work',
+    'a1',
+    'lets rework the sidebar. instead of having the name of the project on each row…',
+    0,
+    {
+      project: project('agenthold', 'agenthold/whnwq4j373'),
+      cwd: 'projects/agenthold/.threads/whnwq4j373',
+    },
+  ),
   session('s3', 'a3', 'What is this project?', 10, {
     project: project('pullrequest.review', ''),
     lastTurnFailed: true,
@@ -465,7 +475,12 @@ export const adminUsers: S['AdminUser'][] = [
 
 /* ---- The conversation of the open thread ---- */
 
-export type Event = { type: string; data: Record<string, unknown> };
+/** `secs`: how long after the previous event this one happened (default 2). */
+export type Event = {
+  type: string;
+  data: Record<string, unknown>;
+  secs?: number;
+};
 
 const update = (data: Record<string, unknown>): Event => ({
   type: 'update',
@@ -480,7 +495,7 @@ export const say = (text: string): Event =>
     sessionUpdate: 'agent_message_chunk',
     content: { type: 'text', text },
   });
-const think = (text: string): Event =>
+export const think = (text: string): Event =>
   update({
     sessionUpdate: 'agent_thought_chunk',
     content: { type: 'text', text },
@@ -491,7 +506,7 @@ export const turnEnd: Event = {
 };
 
 let calls = 0;
-const tool = (
+export const tool = (
   title: string,
   kind: string,
   status: string,
@@ -510,7 +525,11 @@ const tool = (
     ...(rawOutput !== undefined ? { rawOutput } : {}),
     locations: [],
   });
-const bash = (command: string, status = 'completed', output = ''): Event =>
+export const bash = (
+  command: string,
+  status = 'completed',
+  output = '',
+): Event =>
   tool(
     'Bash',
     'execute',

@@ -5466,6 +5466,11 @@ components:
           description: "Present while the current turn is automatically retrying after an interruption (such as a server restart or dropped connection)."
         lastTurnFailed: { type: boolean, description: "The last turn ended in an error (cleared when the next turn starts); absent otherwise." }
         awaitingPermission: { type: boolean, description: "The running turn waits for an answer to a permission request; absent otherwise." }
+        backgroundTasks:
+          type: array
+          description: "Background tasks (monitors, background shells, subagents) the agent left running after its turn, oldest first; absent when none run."
+          items:
+            $ref: "#/components/schemas/BackgroundTask"
         cwd: { type: string, description: "Working directory relative to the agent's home directory." }
         git:
           $ref: "#/components/schemas/SessionGit"
@@ -5648,6 +5653,12 @@ components:
         projectGuide: { type: string, maxLength: 20000, description: "The project guide template; empty restores the default." }
         homeGuide: { type: string, maxLength: 20000, description: "The home guide template; empty restores the default." }
 
+    BackgroundTask:
+      type: object
+      required: [startedAt]
+      properties:
+        description: { type: string, description: "What the harness calls the task (such as the command it runs); absent when unknown." }
+        startedAt: { type: string, format: date-time }
     SessionRetry:
       type: object
       required: [attempt, maxAttempts, status]

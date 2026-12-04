@@ -573,6 +573,10 @@
   transform-origin: center;
   animation: glyph-turn 1.3s linear infinite;
 }
+.thread-glyph-ring-slow {
+  transform-origin: center;
+  animation: glyph-turn 6s linear infinite;
+}
 .thread-glyph-ping {
   animation: glyph-ping 1.8s cubic-bezier(0, 0, 0.2, 1) infinite;
 }
@@ -687,6 +691,7 @@
   .thread-glyph[data-working] .thread-glyph-core,
   .thread-glyph[data-bounce] .thread-glyph-core,
   .thread-glyph-ring,
+  .thread-glyph-ring-slow,
   .thread-glyph-ping,
   .count-bump {
     animation: none;

@@ -604,6 +604,34 @@ func (m *Manager) AwaitingPermission(sessionID string) bool {
 	return t != nil && len(t.perms) > 0
 }
 
+// BackgroundTasks lists the background tasks (Monitors, background shells,
+// subagents) running in sessionID: they outlive its turn, so a thread with
+// none running may still be at work.
+func (m *Manager) BackgroundTasks(sessionID string) []BackgroundTask {
+	m.mu.Lock()
+	conns := make([]*harnessConn, 0, len(m.conns))
+	for _, c := range m.conns {
+		conns = append(conns, c)
+	}
+	m.mu.Unlock()
+	for _, c := range conns {
+		var acpIDs []string
+		c.mu.Lock()
+		for acpID, sid := range c.sessions {
+			if sid == sessionID {
+				acpIDs = append(acpIDs, acpID)
+			}
+		}
+		c.mu.Unlock()
+		for _, acpID := range acpIDs {
+			if tasks := c.backgroundTaskList(acpID); len(tasks) > 0 {
+				return tasks
+			}
+		}
+	}
+	return nil
+}
+
 // TurnUser returns who prompted the turn running in sessionID ("" when none runs).
 func (m *Manager) TurnUser(sessionID string) string {
 	m.mu.Lock()

@@ -145,6 +145,17 @@ func (a *API) apiSessionWith(ctx context.Context, s db.AgentSession, agentHarnes
 		w := true
 		out.AwaitingPermission = &w
 	}
+	if tasks := a.Sessions.BackgroundTasks(s.ID); len(tasks) > 0 {
+		bt := make([]gen.BackgroundTask, len(tasks))
+		for i, t := range tasks {
+			bt[i] = gen.BackgroundTask{StartedAt: t.StartedAt.UTC()}
+			if t.Description != "" {
+				d := t.Description
+				bt[i].Description = &d
+			}
+		}
+		out.BackgroundTasks = &bt
+	}
 	if r := a.Sessions.RetryState(s.ID); r != nil {
 		st := gen.SessionRetryStatus(r.Status)
 		sr := gen.SessionRetry{

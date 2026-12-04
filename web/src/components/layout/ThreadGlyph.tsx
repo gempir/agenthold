@@ -17,6 +17,8 @@ export function scheduledWake(session: Session) {
  * - permission: its turn waits for the user to answer a permission request
  * - retrying: its turn retries after an interruption
  * - working: its turn runs
+ * - background: no turn runs, but tasks it left running (a monitor, a
+ *   background shell, a subagent) work on and will wake it
  * - queued: idle, but follow-ups are queued or its sub-threads work
  * - snoozed, scheduled: put away by the user, or waiting for its wake-up
  * - failed: its last turn ended in an error
@@ -26,6 +28,7 @@ export type ThreadState =
   | 'permission'
   | 'retrying'
   | 'working'
+  | 'background'
   | 'queued'
   | 'snoozed'
   | 'scheduled'
@@ -40,6 +43,7 @@ export function threadState(
   if (s.awaitingPermission) return 'permission';
   if (s.running && s.retry) return 'retrying';
   if (s.running) return 'working';
+  if (s.backgroundTasks?.length) return 'background';
   if ((s.queuedCount ?? 0) > 0 || o.subthreadsWorking) return 'queued';
   if (s.snoozed) return 'snoozed';
   if (scheduledWake(s) !== undefined) return 'scheduled';
@@ -61,6 +65,7 @@ export const STATE_LABEL: Record<ThreadState, string | undefined> = {
   permission: 'waiting for you',
   retrying: 'retrying',
   working: 'running',
+  background: 'watching in the background',
   queued: 'waiting',
   snoozed: 'snoozed',
   scheduled: 'scheduled',
@@ -120,13 +125,14 @@ export function ThreadGlyph({
         : { 'aria-hidden': true })}
       title={showAgent ? agent.name : undefined}
     >
-      {(working || state === 'queued') && (
+      {(working || state === 'queued' || state === 'background') && (
         <svg
           aria-hidden
           viewBox="0 0 20 20"
           className={cn(
             'absolute inset-0 size-5',
             state === 'working' && 'thread-glyph-ring',
+            state === 'background' && 'thread-glyph-ring-slow',
           )}
           style={{
             color: state === 'retrying' ? 'var(--warning)' : tint,
@@ -141,7 +147,7 @@ export function ThreadGlyph({
             strokeOpacity={0.18}
             strokeWidth="1.5"
           />
-          {state !== 'queued' && (
+          {state !== 'queued' && state !== 'background' && (
             <circle
               cx="10"
               cy="10"
@@ -151,6 +157,18 @@ export function ThreadGlyph({
               strokeWidth="1.5"
               strokeLinecap="round"
               strokeDasharray="14 41"
+            />
+          )}
+          {state === 'background' && (
+            <circle
+              cx="10"
+              cy="10"
+              r="8.75"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.5"
+              strokeLinecap="round"
+              strokeDasharray="5 3.2"
             />
           )}
           {state === 'queued' && (
@@ -173,7 +191,11 @@ export function ThreadGlyph({
             name={agent.name}
             state={agent.state}
             active={working}
-            className={working || state === 'queued' ? 'size-3.5' : 'size-5'}
+            className={
+              working || state === 'queued' || state === 'background'
+                ? 'size-3.5'
+                : 'size-5'
+            }
           />
         ) : (
           <CoreMark state={state} tint={tint} />
@@ -210,6 +232,7 @@ export function ThreadGlyph({
 function CoreMark({ state, tint }: { state: ThreadState; tint: string }) {
   switch (state) {
     case 'working':
+    case 'background':
     case 'queued':
       return (
         <span className="size-2 rounded-full" style={{ background: tint }} />

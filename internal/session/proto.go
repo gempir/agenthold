@@ -2,6 +2,7 @@ package session
 
 import (
 	"context"
+	"time"
 
 	acp "github.com/coder/acp-go-sdk"
 )
@@ -30,6 +31,14 @@ type protoClient interface {
 // the turn that started them.
 type backgroundReporter interface {
 	backgroundTasks(nativeID string) int
+	backgroundTaskList(nativeID string) []BackgroundTask
+}
+
+// BackgroundTask is a harness task (a Monitor, a background shell, a
+// subagent) that runs on after the turn that started it.
+type BackgroundTask struct {
+	Description string // what the harness calls it; may be empty
+	StartedAt   time.Time
 }
 
 // PromptImage is an image attached to a prompt: base64 data (no data: prefix)

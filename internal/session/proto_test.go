@@ -432,6 +432,10 @@ func TestClaudeProtoClientTracksBackgroundTasks(t *testing.T) {
 	want(2)
 	sys("task_updated", "sh", map[string]any{"patch": map[string]any{"description": "x"}})
 	want(2)
+	// The list names the tasks, oldest first, with any renamed description.
+	if l := p.backgroundTaskList("s1"); len(l) != 2 || l[0].Description != "watch CI" || l[1].Description != "x" {
+		t.Fatalf("background task list = %+v", l)
+	}
 	sys("task_updated", "sh", map[string]any{"patch": map[string]any{"status": "killed"}})
 	want(1)
 	sys("task_notification", "mon", map[string]any{"status": "completed"})

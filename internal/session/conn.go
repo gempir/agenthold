@@ -361,6 +361,14 @@ func (c *harnessConn) backgroundTasks(acpID string) int {
 	return 0
 }
 
+// backgroundTaskList lists the background tasks running in a native session.
+func (c *harnessConn) backgroundTaskList(acpID string) []BackgroundTask {
+	if r, ok := c.proto.(backgroundReporter); ok && !c.closed() {
+		return r.backgroundTaskList(acpID)
+	}
+	return nil
+}
+
 // working reports whether any session of this connection runs a background
 // task.
 func (c *harnessConn) working() bool {

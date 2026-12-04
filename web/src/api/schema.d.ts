@@ -4612,6 +4612,8 @@ export interface components {
             lastTurnFailed?: boolean;
             /** @description The running turn waits for an answer to a permission request; absent otherwise. */
             awaitingPermission?: boolean;
+            /** @description Background tasks (monitors, background shells, subagents) the agent left running after its turn, oldest first; absent when none run. */
+            backgroundTasks?: components["schemas"]["BackgroundTask"][];
             /** @description Working directory relative to the agent's home directory. */
             cwd?: string;
             /** @description The git project and branch this session is on; absent when not in a git repository. */
@@ -4763,6 +4765,12 @@ export interface components {
             projectGuide?: string;
             /** @description The home guide template; empty restores the default. */
             homeGuide?: string;
+        };
+        BackgroundTask: {
+            /** @description What the harness calls the task (such as the command it runs); absent when unknown. */
+            description?: string;
+            /** Format: date-time */
+            startedAt: string;
         };
         SessionRetry: {
             attempt: number;

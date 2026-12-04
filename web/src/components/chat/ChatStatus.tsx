@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import {
+  Radar,
   Check,
   ChevronRight,
   CircleAlert,
@@ -8,6 +9,7 @@ import {
 } from 'lucide-react';
 import { elapsed, useNow } from '@/lib/time';
 import type { CompactionItem, RetryItem } from '@/lib/session';
+import type { Session } from '@/api/queries';
 import { cn } from '@/lib/utils';
 
 export function ChatNotice({ children }: { children: string }) {
@@ -313,5 +315,52 @@ export function WorkingStatus({
         {elapsed(now - start)}
       </span>
     </p>
+  );
+}
+
+type BackgroundTask = NonNullable<Session['backgroundTasks']>[number];
+
+/** What a task is called, or a fallback when the harness gave no name. */
+export const taskName = (t: BackgroundTask) =>
+  t.description?.trim() || 'a background task';
+
+/**
+ * The tasks (monitors, background shells, subagents) the agent left running
+ * after its turn: the thread is not done, it watches something and will
+ * pick up when that reports.
+ */
+export function BackgroundTasksStatus({ tasks }: { tasks: BackgroundTask[] }) {
+  const now = useNow(1000, tasks.length > 0);
+  if (tasks.length === 0) return null;
+  return (
+    <div
+      role="status"
+      aria-label={`${tasks.length} background task${tasks.length === 1 ? '' : 's'} running`}
+      className="grid gap-1 text-sm text-muted-foreground"
+    >
+      {tasks.slice(0, 3).map((t, i) => (
+        <p key={i} className="flex min-w-0 items-center gap-2">
+          <Radar
+            className="size-3.5 shrink-0 text-info motion-safe:animate-[spin_3s_linear_infinite]"
+            aria-hidden
+          />
+          <span className="shrink-0">Watching</span>
+          <span
+            className="min-w-0 truncate font-mono text-xs text-foreground/80"
+            title={taskName(t)}
+          >
+            {taskName(t)}
+          </span>
+          <span className="shrink-0 text-subtle-foreground tabular-nums">
+            {elapsed(now - new Date(t.startedAt).getTime())}
+          </span>
+        </p>
+      ))}
+      {tasks.length > 3 && (
+        <p className="pl-5.5 text-xs text-subtle-foreground">
+          and {tasks.length - 3} more
+        </p>
+      )}
+    </div>
   );
 }

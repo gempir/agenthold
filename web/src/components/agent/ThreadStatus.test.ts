@@ -29,6 +29,16 @@ describe('threadStatus', () => {
     expect(
       threadStatus(s({ running: true, awaitingPermission: true }), running),
     ).toBe('approval');
+    expect(
+      threadStatus(
+        s({
+          backgroundTasks: [
+            { description: 'gh pr checks', startedAt: '2030-01-01T00:00:00Z' },
+          ],
+        }),
+        running,
+      ),
+    ).toBe('background');
     expect(threadStatus(s({ lastTurnFailed: true }), running)).toBe('failed');
     expect(
       threadStatus(s({ settledAt: '2030-01-01T00:00:00Z' }), running),

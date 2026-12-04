@@ -1,5 +1,6 @@
 import { expect, it } from 'bun:test';
 import {
+  withResolvedDefault,
   choiceLabel,
   groupModels,
   keepOptions,
@@ -102,4 +103,32 @@ it('uses the harness levels of other models while a model is not described', () 
   expect(keepOptions(withProvisional, 'openai/gpt', { effort: 'max' })).toEqual(
     {},
   );
+});
+
+it('names the default entry after the model it resolves to', () => {
+  const cat = (description?: string): ModelCatalog => ({
+    harness: 'claude-code',
+    source: 'harness',
+    switchable: true,
+    customModels: false,
+    defaultModel: 'default',
+    models: [
+      { id: 'default', name: 'Default (recommended)', description },
+      { id: 'opus', name: 'Opus 5.5' },
+      { id: 'sonnet', name: 'Sonnet 5.5' },
+    ],
+  });
+  const label = (c: ModelCatalog | undefined) =>
+    choiceLabel(withResolvedDefault(c), { model: '', options: {} });
+  expect(label(cat('Opus 5.5 · Most capable for complex work'))).toBe(
+    'Opus 5.5 · Default',
+  );
+  expect(label(cat('Use the default model (currently Sonnet 5.5)'))).toBe(
+    'Sonnet 5.5 · Default',
+  );
+  expect(label(cat('Haiku 9 · Fast'))).toBe('Haiku 9 · Default');
+  expect(label(cat('The recommended model for the account'))).toBe(
+    'Default (recommended)',
+  );
+  expect(label(cat())).toBe('Default (recommended)');
 });

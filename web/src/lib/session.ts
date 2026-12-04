@@ -67,6 +67,10 @@ export interface ToolCall {
   rawInput?: unknown;
   rawOutput?: unknown;
   mcpApp?: McpAppPayload;
+  /** When the call was first reported and when it settled (ms since epoch),
+   * from the events' timestamps; absent when they carry none. */
+  startedAt?: number;
+  endedAt?: number;
 }
 
 export interface PermissionOption {
@@ -103,6 +107,8 @@ export type ChatItem =
       user?: string;
       images?: { mimeType: string; data: string }[];
       chunked: boolean;
+      /** When the prompt was sent (ms since epoch), if known. */
+      at?: number;
     }
   | { kind: 'agent'; seq: number; text: string }
   | { kind: 'thought'; seq: number; text: string }
@@ -383,16 +389,26 @@ function toolFields(u: Obj, fallbackTitle?: string): Partial<ToolCall> {
   return out;
 }
 
-function upsertTool(items: ChatItem[], seq: number, u: Obj): ChatItem[] {
+function upsertTool(
+  items: ChatItem[],
+  seq: number,
+  u: Obj,
+  at?: number,
+): ChatItem[] {
   const id = str(u.toolCallId);
   const idx = items.findIndex((i) => i.kind === 'tool' && i.id === id);
   const prev = idx >= 0 ? (items[idx] as ToolCall) : undefined;
   const fields = toolFields(u, prev?.title);
+  const settles =
+    at !== undefined &&
+    (fields.status === 'completed' || fields.status === 'failed');
+  if (settles) fields.endedAt = at;
   if (idx >= 0 && prev) {
     const next = items.slice();
     next[idx] = { ...prev, ...fields };
     return next;
   }
+  if (at !== undefined) fields.startedAt = at;
   const t: ToolCall = {
     kind: 'tool',
     id,
@@ -524,7 +540,12 @@ function applyRetry(s: ChatState, seq: number, d: Obj): ChatState {
   return { ...s, items: [...items, item] };
 }
 
-function applyUpdate(s: ChatState, seq: number, u: Obj): ChatState {
+function applyUpdate(
+  s: ChatState,
+  seq: number,
+  u: Obj,
+  at?: number,
+): ChatState {
   switch (u.sessionUpdate) {
     case 'agent_message_chunk':
       return { ...s, items: appendChunk(s.items, 'agent', seq, chunkText(u)) };
@@ -537,7 +558,7 @@ function applyUpdate(s: ChatState, seq: number, u: Obj): ChatState {
       return { ...s, items: appendChunk(s.items, 'user', seq, chunkText(u)) };
     case 'tool_call':
     case 'tool_call_update':
-      return { ...s, items: upsertTool(s.items, seq, u) };
+      return { ...s, items: upsertTool(s.items, seq, u, at) };
     case 'plan':
       return {
         ...s,
@@ -581,6 +602,8 @@ function applyUpdate(s: ChatState, seq: number, u: Obj): ChatState {
 export function applyEvent(s: ChatState, ev: SessionEvent): ChatState {
   if (ev.seq <= s.lastSeq) return s;
   const d: Obj = isObj(ev.data) ? ev.data : {};
+  const parsedAt = typeof ev.at === 'string' ? Date.parse(ev.at) : Number.NaN;
+  const at = Number.isFinite(parsedAt) ? parsedAt : undefined;
   let next: ChatState = s;
   switch (ev.type) {
     case 'prompt': {
@@ -603,13 +626,14 @@ export function applyEvent(s: ChatState, ev: SessionEvent): ChatState {
                 }
               : {}),
             chunked: false,
+            ...(at !== undefined && { at }),
           },
         ],
       };
       break;
     }
     case 'update':
-      next = applyUpdate(s, ev.seq, d);
+      next = applyUpdate(s, ev.seq, d, at);
       break;
     case 'permission': {
       const tc = isObj(d.toolCall) ? d.toolCall : {};

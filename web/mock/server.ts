@@ -5,13 +5,14 @@
  */
 import type { ServerWebSocket } from 'bun';
 import * as fx from './fixtures';
+import { workConversation } from './workThread';
 
 type Socket = ServerWebSocket<{ sessionId: string }>;
 
 const sockets = new Map<string, Set<Socket>>();
 const logs = new Map<
   string,
-  (fx.Event & { seq: number; createdAt: string })[]
+  (fx.Event & { seq: number; at: string; createdAt: string })[]
 >();
 
 function logOf(sessionId: string) {
@@ -25,17 +26,28 @@ function logOf(sessionId: string) {
         ? fx.conversation
         : sessionId === 's-retry'
           ? fx.retryConversation
-          : s
-            ? fx.conversation.slice(0, 6)
-            : [];
-    for (const e of events) append(sessionId, e);
+          : sessionId === 's-work'
+            ? workConversation
+            : s
+              ? fx.conversation.slice(0, 6)
+              : [];
+    // Spread the events over the time they say they took, ending now.
+    const total = events.reduce((n, e) => n + (e.secs ?? 2), 0);
+    let at = Date.now() - total * 1000;
+    for (const e of events) {
+      at += (e.secs ?? 2) * 1000;
+      append(sessionId, e, at);
+    }
   }
   return log;
 }
 
-function append(sessionId: string, e: fx.Event) {
+function append(sessionId: string, e: fx.Event, atMs = Date.now()) {
   const log = logOf(sessionId);
-  const ev = { ...e, seq: log.length + 1, createdAt: new Date().toISOString() };
+  const rest = { ...e };
+  delete rest.secs;
+  const at = new Date(atMs).toISOString();
+  const ev = { ...rest, seq: log.length + 1, at, createdAt: at };
   log.push(ev);
   send(sessionId, ev);
 }

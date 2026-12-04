@@ -1,5 +1,6 @@
 import { AGENT_HOME } from '@/lib/files';
 import {
+  Fragment,
   lazy,
   Suspense,
   useCallback,
@@ -65,6 +66,24 @@ import {
 } from '@/lib/composerContext';
 import { pushStash } from '@/lib/composerStash';
 import { ToolCard } from '@/components/chat/ToolCard';
+import { WorkRootsContext } from '@/components/chat/workRoots';
+import {
+  ChangesStrip,
+  OutcomeCard,
+  outcomeLabel,
+} from '@/components/chat/TurnSummary';
+import { navAttrs, TurnNavigator } from '@/components/chat/TurnNavigator';
+import { retryCause } from '@/components/chat/ChatStatus';
+import {
+  fileChanges,
+  snippet,
+  summarizeWork,
+  turnOutcome,
+  workRoots,
+  type FileChange,
+  type TurnOutcome,
+} from '@/lib/transcript';
+import { elapsed } from '@/lib/time';
 import { HtmlRenderCard } from '@/components/chat/HtmlRenderCard';
 import { McpAppCard } from '@/components/chat/McpAppCard';
 import { useSessionStream } from '@/components/chat/useSessionStream';
@@ -86,6 +105,7 @@ import { Avatar } from '@/components/Avatar';
 import { HarnessIcon } from '@/components/HarnessIcon';
 import {
   groupItems,
+  type ChatGroup,
   type ChatItem,
   type ContextUsage,
   type HarnessCommand,
@@ -156,15 +176,6 @@ function Thought({ text }: { text: string }) {
   );
 }
 
-function workSummary(items: ChatItem[]): string {
-  const tools = items.filter((i) => i.kind === 'tool').length;
-  const thoughts = items.length - tools;
-  const parts = [];
-  if (tools) parts.push(`${tools} tool call${tools === 1 ? '' : 's'}`);
-  if (thoughts) parts.push('thinking');
-  return parts.join(', ');
-}
-
 /** Consecutive tool calls and thoughts folded into one "Worked" row. */
 function WorkGroup({
   items,
@@ -183,17 +194,42 @@ function WorkGroup({
   const [choice, setChoice] = useState<boolean | null>(null);
   const open = choice ?? live;
   const lastTool = items.filter((item) => item.kind === 'tool').at(-1);
-  const failed = lastTool?.status === 'failed';
+  // Red while the latest call failed; a recovered failure is only counted.
+  const failing = lastTool?.status === 'failed';
+  const summary = summarizeWork(items);
+  const dot = <span className="text-subtle-foreground"> · </span>;
   return (
     <Disclosure
       label={
         <>
-          {live ? <span className="shimmer">Working</span> : 'Worked'}
-          <span className="text-subtle-foreground">
-            {' '}
-            · {workSummary(items)}
-          </span>
-          {failed && <span className="text-destructive"> · failed</span>}
+          {live && (
+            <>
+              <span className="shimmer">Working</span>
+              {summary.parts.length > 0 && dot}
+            </>
+          )}
+          {summary.parts.map((p, i) => (
+            <Fragment key={p}>
+              {i > 0 && dot}
+              {p}
+            </Fragment>
+          ))}
+          {!live && summary.durationMs !== undefined && (
+            <span className="text-subtle-foreground tabular-nums">
+              {' '}
+              · {elapsed(summary.durationMs)}
+            </span>
+          )}
+          {summary.failed > 0 && (
+            <span
+              className={
+                failing ? 'text-destructive' : 'text-subtle-foreground'
+              }
+            >
+              {' '}
+              · {summary.failed} failed
+            </span>
+          )}
         </>
       }
       open={open}
@@ -547,6 +583,61 @@ function Item({
     case 'retry':
       return <RetryBanner item={item} />;
   }
+}
+
+/** Puts a chat group on the turn navigator, if it is a landmark. */
+function navFor(g: ChatGroup) {
+  if (g.kind === 'work') {
+    const tools = g.items.filter((i) => i.kind === 'tool').length;
+    return tools >= 3
+      ? navAttrs('work', summarizeWork(g.items).parts.join(' · '))
+      : undefined;
+  }
+  const it = g.item;
+  switch (it.kind) {
+    case 'user':
+      return navAttrs('prompt', snippet(it.text) || 'Prompt', it.at);
+    case 'error':
+      return navAttrs('error', it.message || 'Error');
+    case 'retry':
+      return it.status === 'succeeded' || it.status === 'cancelled'
+        ? navAttrs(
+            'retry-ok',
+            `${it.status === 'succeeded' ? 'Recovered' : 'Retry cancelled'} after ${retryCause(it.reason)}`,
+          )
+        : navAttrs(
+            'retry',
+            `Retry ${it.attempt}/${it.maxAttempts} ${it.status === 'failed' ? 'failed' : it.status}`,
+          );
+    default:
+      return undefined;
+  }
+}
+
+type TurnEnd = { outcome: TurnOutcome | null; changes: FileChange[] };
+
+/** What each turn produced, keyed by the index of its last group. */
+function turnEnds(groups: ChatGroup[], roots: string[]) {
+  const ends = new Map<number, TurnEnd>();
+  let start = 0;
+  const flush = (end: number) => {
+    if (end < start) return;
+    const items = groups
+      .slice(start, end + 1)
+      .flatMap((g) => (g.kind === 'work' ? g.items : [g.item]));
+    if (!items.some((i) => i.kind === 'tool')) return;
+    const outcome = turnOutcome(items);
+    const changes = fileChanges(items, roots);
+    if (outcome || changes.length) ends.set(end, { outcome, changes });
+  };
+  groups.forEach((g, i) => {
+    if (g.kind === 'item' && g.item.kind === 'user') {
+      flush(i - 1);
+      start = i;
+    }
+  });
+  flush(groups.length - 1);
+  return ends;
 }
 
 function Presence({ viewers, myId }: { viewers: Viewer[]; myId?: string }) {
@@ -1292,6 +1383,7 @@ export default function ChatView({
   }, [agentId, subthreadCount, qc]);
   const containerRef = useRef<HTMLDivElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
   const [atBottom, setAtBottom] = useState(true);
 
@@ -1344,7 +1436,12 @@ export default function ChatView({
     [state.items],
   );
 
-  const groups = groupItems(state.items);
+  const groups = useMemo(() => groupItems(state.items), [state.items]);
+  const roots = useMemo(
+    () => workRoots(session?.git?.repoPath, session?.cwd),
+    [session?.git?.repoPath, session?.cwd],
+  );
+  const ends = useMemo(() => turnEnds(groups, roots), [groups, roots]);
   const last = state.items[state.items.length - 1];
   const awaitingPermission =
     last?.kind === 'permission' && !last.resolved && running;
@@ -1379,155 +1476,208 @@ export default function ChatView({
   }
 
   return (
-    <div ref={containerRef} className="relative flex min-h-0 flex-1 flex-col">
-      <QuoteSelectionPopover
-        sessionId={sessionId}
-        containerRef={containerRef}
-        enabled={canUse}
-      />
+    <WorkRootsContext value={roots}>
       <div
-        className={cn(
-          'pointer-events-none absolute inset-x-0 top-2 z-10 mx-auto hidden w-full max-w-3xl justify-end px-4 md:flex md:px-8',
-          compact && 'md:hidden',
-        )}
+        ref={containerRef}
+        className="@container relative flex min-h-0 flex-1 flex-col"
       >
-        <div className="pointer-events-auto">
-          <Presence viewers={viewers} myId={me.data?.user.id} />
-        </div>
-      </div>
-      <div
-        ref={scroller}
-        data-testid="chat-scroll"
-        onScroll={(e) => {
-          const el = e.currentTarget;
-          const bottom = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
-          stick.current = bottom;
-          if (bottom !== atBottom) setAtBottom(bottom);
-        }}
-        className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain"
-      >
+        <QuoteSelectionPopover
+          sessionId={sessionId}
+          containerRef={containerRef}
+          enabled={canUse}
+        />
         <div
           className={cn(
-            'mx-auto flex w-full max-w-3xl flex-col gap-4 pt-6 pr-[max(1rem,var(--safe-right))] pb-10 pl-[max(1rem,var(--safe-left))] md:px-8',
-            compact && 'px-3 pt-4 pb-6 md:px-4',
+            'pointer-events-none absolute inset-x-0 top-2 z-10 mx-auto hidden w-full max-w-3xl justify-end px-4 md:flex md:px-8',
+            compact && 'md:hidden',
           )}
         >
-          {state.items.length === 0 && !running && (
-            <p className="py-16 text-center text-sm text-muted-foreground">
-              {connected ? 'No messages yet.' : 'Loading conversation…'}
+          <div className="pointer-events-auto">
+            <Presence viewers={viewers} myId={me.data?.user.id} />
+          </div>
+        </div>
+        <div className="relative flex min-h-0 flex-1 flex-col">
+          {!compact && (
+            <TurnNavigator
+              scroller={scroller}
+              content={contentRef}
+              version={state.items}
+              className="absolute inset-y-10 right-[calc(50%+24rem+0.75rem)] z-10 hidden @min-[62rem]:block"
+            />
+          )}
+          <div
+            ref={scroller}
+            data-testid="chat-scroll"
+            onScroll={(e) => {
+              const el = e.currentTarget;
+              const bottom =
+                el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+              stick.current = bottom;
+              if (bottom !== atBottom) setAtBottom(bottom);
+            }}
+            className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain"
+          >
+            <div
+              ref={contentRef}
+              className={cn(
+                'relative mx-auto flex w-full max-w-3xl flex-col gap-4 pt-6 pr-[max(1rem,var(--safe-right))] pb-10 pl-[max(1rem,var(--safe-left))] md:px-8',
+                compact && 'px-3 pt-4 pb-6 md:px-4',
+              )}
+            >
+              {state.items.length === 0 && !running && (
+                <p className="py-16 text-center text-sm text-muted-foreground">
+                  {connected ? 'No messages yet.' : 'Loading conversation…'}
+                </p>
+              )}
+              {groups.map((g, i) => {
+                const node =
+                  g.kind === 'work' ? (
+                    <WorkGroup
+                      items={g.items}
+                      live={running && i === groups.length - 1}
+                      sessionId={sessionId}
+                      canUse={canUse}
+                      running={running}
+                    />
+                  ) : (
+                    <Item
+                      item={g.item}
+                      sessionId={sessionId}
+                      canUse={canUse}
+                      running={running}
+                      hasWorktree={hasWorktree}
+                      onRewound={handleRewound}
+                      myName={me.data?.user.name}
+                      subthreads={subthreads}
+                      onOpenFile={onOpenFile}
+                      onOpenSubthread={onOpenSubthread}
+                      onOpenSubthreadInMain={onOpenSubthreadInMain}
+                    />
+                  );
+                const nav = navFor(g);
+                const end = ends.get(i);
+                const showEnd = end && !(running && i === groups.length - 1);
+                return (
+                  <Fragment
+                    key={
+                      g.kind === 'work'
+                        ? `w-${g.items[0].seq}-${i}`
+                        : `${g.item.kind}-${g.item.seq}-${i}`
+                    }
+                  >
+                    {nav ? (
+                      <div {...nav} className="flex min-w-0 flex-col">
+                        {node}
+                      </div>
+                    ) : (
+                      node
+                    )}
+                    {showEnd && (
+                      <div
+                        className="grid min-w-0 gap-2"
+                        {...(end.outcome &&
+                          navAttrs('outcome', outcomeLabel(end.outcome)))}
+                      >
+                        {end.changes.length > 0 && (
+                          <ChangesStrip changes={end.changes} />
+                        )}
+                        {end.outcome && <OutcomeCard outcome={end.outcome} />}
+                      </div>
+                    )}
+                  </Fragment>
+                );
+              })}
+              {state.plan && state.plan.length > 0 && (
+                <Plan entries={state.plan} />
+              )}
+              {!running && onOpenActivity && last?.kind === 'error' && (
+                <ActivityLink
+                  onOpen={onOpenActivity}
+                  label="Show what happened"
+                />
+              )}
+              {running && (
+                <WorkingStatus
+                  tone={activeRetry ? 'warning' : 'info'}
+                  label={
+                    activeRetry
+                      ? activeRetry.status === 'waiting'
+                        ? `Retrying (${activeRetry.attempt}/${activeRetry.maxAttempts})…`
+                        : `Retrying (${activeRetry.attempt}/${activeRetry.maxAttempts})`
+                      : agentState === 'sleeping' || agentState === 'starting'
+                        ? 'Waking the agent…'
+                        : awaitingPermission
+                          ? 'Waiting for approval'
+                          : 'Working'
+                  }
+                />
+              )}
+            </div>
+          </div>
+        </div>
+
+        <div
+          className={cn(
+            'scroll-edge-b relative z-10 mx-auto w-full max-w-3xl shrink-0 pr-[max(1rem,var(--safe-right))] pb-[max(0.75rem,var(--safe-bottom-trim))] pl-[max(1rem,var(--safe-left))] [[data-keyboard-open=true]_&]:pb-2 md:px-8 md:pb-3',
+            compact && 'px-3 pb-3 md:px-3 md:pb-3',
+          )}
+        >
+          {!atBottom && (
+            <button
+              type="button"
+              onClick={toBottom}
+              aria-label="Scroll to latest"
+              className="material materialize absolute -top-11 left-1/2 flex size-8 -translate-x-1/2 items-center justify-center rounded-full border border-border text-muted-foreground hover:text-foreground active:scale-95 starting:translate-y-2"
+            >
+              <ArrowDown className="size-4" />
+            </button>
+          )}
+          {!connected && state.items.length > 0 && (
+            <p className="mb-2 flex items-center justify-center gap-2 text-xs text-muted-foreground">
+              <Loader2 className="size-3 animate-spin" aria-hidden />
+              Reconnecting…
             </p>
           )}
-          {groups.map((g, i) =>
-            g.kind === 'work' ? (
-              <WorkGroup
-                key={`w-${g.items[0].seq}-${i}`}
-                items={g.items}
-                live={running && i === groups.length - 1}
-                sessionId={sessionId}
-                canUse={canUse}
-                running={running}
-              />
-            ) : (
-              <Item
-                key={`${g.item.kind}-${g.item.seq}-${i}`}
-                item={g.item}
-                sessionId={sessionId}
-                canUse={canUse}
-                running={running}
-                hasWorktree={hasWorktree}
-                onRewound={handleRewound}
-                myName={me.data?.user.name}
-                subthreads={subthreads}
-                onOpenFile={onOpenFile}
-                onOpenSubthread={onOpenSubthread}
-                onOpenSubthreadInMain={onOpenSubthreadInMain}
-              />
-            ),
-          )}
-          {state.plan && state.plan.length > 0 && <Plan entries={state.plan} />}
-          {!running && onOpenActivity && last?.kind === 'error' && (
-            <ActivityLink onOpen={onOpenActivity} label="Show what happened" />
-          )}
-          {running && (
-            <WorkingStatus
-              tone={activeRetry ? 'warning' : 'info'}
-              label={
-                activeRetry
-                  ? activeRetry.status === 'waiting'
-                    ? `Retrying (${activeRetry.attempt}/${activeRetry.maxAttempts})…`
-                    : `Retrying (${activeRetry.attempt}/${activeRetry.maxAttempts})`
-                  : agentState === 'sleeping' || agentState === 'starting'
-                    ? 'Waking the agent…'
-                    : awaitingPermission
-                      ? 'Waiting for approval'
-                      : 'Working'
+          {notice}
+          <GuestRequestCards
+            sessionId={sessionId}
+            requests={guestRequestsQ.data ?? []}
+            canUse={canUse}
+          />
+          {canUse ? (
+            <SessionComposer
+              sessionId={sessionId}
+              agentId={agentId}
+              cwd={session?.cwd}
+              running={running}
+              sleeping={agentState === 'sleeping'}
+              offline={agentState === 'unreachable'}
+              meta={composerMeta}
+              usage={state.usage}
+              commands={harnessCommands(state.commands, session?.harness)}
+              queuedMessages={queuedMessages}
+              onQueueMutated={() => setLiveQueue(null)}
+              sentHistory={sentHistory}
+              onSent={() => {
+                sendPresence('idle');
+                toBottom();
+              }}
+              onTypingChange={(typing) =>
+                sendPresence(typing ? 'typing' : 'idle')
               }
             />
+          ) : (
+            <p className="rounded-xl border border-dashed border-border px-4 py-3 text-center text-sm text-muted-foreground">
+              You have read-only access to this session.
+            </p>
+          )}
+          {composerFooter && (
+            <div className="mt-1.5 empty:hidden [[data-keyboard-open=true]_&]:hidden md:block">
+              {composerFooter}
+            </div>
           )}
         </div>
       </div>
-
-      <div
-        className={cn(
-          'scroll-edge-b relative z-10 mx-auto w-full max-w-3xl shrink-0 pr-[max(1rem,var(--safe-right))] pb-[max(0.75rem,var(--safe-bottom-trim))] pl-[max(1rem,var(--safe-left))] [[data-keyboard-open=true]_&]:pb-2 md:px-8 md:pb-3',
-          compact && 'px-3 pb-3 md:px-3 md:pb-3',
-        )}
-      >
-        {!atBottom && (
-          <button
-            type="button"
-            onClick={toBottom}
-            aria-label="Scroll to latest"
-            className="material materialize absolute -top-11 left-1/2 flex size-8 -translate-x-1/2 items-center justify-center rounded-full border border-border text-muted-foreground hover:text-foreground active:scale-95 starting:translate-y-2"
-          >
-            <ArrowDown className="size-4" />
-          </button>
-        )}
-        {!connected && state.items.length > 0 && (
-          <p className="mb-2 flex items-center justify-center gap-2 text-xs text-muted-foreground">
-            <Loader2 className="size-3 animate-spin" aria-hidden />
-            Reconnecting…
-          </p>
-        )}
-        {notice}
-        <GuestRequestCards
-          sessionId={sessionId}
-          requests={guestRequestsQ.data ?? []}
-          canUse={canUse}
-        />
-        {canUse ? (
-          <SessionComposer
-            sessionId={sessionId}
-            agentId={agentId}
-            cwd={session?.cwd}
-            running={running}
-            sleeping={agentState === 'sleeping'}
-            offline={agentState === 'unreachable'}
-            meta={composerMeta}
-            usage={state.usage}
-            commands={harnessCommands(state.commands, session?.harness)}
-            queuedMessages={queuedMessages}
-            onQueueMutated={() => setLiveQueue(null)}
-            sentHistory={sentHistory}
-            onSent={() => {
-              sendPresence('idle');
-              toBottom();
-            }}
-            onTypingChange={(typing) =>
-              sendPresence(typing ? 'typing' : 'idle')
-            }
-          />
-        ) : (
-          <p className="rounded-xl border border-dashed border-border px-4 py-3 text-center text-sm text-muted-foreground">
-            You have read-only access to this session.
-          </p>
-        )}
-        {composerFooter && (
-          <div className="mt-1.5 empty:hidden [[data-keyboard-open=true]_&]:hidden md:block">
-            {composerFooter}
-          </div>
-        )}
-      </div>
-    </div>
+    </WorkRootsContext>
   );
 }

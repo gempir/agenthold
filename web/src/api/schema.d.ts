@@ -4610,6 +4610,8 @@ export interface components {
             retry?: components["schemas"]["SessionRetry"];
             /** @description The last turn ended in an error (cleared when the next turn starts); absent otherwise. */
             lastTurnFailed?: boolean;
+            /** @description The running turn waits for an answer to a permission request; absent otherwise. */
+            awaitingPermission?: boolean;
             /** @description Working directory relative to the agent's home directory. */
             cwd?: string;
             /** @description The git project and branch this session is on; absent when not in a git repository. */

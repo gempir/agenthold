@@ -141,6 +141,10 @@ func (a *API) apiSessionWith(ctx context.Context, s db.AgentSession, agentHarnes
 		f := true
 		out.LastTurnFailed = &f
 	}
+	if a.Sessions.AwaitingPermission(s.ID) {
+		w := true
+		out.AwaitingPermission = &w
+	}
 	if r := a.Sessions.RetryState(s.ID); r != nil {
 		st := gen.SessionRetryStatus(r.Status)
 		sr := gen.SessionRetry{

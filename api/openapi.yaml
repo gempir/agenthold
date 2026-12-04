@@ -5465,6 +5465,7 @@ components:
           $ref: "#/components/schemas/SessionRetry"
           description: "Present while the current turn is automatically retrying after an interruption (such as a server restart or dropped connection)."
         lastTurnFailed: { type: boolean, description: "The last turn ended in an error (cleared when the next turn starts); absent otherwise." }
+        awaitingPermission: { type: boolean, description: "The running turn waits for an answer to a permission request; absent otherwise." }
         cwd: { type: string, description: "Working directory relative to the agent's home directory." }
         git:
           $ref: "#/components/schemas/SessionGit"

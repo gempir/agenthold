@@ -546,3 +546,152 @@
     font-size: 16px;
   }
 }
+
+/* Letter inside a blob (AgentAvatar monogram). */
+.agent-avatar .avatar-monogram {
+  font:
+    650 15px/1 ui-sans-serif,
+    system-ui,
+    sans-serif;
+  letter-spacing: -0.02em;
+  pointer-events: none;
+}
+
+/* Sidebar thread glyphs: a working thread's glyph breathes inside a turning
+   activity ring, a finished turn bounces it once, and something waiting for
+   the user pings. Reduced motion keeps a still ring and no movement. */
+.thread-glyph-core {
+  transform-origin: center;
+}
+.thread-glyph[data-working] .thread-glyph-core {
+  animation: glyph-breathe 2.4s ease-in-out infinite;
+}
+.thread-glyph[data-bounce] .thread-glyph-core {
+  animation: glyph-bounce 620ms ease-out 1;
+}
+.thread-glyph-ring {
+  transform-origin: center;
+  animation: glyph-turn 1.3s linear infinite;
+}
+.thread-glyph-ping {
+  animation: glyph-ping 1.8s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
+@keyframes glyph-breathe {
+  0%,
+  100% {
+    scale: 0.86;
+  }
+  50% {
+    scale: 1.08;
+  }
+}
+@keyframes glyph-bounce {
+  0% {
+    scale: 1;
+  }
+  30% {
+    scale: 1.32;
+  }
+  55% {
+    scale: 0.9;
+  }
+  78% {
+    scale: 1.06;
+  }
+  100% {
+    scale: 1;
+  }
+}
+@keyframes glyph-turn {
+  to {
+    rotate: 360deg;
+  }
+}
+@keyframes glyph-ping {
+  0% {
+    scale: 1;
+    opacity: 0.7;
+  }
+  80%,
+  100% {
+    scale: 2.4;
+    opacity: 0;
+  }
+}
+
+/* A row leaving its list (a thread being settled): it fades and its height
+   springs shut, so the rows below glide up instead of jumping. */
+.row-collapse {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition:
+    grid-template-rows 300ms var(--ease-spring),
+    opacity 160ms ease-out,
+    scale 300ms var(--ease-spring);
+  > * {
+    min-height: 0;
+  }
+  &[data-leaving] {
+    grid-template-rows: 0fr;
+    opacity: 0;
+    scale: 0.96;
+    pointer-events: none;
+    > * {
+      overflow: hidden;
+    }
+  }
+}
+
+/* A count that just went up springs. */
+.count-bump {
+  display: inline-block;
+  animation: count-bump 520ms ease-out 1;
+}
+@keyframes count-bump {
+  0% {
+    scale: 1;
+  }
+  35% {
+    scale: 1.45;
+    color: var(--foreground);
+  }
+  65% {
+    scale: 0.92;
+  }
+  100% {
+    scale: 1;
+  }
+}
+
+/* Thread rows: the hover actions float over the row's top-right corner, and
+   the title and time fade out under them instead of making room. */
+.thread-fade {
+  --fade-w: 1.75rem;
+}
+.thread-row:is(:hover, :focus-within, [data-menu-open]) .thread-fade {
+  mask-image:
+    linear-gradient(
+      to left,
+      transparent var(--fade-w),
+      black calc(var(--fade-w) + 1.75rem)
+    ),
+    linear-gradient(black, black);
+  mask-size:
+    100% 1.25rem,
+    100% calc(100% - 1.25rem);
+  mask-position: top, bottom;
+  mask-repeat: no-repeat;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .thread-glyph[data-working] .thread-glyph-core,
+  .thread-glyph[data-bounce] .thread-glyph-core,
+  .thread-glyph-ring,
+  .thread-glyph-ping,
+  .count-bump {
+    animation: none;
+  }
+  .row-collapse {
+    transition: none;
+  }
+}

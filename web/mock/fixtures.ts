@@ -115,6 +115,8 @@ export const sessions: S['Session'][] = [
   }),
   session('s1b', 'a1', 'Check mobile layout', 2, childOf('s1')),
   session('s2', 'a1', 'Improve pasting of big text blobs', 5, {
+    running: true,
+    awaitingPermission: true,
     project: project('agenthold', 'agenthold/rj9m1605bf'),
   }),
   session('s-retry', 'a1', 'Recover after controller deploy restart', 0, {

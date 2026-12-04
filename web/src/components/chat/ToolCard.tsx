@@ -18,13 +18,6 @@ import {
 import type { ToolCall, ToolContent, ToolKind } from '@/lib/session';
 import { cn } from '@/lib/utils';
 import { McpAppCard } from '@/components/chat/McpAppCard';
-import { useWorkRoots } from '@/components/chat/workRoots';
-import {
-  actionKind,
-  relativePath,
-  toolAction,
-  toolCommand,
-} from '@/lib/transcript';
 
 function stringify(v: unknown): string {
   if (typeof v === 'string') return v;
@@ -239,7 +232,17 @@ function toolHint(tool: ToolCall): string {
 }
 
 /** The full, unabridged command of a shell tool call, for copying. */
-const rawCommand = toolCommand;
+function rawCommand(tool: ToolCall): string {
+  const input = tool.rawInput;
+  if (!input || typeof input !== 'object') return '';
+  const o = input as Record<string, unknown>;
+  for (const k of ['command', 'cmd']) {
+    const v = o[k];
+    if (Array.isArray(v)) return v.join(' ');
+    if (typeof v === 'string' && v.trim()) return v;
+  }
+  return '';
+}
 
 function CopyCommandButton({ text }: { text: string }) {
   const [copied, setCopied] = useState(false);
@@ -280,13 +283,7 @@ export function ToolCard({
   const diffContents = tool.content.filter((c) => c.type === 'diff');
   const hasDiff = diffContents.length > 0;
   const [open, setOpen] = useState(hasDiff);
-  const roots = useWorkRoots();
-  const action = toolAction(tool, roots);
-  const kind = actionKind(tool);
-  const Icon =
-    kind === 'edit' || kind === 'write'
-      ? Pencil
-      : (ICONS[tool.toolKind] ?? Wrench);
+  const Icon = ICONS[tool.toolKind] ?? Wrench;
   const isCommand = tool.toolKind === 'execute';
   // A diff already names its file and shows the change; don't repeat those fields.
   const diffPaths = new Set(diffContents.map((c) => c.path));
@@ -324,27 +321,16 @@ export function ToolCard({
             aria-label={tool.status.replace('_', ' ')}
             className={cn('size-3.5 shrink-0', STATUS_CLASSES[tool.status])}
           />
-          {action ? (
-            <span className="min-w-0 truncate" title={action.full}>
-              <span className="text-muted-foreground group-enabled:group-hover:text-foreground">
-                {action.verb}
-              </span>
-              <span className="ml-1.5 font-mono text-2xs text-subtle-foreground group-enabled:group-hover:text-muted-foreground">
-                {action.target}
-              </span>
+          <span className="min-w-0 truncate">
+            <span className="text-muted-foreground group-enabled:group-hover:text-foreground">
+              {tool.title.replace(/\s+/g, ' ')}
             </span>
-          ) : (
-            <span className="min-w-0 truncate">
-              <span className="text-muted-foreground group-enabled:group-hover:text-foreground">
-                {tool.title.replace(/\s+/g, ' ')}
+            {detail && (
+              <span className="ml-2 font-mono text-2xs text-subtle-foreground">
+                {detail}
               </span>
-              {detail && (
-                <span className="ml-2 font-mono text-2xs text-subtle-foreground">
-                  {detail}
-                </span>
-              )}
-            </span>
-          )}
+            )}
+          </span>
           {hasBody && (
             <ChevronRight
               className={`size-3.5 shrink-0 opacity-50 transition-[rotate,opacity] duration-300 ease-(--ease-spring) group-hover:opacity-100 ${open ? 'rotate-90' : ''}`}
@@ -430,7 +416,7 @@ export function ToolCard({
           {diffContents.map((c, i) => (
             <DiffView
               key={i}
-              path={relativePath(c.path, roots)}
+              path={c.path}
               oldText={c.oldText}
               newText={c.newText}
             />

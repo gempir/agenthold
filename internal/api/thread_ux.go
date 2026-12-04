@@ -641,19 +641,15 @@ func (a *API) SearchSessions(ctx context.Context, req gen.SearchSessionsRequestO
 			if seen[r.AgentSession.ID] {
 				continue
 			}
-			txt, tool := extractSearchableEventText(r.EventType, r.EventData)
+			txt := extractSearchableEventText(r.EventType, r.EventData)
 			if txt == "" || !strings.Contains(strings.ToLower(txt), needle) {
 				continue
-			}
-			field := gen.SessionSearchResultMatchFieldMessage
-			if tool {
-				field = gen.SessionSearchResultMatchFieldTool
 			}
 			seen[r.AgentSession.ID] = true
 			hits = append(hits, hit{
 				sess:       r.AgentSession,
 				agentName:  r.AgentName,
-				matchField: field,
+				matchField: gen.SessionSearchResultMatchFieldMessage,
 				snippet:    makeSnippet(txt, needle, 160),
 				matchSeq:   r.EventSeq,
 			})
@@ -703,24 +699,21 @@ func classifyMetadataMatch(s db.AgentSession, projectName, needle string) (gen.S
 	return gen.SessionSearchResultMatchFieldProject, projectName
 }
 
-// extractSearchableEventText returns the text of an event that search matches
-// against, and whether it is a tool call's (its title, the files it touched,
-// its command) rather than a message's.
-func extractSearchableEventText(typ, data string) (string, bool) {
+func extractSearchableEventText(typ, data string) string {
 	switch typ {
 	case session.EventPrompt:
 		var p struct {
 			Text string `json:"text"`
 		}
 		if json.Unmarshal([]byte(data), &p) == nil {
-			return p.Text, false
+			return p.Text
 		}
 	case session.EventError:
 		var e struct {
 			Message string `json:"message"`
 		}
 		if json.Unmarshal([]byte(data), &e) == nil {
-			return e.Message, false
+			return e.Message
 		}
 	case session.EventUpdate:
 		var u struct {
@@ -729,39 +722,17 @@ func extractSearchableEventText(typ, data string) (string, bool) {
 			Content       struct {
 				Text string `json:"text"`
 			} `json:"content"`
-			Locations []struct {
-				Path string `json:"path"`
-			} `json:"locations"`
-			RawInput map[string]any `json:"rawInput"`
 		}
-		if json.Unmarshal([]byte(data), &u) != nil {
-			return "", false
-		}
-		if u.SessionUpdate == "tool_call" || u.SessionUpdate == "tool_call_update" {
-			var parts []string
+		if json.Unmarshal([]byte(data), &u) == nil {
+			if u.Content.Text != "" {
+				return u.Content.Text
+			}
 			if u.Title != "" {
-				parts = append(parts, u.Title)
+				return u.Title
 			}
-			for _, l := range u.Locations {
-				if l.Path != "" && !strings.Contains(u.Title, l.Path) {
-					parts = append(parts, l.Path)
-				}
-			}
-			for _, k := range []string{"file_path", "path", "command", "url"} {
-				if v, ok := u.RawInput[k].(string); ok && v != "" && !strings.Contains(u.Title, v) {
-					parts = append(parts, v)
-				}
-			}
-			return strings.Join(parts, " "), true
-		}
-		if u.Content.Text != "" {
-			return u.Content.Text, false
-		}
-		if u.Title != "" {
-			return u.Title, false
 		}
 	}
-	return "", false
+	return ""
 }
 
 func makeSnippet(text, needle string, maxRunes int) string {

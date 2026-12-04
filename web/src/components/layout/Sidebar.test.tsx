@@ -158,7 +158,7 @@ it('lists an image-only draft and restores the image after switching chats', asy
   ).toBeNull();
 });
 
-it('shows active threads as cards and settles one from its actions menu', async () => {
+it('shows active threads as cards and settles one from its hover button', async () => {
   const { calls } = setup([session(), settled(0)]);
   renderApp('/settings/threads');
   const threads = await screen.findByRole('list', { name: 'Threads' });
@@ -166,24 +166,13 @@ it('shows active threads as cards and settles one from its actions menu', async 
     'li',
   )!;
   expect(within(card).queryByText('web-dev')).toBeNull();
-  // Every row wears its agent's blob, and the time stays in the row.
+  // The agent shows as its blob instead of its name.
   expect(card.querySelector('svg.agent-avatar')).toBeInTheDocument();
-  expect(card.querySelector('time')).toHaveAttribute(
-    'dateTime',
-    '2030-01-01T00:00:00Z',
-  );
-  expect(within(card).getByRole('link')).toHaveAttribute(
-    'title',
-    expect.stringContaining('Fix the build'),
-  );
-  // Pin and Settle live in the menu, not as row buttons.
-  expect(within(card).queryByRole('button', { name: /Settle|Pin/ })).toBeNull();
-  await userEvent.click(
-    within(card).getByRole('button', { name: 'Actions for Fix the build' }),
-  );
-  await userEvent.click(screen.getByRole('menuitem', { name: 'Settle' }));
-  // The row collapses before the list drops it.
-  expect(card).toHaveAttribute('data-leaving');
+  const settle = within(card).getByRole('button', {
+    name: 'Settle thread Fix the build',
+  });
+  expect(settle).toHaveAttribute('title', 'Settle thread');
+  await userEvent.click(settle);
   await waitFor(() =>
     expect(calls.some((c) => c.key === 'POST /sessions/s1/settle')).toBe(true),
   );
@@ -191,87 +180,9 @@ it('shows active threads as cards and settles one from its actions menu', async 
     expect(within(threads).queryByText('Fix the build')).toBeNull(),
   );
   expect(within(threads).getByText(/No active threads/)).toBeVisible();
-  // It moved into the Settled section, and can be undone.
+  // It moved into the folded Settled section.
   const header = screen.getByRole('button', { name: /Settled/ });
   expect(header).toHaveTextContent('2');
-  expect(screen.getByRole('status')).toHaveTextContent('Thread settled');
-});
-
-it('shows each row with its own agent blob', async () => {
-  mockApi({
-    'GET /me': me,
-    'GET /harnesses': [],
-    'GET /apps': [],
-    'GET /agents': [agent(), agent({ id: 'a2', name: 'reviewer' })],
-    'GET /agents/a1/sessions': [session()],
-    'GET /agents/a2/sessions': [
-      session({ id: 's2', agentId: 'a2', title: 'Review it' }),
-    ],
-  });
-  renderApp('/settings/threads');
-  const threads = await screen.findByRole('list', { name: 'Threads' });
-  const card = (await within(threads).findByText('Review it')).closest('li')!;
-  expect(card.querySelector('svg.agent-avatar')).toBeInTheDocument();
-  expect(card.querySelector('.avatar-monogram')).toBeNull();
-});
-
-it('shows a thread whose agent left a background task running as watching', async () => {
-  setup([
-    session({
-      id: 's1',
-      title: 'Merge the PR',
-      backgroundTasks: [
-        {
-          description: 'gh pr checks 146 --watch',
-          startedAt: '2030-01-01T00:00:00Z',
-        },
-      ],
-    }),
-  ]);
-  renderApp('/settings/threads');
-  const threads = await screen.findByRole('list', { name: 'Threads' });
-  const row = (await within(threads).findByText('Merge the PR')).closest('li')!;
-  expect(row).toHaveTextContent('Watching· gh pr checks 146 --watch');
-  expect(
-    within(row).getByRole('img', { name: 'watching in the background' }),
-  ).toBeInTheDocument();
-});
-
-it('lists threads waiting for an approval or after a failed turn under Needs you', async () => {
-  setup([
-    session({
-      id: 's1',
-      title: 'Fix the build',
-      running: true,
-      awaitingPermission: true,
-    }),
-    session({ id: 's2', title: 'Broken turn', lastTurnFailed: true }),
-    session({ id: 's3', title: 'Quiet thread' }),
-  ]);
-  renderApp('/settings/threads');
-  const list = await screen.findByRole('list', {
-    name: 'Threads that need you',
-  });
-  const rows = within(list).getAllByRole('link');
-  expect(rows.map((r) => r.textContent)).toEqual([
-    expect.stringContaining('Approve'),
-    expect.stringContaining('Failed'),
-  ]);
-  expect(rows[0]).toHaveTextContent('Fix the build');
-  expect(rows[0]).toHaveAttribute('href', '/a/a1?s=s1');
-  const threads = screen.getByRole('list', { name: 'Threads' });
-  const card = within(threads).getByText('Fix the build').closest('li')!;
-  expect(
-    within(card).getByRole('img', { name: 'waiting for you' }),
-  ).toBeVisible();
-  expect(within(card).getByText('Waiting for your approval')).toBeVisible();
-});
-
-it('hides Needs you when nothing waits', async () => {
-  setup([session()]);
-  renderApp('/settings/threads');
-  await screen.findByText('Fix the build');
-  expect(screen.queryByRole('region', { name: 'Needs you' })).toBeNull();
 });
 
 it('folds and unfolds the Settled section, remembering it, with Show more', async () => {
@@ -331,19 +242,17 @@ it('the search looks into settled threads too', async () => {
 it('settles and unsettles from the thread view header', async () => {
   const { calls } = setup([session()]);
   renderApp('/a/a1?s=s1');
-  await userEvent.click(
-    await screen.findByRole('button', { name: 'Settle thread' }),
-  );
+  await userEvent.click(await screen.findByRole('button', { name: 'Settle' }));
   await waitFor(() =>
     expect(calls.some((c) => c.key === 'POST /sessions/s1/settle')).toBe(true),
   );
   expect(
-    await screen.findByRole('button', { name: 'Unsettle thread' }),
-  ).toBeInTheDocument();
-  // The status chip beside the title says it is settled.
-  expect(screen.getByTestId('thread-status')).toHaveAttribute(
-    'data-status',
-    'settled',
+    await screen.findByRole('button', { name: 'Unsettle' }),
+  ).toHaveAttribute('title', 'Unsettle thread');
+  // The title in the header says it is settled.
+  const crumb = screen.getByText('Fix the build', { ignore: 'nav *' });
+  expect(crumb.closest('button')?.parentElement).toHaveTextContent(
+    'Fix the buildSettled',
   );
 });
 
@@ -432,13 +341,9 @@ it('switches the sidebar between threads, agents and apps from the footer bar', 
   ).toBeVisible();
 
   const agentsBtn = await within(nav).findByRole('button', {
-    name: 'Agents (2, 1 running)',
+    name: 'Agents (2)',
   });
-  expect(agentsBtn).toHaveAttribute('title', 'Agents · 1 of 2 running');
-  expect(agentsBtn).toHaveTextContent('1/2');
-  const appsBtn = within(nav).getByRole('button', {
-    name: 'Apps (1, 1 running)',
-  });
+  const appsBtn = within(nav).getByRole('button', { name: 'Apps (1)' });
   expect(within(nav).getByRole('list', { name: 'Threads' })).toBeVisible();
 
   // Clicking Agents switches the sidebar to list all agents.
@@ -509,7 +414,7 @@ it('shows a static waiting icon and animates the agent for an idle thread with q
   renderApp('/settings/threads');
   const link = await screen.findByRole('link', { name: /Fix the build/ });
   expect(within(link).getByRole('img', { name: 'waiting' })).toBeVisible();
-  expect(within(link).getByText('2 follow-ups queued')).toBeVisible();
+  expect(link.querySelector('.agent-avatar[data-active]')).not.toBeNull();
 });
 
 it('puts pinned threads first and shows Snoozed above Settled', async () => {
@@ -576,10 +481,7 @@ it('pins a thread and restores it with Undo', async () => {
   renderApp('/settings/threads');
   await screen.findByText('Fix the build');
   const active = screen.getByRole('list', { name: 'Threads' });
-  await userEvent.click(
-    within(active).getByRole('button', { name: 'Actions for Fix the build' }),
-  );
-  await userEvent.click(screen.getByRole('menuitem', { name: 'Pin' }));
+  await userEvent.click(within(active).getByRole('button', { name: 'Pin' }));
   expect(
     await within(active).findByRole('img', { name: 'Pinned' }),
   ).toBeVisible();
@@ -754,4 +656,25 @@ it('reflects offline and sleeping agent states on sidebar thread avatars', async
     'data-mood',
     'offline',
   );
+});
+
+it('shows a thread whose agent left a background task running as watching', async () => {
+  setup([
+    session({
+      id: 's1',
+      title: 'Merge the PR',
+      backgroundTasks: [
+        {
+          description: 'gh pr checks 146 --watch',
+          startedAt: '2030-01-01T00:00:00Z',
+        },
+      ],
+    }),
+  ]);
+  renderApp('/settings/threads');
+  const row = (await screen.findByText('Merge the PR')).closest('a')!;
+  expect(row).toHaveTextContent('Watching · gh pr checks 146 --watch');
+  expect(
+    within(row).getByRole('img', { name: 'watching in the background' }),
+  ).toBeInTheDocument();
 });

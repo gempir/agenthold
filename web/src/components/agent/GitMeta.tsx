@@ -4,7 +4,6 @@ import { Link } from '@tanstack/react-router';
 import {
   Check,
   Copy,
-  FileDiff,
   FolderGit2,
   FolderKanban,
   GitBranch,
@@ -12,14 +11,8 @@ import {
   Settings,
 } from 'lucide-react';
 import { api, unwrap } from '@/api/client';
-import {
-  gitDiffQuery,
-  projectsQuery,
-  type Agent,
-  type Session,
-} from '@/api/queries';
+import { projectsQuery, type Agent, type Session } from '@/api/queries';
 import { readPref, writePref } from '@/components/layout/shell';
-import { DiffStat } from '@/components/workspace/DiffPane';
 import { cn } from '@/lib/utils';
 
 /** Where a draft thread starts: a configured project, home, or an explicit
@@ -99,64 +92,9 @@ export function gitStartArgs(d: GitDraft) {
 
 const basename = (p: string) => p.split('/').filter(Boolean).pop() ?? p;
 
-/** The thread's repository directory, relative to home ('' when unknown). */
-export const threadRepoDir = (session?: Session) =>
-  session?.git?.repoPath ?? session?.cwd ?? '';
-
 /**
- * The uncommitted changes of the thread's repository, while the machine runs
- * (the same query the diff pane and the details popover use, so it is
- * fetched once).
- */
-export function useThreadDiff(agent: Agent, session?: Session) {
-  return useQuery({
-    ...gitDiffQuery(agent.id, threadRepoDir(session), 'uncommitted'),
-    enabled: agent.state === 'running' && !!session?.git,
-  });
-}
-
-/**
- * A live "+42 −8" of the thread's uncommitted changes in the composer's
- * toolbar; it opens the diff. Nothing while there is nothing to show.
- */
-export function DiffPill({
-  agent,
-  session,
-  onOpenDiff,
-}: {
-  agent: Agent;
-  session: Session;
-  onOpenDiff: () => void;
-}) {
-  const diff = useThreadDiff(agent, session);
-  const d = diff.data;
-  if (!d || d.files.length === 0) return null;
-  const files = `${d.files.length} ${d.files.length === 1 ? 'file' : 'files'}`;
-  return (
-    <button
-      type="button"
-      data-testid="diff-pill"
-      aria-label={`Uncommitted changes: ${files}, ${d.additions} added and ${d.deletions} removed lines. Open the diff`}
-      title={`${files} changed: open the diff`}
-      onClick={onOpenDiff}
-      className="pressable flex h-7 shrink-0 items-center gap-1.5 rounded-full bg-hover px-2 text-2xs font-medium hover:bg-selected focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-    >
-      <FileDiff className="size-3 text-muted-foreground" aria-hidden />
-      <DiffStat additions={d.additions} deletions={d.deletions} />
-    </button>
-  );
-}
-
-/** "whnwq4j373" for "agenthold/whnwq4j373" in project agenthold. */
-export const shortBranch = (branch: string, project?: string) =>
-  project && branch.startsWith(`${project}/`)
-    ? branch.slice(project.length + 1)
-    : branch;
-
-/**
- * The project and branch a started thread is on, as one quiet chip in the
- * composer's toolbar: `agenthold ⎇ whnwq4j373`. The project links to its
- * page, the branch can be copied, and outside projects re-detected. Nothing
+ * The project and branch a started thread is on, as a quiet line under its
+ * composer: the branch can be copied, and re-detected with refresh. Nothing
  * when the thread is not known to be in a project or repository.
  */
 export function SessionGitLine({
@@ -186,7 +124,6 @@ export function SessionGitLine({
   if (!proj && (!git || !(git.project || git.branch))) return null;
 
   const branch = proj ? (proj.branch ?? '') : (git?.branch ?? '');
-  const projectName = proj?.name ?? git?.project ?? '';
   const copy = async () => {
     if (!branch) return;
     try {
@@ -197,63 +134,56 @@ export function SessionGitLine({
       // No clipboard (an insecure context): nothing to show.
     }
   };
-  const iconButton =
-    'flex size-5 shrink-0 items-center justify-center rounded-full text-subtle-foreground hover:bg-selected hover:text-foreground disabled:opacity-50';
   return (
     <div
       data-testid="session-git"
-      // On a phone the details popover holds it; the toolbar is for the model.
-      className="hidden h-7 max-w-full min-w-0 shrink items-center gap-1 rounded-full bg-hover pr-1 pl-2 text-2xs text-muted-foreground sm:flex"
+      className="flex min-w-0 items-center gap-1 px-3 text-2xs text-subtle-foreground"
     >
       {proj ? (
         <Link
           to="/projects/$projectId"
           params={{ projectId: proj.id }}
-          title={`Project ${proj.name}: open its page`}
-          className="flex min-w-0 shrink items-center gap-1 font-medium hover:text-foreground"
+          className="flex min-w-0 shrink items-center gap-1 hover:text-foreground"
         >
           <FolderKanban className="size-3 shrink-0" aria-hidden />
-          <span className="max-w-32 truncate">{proj.name}</span>
+          <span className="truncate">{proj.name}</span>
         </Link>
       ) : (
         git?.project && (
           <span
             title={git.repoPath ? `~/${git.repoPath}` : git.project}
-            className="flex min-w-0 shrink items-center gap-1 font-medium"
+            className="flex min-w-0 shrink items-center gap-1"
           >
             <FolderGit2 className="size-3 shrink-0" aria-hidden />
-            <span className="max-w-32 truncate">{git.project}</span>
+            <span className="truncate">{git.project}</span>
           </span>
         )
       )}
       {proj?.direct && !branch && (
-        <span className="ml-1 truncate font-mono">main checkouts</span>
-      )}
-      {branch && (
-        <span
-          title={branch}
-          className="ml-1 flex min-w-0 shrink items-center gap-0.5"
-        >
-          <GitBranch className="size-3 shrink-0" aria-hidden />
-          <span className="min-w-0 truncate font-mono">
-            {shortBranch(branch, projectName)}
-          </span>
+        <span className="ml-1.5 truncate font-mono text-2xs">
+          main checkouts
         </span>
       )}
       {branch && (
-        <button
-          type="button"
-          aria-label={copied ? 'Branch name copied' : 'Copy branch name'}
-          title={copied ? 'Copied' : `Copy branch name ${branch}`}
-          onClick={() => void copy()}
-          className={iconButton}
-        >
-          {copied ? (
-            <Check className="size-3 text-success" />
-          ) : (
-            <Copy className="size-3" />
-          )}
-        </button>
+        <>
+          <GitBranch className="ml-1.5 size-3 shrink-0" aria-hidden />
+          <span title={branch} className="min-w-0 truncate font-mono text-2xs">
+            {branch}
+          </span>
+          <button
+            type="button"
+            aria-label={copied ? 'Branch name copied' : 'Copy branch name'}
+            title={copied ? 'Copied' : 'Copy branch name'}
+            onClick={() => void copy()}
+            className="flex size-5 shrink-0 items-center justify-center rounded hover:bg-accent hover:text-foreground"
+          >
+            {copied ? (
+              <Check className="size-3 text-success" />
+            ) : (
+              <Copy className="size-3" />
+            )}
+          </button>
+        </>
       )}
       {canUse && !proj && (
         <button
@@ -262,7 +192,7 @@ export function SessionGitLine({
           title="Refresh git branch"
           disabled={refresh.isPending}
           onClick={() => refresh.mutate()}
-          className={iconButton}
+          className="flex size-5 shrink-0 items-center justify-center rounded hover:bg-accent hover:text-foreground disabled:opacity-50"
         >
           <RefreshCw
             className={cn('size-3', refresh.isPending && 'animate-spin')}

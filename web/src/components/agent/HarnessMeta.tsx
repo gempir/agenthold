@@ -1,4 +1,3 @@
-import { useMemo } from 'react';
 import {
   useMutation,
   useQueries,
@@ -24,12 +23,7 @@ import {
 } from '@/components/ModelPicker';
 import { PermissionModePicker } from '@/components/agent/PermissionModePicker';
 import { rememberThreadModel } from '@/hooks/useDraftModel';
-import {
-  choiceLabel,
-  toChoice,
-  withResolvedDefault,
-  type Choice,
-} from '@/lib/models';
+import { choiceLabel, toChoice, type Choice } from '@/lib/models';
 
 export function useHarnessName(id: string) {
   const harnesses = useQuery(harnessesQuery);
@@ -181,13 +175,7 @@ export function HarnessMeta({
       session.permissionMode ||
       'full-access'
     : (permissionMode ?? 'full-access');
-  // "Opus 5.5 · Default" rather than "Default (recommended)" when the
-  // harness says which model its default is.
-  const catalog = useMemo(
-    () => withResolvedDefault(models.data),
-    [models.data],
-  );
-  const defaultLabel = choiceLabel(catalog, agentDefault, 'Default model');
+  const defaultLabel = choiceLabel(models.data, agentDefault, 'Default model');
   const switchable = models.data?.switchable ?? true;
   const others: HarnessChoice[] = otherHarnesses.map((h, i) => ({
     id: h.id,
@@ -200,7 +188,7 @@ export function HarnessMeta({
   return (
     <div className="flex min-w-0 items-center gap-0.5">
       <ModelPicker
-        catalog={catalog}
+        catalog={models.data}
         value={value}
         defaultLabel={defaultLabel}
         defaultChoice={agentDefault}

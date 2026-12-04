@@ -1,4 +1,4 @@
-import { useCallback, useId, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useId, useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Link,
@@ -8,6 +8,7 @@ import {
   useSearch,
 } from '@tanstack/react-router';
 import {
+  AlarmClock,
   AlertCircle,
   AppWindow,
   Bell,
@@ -21,11 +22,12 @@ import {
   LogOut,
   Moon,
   MoreHorizontal,
-  Pencil,
   PenLine,
+  Pencil,
   Pin,
   PinOff,
   Plus,
+  Radar,
   RotateCw,
   Search,
   Settings,
@@ -35,21 +37,13 @@ import {
   UserRound,
   Users,
   Workflow,
-  ShieldQuestion,
-  PanelLeftClose,
 } from 'lucide-react';
 import { api, unwrap } from '@/api/client';
-import {
-  appsQuery,
-  meQuery,
-  workflowRunsQuery,
-  type Agent,
-  type SessionGit,
-} from '@/api/queries';
+import { appsQuery, meQuery, type Agent, type SessionGit } from '@/api/queries';
 import { bytes, mib, vcpus } from '@/lib/overview';
 import { ROLE_LABEL } from '@/lib/roles';
 import { AgentStateDot } from '@/components/AgentStateBadge';
-import { AgentAvatar } from '@/components/AgentAvatar';
+import { AgentAvatar, blobCss, blobFor } from '@/components/AgentAvatar';
 import { Avatar } from '@/components/Avatar';
 import { HarnessIcon } from '@/components/HarnessIcon';
 import { ErrorText } from '@/components/Spinner';
@@ -71,13 +65,6 @@ import { agentDraftKey, useDraft, useHasDraft } from '@/lib/drafts';
 import { useDraftImages } from '@/lib/attachments';
 import { relTime, untilTime, useNow } from '@/lib/time';
 import { cn } from '@/lib/utils';
-import {
-  needsYou,
-  scheduledWake,
-  ThreadGlyph,
-  threadState,
-  type ThreadState,
-} from '@/components/layout/ThreadGlyph';
 
 const SETTLED_PREVIEW = 10;
 const SETTLED_PAGE = 50;
@@ -86,13 +73,13 @@ export const SETTLED_OPEN_PREF = 'sidebar.settledOpen';
 /** localStorage key (agenthold.<key>) of the Scheduled section's fold. */
 export const SCHEDULED_OPEN_PREF = 'sidebar.scheduledOpen';
 
-export { scheduledWake };
-
-/** How long a settled row takes to leave before the list drops it. */
-const LEAVE_MS = 280;
-
-const reducedMotion = () =>
-  globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+/** When the server continues an idle thread with its agent's scheduled
+ * wake-up (a due one runs within seconds). */
+export function scheduledWake(session: ChatEntry['session']) {
+  if (session.snoozed || session.running || !session.wakesAt) return undefined;
+  const at = new Date(session.wakesAt).getTime();
+  return Number.isFinite(at) ? at : undefined;
+}
 
 /** The command palette's shortcut, as shown in the search field. */
 const SEARCH_KEYS = /mac|iphone|ipad/i.test(
@@ -193,51 +180,17 @@ export function Sidebar() {
     }
   };
   const [actionError, setActionError] = useState<unknown>(null);
-  // Rows on their way out (being settled): they collapse before the list drops them.
-  const [leaving, setLeaving] = useState<ReadonlySet<string>>(new Set());
-  const unleave = (id: string) =>
-    setLeaving((l) => {
-      const n = new Set(l);
-      n.delete(id);
-      return n;
-    });
-  const navRef = useRef<HTMLElement>(null);
-  const settleThread = (c: ChatEntry, value: boolean) => {
-    const id = c.session.id;
-    const run = () =>
-      settle.mutate(
-        { session: c.session, settle: value },
-        {
-          onSuccess: () =>
-            setUndo({
-              label: value ? 'Thread settled' : 'Thread unsettled',
-              undo: () => settle.mutate({ session: c.session, settle: !value }),
-            }),
-          onSettled: () => unleave(id),
-        },
-      );
-    if (!value) return run();
-    // Keyboard focus would fall to the page with the row: hand it to the
-    // next thread (or the one before), else to the Settled header.
-    const rows = [
-      ...(navRef.current?.querySelectorAll<HTMLElement>(
-        '[data-thread-row]:not([data-leaving]) [data-thread-link]',
-      ) ?? []),
-    ];
-    const at = rows.findIndex((r) => r.dataset.threadLink === id);
-    const hadFocus = navRef.current?.contains(document.activeElement);
-    setLeaving((l) => new Set(l).add(id));
-    if (hadFocus) {
-      const next = rows[at + 1] ?? rows[at - 1];
-      if (next) next.focus();
-      else
-        navRef.current
-          ?.querySelector<HTMLElement>('[data-section="Settled"]')
-          ?.focus();
-    }
-    if (reducedMotion()) run();
-    else window.setTimeout(run, LEAVE_MS);
-  };
+  const settleThread = (c: ChatEntry, value: boolean) =>
+    settle.mutate(
+      { session: c.session, settle: value },
+      {
+        onSuccess: () =>
+          setUndo({
+            label: value ? 'Thread settled' : 'Thread unsettled',
+            undo: () => settle.mutate({ session: c.session, settle: !value }),
+          }),
+      },
+    );
 
   const now = useNow(30_000);
   const done = useJustFinished(
@@ -283,11 +236,6 @@ export function Sidebar() {
       !c.session.snoozed && !scheduledIds.has(c.session.id) && threadMatches(c),
   );
   const settled = index.settled.filter(threadMatches);
-  // Threads waiting on the user: an unanswered permission request or a
-  // failed turn, newest first.
-  const needs = index.active.filter(
-    (c) => needsYou(c.session) && threadMatches(c),
-  );
   // The compact sub-thread rows show one level. Keep deeper threads and
   // pinned threads at the top level so every thread remains visible.
   const activeById = new Map(active.map((c) => [c.session.id, c]));
@@ -323,11 +271,6 @@ export function Sidebar() {
     if (!g) groups.push((g = { name, chats: [] }));
     g.chats.push(c);
   }
-  const hasBelow =
-    needs.length > 0 ||
-    allSnoozed.length > 0 ||
-    allScheduled.length > 0 ||
-    index.settled.length > 0;
   const toggleGroup = (name: string) =>
     setFoldedGroups((f) => {
       const n = new Set(f);
@@ -340,15 +283,9 @@ export function Sidebar() {
   const showSettled = settledOpen || (!!q && settled.length > 0);
 
   const renderThread = (c: ChatEntry) => (
-    <li
-      key={c.session.id}
-      data-thread-row
-      data-leaving={leaving.has(c.session.id) || undefined}
-      className="row-collapse"
-    >
+    <li key={c.session.id}>
       <ThreadCard
         chat={c}
-        showAgent
         subthreads={childrenByParent.get(c.session.id)}
         activeSessionId={search.s}
         now={now}
@@ -367,18 +304,17 @@ export function Sidebar() {
           canUse(c) ? (until) => void change(c, 'snooze', until) : undefined
         }
         onWake={canUse(c) ? () => void change(c, 'unsnooze') : undefined}
+        settling={settle.isPending}
       />
     </li>
   );
 
   return (
     <nav
-      ref={navRef}
       aria-label="Sidebar"
       className="flex h-full w-full flex-col bg-sidebar pt-(--safe-top) pl-(--safe-left) text-sm [--edge-color:var(--sidebar)] [--edge-size:0.5rem]"
     >
-      {/* 0.5rem above a 3rem bar: the content sheet's inset plus the top bar. */}
-      <div className="scroll-edge-t relative z-10 flex h-14 shrink-0 items-center gap-1 px-2.5 pt-2">
+      <div className="scroll-edge-t relative z-10 flex h-14 shrink-0 items-center gap-1 px-2.5">
         <Link
           to="/"
           aria-label="agenthold"
@@ -418,19 +354,11 @@ export function Sidebar() {
           </kbd>
         </div>
         <NewThreadLink />
-        <HideSidebarButton />
       </div>
 
       {view === 'threads' && (
-        // The active list takes what it needs and scrolls past that; the
-        // sections below follow it rather than sinking to the bottom.
-        <div className="flex min-h-0 flex-1 flex-col">
-          <div
-            className={cn(
-              'min-h-0 overflow-y-auto overscroll-contain px-2 py-2',
-              hasBelow ? 'max-h-[62%] shrink-0' : 'flex-1',
-            )}
-          >
+        <>
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 py-2">
             <ErrorText error={index.error ?? settle.error} />
             <ErrorText error={actionError} />
             <ul aria-label="Threads" className="grid grid-cols-1 gap-px">
@@ -451,6 +379,7 @@ export function Sidebar() {
                     count={g.chats.length}
                     open={!foldedGroups.has(g.name)}
                     onToggle={() => toggleGroup(g.name)}
+                    unbounded
                   >
                     {g.chats.map(renderThread)}
                   </ThreadSection>
@@ -459,90 +388,81 @@ export function Sidebar() {
             </ul>
           </div>
 
-          {hasBelow && (
-            <div className="scroll-edge-b relative flex min-h-0 flex-1 flex-col">
-              <div className="min-h-0 overflow-y-auto overscroll-contain px-2 pb-1">
-                {needs.length > 0 && (
-                  <NeedsYou chats={needs} activeSessionId={search.s} />
-                )}
-                {allSnoozed.length > 0 && (
-                  <ThreadSection
-                    label="Snoozed"
-                    count={q ? snoozed.length : allSnoozed.length}
-                    open={showSnoozed}
-                    onToggle={() => setSnoozedOpen(!showSnoozed)}
-                  >
-                    {snoozed.length === 0 && (
-                      <li className="px-2.5 py-1.5 text-xs text-subtle-foreground">
-                        No matching snoozed threads.
-                      </li>
-                    )}
-                    {snoozed.map(renderThread)}
-                  </ThreadSection>
-                )}
-                {allScheduled.length > 0 && (
-                  <ThreadSection
-                    label="Scheduled"
-                    count={q ? scheduled.length : allScheduled.length}
-                    open={showScheduled}
-                    onToggle={() => setScheduledOpen(!showScheduled)}
-                  >
-                    {scheduled.length === 0 && (
-                      <li className="px-2.5 py-1.5 text-xs text-subtle-foreground">
-                        No matching scheduled threads.
-                      </li>
-                    )}
-                    {scheduled.map(renderThread)}
-                  </ThreadSection>
-                )}
-                {index.settled.length > 0 && (
-                  <ThreadSection
-                    label="Settled"
-                    count={q ? settled.length : index.settled.length}
-                    open={showSettled}
-                    onToggle={() => setSettledOpen(!showSettled)}
-                  >
-                    {settled.length === 0 && (
-                      <li className="px-2.5 py-1.5 text-xs text-subtle-foreground">
-                        No matching settled threads.
-                      </li>
-                    )}
-                    {settled.slice(0, settledLimit).map((c) => (
-                      <SettledRow
-                        key={c.session.id}
-                        chat={c}
-                        showAgent
-                        now={now}
-                        active={search.s === c.session.id}
-                        onUnsettle={
-                          canUse(c) ? () => settleThread(c, false) : undefined
-                        }
-                      />
-                    ))}
-                    {settled.length > settledLimit && (
-                      <li>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setSettledLimit((l) => l + SETTLED_PAGE)
-                          }
-                          className="cursor-pointer px-2.5 py-1 text-xs text-muted-foreground hover:text-foreground"
-                        >
-                          Show{' '}
-                          {Math.min(
-                            settled.length - settledLimit,
-                            SETTLED_PAGE,
-                          )}{' '}
-                          more
-                        </button>
-                      </li>
-                    )}
-                  </ThreadSection>
-                )}
-              </div>
+          {(allSnoozed.length > 0 ||
+            allScheduled.length > 0 ||
+            index.settled.length > 0) && (
+            <div className="scroll-edge-b relative flex max-h-[55%] shrink-0 flex-col px-2 pb-1">
+              {allSnoozed.length > 0 && (
+                <ThreadSection
+                  label="Snoozed"
+                  count={q ? snoozed.length : allSnoozed.length}
+                  open={showSnoozed}
+                  onToggle={() => setSnoozedOpen(!showSnoozed)}
+                >
+                  {snoozed.length === 0 && (
+                    <li className="px-2.5 py-1.5 text-xs text-subtle-foreground">
+                      No matching snoozed threads.
+                    </li>
+                  )}
+                  {snoozed.map(renderThread)}
+                </ThreadSection>
+              )}
+              {allScheduled.length > 0 && (
+                <ThreadSection
+                  label="Scheduled"
+                  count={q ? scheduled.length : allScheduled.length}
+                  open={showScheduled}
+                  onToggle={() => setScheduledOpen(!showScheduled)}
+                >
+                  {scheduled.length === 0 && (
+                    <li className="px-2.5 py-1.5 text-xs text-subtle-foreground">
+                      No matching scheduled threads.
+                    </li>
+                  )}
+                  {scheduled.map(renderThread)}
+                </ThreadSection>
+              )}
+              {index.settled.length > 0 && (
+                <ThreadSection
+                  label="Settled"
+                  count={q ? settled.length : index.settled.length}
+                  open={showSettled}
+                  onToggle={() => setSettledOpen(!showSettled)}
+                >
+                  {settled.length === 0 && (
+                    <li className="px-2.5 py-1.5 text-xs text-subtle-foreground">
+                      No matching settled threads.
+                    </li>
+                  )}
+                  {settled.slice(0, settledLimit).map((c) => (
+                    <SettledRow
+                      key={c.session.id}
+                      chat={c}
+                      now={now}
+                      active={search.s === c.session.id}
+                      onUnsettle={
+                        canUse(c) ? () => settleThread(c, false) : undefined
+                      }
+                    />
+                  ))}
+                  {settled.length > settledLimit && (
+                    <li>
+                      <button
+                        type="button"
+                        onClick={() => setSettledLimit((l) => l + SETTLED_PAGE)}
+                        className="cursor-pointer px-2.5 py-1 text-xs text-muted-foreground hover:text-foreground"
+                      >
+                        Show{' '}
+                        {Math.min(settled.length - settledLimit, SETTLED_PAGE)}{' '}
+                        more
+                      </button>
+                    </li>
+                  )}
+                </ThreadSection>
+              )}
             </div>
           )}
-        </div>
+        </>
       )}
 
       {view === 'agents' && (
@@ -565,13 +485,7 @@ export function Sidebar() {
         view={view}
         onView={setView}
         agentsCount={index.agents.length}
-        agentsRunning={
-          index.agents.filter(({ agent }) => agent.state === 'running').length
-        }
         appsCount={apps.data?.length ?? 0}
-        appsRunning={
-          apps.data?.filter((a) => a.state === 'running').length ?? 0
-        }
       />
     </nav>
   );
@@ -616,8 +530,10 @@ function ThreadSection({
   count,
   open,
   onToggle,
+  unbounded,
   children,
 }: {
+  unbounded?: boolean;
   label: string;
   count: number;
   open: boolean;
@@ -626,17 +542,16 @@ function ThreadSection({
 }) {
   const listId = useId();
   return (
-    <section className="flex flex-col">
+    <section className="flex min-h-0 flex-col">
       <button
         type="button"
         aria-expanded={open}
         aria-controls={listId}
         onClick={onToggle}
-        data-section={label}
-        className="group flex h-7 w-full shrink-0 cursor-pointer items-center gap-1.5 rounded-lg px-2.5 text-2xs font-medium text-subtle-foreground transition-colors hover:bg-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+        className="group flex h-7 w-full shrink-0 cursor-pointer items-center gap-1.5 rounded-lg px-2.5 text-2xs font-medium text-subtle-foreground transition-colors hover:bg-hover hover:text-foreground"
       >
         <span>{label}</span>
-        <BumpCount value={count} />
+        <span className="font-normal tabular-nums opacity-80">{count}</span>
         <ChevronRight
           aria-hidden
           className={cn(
@@ -649,101 +564,12 @@ function ThreadSection({
         id={listId}
         aria-label={label + ' threads'}
         hidden={!open}
-        className="space-y-px pb-1"
+        className={cn(
+          'space-y-px pb-1',
+          !unbounded && 'max-h-[40vh] overflow-y-auto',
+        )}
       >
         {open && children}
-      </ul>
-    </section>
-  );
-}
-
-/** A section's count; it springs when it goes up (a thread just settled). */
-function BumpCount({ value }: { value: number }) {
-  const [prev, setPrev] = useState(value);
-  const [bumps, setBumps] = useState(0);
-  if (prev !== value) {
-    setPrev(value);
-    if (value > prev) setBumps((b) => b + 1);
-  }
-  return (
-    <span
-      key={bumps}
-      className={cn(
-        'font-normal tabular-nums opacity-80',
-        bumps > 0 && 'count-bump',
-      )}
-    >
-      {value}
-    </span>
-  );
-}
-
-/** Threads that wait on the user, above the rest: a shortcut to each, gone
- * when nothing waits. */
-function NeedsYou({
-  chats,
-  activeSessionId,
-}: {
-  chats: ChatEntry[];
-  activeSessionId?: string;
-}) {
-  return (
-    <section aria-label="Needs you" className="materialize mb-1 flex flex-col">
-      <h2 className="flex h-7 items-center gap-1.5 px-2.5 text-2xs font-medium text-warning">
-        <span aria-hidden className="relative flex size-1.5">
-          <span className="thread-glyph-ping absolute inset-0 rounded-full bg-warning" />
-          <span className="relative size-1.5 rounded-full bg-warning" />
-        </span>
-        Needs you
-        <BumpCount value={chats.length} />
-      </h2>
-      <ul aria-label="Threads that need you" className="space-y-px">
-        {chats.map((c) => {
-          const why = needsYou(c.session);
-          const title = c.session.title || 'New thread';
-          return (
-            <li key={c.session.id}>
-              <Link
-                to="/a/$agentId"
-                params={{ agentId: c.agent.id }}
-                search={{ s: c.session.id }}
-                aria-current={
-                  activeSessionId === c.session.id ? 'page' : undefined
-                }
-                title={`${title} · ${c.agent.name}`}
-                className={cn(
-                  'flex h-7 items-center gap-2 rounded-lg pr-2.5 pl-1.5 transition-colors hover:bg-hover',
-                  activeSessionId === c.session.id && 'bg-selected',
-                )}
-              >
-                <span className="flex size-5 shrink-0 items-center justify-center">
-                  {why === 'permission' ? (
-                    <ShieldQuestion
-                      className="size-3.5 text-warning"
-                      aria-hidden
-                    />
-                  ) : (
-                    <AlertCircle
-                      className="size-3.5 text-destructive"
-                      aria-hidden
-                    />
-                  )}
-                </span>
-                <span className="min-w-0 flex-1 truncate text-xs text-foreground">
-                  {title}
-                </span>
-                <span
-                  className={cn(
-                    'shrink-0 text-2xs font-medium',
-                    why === 'permission' ? 'text-warning' : 'text-destructive',
-                  )}
-                >
-                  {why === 'permission' ? 'Approve' : 'Failed'}
-                </span>
-              </Link>
-            </li>
-          );
-        })}
       </ul>
     </section>
   );
@@ -821,7 +647,6 @@ function AgentsSidebarView({
                     <AgentAvatar
                       name={agent.name}
                       state={agent.state}
-                      monogram
                       className="size-5"
                     />
                     <span
@@ -983,15 +808,12 @@ function AppsSidebarView({
 }
 
 /**
- * A thread row: its status glyph spans the row on the left, the title takes
- * up to two lines with the time beside it, and a status line below says what
- * is going on when anything is. The actions (⋯, or Wake for a snoozed thread)
- * float over the top-right corner on hover and focus while the text fades
- * under them, so nothing reflows.
+ * A thread row: crisp two-line layout with zero extra vertical gap, and an
+ * inline hover/focus action strip (Pin, Settle / Wake, and More menu for Snooze)
+ * anchored cleanly in the top-right slot where the timestamp lives.
  */
 function ThreadCard({
-  chat,
-  showAgent,
+  chat: { session, agent },
   subthreads,
   activeSessionId,
   now,
@@ -1004,9 +826,9 @@ function ThreadCard({
   onTogglePin,
   onSnooze,
   onWake,
+  settling,
 }: {
   chat: ChatEntry;
-  showAgent: boolean;
   subthreads?: ChatEntry[];
   activeSessionId?: string;
   now: number;
@@ -1019,16 +841,14 @@ function ThreadCard({
   onTogglePin?: () => void;
   onSnooze?: (until?: string) => void;
   onWake?: () => void;
+  settling: boolean;
 }) {
-  const { session, agent } = chat;
   const [menuOpen, setMenuOpen] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const rename = useRename();
   const title = session.title || 'New thread';
   const hasDraft = useHasDraft(session.id);
   const pinned = Boolean(session.pinnedAt);
-  const subthreadsWorking = Boolean(subthreads?.some((c) => c.session.running));
-  const state = threadState(session, { done, subthreadsWorking });
   const by =
     session.origin != null
       ? session.origin.agentId === agent.id
@@ -1037,16 +857,78 @@ function ThreadCard({
       : me && session.createdBy.id !== me
         ? `by ${session.createdBy.name}`
         : null;
-  const updated = new Date(session.updatedAt);
-  const tooltip = [
-    title,
-    [agent.name, by].filter(Boolean).join(' · '),
-    Number.isFinite(updated.getTime())
-      ? `Last activity ${updated.toLocaleString()}`
-      : '',
-  ]
-    .filter(Boolean)
-    .join('\n');
+
+  // Idle, but not finished: it has follow-ups queued or sub-threads still working.
+  const waiting =
+    (session.queuedCount ?? 0) > 0 ||
+    Boolean(subthreads?.some((c) => c.session.running));
+
+  // Idle, but tasks it left running (a monitor, a background shell, a
+  // subagent) still work and will wake it.
+  const tasks = session.running ? [] : (session.backgroundTasks ?? []);
+  const watching = tasks.length > 0;
+
+  const working = session.running || waiting || watching;
+  // The agent's own color, so the spinner matches its blob.
+  const tint = blobCss(blobFor(agent.name).colors[0]);
+
+  const wakeAt = scheduledWake(session);
+  const status = hasDraft ? (
+    <span className="flex shrink-0 items-center gap-1 text-2xs font-medium text-warning">
+      <PenLine className="size-3" aria-hidden />
+      Draft
+    </span>
+  ) : session.running && session.retry ? (
+    <span
+      className="flex shrink-0 items-center gap-1 text-2xs font-medium text-warning tabular-nums"
+      title={
+        session.retry.reason
+          ? `Retrying (${session.retry.attempt}/${session.retry.maxAttempts}): ${session.retry.reason}`
+          : `Retrying (${session.retry.attempt}/${session.retry.maxAttempts})`
+      }
+    >
+      <RotateCw className="size-3 animate-spin" aria-hidden />
+      Retry {session.retry.attempt}/{session.retry.maxAttempts}
+    </span>
+  ) : watching ? (
+    <span
+      className="flex min-w-0 items-center gap-1 text-2xs font-medium text-info"
+      title={tasks
+        .map((t) => t.description?.trim() || 'Background task')
+        .join('\n')}
+    >
+      <Radar className="size-3 shrink-0" aria-hidden />
+      <span className="truncate">
+        Watching
+        {tasks[0]?.description?.trim()
+          ? ` · ${tasks[0].description.trim()}`
+          : ''}
+        {tasks.length > 1 ? ` +${tasks.length - 1}` : ''}
+      </span>
+    </span>
+  ) : wakeAt !== undefined ? (
+    <span
+      className="flex shrink-0 items-center gap-0.5 text-2xs font-medium text-info tabular-nums"
+      title={`The agent continues at ${new Date(wakeAt).toLocaleTimeString()}`}
+    >
+      <AlarmClock className="size-3" aria-hidden />
+      {untilTime(session.wakesAt!, now)}
+    </span>
+  ) : session.lastTurnFailed ? (
+    <span className="flex shrink-0 items-center gap-0.5 text-2xs font-medium text-destructive">
+      <AlertCircle className="size-3" aria-hidden />
+      Failed
+    </span>
+  ) : done ? (
+    <span className="flex shrink-0 items-center gap-0.5 text-2xs font-medium text-success">
+      <Check className="size-3" aria-hidden />
+      Done
+    </span>
+  ) : (
+    <span className="shrink-0 text-2xs text-subtle-foreground/60 tabular-nums">
+      {relTime(session.updatedAt, now)}
+    </span>
+  );
 
   const saveRename = (value: string) => {
     setRenaming(false);
@@ -1060,216 +942,278 @@ function ThreadCard({
 
   return (
     <div>
-      <div
-        className={cn('thread-row group/thread relative', menuOpen && 'z-20')}
-        data-menu-open={menuOpen || undefined}
-      >
+      <div className={cn('group/thread relative', menuOpen && 'z-20')}>
         <Link
           to="/a/$agentId"
           params={{ agentId: agent.id }}
           search={{ s: session.id }}
           aria-current={active ? 'page' : undefined}
-          title={renaming ? undefined : tooltip}
-          data-thread-link={session.id}
           className={cn(
-            'flex gap-2 rounded-lg py-1.5 pr-2.5 pl-1.5 transition-colors hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+            'grid grid-cols-1 gap-0.5 rounded-lg px-2.5 py-1.5 transition-colors hover:bg-hover',
             active && 'bg-selected',
             menuOpen && 'bg-hover',
           )}
         >
-          <ThreadGlyph chat={chat} state={state} showAgent={showAgent} />
           <span
             className={cn(
-              'thread-fade grid min-w-0 flex-1 gap-0.5',
-              session.snoozed && '[--fade-w:4.25rem]',
-              // Touch has no hover: the ⋯ stays, and the time makes room for it.
+              'flex min-w-0 items-center gap-1.5 text-sm leading-5 font-medium text-foreground',
               canManage &&
                 (session.snoozed
-                  ? '[@media(hover:none)]:pr-20'
-                  : '[@media(hover:none)]:pr-6'),
+                  ? 'group-focus-within/thread:pr-24 group-hover/thread:pr-24 [@media(hover:none)]:pr-24'
+                  : 'group-focus-within/thread:pr-26 group-hover/thread:pr-26 [@media(hover:none)]:pr-9'),
+              menuOpen && (session.snoozed ? 'pr-24' : 'pr-26'),
             )}
           >
-            <span className="flex min-w-0 items-start gap-2">
-              {renaming ? (
-                <input
-                  autoFocus
-                  aria-label="Thread title"
-                  defaultValue={session.title}
-                  maxLength={200}
-                  onFocus={(e) => e.currentTarget.select()}
-                  onClick={(e) => e.preventDefault()}
-                  onBlur={(e) => saveRename(e.currentTarget.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') saveRename(e.currentTarget.value);
-                    if (e.key === 'Escape') setRenaming(false);
-                  }}
-                  className="min-w-0 flex-1 rounded border border-border bg-background px-1 py-0 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                />
-              ) : (
-                <span
-                  className={cn(
-                    'line-clamp-2 min-w-0 flex-1 text-sm leading-5 font-medium break-words',
-                    state === 'idle' && !active
-                      ? 'text-foreground/85'
-                      : 'text-foreground',
-                  )}
-                >
-                  {title}
-                </span>
-              )}
-              <span className="flex h-5 shrink-0 items-center gap-1 text-2xs text-subtle-foreground/70 tabular-nums">
-                {pinned && (
-                  <Pin
-                    role="img"
-                    aria-label="Pinned"
-                    className="size-3 text-muted-foreground"
-                  />
+            {pinned && (
+              <Pin
+                role="img"
+                aria-label="Pinned"
+                className="size-3 shrink-0 text-muted-foreground"
+              />
+            )}
+            {renaming ? (
+              <input
+                autoFocus
+                aria-label="Thread title"
+                defaultValue={session.title}
+                maxLength={200}
+                onFocus={(e) => e.currentTarget.select()}
+                onClick={(e) => e.preventDefault()}
+                onBlur={(e) => saveRename(e.currentTarget.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') saveRename(e.currentTarget.value);
+                  if (e.key === 'Escape') setRenaming(false);
+                }}
+                className="min-w-0 flex-1 rounded border border-border bg-background px-1 py-0 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              />
+            ) : (
+              <span className="min-w-0 flex-1 truncate">{title}</span>
+            )}
+            {working && (
+              <span
+                className={cn(
+                  'ml-1 flex shrink-0 items-center',
+                  canManage &&
+                    'group-focus-within/thread:hidden group-hover/thread:hidden',
+                  menuOpen && 'hidden',
                 )}
-                <time dateTime={session.updatedAt}>
-                  {relTime(session.updatedAt, now)}
-                </time>
+              >
+                <Loader2
+                  role="img"
+                  aria-label={
+                    session.running
+                      ? 'running'
+                      : watching
+                        ? 'watching in the background'
+                        : 'waiting'
+                  }
+                  style={{ color: tint }}
+                  className={cn(
+                    'size-3.5 shrink-0',
+                    session.running && 'animate-spin',
+                    watching && 'animate-[spin_3s_linear_infinite]',
+                  )}
+                />
               </span>
-            </span>
-            <StatusLine
-              chat={chat}
-              state={state}
-              hasDraft={hasDraft}
-              by={by}
-              now={now}
-              queued={session.queuedCount ?? 0}
-              subthreadsWorking={subthreadsWorking}
+            )}
+          </span>
+          <span className="flex h-4 min-w-0 items-center gap-1.5 text-2xs text-subtle-foreground">
+            <AgentAvatar
+              name={agent.name}
+              state={agent.state}
+              active={working}
+              className="size-4"
             />
+            {by && (
+              <span className="max-w-[45%] min-w-0 shrink-0 truncate text-muted-foreground">
+                {by}
+              </span>
+            )}
+            {session.origin && <Bot className="size-3 shrink-0" aria-hidden />}
+            {agent.role === 'shared' && (
+              <Users
+                className="size-3 shrink-0"
+                aria-label={`shared by ${agent.owner.name}`}
+              />
+            )}
+            <span
+              className={cn(
+                'ml-auto flex shrink-0 items-center',
+                canManage &&
+                  'group-focus-within/thread:hidden group-hover/thread:hidden',
+                menuOpen && 'hidden',
+              )}
+            >
+              {status}
+            </span>
           </span>
         </Link>
 
         {canManage && (
           <div
             className={cn(
-              'absolute top-1 right-1 flex items-center opacity-0 transition-opacity duration-150 group-focus-within/thread:opacity-100 group-hover/thread:opacity-100 [@media(hover:none)]:opacity-100',
+              'absolute top-1 right-1 flex items-center rounded-lg bg-popover p-px opacity-0 shadow-control transition-opacity duration-100 [@media(hover:none)]:bg-transparent [@media(hover:none)]:shadow-none group-focus-within/thread:opacity-100 group-hover/thread:opacity-100 [@media(hover:none)]:opacity-100',
               menuOpen && 'z-10 opacity-100',
             )}
           >
-            {session.snoozed && onWake && (
+            {onTogglePin && (
               <button
                 type="button"
-                aria-label="Wake"
-                title="Wake thread"
-                onClick={onWake}
-                className="pressable inline-flex h-6 items-center gap-1 rounded-[7px] px-1.5 text-2xs font-medium text-muted-foreground hover:bg-selected hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                aria-label={pinned ? 'Unpin' : 'Pin'}
+                title={pinned ? 'Unpin' : 'Pin'}
+                onClick={onTogglePin}
+                className={cn(
+                  actionBtn,
+                  !session.snoozed && '[@media(hover:none)]:hidden',
+                  pinned && 'text-foreground',
+                )}
               >
-                <Bell className="size-3" aria-hidden />
-                Wake
+                {pinned ? (
+                  <PinOff className="size-3" aria-hidden />
+                ) : (
+                  <Pin className="size-3" aria-hidden />
+                )}
               </button>
             )}
-            <Menu
-              align="end"
-              onOpenChange={setMenuOpen}
-              trigger={({ open, toggle }) => (
+            {session.snoozed ? (
+              onWake && (
                 <button
                   type="button"
-                  className={cn(
-                    actionBtn,
-                    open && 'bg-selected text-foreground',
-                  )}
-                  aria-label={`Actions for ${title}`}
-                  aria-haspopup="menu"
-                  aria-expanded={open}
-                  title="More actions"
-                  onClick={toggle}
+                  aria-label="Wake"
+                  title="Wake thread"
+                  onClick={onWake}
+                  className="pressable inline-flex h-6 items-center gap-1 rounded-[7px] px-1.5 text-2xs font-medium text-muted-foreground hover:bg-selected hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                 >
-                  <MoreHorizontal className="size-3.5" aria-hidden />
+                  <Bell className="size-3" aria-hidden />
+                  Wake
                 </button>
-              )}
-            >
-              {(close) => (
-                <>
-                  {onSettle && !session.snoozed && (
-                    <MenuItem
-                      onClick={() => {
-                        close();
-                        onSettle();
-                      }}
-                    >
-                      <Check
-                        className="size-3.5 text-muted-foreground"
-                        aria-hidden
-                      />
-                      Settle
-                    </MenuItem>
-                  )}
-                  {onTogglePin && (
-                    <MenuItem
-                      onClick={() => {
-                        onTogglePin();
-                        close();
-                      }}
-                    >
-                      {pinned ? (
-                        <PinOff
-                          className="size-3.5 text-muted-foreground"
-                          aria-hidden
-                        />
-                      ) : (
-                        <Pin
-                          className="size-3.5 text-muted-foreground"
-                          aria-hidden
-                        />
+              )
+            ) : (
+              <>
+                <Menu
+                  align="end"
+                  onOpenChange={setMenuOpen}
+                  trigger={({ open, toggle }) => (
+                    <button
+                      type="button"
+                      className={cn(
+                        actionBtn,
+                        open && 'bg-selected text-foreground',
                       )}
-                      {pinned ? 'Unpin' : 'Pin'}
-                    </MenuItem>
+                      aria-label={`Actions for ${title}`}
+                      aria-haspopup="menu"
+                      aria-expanded={open}
+                      title="More actions"
+                      onClick={toggle}
+                    >
+                      <MoreHorizontal className="size-3.5" aria-hidden />
+                    </button>
                   )}
-                  <MenuItem
-                    onClick={() => {
-                      setRenaming(true);
-                      close();
-                    }}
-                  >
-                    <Pencil
-                      className="size-3.5 text-muted-foreground"
-                      aria-hidden
-                    />
-                    Rename
-                  </MenuItem>
-                  {onSnooze && !session.snoozed && (
+                >
+                  {(close) => (
                     <>
-                      <MenuSeparator />
-                      <span className="flex items-center gap-1.5 px-2 py-1 text-2xs font-medium text-subtle-foreground">
-                        <Clock className="size-3" aria-hidden />
-                        Snooze
-                      </span>
-                      {SNOOZE_OPTIONS.map((opt) => (
+                      {onTogglePin && (
                         <MenuItem
-                          key={opt.label}
-                          className="pl-7.5"
                           onClick={() => {
-                            if ('indefinite' in opt) {
-                              onSnooze(undefined);
-                            } else if ('tomorrow' in opt) {
-                              const tomorrow = new Date();
-                              tomorrow.setDate(tomorrow.getDate() + 1);
-                              tomorrow.setHours(9, 0, 0, 0);
-                              onSnooze(tomorrow.toISOString());
-                            } else {
-                              onSnooze(
-                                new Date(
-                                  Date.now() + opt.hours * 3600000,
-                                ).toISOString(),
-                              );
-                            }
+                            onTogglePin();
                             close();
                           }}
                         >
-                          {opt.label}
+                          {pinned ? (
+                            <PinOff
+                              className="size-3.5 text-muted-foreground"
+                              aria-hidden
+                            />
+                          ) : (
+                            <Pin
+                              className="size-3.5 text-muted-foreground"
+                              aria-hidden
+                            />
+                          )}
+                          {pinned ? 'Unpin' : 'Pin'}
                         </MenuItem>
-                      ))}
+                      )}
+                      <MenuItem
+                        onClick={() => {
+                          setRenaming(true);
+                          close();
+                        }}
+                      >
+                        <Pencil
+                          className="size-3.5 text-muted-foreground"
+                          aria-hidden
+                        />
+                        Rename
+                      </MenuItem>
+                      {onSettle && (
+                        <MenuItem
+                          onClick={() => {
+                            onSettle();
+                            close();
+                          }}
+                        >
+                          <Check
+                            className="size-3.5 text-muted-foreground"
+                            aria-hidden
+                          />
+                          Settle
+                        </MenuItem>
+                      )}
+                      {onSnooze && (
+                        <>
+                          <MenuSeparator />
+                          <span className="flex items-center gap-1.5 px-2 py-1 text-2xs font-medium text-subtle-foreground">
+                            <Clock className="size-3" aria-hidden />
+                            Snooze
+                          </span>
+                          {SNOOZE_OPTIONS.map((opt) => (
+                            <MenuItem
+                              key={opt.label}
+                              className="pl-7.5"
+                              onClick={() => {
+                                if ('indefinite' in opt) {
+                                  onSnooze(undefined);
+                                } else if ('tomorrow' in opt) {
+                                  const tomorrow = new Date();
+                                  tomorrow.setDate(tomorrow.getDate() + 1);
+                                  tomorrow.setHours(9, 0, 0, 0);
+                                  onSnooze(tomorrow.toISOString());
+                                } else {
+                                  onSnooze(
+                                    new Date(
+                                      Date.now() + opt.hours * 3600000,
+                                    ).toISOString(),
+                                  );
+                                }
+                                close();
+                              }}
+                            >
+                              {opt.label}
+                            </MenuItem>
+                          ))}
+                        </>
+                      )}
                     </>
                   )}
-                </>
-              )}
-            </Menu>
+                </Menu>
+                {onSettle && (
+                  <button
+                    type="button"
+                    onClick={onSettle}
+                    disabled={settling}
+                    aria-label={`Settle thread ${title}`}
+                    title="Settle thread"
+                    className="pressable inline-flex h-6 items-center rounded-[7px] px-1.5 text-2xs font-medium text-muted-foreground hover:bg-selected hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50 [@media(hover:none)]:hidden"
+                  >
+                    Settle
+                  </button>
+                )}
+              </>
+            )}
           </div>
         )}
       </div>
+
       {subthreads && subthreads.length > 0 && (
         <ul
           aria-label={`Sub-threads of ${title}`}
@@ -1341,144 +1285,14 @@ function ThreadCard({
   );
 }
 
-/** "Watching gh pr checks 146 --watch": the tasks the agent left running
- * after its turn, which keep the thread at work. */
-function BackgroundLine({
-  tasks,
-}: {
-  tasks: NonNullable<ChatEntry['session']['backgroundTasks']>;
-}) {
-  const first = tasks[0]?.description?.trim();
-  const more = tasks.length - 1;
-  return (
-    <span
-      className="flex min-w-0 items-center gap-1 text-info"
-      title={tasks
-        .map((t) => t.description?.trim() || 'Background task')
-        .join('\n')}
-    >
-      <span className="shrink-0 font-medium">Watching</span>
-      <span className="truncate text-info/75">
-        {first
-          ? `· ${first}${more > 0 ? ` +${more}` : ''}`
-          : `· ${tasks.length} background task${tasks.length === 1 ? '' : 's'}`}
-      </span>
-    </span>
-  );
-}
-
-/** A thread row's second line: what is going on, when anything is. */
-function StatusLine({
-  chat: { session, agent },
-  state,
-  hasDraft,
-  by,
-  now,
-  queued,
-  subthreadsWorking,
-}: {
-  chat: ChatEntry;
-  state: ThreadState;
-  hasDraft: boolean;
-  by: string | null;
-  now: number;
-  queued: number;
-  subthreadsWorking: boolean;
-}) {
-  const retry = session.retry;
-  const main: ReactNode =
-    state === 'permission' ? (
-      <span className="truncate font-medium text-warning">
-        Waiting for your approval
-      </span>
-    ) : state === 'retrying' && retry ? (
-      <span
-        className="flex min-w-0 items-center gap-1 text-warning"
-        title={
-          retry.reason
-            ? `Retrying (${retry.attempt}/${retry.maxAttempts}): ${retry.reason}`
-            : `Retrying (${retry.attempt}/${retry.maxAttempts})`
-        }
-      >
-        <span className="shrink-0 font-medium tabular-nums">
-          Retry {retry.attempt}/{retry.maxAttempts}
-        </span>
-        {retry.reason && (
-          <span className="truncate text-warning/75">· {retry.reason}</span>
-        )}
-      </span>
-    ) : state === 'working' ? (
-      <span className="shimmer truncate">
-        {subthreadsWorking ? 'Working, with sub-threads…' : 'Working…'}
-      </span>
-    ) : state === 'background' ? (
-      <BackgroundLine tasks={session.backgroundTasks ?? []} />
-    ) : state === 'queued' ? (
-      <span className="truncate text-muted-foreground">
-        {queued > 0
-          ? `${queued} follow-up${queued === 1 ? '' : 's'} queued`
-          : 'Sub-threads working…'}
-      </span>
-    ) : state === 'snoozed' ? (
-      <span className="truncate text-muted-foreground">
-        Snoozed
-        {session.snoozedUntil &&
-          ` · wakes ${untilTime(session.snoozedUntil, now)}`}
-      </span>
-    ) : state === 'scheduled' ? (
-      <span
-        className="truncate font-medium text-info tabular-nums"
-        title={`The agent continues at ${new Date(session.wakesAt!).toLocaleTimeString()}`}
-      >
-        Continues {untilTime(session.wakesAt!, now)}
-      </span>
-    ) : state === 'failed' ? (
-      <span className="flex min-w-0 items-center gap-1">
-        <span className="shrink-0 font-medium text-destructive">Failed</span>
-        <span className="truncate text-muted-foreground">
-          · the last turn errored
-        </span>
-      </span>
-    ) : state === 'done' ? (
-      <span className="flex min-w-0 items-center gap-1">
-        <span className="shrink-0 font-medium text-success">Done</span>
-        <span className="truncate text-muted-foreground">· new reply</span>
-      </span>
-    ) : null;
-
-  const extra = by || session.origin || agent.role === 'shared';
-  if (!main && !hasDraft && !extra) return null;
-  return (
-    <span className="flex h-4 min-w-0 items-center gap-1.5 text-2xs text-subtle-foreground">
-      {hasDraft && (
-        <span className="flex shrink-0 items-center gap-1 font-medium text-warning">
-          <PenLine className="size-3" aria-hidden />
-          Draft
-        </span>
-      )}
-      {main}
-      {!main && by && <span className="min-w-0 truncate">{by}</span>}
-      {session.origin && <Bot className="size-3 shrink-0" aria-hidden />}
-      {agent.role === 'shared' && (
-        <Users
-          className="size-3 shrink-0"
-          aria-label={`shared by ${agent.owner.name}`}
-        />
-      )}
-    </span>
-  );
-}
-
 /** A settled thread: compact, with Unsettle on hover. */
 function SettledRow({
   chat: { session, agent },
-  showAgent,
   now,
   active,
   onUnsettle,
 }: {
   chat: ChatEntry;
-  showAgent: boolean;
   now: number;
   active: boolean;
   onUnsettle?: () => void;
@@ -1496,21 +1310,11 @@ function SettledRow({
           .filter(Boolean)
           .join(' · ')}
         className={cn(
-          'flex h-7 items-center gap-2 rounded-lg pr-2.5 pl-1.5 transition-colors hover:bg-hover',
+          'flex h-7 items-center gap-2 rounded-lg px-2.5 transition-colors hover:bg-hover',
           active && 'bg-selected',
         )}
       >
-        <span className="flex size-5 shrink-0 items-center justify-center">
-          {showAgent ? (
-            <AgentAvatar
-              name={agent.name}
-              state={agent.state}
-              className="size-4"
-            />
-          ) : (
-            <Check className="size-3 text-subtle-foreground/60" aria-hidden />
-          )}
-        </span>
+        <AgentAvatar name={agent.name} state={agent.state} className="size-4" />
         <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground group-hover:text-foreground">
           {title}
         </span>
@@ -1574,23 +1378,14 @@ function Footer({
   view,
   onView,
   agentsCount,
-  agentsRunning,
   appsCount,
-  appsRunning,
 }: {
   view: SidebarView;
   onView: (v: SidebarView) => void;
   agentsCount: number;
-  agentsRunning: number;
   appsCount: number;
-  appsRunning: number;
 }) {
   const shell = useShell();
-  // Workflow runs that wait for input mark the Workflows button.
-  const waitingRuns = useQuery({
-    ...workflowRunsQuery('needs_input'),
-    refetchInterval: 30_000,
-  }).data?.length;
   const navigate = useNavigate();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const me = useQuery(meQuery);
@@ -1721,105 +1516,43 @@ function Footer({
 
         <Link
           to="/workflows"
-          aria-label={
-            waitingRuns
-              ? `Workflows (${waitingRuns} waiting for input)`
-              : 'Workflows'
-          }
-          title={
-            waitingRuns
-              ? `Workflows · ${waitingRuns} waiting for input`
-              : 'Workflows'
-          }
+          aria-label="Workflows"
+          title="Workflows"
           aria-current={inWorkflows ? 'page' : undefined}
-          className={cn(iconNavCls(inWorkflows), 'relative')}
+          className={iconNavCls(inWorkflows)}
         >
           <Workflow className="size-4" aria-hidden />
-          {!!waitingRuns && (
-            <span
-              aria-hidden
-              className="absolute top-1.5 right-1.5 size-1.5 rounded-full bg-warning ring-2 ring-sidebar"
-            />
-          )}
         </Link>
 
         <div className="ml-auto flex items-center gap-1">
           <button
             type="button"
             aria-pressed={view === 'agents'}
-            aria-label={`Agents (${agentsCount}, ${agentsRunning} running)`}
-            title={`Agents · ${agentsRunning} of ${agentsCount} running`}
+            aria-label={`Agents (${agentsCount})`}
+            title="Agents"
             onClick={() => onView(view === 'agents' ? 'threads' : 'agents')}
             className={countNavCls(view === 'agents')}
           >
             <Bot className="size-4 shrink-0" aria-hidden />
-            <RunningCount running={agentsRunning} total={agentsCount} />
+            <span className="text-2xs tabular-nums">{agentsCount}</span>
           </button>
 
           {appsCount > 0 && (
             <button
               type="button"
               aria-pressed={view === 'apps'}
-              aria-label={`Apps (${appsCount}, ${appsRunning} running)`}
-              title={`Apps · ${appsRunning} of ${appsCount} running`}
+              aria-label={`Apps (${appsCount})`}
+              title="Apps"
               onClick={() => onView(view === 'apps' ? 'threads' : 'apps')}
               className={countNavCls(view === 'apps')}
             >
               <AppWindow className="size-4 shrink-0" aria-hidden />
-              <RunningCount running={appsRunning} total={appsCount} />
+              <span className="text-2xs tabular-nums">{appsCount}</span>
             </button>
           )}
         </div>
       </div>
     </div>
-  );
-}
-
-/** "2/7" with a green dot while any run, else just the total. */
-function RunningCount({ running, total }: { running: number; total: number }) {
-  return (
-    <span aria-hidden className="flex items-center gap-1 text-2xs tabular-nums">
-      {running > 0 ? (
-        <>
-          <span className="size-1.5 rounded-full bg-success" />
-          <span>
-            {running}
-            <span className="text-subtle-foreground">/{total}</span>
-          </span>
-        </>
-      ) : (
-        total
-      )}
-    </span>
-  );
-}
-
-/** Hides the sidebar: on the desktop it collapses (the top bar brings it
- * back), in the phone drawer it closes the drawer. */
-function HideSidebarButton() {
-  const { drawerOpen, setDrawerOpen, setCollapsed } = useShell();
-  return (
-    <button
-      type="button"
-      aria-label="Hide sidebar"
-      title="Hide sidebar"
-      onClick={() => {
-        if (drawerOpen) return setDrawerOpen(false);
-        setCollapsed(true);
-        // The button goes with the sidebar: focus the one that brings it back.
-        requestAnimationFrame(() =>
-          document
-            .querySelector<HTMLElement>('[aria-label="Show sidebar"]')
-            ?.focus(),
-        );
-      }}
-      className={cn(
-        'pressable size-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
-        drawerOpen ? 'inline-flex md:hidden' : 'hidden md:inline-flex',
-      )}
-    >
-      <PanelLeftClose className="size-4" aria-hidden />
-    </button>
   );
 }
 

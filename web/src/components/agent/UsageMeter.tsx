@@ -1,116 +1,115 @@
-import { useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { agentUsageQuery } from '@/api/queries';
 import { bytes } from '@/lib/overview';
-import { cn } from '@/lib/utils';
 
-const POINTS = 30;
+const POINTS = 24;
+const W = 52;
+const H = 10;
 
-/** Load at which a reading turns amber, then red. */
-export const WARN_PCT = 80;
-export const HOT_PCT = 95;
-
-export type Load = 'calm' | 'warn' | 'hot';
-export const loadOf = (pct: number): Load =>
-  pct >= HOT_PCT ? 'hot' : pct >= WARN_PCT ? 'warn' : 'calm';
-
-/** Colour of a reading by load: calm, then warning, then danger. */
-export const toneVar = (pct: number) =>
-  ({
-    hot: 'var(--color-destructive)',
-    warn: 'var(--color-warning)',
-    calm: 'var(--color-muted-foreground)',
-  })[loadOf(pct)];
-
-export interface Reading {
-  key: 'cpu' | 'mem' | 'disk';
-  label: string;
-  /** Short label for the pill. */
-  short: string;
-  pct: number;
-  /** "3.2 / 8 GB" or "34%". */
-  value: string;
-  /** For screen readers and tooltips. */
-  detail: string;
-  history: number[];
-}
+/** Bar colour by load: calm, then warning, then danger. */
+const tone = (pct: number) =>
+  pct >= 90
+    ? 'var(--color-destructive)'
+    : pct >= 70
+      ? 'var(--color-warning)'
+      : 'var(--color-muted-foreground)';
 
 /**
- * The machine's load over the last minutes: CPU, memory and disk as
- * percentages with a short history each (kept while the page is open).
- * Empty unless the machine runs and reports usage.
+ * A tiny CPU history sparkline and memory bar for the thread bar: how full the
+ * agent's machine is right now. Renders nothing unless the machine is running
+ * and reports usage.
  */
-export function useMachineUsage(agentId: string, running: boolean) {
+export function UsageMeter({
+  agentId,
+  running,
+}: {
+  agentId: string;
+  running: boolean;
+}) {
   const q = useQuery({ ...agentUsageQuery(agentId), enabled: running });
-  const [hist, setHist] = useState<Record<Reading['key'], number[]>>({
-    cpu: [],
-    mem: [],
-    disk: [],
-  });
+  const [hist, setHist] = useState<number[]>([]);
   const last = useRef('');
   const u = running ? q.data?.usage : undefined;
-  const pct = (used?: number, total?: number) =>
-    total && used !== undefined ? (used / total) * 100 : undefined;
   const cpu = u?.cpuPercent;
-  const mem = pct(u?.memUsedBytes, u?.memTotalBytes);
-  const disk = pct(u?.homeUsedBytes, u?.homeTotalBytes);
   const at = u?.sampledAt ?? '';
   useEffect(() => {
-    if (!at || at === last.current) return;
+    if (cpu === undefined || at === last.current) return;
     last.current = at;
-    const push = (h: number[], v?: number) =>
-      v === undefined ? h : [...h, v].slice(-POINTS);
-    setHist((h) => ({
-      cpu: push(h.cpu, cpu),
-      mem: push(h.mem, mem),
-      disk: push(h.disk, disk),
-    }));
-  }, [at, cpu, mem, disk]);
-  const readings: Reading[] = [];
-  if (u && cpu !== undefined)
-    readings.push({
-      key: 'cpu',
-      label: 'CPU',
-      short: 'CPU',
-      pct: cpu,
-      value: `${Math.round(cpu)}%`,
-      detail: `CPU ${Math.round(cpu)}%`,
-      history: hist.cpu,
-    });
-  if (u && mem !== undefined)
-    readings.push({
-      key: 'mem',
-      label: 'Memory',
-      short: 'MEM',
-      pct: mem,
-      value: gbOf(u.memUsedBytes!, u.memTotalBytes!),
-      detail: `Memory ${bytes(u.memUsedBytes!)} of ${bytes(u.memTotalBytes!)} (${Math.round(mem)}%)`,
-      history: hist.mem,
-    });
-  if (u && disk !== undefined)
-    readings.push({
-      key: 'disk',
-      label: 'Disk',
-      short: 'DISK',
-      pct: disk,
-      value: gbOf(u.homeUsedBytes!, u.homeTotalBytes!),
-      detail: `Disk ${bytes(u.homeUsedBytes!)} of ${bytes(u.homeTotalBytes!)} (${Math.round(disk)}%)`,
-      history: hist.disk,
-    });
-  return readings;
-}
-
-/**
- * The reading the pill shows: the fullest resource when something is under
- * load, else the CPU (the one that moves).
- */
-export function hottest(readings: Reading[]): Reading | undefined {
-  const top = readings.reduce<Reading | undefined>(
-    (m, r) => (!m || r.pct > m.pct ? r : m),
-    undefined,
+    setHist((h) => [...h, cpu].slice(-POINTS));
+  }, [cpu, at]);
+  if (!u) return null;
+  const pct = (used?: number, total?: number) =>
+    total && used !== undefined ? (used / total) * 100 : undefined;
+  const mem = pct(u.memUsedBytes, u.memTotalBytes);
+  const disk = pct(u.homeUsedBytes, u.homeTotalBytes);
+  const bw = W / POINTS;
+  const title = [
+    cpu !== undefined ? `CPU ${Math.round(cpu)}%` : null,
+    mem !== undefined
+      ? `Memory ${bytes(u.memUsedBytes!)} of ${bytes(u.memTotalBytes!)} (${Math.round(mem)}%)`
+      : null,
+    disk !== undefined
+      ? `Disk ${bytes(u.homeUsedBytes!)} of ${bytes(u.homeTotalBytes!)} (${Math.round(disk)}%)`
+      : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  return (
+    <div
+      data-testid="usage-meter"
+      title={title}
+      aria-label={title}
+      role="img"
+      className="mr-1 hidden shrink-0 items-center gap-2.5 @3xl/topbar:flex"
+    >
+      {cpu !== undefined && (
+        <Metric label="CPU" value={`${Math.round(cpu)}%`}>
+          <svg width={W} height={H} className="block overflow-visible">
+            <line
+              x1={0}
+              x2={W}
+              y1={H - 0.5}
+              y2={H - 0.5}
+              stroke="var(--color-border)"
+            />
+            {hist.map((v, i) => {
+              const h = Math.max(1, (v / 100) * H);
+              return (
+                <rect
+                  key={i}
+                  x={(POINTS - hist.length + i) * bw}
+                  y={H - h}
+                  width={Math.max(1, bw - 0.5)}
+                  height={h}
+                  rx={0.5}
+                  fill={tone(v)}
+                />
+              );
+            })}
+          </svg>
+        </Metric>
+      )}
+      {mem !== undefined && (
+        <Metric
+          label="MEM"
+          value={gbOf(u.memUsedBytes!, u.memTotalBytes!)}
+          testId="usage-mem"
+        >
+          <Bar pct={mem} />
+        </Metric>
+      )}
+      {disk !== undefined && (
+        <Metric
+          label="DISK"
+          value={gbOf(u.homeUsedBytes!, u.homeTotalBytes!)}
+          testId="usage-disk"
+        >
+          <Bar pct={disk} />
+        </Metric>
+      )}
+    </div>
   );
-  if (top && top.pct >= WARN_PCT) return top;
-  return readings.find((r) => r.key === 'cpu') ?? top;
 }
 
 const GB = 1024 ** 3;
@@ -125,108 +124,44 @@ export function gbOf(used: number, total: number): string {
   return `${f(used)} / ${f(total)} GB`;
 }
 
-/**
- * A reading's history as a soft area with a 2px line, scaled 0–100%, with a
- * faint line where load turns amber. The last point carries a dot.
- */
-export function Sparkline({
-  values,
-  width = 120,
-  height = 28,
-  className,
+/** A value over its graphic over a tiny label; every column has the same width and rows so they align. */
+function Metric({
+  label,
+  value,
+  testId,
+  children,
 }: {
-  values: number[];
-  width?: number;
-  height?: number;
-  className?: string;
+  label: string;
+  value: string;
+  testId?: string;
+  children: ReactNode;
 }) {
-  const pad = 2;
-  const h = height - pad * 2;
-  const pts = values.length === 1 ? [values[0], values[0]] : values;
-  const step = width / Math.max(1, POINTS - 1);
-  const x0 = width - (pts.length - 1) * step;
-  const y = (v: number) => pad + h - (Math.min(100, Math.max(0, v)) / 100) * h;
-  const line = pts
-    .map(
-      (v, i) =>
-        `${i ? 'L' : 'M'}${(x0 + i * step).toFixed(1)},${y(v).toFixed(1)}`,
-    )
-    .join(' ');
-  const lastV = pts[pts.length - 1] ?? 0;
-  const color = toneVar(lastV);
   return (
-    <svg
-      width={width}
-      height={height}
-      viewBox={`0 0 ${width} ${height}`}
-      className={cn('block overflow-visible', className)}
+    <span
+      className="flex w-[52px] flex-col items-stretch gap-[3px]"
       aria-hidden
+      data-testid={testId}
     >
-      <line
-        x1={0}
-        x2={width}
-        y1={y(WARN_PCT)}
-        y2={y(WARN_PCT)}
-        stroke="var(--color-warning)"
-        strokeOpacity={0.35}
-        strokeDasharray="2 3"
-      />
-      <line
-        x1={0}
-        x2={width}
-        y1={height - pad}
-        y2={height - pad}
-        stroke="var(--color-border)"
-      />
-      {pts.length > 0 && (
-        <>
-          <path
-            d={`${line} L${width},${height - pad} L${x0},${height - pad} Z`}
-            fill={color}
-            fillOpacity={0.14}
-          />
-          <path
-            d={line}
-            fill="none"
-            stroke={color}
-            strokeWidth={2}
-            strokeLinejoin="round"
-            strokeLinecap="round"
-          />
-          <circle
-            cx={width}
-            cy={y(lastV)}
-            r={2.5}
-            fill={color}
-            stroke="var(--color-popover)"
-            strokeWidth={1.5}
-          />
-        </>
-      )}
-    </svg>
+      <span className="text-center text-[9px] leading-none font-medium whitespace-nowrap text-muted-foreground tabular-nums">
+        {value}
+      </span>
+      <span className="flex h-[10px] items-end">{children}</span>
+      <span className="text-center text-[7px] leading-none font-semibold tracking-wider text-subtle-foreground">
+        {label}
+      </span>
+    </span>
   );
 }
 
 /** A thin fill bar, at least wide enough to read as present. */
-export function LoadBar({
-  pct,
-  className,
-}: {
-  pct: number;
-  className?: string;
-}) {
+function Bar({ pct }: { pct: number }) {
   return (
-    <span
-      className={cn(
-        'block h-1.5 w-full overflow-hidden rounded-full bg-selected',
-        className,
-      )}
-    >
+    <span className="mb-[3px] block h-1 w-full overflow-hidden rounded-full bg-selected">
       <span
         className="block h-full rounded-full transition-[width] duration-500 ease-(--ease-spring)"
         style={{
-          width: `${Math.max(4, Math.min(100, pct))}%`,
-          background: toneVar(pct),
+          width: `${Math.max(6, Math.min(100, pct))}%`,
+          background: tone(pct),
         }}
       />
     </span>

@@ -115,8 +115,6 @@ export const sessions: S['Session'][] = [
   }),
   session('s1b', 'a1', 'Check mobile layout', 2, childOf('s1')),
   session('s2', 'a1', 'Improve pasting of big text blobs', 5, {
-    running: true,
-    awaitingPermission: true,
     project: project('agenthold', 'agenthold/rj9m1605bf'),
   }),
   session('s-retry', 'a1', 'Recover after controller deploy restart', 0, {
@@ -130,16 +128,6 @@ export const sessions: S['Session'][] = [
     },
     project: project('agenthold', 'agenthold/retry-demo'),
   }),
-  session(
-    's-work',
-    'a1',
-    'lets rework the sidebar. instead of having the name of the project on each row…',
-    0,
-    {
-      project: project('agenthold', 'agenthold/whnwq4j373'),
-      cwd: 'projects/agenthold/.threads/whnwq4j373',
-    },
-  ),
   session('s3', 'a3', 'What is this project?', 10, {
     project: project('pullrequest.review', ''),
     lastTurnFailed: true,
@@ -212,16 +200,11 @@ export const catalog = (harness: string): S['ModelCatalog'] => ({
   seenAt: ago(10),
   switchable: true,
   customModels: false,
-  defaultModel: harness === 'codex' ? 'gpt' : 'default',
+  defaultModel: harness === 'codex' ? 'gpt' : 'opus',
   models:
     harness === 'codex'
       ? [{ id: 'gpt', name: 'GPT-5.5 Codex', options: [effort] }]
       : [
-          {
-            id: 'default',
-            name: 'Default (recommended)',
-            description: 'Opus 5.5 · Most capable for complex work',
-          },
           {
             id: 'opus',
             name: 'Opus 5.5',
@@ -487,12 +470,7 @@ export const adminUsers: S['AdminUser'][] = [
 
 /* ---- The conversation of the open thread ---- */
 
-/** `secs`: how long after the previous event this one happened (default 2). */
-export type Event = {
-  type: string;
-  data: Record<string, unknown>;
-  secs?: number;
-};
+export type Event = { type: string; data: Record<string, unknown> };
 
 const update = (data: Record<string, unknown>): Event => ({
   type: 'update',
@@ -507,7 +485,7 @@ export const say = (text: string): Event =>
     sessionUpdate: 'agent_message_chunk',
     content: { type: 'text', text },
   });
-export const think = (text: string): Event =>
+const think = (text: string): Event =>
   update({
     sessionUpdate: 'agent_thought_chunk',
     content: { type: 'text', text },
@@ -518,7 +496,7 @@ export const turnEnd: Event = {
 };
 
 let calls = 0;
-export const tool = (
+const tool = (
   title: string,
   kind: string,
   status: string,
@@ -537,11 +515,7 @@ export const tool = (
     ...(rawOutput !== undefined ? { rawOutput } : {}),
     locations: [],
   });
-export const bash = (
-  command: string,
-  status = 'completed',
-  output = '',
-): Event =>
+const bash = (command: string, status = 'completed', output = ''): Event =>
   tool(
     'Bash',
     'execute',
@@ -925,102 +899,3 @@ export const myCLIs: components['schemas']['UserCLIStatus'][] = [
     allowOrgFallback: false,
   },
 ];
-
-/* ---- The open thread's workspace: changes, scripts, served ports ---- */
-
-const repo: S['GitRepo'] = {
-  path: 'projects/agenthold/.threads/4hhq5rrynn/agenthold',
-  project: 'agenthold',
-  branch: 'agenthold/4hhq5rrynn',
-  detached: false,
-  dirty: true,
-  ahead: 2,
-  behind: 0,
-  isWorktree: true,
-};
-
-// s1 sits in a repository on the default model, so the composer shows its
-// branch, changes and the model the default resolves to.
-for (const s of sessions)
-  if (s.id === 's1') {
-    s.git = { project: 'agenthold', branch: repo.branch, repoPath: repo.path };
-    s.cwd = 'projects/agenthold/.threads/4hhq5rrynn';
-    s.model = undefined;
-  }
-
-const diffFile = (
-  path: string,
-  additions: number,
-  deletions: number,
-): S['GitDiffFile'] => ({
-  path,
-  status: 'M',
-  additions,
-  deletions,
-  binary: false,
-  truncated: false,
-  patch: `@@ -1,3 +1,3 @@\n-const old = 1;\n+const next = 2;\n context\n`,
-});
-
-export const gitDiff = (): S['GitDiff'] => ({
-  mode: 'uncommitted',
-  repo,
-  files: [
-    diffFile('web/src/components/agent/GitMeta.tsx', 31, 6),
-    diffFile('web/src/components/chat/NewChat.tsx', 11, 2),
-  ],
-  additions: 42,
-  deletions: 8,
-  truncated: false,
-});
-
-export const scripts: S['ProjectScripts'] = {
-  path: repo.path,
-  source: 'agenthold.json',
-  scripts: [
-    {
-      id: 'dev',
-      name: 'Dev server',
-      command: 'cd web && bun run dev',
-      icon: 'play',
-      runOnWorktreeCreate: false,
-      async: true,
-      stopOnSettle: true,
-      runOnSettle: false,
-      previewUrl: 'https://dev-creator.example.com',
-      autoOpenPreview: false,
-      longRunning: true,
-      status: { state: 'running', restarts: 0 },
-    },
-    {
-      id: 'test',
-      name: 'Test',
-      command: 'make test-web',
-      icon: 'test',
-      runOnWorktreeCreate: false,
-      async: false,
-      stopOnSettle: false,
-      runOnSettle: false,
-      autoOpenPreview: false,
-      longRunning: false,
-    },
-  ],
-};
-
-export const exposures: S['ExposureList'] = {
-  enabled: true,
-  hostSuffix: 'example.com',
-  exposures: [
-    {
-      id: 'x1',
-      agentId: 'a1',
-      port: 5173,
-      name: 'web',
-      access: 'private',
-      wakeOnRequest: false,
-      url: 'https://web-creator.example.com',
-      createdBy: 'u1',
-      createdAt: ago(40),
-    },
-  ],
-};

@@ -59,7 +59,7 @@ it('shows both input and output when folded out', () => {
       }}
     />,
   );
-  fireEvent.click(screen.getByRole('button', { name: /Ran/ }));
+  fireEvent.click(screen.getByRole('button', { name: /Bash/ }));
   expect(screen.getByTestId('tool-input')).toHaveTextContent('bun test');
   expect(screen.getByTestId('tool-output')).toHaveTextContent('12 pass');
 });
@@ -76,7 +76,7 @@ it('falls back to rawOutput when structured content is empty', () => {
       }}
     />,
   );
-  fireEvent.click(screen.getByRole('button', { name: /Ran/ }));
+  fireEvent.click(screen.getByRole('button', { name: /Bash/ }));
   expect(screen.getByTestId('tool-input')).toHaveTextContent('git status');
   expect(screen.getByTestId('tool-output')).toHaveTextContent(
     'nothing to commit',

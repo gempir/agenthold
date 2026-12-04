@@ -141,10 +141,6 @@ func (a *API) apiSessionWith(ctx context.Context, s db.AgentSession, agentHarnes
 		f := true
 		out.LastTurnFailed = &f
 	}
-	if a.Sessions.AwaitingPermission(s.ID) {
-		w := true
-		out.AwaitingPermission = &w
-	}
 	if tasks := a.Sessions.BackgroundTasks(s.ID); len(tasks) > 0 {
 		bt := make([]gen.BackgroundTask, len(tasks))
 		for i, t := range tasks {

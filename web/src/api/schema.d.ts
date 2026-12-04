@@ -4610,8 +4610,6 @@ export interface components {
             retry?: components["schemas"]["SessionRetry"];
             /** @description The last turn ended in an error (cleared when the next turn starts); absent otherwise. */
             lastTurnFailed?: boolean;
-            /** @description The running turn waits for an answer to a permission request; absent otherwise. */
-            awaitingPermission?: boolean;
             /** @description Background tasks (monitors, background shells, subagents) the agent left running after its turn, oldest first; absent when none run. */
             backgroundTasks?: components["schemas"]["BackgroundTask"][];
             /** @description Working directory relative to the agent's home directory. */
@@ -4735,16 +4733,10 @@ export interface components {
         SessionSearchResult: {
             session: components["schemas"]["Session"];
             agentName?: string;
-            /**
-             * @description What matched: the title, branch or project, a message's text, or a tool call (its title, the files it touched, its command).
-             * @enum {string}
-             */
-            matchField: "title" | "branch" | "project" | "message" | "tool";
+            /** @enum {string} */
+            matchField: "title" | "branch" | "project" | "message";
             snippet?: string;
-            /**
-             * Format: int64
-             * @description The matched event's sequence number in the thread (message and tool matches).
-             */
+            /** Format: int64 */
             matchSeq?: number;
         };
         UserSettings: {

@@ -256,13 +256,27 @@ it('settles and unsettles from the thread view header', async () => {
   );
 });
 
+it('shows threads of a single project without a project header', async () => {
+  setup([session({ git: { project: 'web', branch: 'feat/login' } })]);
+  renderApp('/settings/threads');
+  const threads = await screen.findByRole('list', { name: 'Threads' });
+  await within(threads).findByText('Fix the build');
+  expect(within(threads).queryByRole('button', { name: /web/ })).toBeNull();
+});
+
 it('groups active threads under their project, without project or branch in the row', async () => {
   setup([
     session({ git: { project: 'web', branch: 'feat/login' } }),
+    session({
+      id: 's2',
+      title: 'Tune the API',
+      git: { project: 'api', branch: 'main' },
+    }),
     { ...settled(0), git: { project: 'web', branch: 'fix/old-bug' } },
   ]);
   renderApp('/settings/threads');
   const threads = await screen.findByRole('list', { name: 'Threads' });
+  await within(threads).findByRole('button', { name: /api/ });
   const header = await within(threads).findByRole('button', { name: /web/ });
   expect(header).toHaveAttribute('aria-expanded', 'true');
   expect(within(threads).queryByTestId('chat-git')).toBeNull();

@@ -372,19 +372,23 @@ export function Sidebar() {
                   No active threads.
                 </li>
               )}
-              {groups.map((g) => (
-                <li key={g.name}>
-                  <ThreadSection
-                    label={g.name}
-                    count={g.chats.length}
-                    open={!foldedGroups.has(g.name)}
-                    onToggle={() => toggleGroup(g.name)}
-                    unbounded
-                  >
-                    {g.chats.map(renderThread)}
-                  </ThreadSection>
-                </li>
-              ))}
+              {/* One project needs no foldable header: only threads of two or
+                  more projects are grouped. */}
+              {groups.length === 1 && groups[0].chats.map(renderThread)}
+              {groups.length > 1 &&
+                groups.map((g) => (
+                  <li key={g.name}>
+                    <ThreadSection
+                      label={g.name}
+                      count={g.chats.length}
+                      open={!foldedGroups.has(g.name)}
+                      onToggle={() => toggleGroup(g.name)}
+                      unbounded
+                    >
+                      {g.chats.map(renderThread)}
+                    </ThreadSection>
+                  </li>
+                ))}
             </ul>
           </div>
 

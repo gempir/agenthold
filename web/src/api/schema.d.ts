@@ -4,13089 +4,13045 @@
  */
 
 export interface paths {
-  '/version': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get: operations['getVersion'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/sandbox/limits': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get: operations['getSandboxLimits'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/auth/providers': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get: operations['listAuthProviders'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/auth/login/{provider}': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get: operations['login'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/auth/callback/{provider}': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get: operations['loginCallback'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/auth/local': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /**
-     * @description Sign in as the local admin configured in `auth.local`. Sets the
-     *     session cookie. Attempts are rate limited per client address.
-     */
-    post: operations['localLogin'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/auth/logout': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post: operations['logout'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/me': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get: operations['getMe'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/admin/users': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** @description Every user of this installation with its role: the role sign-in configuration gives it, the override an admin set (if any) and the role that results. Admins only. */
-    get: operations['listAdminUsers'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/admin/users/{userId}/role': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    /** @description Overrides a user's role (it then wins over configuration) or, with `override: null`, removes the override so configuration decides again. Takes effect at the user's next request. Admins only; the local admin and your own account cannot be changed. */
-    put: operations['setUserRoleOverride'];
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/nodes': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** @description Nodes that run agents and their status. Admins only. */
-    get: operations['listNodes'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/admin/overview': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** @description Everything running on this installation: every node, and every machine (agents and apps, of all owners) with its state, owner, configured size and live usage. Admins only (the same notion as the node endpoints: the local admin and users listed in auth.admins). Live usage comes from inside running machines, fetched concurrently with a short timeout and cached for a few seconds; a machine that does not answer keeps its row and gets a `usageReason` instead. Sleeping machines are never woken. Machines of an offline node are `unreachable` and are not contacted. */
-    get: operations['getAdminOverview'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/admin/harness-versions': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** @description The versions of the built-in harnesses: the one in the harnesses image layer, the one new harness processes run, the latest release seen and whether it is selected automatically. Admins only. */
-    get: operations['listHarnessVersions'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/admin/harness-versions/check': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** @description Ask the release channels (npm, Antigravity's updater) for the latest versions now. Harnesses with auto-update select a newer release; running harnesses install it in the background and restart once no turn uses them. Failures are reported per harness in `checkError`. */
-    post: operations['checkHarnessVersions'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/admin/harness-versions/{harnessId}': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        harnessId: string;
-      };
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    /** @description Turn auto-update on or off (on selects the latest known release if newer). */
-    patch: operations['updateHarnessVersionSettings'];
-    trace?: never;
-  };
-  '/admin/harness-versions/{harnessId}/update': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        harnessId: string;
-      };
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** @description Check for and select the latest release of the harness now. Each sandbox installs it in the background; a running harness restarts on it once no turn uses it, so work is never interrupted. */
-    post: operations['updateHarness'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/admin/harness-versions/{harnessId}/use-image': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        harnessId: string;
-      };
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** @description Go back to the version in the harnesses image layer and turn auto-update off. */
-    post: operations['useImageHarnessVersion'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/admin/logs': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** @description The controller's own log (everything it logs through slog, including debug), newest `limit` matches oldest first. In memory and bounded (latest few thousand records). Filter by minimum level, type (component or subsystem; repeat to select several), agent id and text; poll with `after`. `types` counts the records of each type in the whole buffer, for grouping. Admins only. */
-    get: operations['getAdminLogs'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/admin/slack': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** @description The Slack app this installation is connected to, if any, and the state of its Socket Mode connection. Tokens are never returned. Admins only. */
-    get: operations['getSlackSettings'];
-    /** @description Connects a Slack app: the bot token is checked with auth.test and the app-level token by opening a Socket Mode connection; the workspace and bot user are recorded, the tokens stored encrypted and the connection (re)started. A token Slack refuses is answered with 400 and Slack's error. Admins only. */
-    put: operations['configureSlack'];
-    post?: never;
-    /** @description Disconnects the Slack app and forgets its tokens. Linked users and threads are kept. Admins only. */
-    delete: operations['deleteSlack'];
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/admin/slack/manifest': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** @description The Slack app manifest for this server (Socket Mode, the /agenthold command, App Home, the bot scopes and events the integration uses). Create the app from it at api.slack.com. Admins only. */
-    get: operations['getSlackManifest'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/nodes/join-tokens': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** @description Creates a single-use token for `agenthold node --join <token>`. The token is shown once and expires after ttlMinutes (default 60, at most 1440). Admins only. */
-    post: operations['createNodeJoinToken'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/nodes/{nodeId}': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        nodeId: string;
-      };
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post?: never;
-    /** @description Removes an edge node and disconnects it. Refused while the node hosts agents, unless the node is offline and force is set: then its agents are forgotten (their disks stay on that machine). Admins only. */
-    delete: operations['deleteNode'];
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/images': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** @description Lists the built-in base image and all custom enterprise images. All signed-in users may list images to pick one when creating an agent or app. */
-    get: operations['listImages'];
-    put?: never;
-    /** @description Creates a custom image recipe. Admins only. */
-    post: operations['createImage'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/images/{imageId}': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        imageId: string;
-      };
-      cookie?: never;
-    };
-    /** @description Returns a custom image and its build history. */
-    get: operations['getImage'];
-    put?: never;
-    post?: never;
-    /** @description Deletes a custom image when no machine references it. Admins only. */
-    delete: operations['deleteImage'];
-    options?: never;
-    head?: never;
-    /** @description Updates a custom image recipe or its default status. Admins only. */
-    patch: operations['updateImage'];
-    trace?: never;
-  };
-  '/images/{imageId}/builds': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        imageId: string;
-      };
-      cookie?: never;
-    };
-    /** @description Lists builds of a custom image, newest revision first. Admins only. */
-    get: operations['listImageBuilds'];
-    put?: never;
-    /** @description Starts a new revision build of the image on one connected node per architecture. Admins only. */
-    post: operations['startImageBuild'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/images/{imageId}/builds/{buildId}': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        imageId: string;
-        buildId: string;
-      };
-      cookie?: never;
-    };
-    /** @description Returns a build's status and full/live log output. Admins only. */
-    get: operations['getImageBuild'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/agents': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** @description Agents you own and agents shared with you. Templates are left out unless asked for. */
-    get: operations['listAgents'];
-    put?: never;
-    /** @description Create an agent. You become its owner. It is placed on the connected node with the most available memory unless an admin names a node in `nodeId`. */
-    post: operations['createAgent'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/agents/{agentId}': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    get: operations['getAgent'];
-    put?: never;
-    post?: never;
-    /** @description Destroys the sandbox and its home volume, then the agent. Runs in the background. */
-    delete: operations['deleteAgent'];
-    options?: never;
-    head?: never;
-    /** @description Resource changes take effect after a system reset (see `needsRebuild`). */
-    patch: operations['updateAgent'];
-    trace?: never;
-  };
-  '/agents/{agentId}/usage': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    /** @description Live CPU and memory use inside the agent's machine, for the thread bar. Never wakes a sleeping machine: without a running one there is no usage. */
-    get: operations['getAgentUsage'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/agents/{agentId}/start': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post: operations['startAgent'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/agents/{agentId}/stop': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post: operations['stopAgent'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/agents/{agentId}/rebuild': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** @description Owner only. */
-    post: operations['rebuildAgent'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/agents/{agentId}/clone': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /**
-     * @description Clone the machine: a new agent with a copy of its system and home disks and of its settings,
-     *     (not its shares, sessions, schedules or webhooks).
-     *     A running machine is stopped for the copy and started again afterwards (409 while it works on a
-     *     prompt). 409 also when its system needs a reset first: it is on an older base image than the current
-     *     one, or has pending changes, and a clone would inherit that. The clone is placed on
-     *     the same node and provisioned in the background. A template is cloned the same way ("new agent
-     *     from template"). Owner only: the home disk can hold harness credentials.
-     *
-     *     Cloning is machine-level: for an app id it makes a new app (kind `app`, owned by you, managed by
-     *     no agent) with a copy of its disks and services but not its exposures; its name must be a free
-     *     app name and `apps.max_per_owner` applies. Apps can be templates under the same rules.
-     */
-    post: operations['cloneAgent'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/agents/{agentId}/move': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    /**
-     * @description The progress of the machine's move to another node: the move in progress, or the latest one that
-     *     finished since the server started (404 when there is none). Admins only.
-     */
-    get: operations['getAgentMove'];
-    put?: never;
-    /**
-     * @description Move the machine to another node. Its home disk is copied to the node (through the controller) and
-     *     its system disk is provisioned anew there from the node's base image and the machine's image, as a
-     *     system reset does: changes outside the home are not kept. A running machine is stopped for the copy
-     *     and started again on its new node (409 while it works on a prompt); a sleeping one stays asleep. The
-     *     machine stays on its node when the move fails or is cancelled. Admins only. 400 if the node does not
-     *     exist; 409 if it is the machine's node, offline, has too little memory or no build of the machine's
-     *     image for its architecture, or the machine is busy.
-     */
-    post: operations['moveAgent'];
-    /** @description Cancel the move in progress; the machine stays on its node. 409 once the move is finishing. Admins only. */
-    delete: operations['cancelAgentMove'];
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/apps': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** @description Apps you own and apps shared with you. */
-    get: operations['listApps'];
-    put?: never;
-    /** @description Create an app (a machine without a harness). You become its owner. */
-    post: operations['createApp'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/apps/{appId}': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        appId: components['parameters']['AppId'];
-      };
-      cookie?: never;
-    };
-    get: operations['getApp'];
-    put?: never;
-    post?: never;
-    /** @description Owner only. Destroys the machine and its disks. Runs in the background. */
-    delete: operations['deleteApp'];
-    options?: never;
-    head?: never;
-    /** @description Owner only. Resource changes take effect after a system reset (see `needsRebuild`). */
-    patch: operations['updateApp'];
-    trace?: never;
-  };
-  '/apps/{appId}/start': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        appId: components['parameters']['AppId'];
-      };
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post: operations['startApp'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/apps/{appId}/stop': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        appId: components['parameters']['AppId'];
-      };
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post: operations['stopApp'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/apps/{appId}/rebuild': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        appId: components['parameters']['AppId'];
-      };
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** @description Owner only. Resets the system disk; the home disk (with the deployed releases) is kept. */
-    post: operations['rebuildApp'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/apps/{appId}/take-over': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        appId: components['parameters']['AppId'];
-      };
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /**
-     * @description Owner only. The agent that created the app stops managing it: it can
-     *     no longer deploy to it, run commands in it, read its logs, restart,
-     *     stop or delete it. No agent manages it afterwards; this cannot be
-     *     undone (an agent can only deploy a new app under another name).
-     */
-    post: operations['takeOverApp'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/apps/{appId}/deploy': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        appId: components['parameters']['AppId'];
-      };
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /**
-     * @description Owner only. Copy a directory of a source machine (one you may open a
-     *     terminal in) into a new release of the app (`~/app/releases/<n>`),
-     *     point `~/app/current` at it, define the service `app` (the command
-     *     runs in `~/app/current` with `PORT`), (re)start it, expose the port and
-     *     wait up to 60 s for it to accept connections. A copy that fails
-     *     leaves the previous release serving; a release whose port does not
-     *     come up is rolled back (`ready` false, `rolledBack` true, `logs` set).
-     *     Sleeping machines are woken. The last 3 releases are kept.
-     */
-    post: operations['deployApp'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/agents/{agentId}/terminal': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    /**
-     * @description WebSocket upgrade to an interactive shell in the sandbox (owner or shared user).
-     *     A sleeping agent is woken. Binary messages carry terminal input and
-     *     output. Text messages are JSON: the client sends
-     *     `{"type":"resize","cols":N,"rows":N}`; the server sends
-     *     `{"type":"status","message":"..."}` while waking,
-     *     `{"type":"exit","code":N}` and `{"type":"error","message":"..."}`.
-     */
-    get: operations['openTerminal'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/agents/{agentId}/files': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    /** @description List a directory. Relative paths are relative to /home/agent. The agent must be running. */
-    get: operations['listFiles'];
-    put?: never;
-    post?: never;
-    delete: operations['deleteFile'];
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/agents/{agentId}/files/content': {
-    parameters: {
-      query: {
-        path: string;
-      };
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    get: operations['downloadFile'];
-    /** @description Create or replace a file (owner or shared user). Missing parent directories are created. */
-    put: operations['uploadFile'];
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/agents/{agentId}/files/mkdir': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post: operations['makeDirectory'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/agents/{agentId}/files/read': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    /** @description Read a file inside the agent's home for the file viewer and editor. Text (UTF-8) files come back as content (at most maxBytes, cut at a character); binary files only with their metadata (isBinary), use files/content to download or preview them. With startLine or endLine only those lines (1-based, inclusive) are returned. The agent must be running. */
-    get: operations['readFileText'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/agents/{agentId}/files/write': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    get?: never;
-    /** @description Save a text file inside the agent's home from the editor (owner or shared user). The file is replaced atomically and keeps its mode; missing parent directories are created. */
-    put: operations['writeFileText'];
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/agents/{agentId}/files/search': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    /** @description Fuzzy-search file and directory paths below a directory of the agent's home (for the composer's file picker and the command palette). Inside a git repository its files are searched (tracked and untracked, not ignored ones); elsewhere dependency, cache and build directories (node_modules, .venv, dist, target, ...) are skipped. An empty query lists the shallowest paths. */
-    get: operations['searchFiles'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/agents/{agentId}/scripts': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    /** @description The project scripts of a directory: agenthold.json there, or T3 Code's t3.json when there is none (same schema). A directory without either has no scripts; a file that does not parse is reported in error. */
-    get: operations['getProjectScripts'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/agents/{agentId}/scripts/run': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** @description Run a project script of a directory (needs terminal access). A long-running script (with a previewUrl or stopOnSettle) starts as a supervised service and the call returns at once; others run to completion (up to 10 minutes) and return their output and exit code. */
-    post: operations['runProjectScript'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/egress/ca.pem': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** @description The installation's egress CA certificate (trusted inside sandboxes). */
-    get: operations['getEgressCA'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/harnesses': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get: operations['listHarnesses'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/acp-registry': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** @description Search the official ACP Registry (ACP Store) for downloadable ACP coding agents. */
-    get: operations['searchAcpRegistry'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/me/harnesses': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** @description List your added ACP Store and local ACP command harnesses. */
-    get: operations['listCustomHarnesses'];
-    put?: never;
-    /** @description Add an ACP Registry agent or a local ACP command harness. */
-    post: operations['createCustomHarness'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/me/harnesses/{harnessId}': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        harnessId: string;
-      };
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post?: never;
-    /** @description Remove a custom harness. Refused while agents still use it. */
-    delete: operations['deleteCustomHarness'];
-    options?: never;
-    head?: never;
-    /** @description Update settings of a custom harness (name, args, env, custom models, auth method). */
-    patch: operations['updateCustomHarness'];
-    trace?: never;
-  };
-  '/agents/{agentId}/harness/auth/start': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** @description Start an interactive browser/code sign-in flow (such as Antigravity Google sign-in via `agy acp --login`) inside the agent's sandbox and return the authorization URL. */
-    post: operations['startHarnessAuth'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/agents/{agentId}/harness/auth/submit': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** @description Submit the pasted authorization code or callback URL to finish an interactive harness sign-in flow. */
-    post: operations['submitHarnessAuth'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/agents/{agentId}/harness/auth/cancel': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** @description Cancel an in-progress interactive harness sign-in flow. */
-    post: operations['cancelHarnessAuth'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/agents/{agentId}/harnesses': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /**
-     * @description Install (activate) a harness on the agent so threads can use it. Threads choose their harness freely among
-     *     the installed ones. Owner only. Installing a harness that is already installed changes nothing.
-     */
-    post: operations['installAgentHarness'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/agents/{agentId}/harness': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    /** @description The agent's harness. With connect=true the harness is started (waking the agent) to discover login methods. */
-    get: operations['getHarness'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/agents/{agentId}/models': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    /**
-     * @description The models the agent's harness offers and their options (reasoning effort, fast mode), as the harness last
-     *     reported them, or agenthold's small fallback list for the harness when it never did. Does not wake the agent.
-     *     With `harness`, the catalog the agent would have on that other harness (what is stored for it, else the
-     *     fallback list), together with the login it would use: what the model picker shows for switching harness.
-     *     Only for users who may configure the agent.
-     */
-    get: operations['listModels'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/agents/{agentId}/sessions': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    get: operations['listSessions'];
-    put?: never;
-    post: operations['createSession'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/sessions/search': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** @description Search across all sessions accessible to the current user by title, git branch/project, and event message content. */
-    get: operations['searchSessions'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/sessions/{sessionId}': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        sessionId: components['parameters']['SessionId'];
-      };
-      cookie?: never;
-    };
-    get: operations['getSession'];
-    put?: never;
-    post?: never;
-    delete: operations['deleteSession'];
-    options?: never;
-    head?: never;
-    patch: operations['renameSession'];
-    trace?: never;
-  };
-  '/sessions/{sessionId}/settings': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        sessionId: components['parameters']['SessionId'];
-      };
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    /** @description Update per-thread settings (harness, model, modelOptions, permissionMode) without mutating the parent agent. */
-    patch: operations['updateSessionSettings'];
-    trace?: never;
-  };
-  '/sessions/{sessionId}/harness': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        sessionId: components['parameters']['SessionId'];
-      };
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    /** @description Switch this thread's harness without mutating the parent agent. Context Handoff carries history on the next turn. */
-    patch: operations['setSessionHarness'];
-    trace?: never;
-  };
-  '/sessions/{sessionId}/model': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        sessionId: components['parameters']['SessionId'];
-      };
-      cookie?: never;
-    };
-    get?: never;
-    /**
-     * @description The session's own model, options, and optional harness override. An empty model with no options returns the
-     *     session to the harness's default. Switching harness updates only this session and triggers Context Handoff on
-     *     the next turn.
-     */
-    put: operations['setSessionModel'];
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/sessions/{sessionId}/prompt': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        sessionId: components['parameters']['SessionId'];
-      };
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** @description Start a turn (owner or shared user). Wakes the agent if it sleeps. Progress arrives on the event stream. */
-    post: operations['promptSession'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/sessions/{sessionId}/subthreads': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        sessionId: components['parameters']['SessionId'];
-      };
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /**
-     * @description Start a sub-thread of this session on the same agent machine, sharing its working directory and git
-     *     worktree. Optionally run the sub-thread on another harness (for example Codex from a Claude Code thread)
-     *     and model. When text is given, the first turn starts immediately.
-     */
-    post: operations['startSubthread'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/sessions/{sessionId}/side-chats': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        sessionId: components['parameters']['SessionId'];
-      };
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /**
-     * @description Start a side chat (/side / /btw) of this session on the same agent and working directory, seeded with
-     *     the parent thread's conversation context via Context Handoff. Optionally sends the first prompt immediately.
-     */
-    post: operations['startSideChat'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/sessions/{sessionId}/queue': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        sessionId: components['parameters']['SessionId'];
-      };
-      cookie?: never;
-    };
-    /** @description List queued follow-up messages for this session in execution order. */
-    get: operations['listSessionQueue'];
-    put?: never;
-    /**
-     * @description Enqueue a follow-up message. If the session is idle, starts the turn immediately. If running and steer is true,
-     *     promotes the message and interrupts the current turn so it runs next.
-     */
-    post: operations['enqueueSessionMessage'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/sessions/{sessionId}/queue/{messageId}': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        sessionId: components['parameters']['SessionId'];
-        messageId: string;
-      };
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post?: never;
-    /** @description Remove a queued message. */
-    delete: operations['deleteQueuedMessage'];
-    options?: never;
-    head?: never;
-    /** @description Edit the text of a queued message. */
-    patch: operations['updateQueuedMessage'];
-    trace?: never;
-  };
-  '/sessions/{sessionId}/queue/{messageId}/send-now': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        sessionId: components['parameters']['SessionId'];
-        messageId: string;
-      };
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** @description Promote a queued message to run immediately (starts now if idle, or steers the running turn). */
-    post: operations['sendQueuedMessageNow'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/sessions/{sessionId}/rewind': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        sessionId: components['parameters']['SessionId'];
-      };
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /**
-     * @description Rewind the conversation to before the given event sequence number ("Edit from here"). Deletes events with
-     *     seq >= seq, resets harness session state so Context Handoff carries only earlier history, and returns the
-     *     rewound prompt text. Refuses with 409 if a turn is currently running.
-     */
-    post: operations['rewindSession'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/sessions/{sessionId}/pin': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        sessionId: components['parameters']['SessionId'];
-      };
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** @description Pin the thread so it stays at the top of the sidebar. */
-    post: operations['pinSession'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/sessions/{sessionId}/unpin': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        sessionId: components['parameters']['SessionId'];
-      };
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** @description Remove the pin from the thread. */
-    post: operations['unpinSession'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/sessions/{sessionId}/snooze': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        sessionId: components['parameters']['SessionId'];
-      };
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** @description Snooze the thread until a given time, or indefinitely when until is omitted or null. Auto-wakes on new message, error, or pending permission. */
-    post: operations['snoozeSession'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/sessions/{sessionId}/unsnooze': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        sessionId: components['parameters']['SessionId'];
-      };
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** @description Wake a snoozed thread immediately. */
-    post: operations['unsnoozeSession'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/sessions/{sessionId}/settle': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        sessionId: components['parameters']['SessionId'];
-      };
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /**
-     * @description Settle the thread: mark it done and move it out of the active list. It stays readable and usable; a new
-     *     message unsettles it. Needs the right to send prompts to the agent. Settling a settled thread changes nothing.
-     */
-    post: operations['settleSession'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/sessions/{sessionId}/unsettle': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        sessionId: components['parameters']['SessionId'];
-      };
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /**
-     * @description Move a settled thread back into the active list. The auto-settle period starts over. Needs the right to send
-     *     prompts to the agent.
-     */
-    post: operations['unsettleSession'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/sessions/{sessionId}/cancel': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        sessionId: components['parameters']['SessionId'];
-      };
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post: operations['cancelSession'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/sessions/{sessionId}/permissions/{requestId}': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        sessionId: components['parameters']['SessionId'];
-        requestId: string;
-      };
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post: operations['answerPermission'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/sessions/{sessionId}/events': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        sessionId: components['parameters']['SessionId'];
-      };
-      cookie?: never;
-    };
-    /** @description Stored events after a cursor. For live updates use the stream. */
-    get: operations['listSessionEvents'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/sessions/{sessionId}/stream': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        sessionId: components['parameters']['SessionId'];
-      };
-      cookie?: never;
-    };
-    /**
-     * @description WebSocket. The server sends every event after `after` as a JSON text
-     *     message (a SessionEvent), then live events as they happen. After a
-     *     reconnect, pass the last seq received to continue without gaps.
-     *     `{"type":"status","running":bool}` messages report whether a turn runs;
-     *     `{"type":"presence","viewers":[{id,name,avatarUrl,role}]}` lists who is watching.
-     */
-    get: operations['streamSession'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/agents/{agentId}/shares': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    /** @description The agent's owner and the users it is shared with. */
-    get: operations['listShares'];
-    put?: never;
-    /**
-     * @description Share the agent with another user (owner only), found by verified
-     *     email. A user exists once they have signed in. Shared users can use
-     *     the agent (threads, terminal, files) but not configure, share or delete it.
-     */
-    post: operations['shareAgent'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/agents/{agentId}/shares/{userId}': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-        userId: string;
-      };
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post?: never;
-    /** @description Stop sharing with a user (owner), or leave an agent shared with you. */
-    delete: operations['unshareAgent'];
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/agents/{agentId}/audit': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    /** @description Who did what to this agent (owner only). Newest first. */
-    get: operations['listAgentAudit'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/agents/{agentId}/activity': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    /**
-     * @description What the platform is doing for this agent right now, oldest first: waking its machine (resume or cold
-     *     boot, and why), the guest's boot console, sandboxd's tunnel attempts, the harness start (process, ACP
-     *     initialize, session setup, first answer, with timings) and the harness's stderr. In memory on the
-     *     controller and bounded (the latest few hundred entries); poll with `after` for new ones. Anyone who can
-     *     use the agent.
-     */
-    get: operations['listAgentActivity'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/agents/{agentId}/exposures': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    /**
-     * @description The machine's exposed ports (owner or shared user). `enabled` is false
-     *     when the server has no `preview.host_suffix`; the list is then empty.
-     */
-    get: operations['listExposures'];
-    put?: never;
-    /**
-     * @description Expose a TCP port of the machine over HTTP at
-     *     `<name><preview.host_suffix>` (owner only). The name defaults to
-     *     `<agent-name>-<port>`. A port can be exposed once.
-     */
-    post: operations['createExposure'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/agents/{agentId}/exposures/{exposureId}': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-        exposureId: string;
-      };
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post?: never;
-    /** @description Stop exposing the port (owner only). */
-    delete: operations['deleteExposure'];
-    options?: never;
-    head?: never;
-    /** @description Rename an exposure or change who may open it (owner only). */
-    patch: operations['updateExposure'];
-    trace?: never;
-  };
-  '/agents/{agentId}/services': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    /**
-     * @description The machine's services (owner or shared user), with their live status
-     *     while the machine runs (`running` false: the machine is not connected
-     *     and every service is down; enabled services start with it).
-     */
-    get: operations['listServices'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/agents/{agentId}/services/{serviceName}': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-        serviceName: components['parameters']['ServiceName'];
-      };
-      cookie?: never;
-    };
-    get: operations['getService'];
-    /**
-     * @description Create or replace a service (owner only) and apply it to the running
-     *     machine: a new or changed service (re)starts, an unchanged one keeps
-     *     running. The command runs with `sh -lc` as the agent account in
-     *     `workdir` (relative to the home).
-     */
-    put: operations['putService'];
-    post?: never;
-    /** @description Stop and remove a service (owner only). */
-    delete: operations['deleteService'];
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/agents/{agentId}/services/{serviceName}/start': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-        serviceName: components['parameters']['ServiceName'];
-      };
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** @description Enable the service and start it if the machine runs (owner only). */
-    post: operations['startService'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/agents/{agentId}/services/{serviceName}/stop': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-        serviceName: components['parameters']['ServiceName'];
-      };
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** @description Disable the service and stop it with everything it started (owner only). */
-    post: operations['stopService'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/agents/{agentId}/services/{serviceName}/restart': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-        serviceName: components['parameters']['ServiceName'];
-      };
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** @description Restart the service now, resetting its backoff (owner only; the machine must run). */
-    post: operations['restartService'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/agents/{agentId}/services/{serviceName}/logs': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-        serviceName: components['parameters']['ServiceName'];
-      };
-      cookie?: never;
-    };
-    /**
-     * @description The last `lines` lines (default 200, at most 10000) of the service's
-     *     output, as plain text (owner or shared user; the machine must run).
-     *     Lines starting with `agenthold:` are written by the supervisor
-     *     (starts, exits, restarts).
-     */
-    get: operations['getServiceLogs'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/agents/{agentId}/services/{serviceName}/logs/stream': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-        serviceName: components['parameters']['ServiceName'];
-      };
-      cookie?: never;
-    };
-    /**
-     * @description WebSocket. The server sends the last `lines` lines, then new output
-     *     as it is written, as text messages of raw log text. It sends
-     *     `{"type":"error","message":"..."}` as a text message starting with
-     *     `{` only when following fails, then closes.
-     */
-    get: operations['streamServiceLogs'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/preview/authorize': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * @description Exposure hosts send browsers here when they have no preview cookie.
-     *     Only top-level navigations are served (`Sec-Fetch-Dest: document`,
-     *     `Sec-Fetch-Mode: navigate` when the browser sends them). Requires a
-     *     signed-in user (otherwise redirects to the login page and back),
-     *     checks access to the exposure, asks for consent when the exposure is
-     *     `authenticated` and the user has no access to the machine, and
-     *     redirects to `<exposure host>/_agenthold/callback` with a single-use
-     *     code bound to the exposure and to `state`.
-     */
-    get: operations['authorizePreview'];
-    put?: never;
-    /** @description The consent page's form. Records consent and continues like the GET. */
-    post: operations['confirmPreview'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/me/settings': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get: operations['getMySettings'];
-    /** @description Change your settings. Fields left out keep their value. */
-    put: operations['updateMySettings'];
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/me/tokens': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get: operations['listTokens'];
-    put?: never;
-    /**
-     * @description Create a personal access token. It acts as you, with your permissions.
-     *     Send it as `Authorization: Bearer <token>`. The token is shown once.
-     */
-    post: operations['createToken'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/me/tokens/{tokenId}': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        tokenId: string;
-      };
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post?: never;
-    delete: operations['deleteToken'];
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/me/provider-logins': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * @description Harnesses whose login can live on your account, whether you connected
-     *     each, and which agents use your logins. Credentials are never returned.
-     */
-    get: operations['listProviderLogins'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/me/provider-logins/{provider}': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description Harness id (claude-code, codex, antigravity). */
-        provider: string;
-      };
-      cookie?: never;
-    };
-    get?: never;
-    /**
-     * @description Connect (or replace) your login for a harness. The credential is
-     *     checked, stored encrypted and never shown again. Only from a browser
-     *     session, not with an API token.
-     */
-    put: operations['connectProviderLogin'];
-    post?: never;
-    /** @description Delete your login for a harness. Agents using it lose access at once. */
-    delete: operations['disconnectProviderLogin'];
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/me/provider-logins/{provider}/sign-in': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description Harness id (antigravity). */
-        provider: string;
-      };
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /**
-     * @description Start the harness's own interactive sign-in for a login kind with
-     *     `signIn` (Antigravity: `agy acp --login` with a throwaway home, in a
-     *     sandbox of one of your agents) and return the provider's sign-in
-     *     URL. Finish it with the code the provider shows. Only from a browser
-     *     session, not with an API token.
-     */
-    post: operations['startProviderSignIn'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/me/provider-logins/{provider}/sign-in/submit': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        provider: string;
-      };
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** @description Finish a sign-in with the pasted code or callback URL; on success the login is connected to your account. */
-    post: operations['submitProviderSignIn'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/me/provider-logins/{provider}/sign-in/cancel': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        provider: string;
-      };
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** @description Cancel a sign-in in progress. */
-    post: operations['cancelProviderSignIn'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/me/slack': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** @description The Slack users linked to your account. Everything they do in Slack runs as you. */
-    get: operations['listSlackLinks'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/me/slack/links': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** @description Links the Slack user a code was issued to (the bot sends the code as a link) to your account. A code works once and expires 15 minutes after it was issued. The bot then confirms in a direct message. Only a signed-in session can link (403 with an API token): a link must not outlive a token's revocation. */
-    post: operations['linkSlack'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/me/slack/links/{code}': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        code: string;
-      };
-      cookie?: never;
-    };
-    /** @description What a link code would link, without using it. 404 for an unknown, used or expired code. */
-    get: operations['getSlackLink'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/me/slack/{teamId}/{slackUserId}': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        teamId: string;
-        slackUserId: string;
-      };
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post?: never;
-    /** @description Unlinks one of your Slack users; it can no longer act as you. */
-    delete: operations['unlinkSlack'];
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/agents/{agentId}/login': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    get?: never;
-    /**
-     * @description Make the agent's harness use your account logins. Owner only. Users
-     *     the agent is shared with then use your login through it.
-     */
-    put: operations['useMyLogins'];
-    post?: never;
-    /**
-     * @description Stop using account logins: the harness then uses what is signed in
-     *     inside its sandbox. The agent's owner, and the login's owner.
-     */
-    delete: operations['stopUsingLogins'];
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/agents/{agentId}/schedules': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    get: operations['listSchedules'];
-    put?: never;
-    /** @description Owner only. The schedule prompts its own session as you. */
-    post: operations['createSchedule'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/schedules/{scheduleId}': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        scheduleId: string;
-      };
-      cookie?: never;
-    };
-    get?: never;
-    put: operations['updateSchedule'];
-    post?: never;
-    delete: operations['deleteSchedule'];
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/schedules/{scheduleId}/run': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        scheduleId: string;
-      };
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** @description Run now (owner or shared user). */
-    post: operations['runSchedule'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/agents/{agentId}/webhooks': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    get: operations['listWebhooks'];
-    put?: never;
-    /** @description Owner only. The URL is shown once; deliveries prompt the webhook's session as you. */
-    post: operations['createWebhook'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/webhooks/{webhookId}': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        webhookId: string;
-      };
-      cookie?: never;
-    };
-    get?: never;
-    put: operations['updateWebhook'];
-    post?: never;
-    delete: operations['deleteWebhook'];
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/hooks/{token}': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        token: string;
-      };
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /**
-     * @description Inbound webhook (no session or token: the URL is the secret). The
-     *     request body (up to 256 KiB) becomes part of the prompt, clearly marked
-     *     as untrusted. If the webhook has a signing secret, the signature
-     *     header must hold the HMAC-SHA256 of the body ("sha256=<hex>" or hex).
-     */
-    post: operations['deliverWebhook'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/me/git': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** @description Your git author identity and connected HTTPS credentials. */
-    get: operations['getGitSettings'];
-    /** @description Update your git author name and email (empty values fall back to your account profile). */
-    put: operations['updateGitSettings'];
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/me/git/credentials': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** @description Store or replace an HTTPS git credential for a host. Tokens are encrypted at rest and injected by the egress proxy. */
-    post: operations['upsertGitCredential'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/me/git/credentials/{credentialId}': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        credentialId: string;
-      };
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post?: never;
-    delete: operations['deleteGitCredential'];
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/me/git/github/device': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** @description Start connecting your GitHub account with GitHub's device flow. Open verificationUri, enter userCode, then poll until the status is connected. The device code and the resulting token stay on the server. */
-    post: operations['startGitHubConnect'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/me/git/github/device/{flowId}': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        flowId: string;
-      };
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** @description Check whether you approved the connection at GitHub. agenthold asks GitHub at most once per interval; on approval the account is stored as your github.com credential (replacing a token stored for it). */
-    post: operations['pollGitHubConnect'];
-    delete: operations['cancelGitHubConnect'];
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/agents/{agentId}/git/repos': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    /** @description Discover git repositories and worktrees inside a running agent's home directory. */
-    get: operations['listAgentGitRepos'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/agents/{agentId}/git/status': {
-    parameters: {
-      query?: {
-        /** @description Relative path inside the agent's home directory (empty for home). */
-        path?: string;
-      };
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    /** @description Inspect git repository status and branches for a directory in a running agent. */
-    get: operations['getAgentGitStatus'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/agents/{agentId}/git/clone': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** @description Clone a git repository into a running agent's home directory. */
-    post: operations['cloneAgentGitRepo'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/agents/{agentId}/git/checkout': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** @description Switch to or create a branch in a repository inside a running agent. */
-    post: operations['checkoutAgentGitBranch'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/agents/{agentId}/git/worktrees': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** @description Create a new git worktree for a repository inside a running agent. */
-    post: operations['createAgentGitWorktree'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/agents/{agentId}/git/pull': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** @description Fetch or pull updates in a repository inside a running agent. */
-    post: operations['pullAgentGitRepo'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/agents/{agentId}/git/push': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** @description Push the branch a repository inside a running agent is on. A branch without an upstream is pushed to origin (or the only remote) and tracks it. force uses --force-with-lease. */
-    post: operations['pushAgentGitRepo'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/agents/{agentId}/git/worktrees/remove': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** @description Remove a linked worktree inside a running agent (its branch stays). force removes it even with uncommitted changes. Returns the state of its main repository. */
-    post: operations['removeAgentGitWorktree'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/agents/{agentId}/git/diff': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    /** @description A structured diff of the repository a directory is in. uncommitted: staged, unstaged and untracked changes against HEAD. branch: the work tree (committed and uncommitted changes, untracked files) against the merge base with base (default origin/HEAD, origin/main, origin/master, main or master). commit: the commit ref against its first parent. Large and binary files come without a patch (truncated, binary). */
-    get: operations['getAgentGitDiff'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/agents/{agentId}/git/commits': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    /** @description The latest commits of the branch a repository inside a running agent is on. */
-    get: operations['listAgentGitCommits'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/agents/{agentId}/git/commit': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** @description Commit in a repository or worktree inside a running agent: what is staged, or with all everything (git add -A first). */
-    post: operations['commitAgentGitRepo'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/sessions/{sessionId}/git': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        sessionId: components['parameters']['SessionId'];
-      };
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    /** @description Update a session's working directory or refresh its detected git project and branch. */
-    patch: operations['updateSessionGit'];
-    trace?: never;
-  };
-  '/projects': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** @description The signed-in user's projects. */
-    get: operations['listProjects'];
-    put?: never;
-    post: operations['createProject'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/projects/{projectId}': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        projectId: components['parameters']['ProjectId'];
-      };
-      cookie?: never;
-    };
-    get: operations['getProject'];
-    put?: never;
-    post?: never;
-    /** @description Delete the project and its tasks. Threads and checkouts on agents' disks stay. */
-    delete: operations['deleteProject'];
-    options?: never;
-    head?: never;
-    /** @description Replace the project's name, description, instructions and sources. Sources are matched by name; changing a source does not move existing checkouts on agents' disks. The slug (directory name) never changes. */
-    patch: operations['updateProject'];
-    trace?: never;
-  };
-  '/projects/{projectId}/status': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        projectId: components['parameters']['ProjectId'];
-      };
-      cookie?: never;
-    };
-    /** @description The project's threads with the files each changed on its branch (for agents whose machines run), and the files more than one thread changed. */
-    get: operations['getProjectStatus'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/projects/{projectId}/threads': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        projectId: components['parameters']['ProjectId'];
-      };
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** @description Start a thread of the project on an agent. By default it gets a workspace of its own: a git worktree of every source on a new branch. direct works in the main checkouts instead. */
-    post: operations['startProjectThread'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/projects/{projectId}/memories': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        projectId: components['parameters']['ProjectId'];
-      };
-      cookie?: never;
-    };
-    /** @description List memories of a project, including shared project memories from any user whose project references the same git repository. */
-    get: operations['listProjectMemories'];
-    put?: never;
-    /** @description Create a memory on a project. Shared across all users on the same project/repositories by default. */
-    post: operations['createProjectMemory'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/projects/{projectId}/memories/{memoryId}': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        projectId: components['parameters']['ProjectId'];
-        memoryId: components['parameters']['MemoryId'];
-      };
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post?: never;
-    /** @description Delete a project memory. */
-    delete: operations['deleteProjectMemory'];
-    options?: never;
-    head?: never;
-    /** @description Update a project memory (including a shared memory linked to this project's repositories). */
-    patch: operations['updateProjectMemory'];
-    trace?: never;
-  };
-  '/agents/{agentId}/memories': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    /** @description List private memories of an agent. Accessible to anyone who can view the agent (for inspection and import). */
-    get: operations['listAgentMemories'];
-    put?: never;
-    /** @description Create a private memory on an agent (owner only). */
-    post: operations['createAgentMemory'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/agents/{agentId}/memories/{memoryId}': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-        memoryId: components['parameters']['MemoryId'];
-      };
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post?: never;
-    /** @description Delete an agent's memory (owner only). */
-    delete: operations['deleteAgentMemory'];
-    options?: never;
-    head?: never;
-    /** @description Update an agent's memory (owner only). */
-    patch: operations['updateAgentMemory'];
-    trace?: never;
-  };
-  '/agents/{agentId}/memories/import': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** @description Copy memories from another accessible agent (owned or shared) into this agent. Owner of the target agent only. */
-    post: operations['importAgentMemories'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/sessions/{sessionId}/project/changes': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        sessionId: components['parameters']['SessionId'];
-      };
-      cookie?: never;
-    };
-    /** @description What the project thread changed on its branch, per source. The agent's machine must run. */
-    get: operations['getSessionProjectChanges'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/sessions/{sessionId}/project/merge': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        sessionId: components['parameters']['SessionId'];
-      };
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** @description Merge the project thread's branch into the main checkout of every source it has commits in. Uncommitted changes, or a main checkout that is not clean or not on its default branch, refuse it before anything is merged; a conflict aborts that source's merge and stops. A full merge marks the thread's tasks done. */
-    post: operations['mergeSessionProject'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/sessions/{sessionId}/project/push': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        sessionId: components['parameters']['SessionId'];
-      };
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** @description Push the project thread's branch of every repository it has commits in. */
-    post: operations['pushSessionProject'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/sessions/{sessionId}/project/close': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        sessionId: components['parameters']['SessionId'];
-      };
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** @description Remove the project thread's workspace (its worktrees and branches) and settle the thread. Without force it refuses uncommitted changes and commits that are not merged; force discards them. */
-    post: operations['closeSessionProject'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/org/providers': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** @description List organization shared provider logins (never returns secrets). */
-    get: operations['listOrgProviders'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/org/providers/{provider}': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        provider: string;
-      };
-      cookie?: never;
-    };
-    get?: never;
-    /** @description Configure or update an organization shared provider login (Admin only). */
-    put: operations['upsertOrgProvider'];
-    post?: never;
-    /** @description Remove an organization shared provider login (Admin only). */
-    delete: operations['deleteOrgProvider'];
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/agents/{agentId}/browser/status': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    /**
-     * @description Whether the machine can run its headless browser (Chromium) and whether
-     *     it runs, with the page it shows. Never starts the browser.
-     */
-    get: operations['getBrowserStatus'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/agents/{agentId}/browser/navigate': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /**
-     * @description Open a URL in the machine's headless browser (started on first use) and
-     *     wait for it to load. `http://localhost:<port>` reaches servers inside
-     *     the machine, exposed or not. Only http and https URLs open; a bare host
-     *     gets `http://`. Answers with a screenshot and the page's interactive
-     *     elements. Audited. 503 when the machine has no Chromium.
-     */
-    post: operations['browserNavigate'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/agents/{agentId}/browser/screenshot': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    /**
-     * @description A PNG screenshot of the browser's viewport with the interactive
-     *     elements' boxes. `width` and `height` resize the viewport first.
-     */
-    get: operations['browserScreenshot'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/agents/{agentId}/browser/interact': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /**
-     * @description One input action on the page: `click` (at `x`/`y` viewport pixels or
-     *     the center of `selector`), `type` (`text`, into `selector` when set),
-     *     `press` (`key`: Enter, Tab, Escape, ArrowDown, a, Control+a, ...),
-     *     `scroll` (`dx`/`dy`), `back`, `forward`, `reload`, or `eval`: a
-     *     read-only DOM query returning the elements matching the CSS
-     *     `selector` (`matches`; it runs no caller script). Answers with a new
-     *     screenshot (not for `eval`). Audited.
-     */
-    post: operations['browserInteract'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/agents/{agentId}/browser/snapshot': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    /**
-     * @description The page's visible text and interactive elements (role, accessible
-     *     name, CSS selector, box), without a screenshot.
-     */
-    get: operations['browserSnapshot'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/agents/{agentId}/browser/close': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** @description Stop the machine's headless browser. Audited. */
-    post: operations['browserClose'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/me/shared-threads': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** @description List individual threads shared directly with the current user. */
-    get: operations['listMySharedThreads'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/sessions/{sessionId}/shares': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        sessionId: components['parameters']['SessionId'];
-      };
-      cookie?: never;
-    };
-    /** @description List users with thread-level access to this session. */
-    get: operations['listSessionShares'];
-    put?: never;
-    /** @description Share this individual thread with an existing user by verified email (viewer or collaborator). */
-    post: operations['shareSession'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/sessions/{sessionId}/shares/{userId}': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        sessionId: components['parameters']['SessionId'];
-        userId: string;
-      };
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post?: never;
-    /** @description Revoke a user's thread-level access (or leave a thread shared with you). */
-    delete: operations['unshareSession'];
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/sessions/{sessionId}/guest-links': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        sessionId: components['parameters']['SessionId'];
-      };
-      cookie?: never;
-    };
-    /** @description List guest links created for this thread. */
-    get: operations['listSessionGuestLinks'];
-    put?: never;
-    /** @description Create a 24-hour single-thread guest link returning the one-time raw URL (/guest/<token>). */
-    post: operations['createSessionGuestLink'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/sessions/{sessionId}/guest-links/{linkId}': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        sessionId: components['parameters']['SessionId'];
-        linkId: string;
-      };
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post?: never;
-    /** @description Instantly revoke an active guest link for this thread. */
-    delete: operations['revokeSessionGuestLink'];
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/sessions/{sessionId}/guest-requests': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        sessionId: components['parameters']['SessionId'];
-      };
-      cookie?: never;
-    };
-    /** @description List guest message requests for this thread. */
-    get: operations['listSessionGuestRequests'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/sessions/{sessionId}/guest-requests/{requestId}/approve': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        sessionId: components['parameters']['SessionId'];
-        requestId: string;
-      };
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** @description Approve a pending guest request and send it as a prompt in the thread. */
-    post: operations['approveSessionGuestRequest'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/sessions/{sessionId}/guest-requests/{requestId}/dismiss': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        sessionId: components['parameters']['SessionId'];
-        requestId: string;
-      };
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** @description Dismiss a pending guest request without sending it to the agent. */
-    post: operations['dismissSessionGuestRequest'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/sessions/{sessionId}/review-comments': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        sessionId: components['parameters']['SessionId'];
-      };
-      cookie?: never;
-    };
-    /** @description List collaborative diff review comments attached to this thread. */
-    get: operations['listSessionReviewComments'];
-    put?: never;
-    /** @description Create a persistent diff review comment on this thread (allowed for viewers, collaborators, shared users, and owner). */
-    post: operations['createSessionReviewComment'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/sessions/{sessionId}/review-comments/{commentId}/resolve': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        sessionId: components['parameters']['SessionId'];
-        commentId: string;
-      };
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** @description Mark a diff review comment as resolved. */
-    post: operations['resolveSessionReviewComment'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/sessions/{sessionId}/review-comments/{commentId}': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        sessionId: components['parameters']['SessionId'];
-        commentId: string;
-      };
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post?: never;
-    /** @description Delete a diff review comment (author, collaborator, or owner). */
-    delete: operations['deleteSessionReviewComment'];
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/sessions/{sessionId}/handoff': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        sessionId: components['parameters']['SessionId'];
-      };
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** @description Record a @teammate handoff notice in the thread event log. */
-    post: operations['handoffSession'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/guest/{token}': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        token: string;
-      };
-      cookie?: never;
-    };
-    /** @description Public unauthenticated guest view of a single shared thread (metadata, event history, and pending guest requests; no diffs, files, settings, or secrets). */
-    get: operations['getGuestThread'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/guest/{token}/stream': {
-    parameters: {
-      query?: {
-        after?: number;
-      };
-      header?: never;
-      path: {
-        token: string;
-      };
-      cookie?: never;
-    };
-    /** @description Public WebSocket live stream of session events for a guest link token. */
-    get: operations['streamGuestThread'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/guest/{token}/requests': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        token: string;
-      };
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** @description Submit a guest message request queued for owner or collaborator approval. */
-    post: operations['createGuestRequest'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/sessions/{sessionId}/visuals/{eventSeq}': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        sessionId: components['parameters']['SessionId'];
-        eventSeq: number;
-      };
-      cookie?: never;
-    };
-    /** @description Return the raw self-contained HTML for a stored visual or MCP App session event, served with strict sandbox Content-Security-Policy headers. Pass download=true to trigger an attachment download. */
-    get: operations['getSessionVisual'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/workflows': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** @description List workflow definitions owned by the signed-in user. */
-    get: operations['listWorkflows'];
-    put?: never;
-    /** @description Create a durable multi-stage workflow definition. */
-    post: operations['createWorkflow'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/workflows/{workflowId}': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        workflowId: string;
-      };
-      cookie?: never;
-    };
-    get?: never;
-    /** @description Update a workflow definition. */
-    put: operations['updateWorkflow'];
-    post?: never;
-    /** @description Delete a workflow definition and its runs. */
-    delete: operations['deleteWorkflow'];
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/workflows/{workflowId}/run': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        workflowId: string;
-      };
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** @description Manually start a new run of a workflow. */
-    post: operations['startWorkflowRun'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/workflow-runs': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** @description List workflow runs owned by the signed-in user. */
-    get: operations['listWorkflowRuns'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/workflow-runs/{runId}': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        runId: string;
-      };
-      cookie?: never;
-    };
-    /** @description Get one workflow run and all its steps. */
-    get: operations['getWorkflowRun'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/workflow-runs/{runId}/cancel': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        runId: string;
-      };
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** @description Cancel an active, queued, or waiting workflow run. */
-    post: operations['cancelWorkflowRun'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/workflow-runs/{runId}/resume': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        runId: string;
-      };
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** @description Resume a failed or paused workflow run from its unfinished step. */
-    post: operations['resumeWorkflowRun'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/workflow-runs/{runId}/steps/{stepId}/answer': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        runId: string;
-        stepId: string;
-      };
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** @description Answer a human-approval ask step and resume the workflow run. */
-    post: operations['answerWorkflowStep'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/me/push/vapid-key': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get: operations['GetPushVapidKey'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/me/push/subscriptions': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get: operations['ListPushSubscriptions'];
-    put?: never;
-    post: operations['RegisterPushSubscription'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/me/push/subscriptions/{subscriptionId}': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post?: never;
-    delete: operations['DeletePushSubscription'];
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/me/push/test': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post: operations['TestPush'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/cli-presets': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** @description Built-in starter CLI tool templates. Admins only. */
-    get: operations['listCLIPresets'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/cli-tools': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** @description Lists all organization CLI tool definitions and the shared CLI layer build state. Admins only. */
-    get: operations['listCLITools'];
-    put?: never;
-    /** @description Registers a new organization CLI tool and rebuilds the shared CLI layer when install steps are present. Admins only. */
-    post: operations['createCLITool'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/cli-tools/{toolId}': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        toolId: string;
-      };
-      cookie?: never;
-    };
-    /** @description Returns one CLI tool definition. Admins only. */
-    get: operations['getCLITool'];
-    /** @description Updates a CLI tool definition. Admins only. */
-    put: operations['updateCLITool'];
-    post?: never;
-    /** @description Deletes a CLI tool and all user credentials attached to it. Admins only. */
-    delete: operations['deleteCLITool'];
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/cli-tools/{toolId}/org-credential': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        toolId: string;
-      };
-      cookie?: never;
-    };
-    get?: never;
-    /** @description Stores a shared organization fallback token credential for toolId. Admins only. */
-    put: operations['setCLIToolOrgCredential'];
-    post?: never;
-    /** @description Removes the shared organization fallback credential from toolId. Admins only. */
-    delete: operations['clearCLIToolOrgCredential'];
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/cli-tools/layer/build': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** @description Rebuilds the shared read-only CLI tools layer across connected node architectures. Admins only. */
-    post: operations['buildCLILayer'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/cli-tools/layer/builds/{buildId}': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        buildId: string;
-      };
-      cookie?: never;
-    };
-    /** @description Returns a build record and live log of the shared CLI tools layer. Admins only. */
-    get: operations['getCLILayerBuild'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/me/clis': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** @description Lists CLI tools enabled for the current user along with their connection status. */
-    get: operations['listMyCLIs'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/me/clis/{toolId}': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        toolId: string;
-      };
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post?: never;
-    /** @description Disconnects the current user's personal credential for toolId. */
-    delete: operations['disconnectCLI'];
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/me/clis/{toolId}/token': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        toolId: string;
-      };
-      cookie?: never;
-    };
-    get?: never;
-    /** @description Connects a token/API-key/basic-auth credential for toolId (verifying it if configured). */
-    put: operations['connectCLIToken'];
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/me/clis/{toolId}/oauth/start': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        toolId: string;
-      };
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** @description Starts an OAuth2 Authorization Code + PKCE or Device Authorization flow for toolId. */
-    post: operations['startCLIOAuth'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/me/clis/{toolId}/oauth/poll': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        toolId: string;
-      };
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** @description Polls a pending OAuth2 Device Authorization flow. */
-    post: operations['pollCLIOAuthDevice'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/me/clis/{toolId}/cli-login/start': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        toolId: string;
-      };
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** @description Starts an interactive CLI login inside a throwaway $HOME on one of the user's sandboxes. */
-    post: operations['startCLILogin'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/me/clis/{toolId}/cli-login/{flowId}': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        toolId: string;
-        flowId: string;
-      };
-      cookie?: never;
-    };
-    /** @description Polls the status and latest output of an interactive CLI login session. */
-    get: operations['pollCLILogin'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/me/clis/{toolId}/cli-login/submit': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        toolId: string;
-      };
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** @description Delivers an authorization code (stdin) or replays a localhost callback URL inside the throwaway sandbox and captures the saved credential files. */
-    post: operations['submitCLILogin'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/me/clis/{toolId}/cli-login/cancel': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        toolId: string;
-      };
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** @description Cancels a running interactive CLI login flow and deletes its throwaway home. */
-    post: operations['cancelCLILogin'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
+    "/version": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getVersion"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sandbox/limits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getSandboxLimits"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/providers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listAuthProviders"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/login/{provider}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["login"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/callback/{provider}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["loginCallback"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/local": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Sign in as the local admin configured in `auth.local`. Sets the
+         *     session cookie. Attempts are rate limited per client address.
+         */
+        post: operations["localLogin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/logout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["logout"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getMe"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Every user of this installation with its role: the role sign-in configuration gives it, the override an admin set (if any) and the role that results. Admins only. */
+        get: operations["listAdminUsers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/users/{userId}/role": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** @description Overrides a user's role (it then wins over configuration) or, with `override: null`, removes the override so configuration decides again. Takes effect at the user's next request. Admins only; the local admin and your own account cannot be changed. */
+        put: operations["setUserRoleOverride"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/nodes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Nodes that run agents and their status. Admins only. */
+        get: operations["listNodes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Everything running on this installation: every node, and every machine (agents and apps, of all owners) with its state, owner, configured size and live usage. Admins only (the same notion as the node endpoints: the local admin and users listed in auth.admins). Live usage comes from inside running machines, fetched concurrently with a short timeout and cached for a few seconds; a machine that does not answer keeps its row and gets a `usageReason` instead. Sleeping machines are never woken. Machines of an offline node are `unreachable` and are not contacted. */
+        get: operations["getAdminOverview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/harness-versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The versions of the built-in harnesses: the one in the harnesses image layer, the one new harness processes run, the latest release seen and whether it is selected automatically. Admins only. */
+        get: operations["listHarnessVersions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/harness-versions/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Ask the release channels (npm, Antigravity's updater) for the latest versions now. Harnesses with auto-update select a newer release; running harnesses install it in the background and restart once no turn uses them. Failures are reported per harness in `checkError`. */
+        post: operations["checkHarnessVersions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/harness-versions/{harnessId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                harnessId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** @description Turn auto-update on or off (on selects the latest known release if newer). */
+        patch: operations["updateHarnessVersionSettings"];
+        trace?: never;
+    };
+    "/admin/harness-versions/{harnessId}/update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                harnessId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Check for and select the latest release of the harness now. Each sandbox installs it in the background; a running harness restarts on it once no turn uses it, so work is never interrupted. */
+        post: operations["updateHarness"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/harness-versions/{harnessId}/use-image": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                harnessId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Go back to the version in the harnesses image layer and turn auto-update off. */
+        post: operations["useImageHarnessVersion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The controller's own log (everything it logs through slog, including debug), newest `limit` matches oldest first. In memory and bounded (latest few thousand records). Filter by minimum level, type (component or subsystem; repeat to select several), agent id and text; poll with `after`. `types` counts the records of each type in the whole buffer, for grouping. Admins only. */
+        get: operations["getAdminLogs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/slack": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The Slack app this installation is connected to, if any, and the state of its Socket Mode connection. Tokens are never returned. Admins only. */
+        get: operations["getSlackSettings"];
+        /** @description Connects a Slack app: the bot token is checked with auth.test and the app-level token by opening a Socket Mode connection; the workspace and bot user are recorded, the tokens stored encrypted and the connection (re)started. A token Slack refuses is answered with 400 and Slack's error. Admins only. */
+        put: operations["configureSlack"];
+        post?: never;
+        /** @description Disconnects the Slack app and forgets its tokens. Linked users and threads are kept. Admins only. */
+        delete: operations["deleteSlack"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/slack/manifest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The Slack app manifest for this server (Socket Mode, the /agenthold command, App Home, the bot scopes and events the integration uses). Create the app from it at api.slack.com. Admins only. */
+        get: operations["getSlackManifest"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/nodes/join-tokens": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Creates a single-use token for `agenthold node --join <token>`. The token is shown once and expires after ttlMinutes (default 60, at most 1440). Admins only. */
+        post: operations["createNodeJoinToken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/nodes/{nodeId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                nodeId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** @description Removes an edge node and disconnects it. Refused while the node hosts agents, unless the node is offline and force is set: then its agents are forgotten (their disks stay on that machine). Admins only. */
+        delete: operations["deleteNode"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/images": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Lists the built-in base image and all custom enterprise images. All signed-in users may list images to pick one when creating an agent or app. */
+        get: operations["listImages"];
+        put?: never;
+        /** @description Creates a custom image recipe. Admins only. */
+        post: operations["createImage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/images/{imageId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                imageId: string;
+            };
+            cookie?: never;
+        };
+        /** @description Returns a custom image and its build history. */
+        get: operations["getImage"];
+        put?: never;
+        post?: never;
+        /** @description Deletes a custom image when no machine references it. Admins only. */
+        delete: operations["deleteImage"];
+        options?: never;
+        head?: never;
+        /** @description Updates a custom image recipe or its default status. Admins only. */
+        patch: operations["updateImage"];
+        trace?: never;
+    };
+    "/images/{imageId}/builds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                imageId: string;
+            };
+            cookie?: never;
+        };
+        /** @description Lists builds of a custom image, newest revision first. Admins only. */
+        get: operations["listImageBuilds"];
+        put?: never;
+        /** @description Starts a new revision build of the image on one connected node per architecture. Admins only. */
+        post: operations["startImageBuild"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/images/{imageId}/builds/{buildId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                imageId: string;
+                buildId: string;
+            };
+            cookie?: never;
+        };
+        /** @description Returns a build's status and full/live log output. Admins only. */
+        get: operations["getImageBuild"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Agents you own and agents shared with you. Templates are left out unless asked for. */
+        get: operations["listAgents"];
+        put?: never;
+        /** @description Create an agent. You become its owner. It is placed on the connected node with the most available memory unless an admin names a node in `nodeId`. */
+        post: operations["createAgent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agents/{agentId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        get: operations["getAgent"];
+        put?: never;
+        post?: never;
+        /** @description Destroys the sandbox and its home volume, then the agent. Runs in the background. */
+        delete: operations["deleteAgent"];
+        options?: never;
+        head?: never;
+        /** @description Resource changes take effect after a system reset (see `needsRebuild`). */
+        patch: operations["updateAgent"];
+        trace?: never;
+    };
+    "/agents/{agentId}/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        /** @description Live CPU and memory use inside the agent's machine, for the thread bar. Never wakes a sleeping machine: without a running one there is no usage. */
+        get: operations["getAgentUsage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agents/{agentId}/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["startAgent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agents/{agentId}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["stopAgent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agents/{agentId}/rebuild": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Owner only. */
+        post: operations["rebuildAgent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agents/{agentId}/clone": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Clone the machine: a new agent with a copy of its system and home disks and of its settings,
+         *     (not its shares, sessions, schedules or webhooks).
+         *     A running machine is stopped for the copy and started again afterwards (409 while it works on a
+         *     prompt). 409 also when its system needs a reset first: it is on an older base image than the current
+         *     one, or has pending changes, and a clone would inherit that. The clone is placed on
+         *     the same node and provisioned in the background. A template is cloned the same way ("new agent
+         *     from template"). Owner only: the home disk can hold harness credentials.
+         *
+         *     Cloning is machine-level: for an app id it makes a new app (kind `app`, owned by you, managed by
+         *     no agent) with a copy of its disks and services but not its exposures; its name must be a free
+         *     app name and `apps.max_per_owner` applies. Apps can be templates under the same rules.
+         */
+        post: operations["cloneAgent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agents/{agentId}/move": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * @description The progress of the machine's move to another node: the move in progress, or the latest one that
+         *     finished since the server started (404 when there is none). Admins only.
+         */
+        get: operations["getAgentMove"];
+        put?: never;
+        /**
+         * @description Move the machine to another node. Its home disk is copied to the node (through the controller) and
+         *     its system disk is provisioned anew there from the node's base image and the machine's image, as a
+         *     system reset does: changes outside the home are not kept. A running machine is stopped for the copy
+         *     and started again on its new node (409 while it works on a prompt); a sleeping one stays asleep. The
+         *     machine stays on its node when the move fails or is cancelled. Admins only. 400 if the node does not
+         *     exist; 409 if it is the machine's node, offline, has too little memory or no build of the machine's
+         *     image for its architecture, or the machine is busy.
+         */
+        post: operations["moveAgent"];
+        /** @description Cancel the move in progress; the machine stays on its node. 409 once the move is finishing. Admins only. */
+        delete: operations["cancelAgentMove"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/apps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Apps you own and apps shared with you. */
+        get: operations["listApps"];
+        put?: never;
+        /** @description Create an app (a machine without a harness). You become its owner. */
+        post: operations["createApp"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/apps/{appId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                appId: components["parameters"]["AppId"];
+            };
+            cookie?: never;
+        };
+        get: operations["getApp"];
+        put?: never;
+        post?: never;
+        /** @description Owner only. Destroys the machine and its disks. Runs in the background. */
+        delete: operations["deleteApp"];
+        options?: never;
+        head?: never;
+        /** @description Owner only. Resource changes take effect after a system reset (see `needsRebuild`). */
+        patch: operations["updateApp"];
+        trace?: never;
+    };
+    "/apps/{appId}/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                appId: components["parameters"]["AppId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["startApp"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/apps/{appId}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                appId: components["parameters"]["AppId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["stopApp"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/apps/{appId}/rebuild": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                appId: components["parameters"]["AppId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Owner only. Resets the system disk; the home disk (with the deployed releases) is kept. */
+        post: operations["rebuildApp"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/apps/{appId}/take-over": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                appId: components["parameters"]["AppId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Owner only. The agent that created the app stops managing it: it can
+         *     no longer deploy to it, run commands in it, read its logs, restart,
+         *     stop or delete it. No agent manages it afterwards; this cannot be
+         *     undone (an agent can only deploy a new app under another name).
+         */
+        post: operations["takeOverApp"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/apps/{appId}/deploy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                appId: components["parameters"]["AppId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Owner only. Copy a directory of a source machine (one you may open a
+         *     terminal in) into a new release of the app (`~/app/releases/<n>`),
+         *     point `~/app/current` at it, define the service `app` (the command
+         *     runs in `~/app/current` with `PORT`), (re)start it, expose the port and
+         *     wait up to 60 s for it to accept connections. A copy that fails
+         *     leaves the previous release serving; a release whose port does not
+         *     come up is rolled back (`ready` false, `rolledBack` true, `logs` set).
+         *     Sleeping machines are woken. The last 3 releases are kept.
+         */
+        post: operations["deployApp"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agents/{agentId}/terminal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * @description WebSocket upgrade to an interactive shell in the sandbox (owner or shared user).
+         *     A sleeping agent is woken. Binary messages carry terminal input and
+         *     output. Text messages are JSON: the client sends
+         *     `{"type":"resize","cols":N,"rows":N}`; the server sends
+         *     `{"type":"status","message":"..."}` while waking,
+         *     `{"type":"exit","code":N}` and `{"type":"error","message":"..."}`.
+         */
+        get: operations["openTerminal"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agents/{agentId}/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        /** @description List a directory. Relative paths are relative to /home/agent. The agent must be running. */
+        get: operations["listFiles"];
+        put?: never;
+        post?: never;
+        delete: operations["deleteFile"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agents/{agentId}/files/content": {
+        parameters: {
+            query: {
+                path: string;
+            };
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        get: operations["downloadFile"];
+        /** @description Create or replace a file (owner or shared user). Missing parent directories are created. */
+        put: operations["uploadFile"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agents/{agentId}/files/mkdir": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["makeDirectory"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agents/{agentId}/files/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        /** @description Read a file inside the agent's home for the file viewer and editor. Text (UTF-8) files come back as content (at most maxBytes, cut at a character); binary files only with their metadata (isBinary), use files/content to download or preview them. With startLine or endLine only those lines (1-based, inclusive) are returned. The agent must be running. */
+        get: operations["readFileText"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agents/{agentId}/files/write": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** @description Save a text file inside the agent's home from the editor (owner or shared user). The file is replaced atomically and keeps its mode; missing parent directories are created. */
+        put: operations["writeFileText"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agents/{agentId}/files/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        /** @description Fuzzy-search file and directory paths below a directory of the agent's home (for the composer's file picker and the command palette). Inside a git repository its files are searched (tracked and untracked, not ignored ones); elsewhere dependency, cache and build directories (node_modules, .venv, dist, target, ...) are skipped. An empty query lists the shallowest paths. */
+        get: operations["searchFiles"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agents/{agentId}/scripts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        /** @description The project scripts of a directory: agenthold.json there, or T3 Code's t3.json when there is none (same schema). A directory without either has no scripts; a file that does not parse is reported in error. */
+        get: operations["getProjectScripts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agents/{agentId}/scripts/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Run a project script of a directory (needs terminal access). A long-running script (with a previewUrl or stopOnSettle) starts as a supervised service and the call returns at once; others run to completion (up to 10 minutes) and return their output and exit code. */
+        post: operations["runProjectScript"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/egress/ca.pem": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The installation's egress CA certificate (trusted inside sandboxes). */
+        get: operations["getEgressCA"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/harnesses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listHarnesses"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/acp-registry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Search the official ACP Registry (ACP Store) for downloadable ACP coding agents. */
+        get: operations["searchAcpRegistry"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/harnesses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description List your added ACP Store and local ACP command harnesses. */
+        get: operations["listCustomHarnesses"];
+        put?: never;
+        /** @description Add an ACP Registry agent or a local ACP command harness. */
+        post: operations["createCustomHarness"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/harnesses/{harnessId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                harnessId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** @description Remove a custom harness. Refused while agents still use it. */
+        delete: operations["deleteCustomHarness"];
+        options?: never;
+        head?: never;
+        /** @description Update settings of a custom harness (name, args, env, custom models, auth method). */
+        patch: operations["updateCustomHarness"];
+        trace?: never;
+    };
+    "/agents/{agentId}/harness/auth/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Start an interactive browser/code sign-in flow (such as Antigravity Google sign-in via `agy acp --login`) inside the agent's sandbox and return the authorization URL. */
+        post: operations["startHarnessAuth"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agents/{agentId}/harness/auth/submit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Submit the pasted authorization code or callback URL to finish an interactive harness sign-in flow. */
+        post: operations["submitHarnessAuth"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agents/{agentId}/harness/auth/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Cancel an in-progress interactive harness sign-in flow. */
+        post: operations["cancelHarnessAuth"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agents/{agentId}/harnesses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Install (activate) a harness on the agent so threads can use it. Threads choose their harness freely among
+         *     the installed ones. Owner only. Installing a harness that is already installed changes nothing.
+         */
+        post: operations["installAgentHarness"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agents/{agentId}/harness": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        /** @description The agent's harness. With connect=true the harness is started (waking the agent) to discover login methods. */
+        get: operations["getHarness"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agents/{agentId}/models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * @description The models the agent's harness offers and their options (reasoning effort, fast mode), as the harness last
+         *     reported them, or agenthold's small fallback list for the harness when it never did. Does not wake the agent.
+         *     With `harness`, the catalog the agent would have on that other harness (what is stored for it, else the
+         *     fallback list), together with the login it would use: what the model picker shows for switching harness.
+         *     Only for users who may configure the agent.
+         */
+        get: operations["listModels"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agents/{agentId}/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        get: operations["listSessions"];
+        put?: never;
+        post: operations["createSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sessions/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Search across all sessions accessible to the current user by title, git branch/project, and event message content. */
+        get: operations["searchSessions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sessions/{sessionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: components["parameters"]["SessionId"];
+            };
+            cookie?: never;
+        };
+        get: operations["getSession"];
+        put?: never;
+        post?: never;
+        delete: operations["deleteSession"];
+        options?: never;
+        head?: never;
+        patch: operations["renameSession"];
+        trace?: never;
+    };
+    "/sessions/{sessionId}/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: components["parameters"]["SessionId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** @description Update per-thread settings (harness, model, modelOptions, permissionMode) without mutating the parent agent. */
+        patch: operations["updateSessionSettings"];
+        trace?: never;
+    };
+    "/sessions/{sessionId}/harness": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: components["parameters"]["SessionId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** @description Switch this thread's harness without mutating the parent agent. Context Handoff carries history on the next turn. */
+        patch: operations["setSessionHarness"];
+        trace?: never;
+    };
+    "/sessions/{sessionId}/model": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: components["parameters"]["SessionId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * @description The session's own model, options, and optional harness override. An empty model with no options returns the
+         *     session to the harness's default. Switching harness updates only this session and triggers Context Handoff on
+         *     the next turn.
+         */
+        put: operations["setSessionModel"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sessions/{sessionId}/prompt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: components["parameters"]["SessionId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Start a turn (owner or shared user). Wakes the agent if it sleeps. Progress arrives on the event stream. */
+        post: operations["promptSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sessions/{sessionId}/subthreads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: components["parameters"]["SessionId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Start a sub-thread of this session on the same agent machine, sharing its working directory and git
+         *     worktree. Optionally run the sub-thread on another harness (for example Codex from a Claude Code thread)
+         *     and model. When text is given, the first turn starts immediately.
+         */
+        post: operations["startSubthread"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sessions/{sessionId}/side-chats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: components["parameters"]["SessionId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Start a side chat (/side / /btw) of this session on the same agent and working directory, seeded with
+         *     the parent thread's conversation context via Context Handoff. Optionally sends the first prompt immediately.
+         */
+        post: operations["startSideChat"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sessions/{sessionId}/queue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: components["parameters"]["SessionId"];
+            };
+            cookie?: never;
+        };
+        /** @description List queued follow-up messages for this session in execution order. */
+        get: operations["listSessionQueue"];
+        put?: never;
+        /**
+         * @description Enqueue a follow-up message. If the session is idle, starts the turn immediately. If running and steer is true,
+         *     promotes the message and interrupts the current turn so it runs next.
+         */
+        post: operations["enqueueSessionMessage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sessions/{sessionId}/queue/{messageId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: components["parameters"]["SessionId"];
+                messageId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** @description Remove a queued message. */
+        delete: operations["deleteQueuedMessage"];
+        options?: never;
+        head?: never;
+        /** @description Edit the text of a queued message. */
+        patch: operations["updateQueuedMessage"];
+        trace?: never;
+    };
+    "/sessions/{sessionId}/queue/{messageId}/send-now": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: components["parameters"]["SessionId"];
+                messageId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Promote a queued message to run immediately (starts now if idle, or steers the running turn). */
+        post: operations["sendQueuedMessageNow"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sessions/{sessionId}/rewind": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: components["parameters"]["SessionId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Rewind the conversation to before the given event sequence number ("Edit from here"). Deletes events with
+         *     seq >= seq, resets harness session state so Context Handoff carries only earlier history, and returns the
+         *     rewound prompt text. Refuses with 409 if a turn is currently running.
+         */
+        post: operations["rewindSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sessions/{sessionId}/pin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: components["parameters"]["SessionId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Pin the thread so it stays at the top of the sidebar. */
+        post: operations["pinSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sessions/{sessionId}/unpin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: components["parameters"]["SessionId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Remove the pin from the thread. */
+        post: operations["unpinSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sessions/{sessionId}/snooze": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: components["parameters"]["SessionId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Snooze the thread until a given time, or indefinitely when until is omitted or null. Auto-wakes on new message, error, or pending permission. */
+        post: operations["snoozeSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sessions/{sessionId}/unsnooze": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: components["parameters"]["SessionId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Wake a snoozed thread immediately. */
+        post: operations["unsnoozeSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sessions/{sessionId}/settle": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: components["parameters"]["SessionId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Settle the thread: mark it done and move it out of the active list. It stays readable and usable; a new
+         *     message unsettles it. Needs the right to send prompts to the agent. Settling a settled thread changes nothing.
+         */
+        post: operations["settleSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sessions/{sessionId}/unsettle": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: components["parameters"]["SessionId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Move a settled thread back into the active list. The auto-settle period starts over. Needs the right to send
+         *     prompts to the agent.
+         */
+        post: operations["unsettleSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sessions/{sessionId}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: components["parameters"]["SessionId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["cancelSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sessions/{sessionId}/permissions/{requestId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: components["parameters"]["SessionId"];
+                requestId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["answerPermission"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sessions/{sessionId}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: components["parameters"]["SessionId"];
+            };
+            cookie?: never;
+        };
+        /** @description Stored events after a cursor. For live updates use the stream. */
+        get: operations["listSessionEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sessions/{sessionId}/stream": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: components["parameters"]["SessionId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * @description WebSocket. The server sends every event after `after` as a JSON text
+         *     message (a SessionEvent), then live events as they happen. After a
+         *     reconnect, pass the last seq received to continue without gaps.
+         *     `{"type":"status","running":bool}` messages report whether a turn runs;
+         *     `{"type":"presence","viewers":[{id,name,avatarUrl,role}]}` lists who is watching.
+         */
+        get: operations["streamSession"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agents/{agentId}/shares": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        /** @description The agent's owner and the users it is shared with. */
+        get: operations["listShares"];
+        put?: never;
+        /**
+         * @description Share the agent with another user (owner only), found by verified
+         *     email. A user exists once they have signed in. Shared users can use
+         *     the agent (threads, terminal, files) but not configure, share or delete it.
+         */
+        post: operations["shareAgent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agents/{agentId}/shares/{userId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+                userId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** @description Stop sharing with a user (owner), or leave an agent shared with you. */
+        delete: operations["unshareAgent"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agents/{agentId}/audit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        /** @description Who did what to this agent (owner only). Newest first. */
+        get: operations["listAgentAudit"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agents/{agentId}/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * @description What the platform is doing for this agent right now, oldest first: waking its machine (resume or cold
+         *     boot, and why), the guest's boot console, sandboxd's tunnel attempts, the harness start (process, ACP
+         *     initialize, session setup, first answer, with timings) and the harness's stderr. In memory on the
+         *     controller and bounded (the latest few hundred entries); poll with `after` for new ones. Anyone who can
+         *     use the agent.
+         */
+        get: operations["listAgentActivity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agents/{agentId}/exposures": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * @description The machine's exposed ports (owner or shared user). `enabled` is false
+         *     when the server has no `preview.host_suffix`; the list is then empty.
+         */
+        get: operations["listExposures"];
+        put?: never;
+        /**
+         * @description Expose a TCP port of the machine over HTTP at
+         *     `<name><preview.host_suffix>` (owner only). The name defaults to
+         *     `<agent-name>-<port>`. A port can be exposed once.
+         */
+        post: operations["createExposure"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agents/{agentId}/exposures/{exposureId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+                exposureId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** @description Stop exposing the port (owner only). */
+        delete: operations["deleteExposure"];
+        options?: never;
+        head?: never;
+        /** @description Rename an exposure or change who may open it (owner only). */
+        patch: operations["updateExposure"];
+        trace?: never;
+    };
+    "/agents/{agentId}/services": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * @description The machine's services (owner or shared user), with their live status
+         *     while the machine runs (`running` false: the machine is not connected
+         *     and every service is down; enabled services start with it).
+         */
+        get: operations["listServices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agents/{agentId}/services/{serviceName}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+                serviceName: components["parameters"]["ServiceName"];
+            };
+            cookie?: never;
+        };
+        get: operations["getService"];
+        /**
+         * @description Create or replace a service (owner only) and apply it to the running
+         *     machine: a new or changed service (re)starts, an unchanged one keeps
+         *     running. The command runs with `sh -lc` as the agent account in
+         *     `workdir` (relative to the home).
+         */
+        put: operations["putService"];
+        post?: never;
+        /** @description Stop and remove a service (owner only). */
+        delete: operations["deleteService"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agents/{agentId}/services/{serviceName}/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+                serviceName: components["parameters"]["ServiceName"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Enable the service and start it if the machine runs (owner only). */
+        post: operations["startService"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agents/{agentId}/services/{serviceName}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+                serviceName: components["parameters"]["ServiceName"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Disable the service and stop it with everything it started (owner only). */
+        post: operations["stopService"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agents/{agentId}/services/{serviceName}/restart": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+                serviceName: components["parameters"]["ServiceName"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Restart the service now, resetting its backoff (owner only; the machine must run). */
+        post: operations["restartService"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agents/{agentId}/services/{serviceName}/logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+                serviceName: components["parameters"]["ServiceName"];
+            };
+            cookie?: never;
+        };
+        /**
+         * @description The last `lines` lines (default 200, at most 10000) of the service's
+         *     output, as plain text (owner or shared user; the machine must run).
+         *     Lines starting with `agenthold:` are written by the supervisor
+         *     (starts, exits, restarts).
+         */
+        get: operations["getServiceLogs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agents/{agentId}/services/{serviceName}/logs/stream": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+                serviceName: components["parameters"]["ServiceName"];
+            };
+            cookie?: never;
+        };
+        /**
+         * @description WebSocket. The server sends the last `lines` lines, then new output
+         *     as it is written, as text messages of raw log text. It sends
+         *     `{"type":"error","message":"..."}` as a text message starting with
+         *     `{` only when following fails, then closes.
+         */
+        get: operations["streamServiceLogs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/preview/authorize": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description Exposure hosts send browsers here when they have no preview cookie.
+         *     Only top-level navigations are served (`Sec-Fetch-Dest: document`,
+         *     `Sec-Fetch-Mode: navigate` when the browser sends them). Requires a
+         *     signed-in user (otherwise redirects to the login page and back),
+         *     checks access to the exposure, asks for consent when the exposure is
+         *     `authenticated` and the user has no access to the machine, and
+         *     redirects to `<exposure host>/_agenthold/callback` with a single-use
+         *     code bound to the exposure and to `state`.
+         */
+        get: operations["authorizePreview"];
+        put?: never;
+        /** @description The consent page's form. Records consent and continues like the GET. */
+        post: operations["confirmPreview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getMySettings"];
+        /** @description Change your settings. Fields left out keep their value. */
+        put: operations["updateMySettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/tokens": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listTokens"];
+        put?: never;
+        /**
+         * @description Create a personal access token. It acts as you, with your permissions.
+         *     Send it as `Authorization: Bearer <token>`. The token is shown once.
+         */
+        post: operations["createToken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/tokens/{tokenId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tokenId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["deleteToken"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/provider-logins": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description Harnesses whose login can live on your account, whether you connected
+         *     each, and which agents use your logins. Credentials are never returned.
+         */
+        get: operations["listProviderLogins"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/provider-logins/{provider}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Harness id (claude-code, codex, antigravity). */
+                provider: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * @description Connect (or replace) your login for a harness. The credential is
+         *     checked, stored encrypted and never shown again. Only from a browser
+         *     session, not with an API token.
+         */
+        put: operations["connectProviderLogin"];
+        post?: never;
+        /** @description Delete your login for a harness. Agents using it lose access at once. */
+        delete: operations["disconnectProviderLogin"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/provider-logins/{provider}/sign-in": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Harness id (antigravity). */
+                provider: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Start the harness's own interactive sign-in for a login kind with
+         *     `signIn` (Antigravity: `agy acp --login` with a throwaway home, in a
+         *     sandbox of one of your agents) and return the provider's sign-in
+         *     URL. Finish it with the code the provider shows. Only from a browser
+         *     session, not with an API token.
+         */
+        post: operations["startProviderSignIn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/provider-logins/{provider}/sign-in/submit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Finish a sign-in with the pasted code or callback URL; on success the login is connected to your account. */
+        post: operations["submitProviderSignIn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/provider-logins/{provider}/sign-in/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Cancel a sign-in in progress. */
+        post: operations["cancelProviderSignIn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/slack": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The Slack users linked to your account. Everything they do in Slack runs as you. */
+        get: operations["listSlackLinks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/slack/links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Links the Slack user a code was issued to (the bot sends the code as a link) to your account. A code works once and expires 15 minutes after it was issued. The bot then confirms in a direct message. Only a signed-in session can link (403 with an API token): a link must not outlive a token's revocation. */
+        post: operations["linkSlack"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/slack/links/{code}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        /** @description What a link code would link, without using it. 404 for an unknown, used or expired code. */
+        get: operations["getSlackLink"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/slack/{teamId}/{slackUserId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                teamId: string;
+                slackUserId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** @description Unlinks one of your Slack users; it can no longer act as you. */
+        delete: operations["unlinkSlack"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agents/{agentId}/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * @description Make the agent's harness use your account logins. Owner only. Users
+         *     the agent is shared with then use your login through it.
+         */
+        put: operations["useMyLogins"];
+        post?: never;
+        /**
+         * @description Stop using account logins: the harness then uses what is signed in
+         *     inside its sandbox. The agent's owner, and the login's owner.
+         */
+        delete: operations["stopUsingLogins"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agents/{agentId}/schedules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        get: operations["listSchedules"];
+        put?: never;
+        /** @description Owner only. The schedule prompts its own session as you. */
+        post: operations["createSchedule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/schedules/{scheduleId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                scheduleId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["updateSchedule"];
+        post?: never;
+        delete: operations["deleteSchedule"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/schedules/{scheduleId}/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                scheduleId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Run now (owner or shared user). */
+        post: operations["runSchedule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agents/{agentId}/webhooks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        get: operations["listWebhooks"];
+        put?: never;
+        /** @description Owner only. The URL is shown once; deliveries prompt the webhook's session as you. */
+        post: operations["createWebhook"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/webhooks/{webhookId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                webhookId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["updateWebhook"];
+        post?: never;
+        delete: operations["deleteWebhook"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/hooks/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Inbound webhook (no session or token: the URL is the secret). The
+         *     request body (up to 256 KiB) becomes part of the prompt, clearly marked
+         *     as untrusted. If the webhook has a signing secret, the signature
+         *     header must hold the HMAC-SHA256 of the body ("sha256=<hex>" or hex).
+         */
+        post: operations["deliverWebhook"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/git": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Your git author identity and connected HTTPS credentials. */
+        get: operations["getGitSettings"];
+        /** @description Update your git author name and email (empty values fall back to your account profile). */
+        put: operations["updateGitSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/git/credentials": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Store or replace an HTTPS git credential for a host. Tokens are encrypted at rest and injected by the egress proxy. */
+        post: operations["upsertGitCredential"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/git/credentials/{credentialId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                credentialId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["deleteGitCredential"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/git/github/device": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Start connecting your GitHub account with GitHub's device flow. Open verificationUri, enter userCode, then poll until the status is connected. The device code and the resulting token stay on the server. */
+        post: operations["startGitHubConnect"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/git/github/device/{flowId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                flowId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Check whether you approved the connection at GitHub. agenthold asks GitHub at most once per interval; on approval the account is stored as your github.com credential (replacing a token stored for it). */
+        post: operations["pollGitHubConnect"];
+        delete: operations["cancelGitHubConnect"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agents/{agentId}/git/repos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        /** @description Discover git repositories and worktrees inside a running agent's home directory. */
+        get: operations["listAgentGitRepos"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agents/{agentId}/git/status": {
+        parameters: {
+            query?: {
+                /** @description Relative path inside the agent's home directory (empty for home). */
+                path?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        /** @description Inspect git repository status and branches for a directory in a running agent. */
+        get: operations["getAgentGitStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agents/{agentId}/git/clone": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Clone a git repository into a running agent's home directory. */
+        post: operations["cloneAgentGitRepo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agents/{agentId}/git/checkout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Switch to or create a branch in a repository inside a running agent. */
+        post: operations["checkoutAgentGitBranch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agents/{agentId}/git/worktrees": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Create a new git worktree for a repository inside a running agent. */
+        post: operations["createAgentGitWorktree"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agents/{agentId}/git/pull": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Fetch or pull updates in a repository inside a running agent. */
+        post: operations["pullAgentGitRepo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agents/{agentId}/git/push": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Push the branch a repository inside a running agent is on. A branch without an upstream is pushed to origin (or the only remote) and tracks it. force uses --force-with-lease. */
+        post: operations["pushAgentGitRepo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agents/{agentId}/git/worktrees/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Remove a linked worktree inside a running agent (its branch stays). force removes it even with uncommitted changes. Returns the state of its main repository. */
+        post: operations["removeAgentGitWorktree"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agents/{agentId}/git/diff": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        /** @description A structured diff of the repository a directory is in. uncommitted: staged, unstaged and untracked changes against HEAD. branch: the work tree (committed and uncommitted changes, untracked files) against the merge base with base (default origin/HEAD, origin/main, origin/master, main or master). commit: the commit ref against its first parent. Large and binary files come without a patch (truncated, binary). */
+        get: operations["getAgentGitDiff"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agents/{agentId}/git/commits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        /** @description The latest commits of the branch a repository inside a running agent is on. */
+        get: operations["listAgentGitCommits"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agents/{agentId}/git/commit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Commit in a repository or worktree inside a running agent: what is staged, or with all everything (git add -A first). */
+        post: operations["commitAgentGitRepo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sessions/{sessionId}/git": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: components["parameters"]["SessionId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** @description Update a session's working directory or refresh its detected git project and branch. */
+        patch: operations["updateSessionGit"];
+        trace?: never;
+    };
+    "/projects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The signed-in user's projects. */
+        get: operations["listProjects"];
+        put?: never;
+        post: operations["createProject"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{projectId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        get: operations["getProject"];
+        put?: never;
+        post?: never;
+        /** @description Delete the project and its tasks. Threads and checkouts on agents' disks stay. */
+        delete: operations["deleteProject"];
+        options?: never;
+        head?: never;
+        /** @description Replace the project's name, description, instructions and sources. Sources are matched by name; changing a source does not move existing checkouts on agents' disks. The slug (directory name) never changes. */
+        patch: operations["updateProject"];
+        trace?: never;
+    };
+    "/projects/{projectId}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        /** @description The project's threads with the files each changed on its branch (for agents whose machines run), and the files more than one thread changed. */
+        get: operations["getProjectStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{projectId}/threads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Start a thread of the project on an agent. By default it gets a workspace of its own: a git worktree of every source on a new branch. direct works in the main checkouts instead. */
+        post: operations["startProjectThread"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{projectId}/memories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        /** @description List memories of a project, including shared project memories from any user whose project references the same git repository. */
+        get: operations["listProjectMemories"];
+        put?: never;
+        /** @description Create a memory on a project. Shared across all users on the same project/repositories by default. */
+        post: operations["createProjectMemory"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{projectId}/memories/{memoryId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: components["parameters"]["ProjectId"];
+                memoryId: components["parameters"]["MemoryId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** @description Delete a project memory. */
+        delete: operations["deleteProjectMemory"];
+        options?: never;
+        head?: never;
+        /** @description Update a project memory (including a shared memory linked to this project's repositories). */
+        patch: operations["updateProjectMemory"];
+        trace?: never;
+    };
+    "/agents/{agentId}/memories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        /** @description List private memories of an agent. Accessible to anyone who can view the agent (for inspection and import). */
+        get: operations["listAgentMemories"];
+        put?: never;
+        /** @description Create a private memory on an agent (owner only). */
+        post: operations["createAgentMemory"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agents/{agentId}/memories/{memoryId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+                memoryId: components["parameters"]["MemoryId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** @description Delete an agent's memory (owner only). */
+        delete: operations["deleteAgentMemory"];
+        options?: never;
+        head?: never;
+        /** @description Update an agent's memory (owner only). */
+        patch: operations["updateAgentMemory"];
+        trace?: never;
+    };
+    "/agents/{agentId}/memories/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Copy memories from another accessible agent (owned or shared) into this agent. Owner of the target agent only. */
+        post: operations["importAgentMemories"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sessions/{sessionId}/project/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: components["parameters"]["SessionId"];
+            };
+            cookie?: never;
+        };
+        /** @description What the project thread changed on its branch, per source. The agent's machine must run. */
+        get: operations["getSessionProjectChanges"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sessions/{sessionId}/project/merge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: components["parameters"]["SessionId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Merge the project thread's branch into the main checkout of every source it has commits in. Uncommitted changes, or a main checkout that is not clean or not on its default branch, refuse it before anything is merged; a conflict aborts that source's merge and stops. A full merge marks the thread's tasks done. */
+        post: operations["mergeSessionProject"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sessions/{sessionId}/project/push": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: components["parameters"]["SessionId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Push the project thread's branch of every repository it has commits in. */
+        post: operations["pushSessionProject"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sessions/{sessionId}/project/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: components["parameters"]["SessionId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Remove the project thread's workspace (its worktrees and branches) and settle the thread. Without force it refuses uncommitted changes and commits that are not merged; force discards them. */
+        post: operations["closeSessionProject"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/org/providers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description List organization shared provider logins (never returns secrets). */
+        get: operations["listOrgProviders"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/org/providers/{provider}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** @description Configure or update an organization shared provider login (Admin only). */
+        put: operations["upsertOrgProvider"];
+        post?: never;
+        /** @description Remove an organization shared provider login (Admin only). */
+        delete: operations["deleteOrgProvider"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agents/{agentId}/browser/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * @description Whether the machine can run its headless browser (Chromium) and whether
+         *     it runs, with the page it shows. Never starts the browser.
+         */
+        get: operations["getBrowserStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agents/{agentId}/browser/navigate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Open a URL in the machine's headless browser (started on first use) and
+         *     wait for it to load. `http://localhost:<port>` reaches servers inside
+         *     the machine, exposed or not. Only http and https URLs open; a bare host
+         *     gets `http://`. Answers with a screenshot and the page's interactive
+         *     elements. Audited. 503 when the machine has no Chromium.
+         */
+        post: operations["browserNavigate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agents/{agentId}/browser/screenshot": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * @description A PNG screenshot of the browser's viewport with the interactive
+         *     elements' boxes. `width` and `height` resize the viewport first.
+         */
+        get: operations["browserScreenshot"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agents/{agentId}/browser/interact": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description One input action on the page: `click` (at `x`/`y` viewport pixels or
+         *     the center of `selector`), `type` (`text`, into `selector` when set),
+         *     `press` (`key`: Enter, Tab, Escape, ArrowDown, a, Control+a, ...),
+         *     `scroll` (`dx`/`dy`), `back`, `forward`, `reload`, or `eval`: a
+         *     read-only DOM query returning the elements matching the CSS
+         *     `selector` (`matches`; it runs no caller script). Answers with a new
+         *     screenshot (not for `eval`). Audited.
+         */
+        post: operations["browserInteract"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agents/{agentId}/browser/snapshot": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * @description The page's visible text and interactive elements (role, accessible
+         *     name, CSS selector, box), without a screenshot.
+         */
+        get: operations["browserSnapshot"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agents/{agentId}/browser/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Stop the machine's headless browser. Audited. */
+        post: operations["browserClose"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/shared-threads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description List individual threads shared directly with the current user. */
+        get: operations["listMySharedThreads"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sessions/{sessionId}/shares": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: components["parameters"]["SessionId"];
+            };
+            cookie?: never;
+        };
+        /** @description List users with thread-level access to this session. */
+        get: operations["listSessionShares"];
+        put?: never;
+        /** @description Share this individual thread with an existing user by verified email (viewer or collaborator). */
+        post: operations["shareSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sessions/{sessionId}/shares/{userId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: components["parameters"]["SessionId"];
+                userId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** @description Revoke a user's thread-level access (or leave a thread shared with you). */
+        delete: operations["unshareSession"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sessions/{sessionId}/guest-links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: components["parameters"]["SessionId"];
+            };
+            cookie?: never;
+        };
+        /** @description List guest links created for this thread. */
+        get: operations["listSessionGuestLinks"];
+        put?: never;
+        /** @description Create a 24-hour single-thread guest link returning the one-time raw URL (/guest/<token>). */
+        post: operations["createSessionGuestLink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sessions/{sessionId}/guest-links/{linkId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: components["parameters"]["SessionId"];
+                linkId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** @description Instantly revoke an active guest link for this thread. */
+        delete: operations["revokeSessionGuestLink"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sessions/{sessionId}/guest-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: components["parameters"]["SessionId"];
+            };
+            cookie?: never;
+        };
+        /** @description List guest message requests for this thread. */
+        get: operations["listSessionGuestRequests"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sessions/{sessionId}/guest-requests/{requestId}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: components["parameters"]["SessionId"];
+                requestId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Approve a pending guest request and send it as a prompt in the thread. */
+        post: operations["approveSessionGuestRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sessions/{sessionId}/guest-requests/{requestId}/dismiss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: components["parameters"]["SessionId"];
+                requestId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Dismiss a pending guest request without sending it to the agent. */
+        post: operations["dismissSessionGuestRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sessions/{sessionId}/review-comments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: components["parameters"]["SessionId"];
+            };
+            cookie?: never;
+        };
+        /** @description List collaborative diff review comments attached to this thread. */
+        get: operations["listSessionReviewComments"];
+        put?: never;
+        /** @description Create a persistent diff review comment on this thread (allowed for viewers, collaborators, shared users, and owner). */
+        post: operations["createSessionReviewComment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sessions/{sessionId}/review-comments/{commentId}/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: components["parameters"]["SessionId"];
+                commentId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Mark a diff review comment as resolved. */
+        post: operations["resolveSessionReviewComment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sessions/{sessionId}/review-comments/{commentId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: components["parameters"]["SessionId"];
+                commentId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** @description Delete a diff review comment (author, collaborator, or owner). */
+        delete: operations["deleteSessionReviewComment"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sessions/{sessionId}/handoff": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: components["parameters"]["SessionId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Record a @teammate handoff notice in the thread event log. */
+        post: operations["handoffSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/guest/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        /** @description Public unauthenticated guest view of a single shared thread (metadata, event history, and pending guest requests; no diffs, files, settings, or secrets). */
+        get: operations["getGuestThread"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/guest/{token}/stream": {
+        parameters: {
+            query?: {
+                after?: number;
+            };
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        /** @description Public WebSocket live stream of session events for a guest link token. */
+        get: operations["streamGuestThread"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/guest/{token}/requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Submit a guest message request queued for owner or collaborator approval. */
+        post: operations["createGuestRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sessions/{sessionId}/visuals/{eventSeq}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: components["parameters"]["SessionId"];
+                eventSeq: number;
+            };
+            cookie?: never;
+        };
+        /** @description Return the raw self-contained HTML for a stored visual or MCP App session event, served with strict sandbox Content-Security-Policy headers. Pass download=true to trigger an attachment download. */
+        get: operations["getSessionVisual"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workflows": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description List workflow definitions owned by the signed-in user. */
+        get: operations["listWorkflows"];
+        put?: never;
+        /** @description Create a durable multi-stage workflow definition. */
+        post: operations["createWorkflow"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workflows/{workflowId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workflowId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** @description Update a workflow definition. */
+        put: operations["updateWorkflow"];
+        post?: never;
+        /** @description Delete a workflow definition and its runs. */
+        delete: operations["deleteWorkflow"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workflows/{workflowId}/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workflowId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Manually start a new run of a workflow. */
+        post: operations["startWorkflowRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workflow-runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description List workflow runs owned by the signed-in user. */
+        get: operations["listWorkflowRuns"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workflow-runs/{runId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runId: string;
+            };
+            cookie?: never;
+        };
+        /** @description Get one workflow run and all its steps. */
+        get: operations["getWorkflowRun"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workflow-runs/{runId}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Cancel an active, queued, or waiting workflow run. */
+        post: operations["cancelWorkflowRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workflow-runs/{runId}/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Resume a failed or paused workflow run from its unfinished step. */
+        post: operations["resumeWorkflowRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workflow-runs/{runId}/steps/{stepId}/answer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runId: string;
+                stepId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Answer a human-approval ask step and resume the workflow run. */
+        post: operations["answerWorkflowStep"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/push/vapid-key": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetPushVapidKey"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/push/subscriptions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ListPushSubscriptions"];
+        put?: never;
+        post: operations["RegisterPushSubscription"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/push/subscriptions/{subscriptionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["DeletePushSubscription"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/push/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["TestPush"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cli-presets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Built-in starter CLI tool templates. Admins only. */
+        get: operations["listCLIPresets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cli-tools": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Lists all organization CLI tool definitions and the shared CLI layer build state. Admins only. */
+        get: operations["listCLITools"];
+        put?: never;
+        /** @description Registers a new organization CLI tool and rebuilds the shared CLI layer when install steps are present. Admins only. */
+        post: operations["createCLITool"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cli-tools/{toolId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                toolId: string;
+            };
+            cookie?: never;
+        };
+        /** @description Returns one CLI tool definition. Admins only. */
+        get: operations["getCLITool"];
+        /** @description Updates a CLI tool definition. Admins only. */
+        put: operations["updateCLITool"];
+        post?: never;
+        /** @description Deletes a CLI tool and all user credentials attached to it. Admins only. */
+        delete: operations["deleteCLITool"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cli-tools/{toolId}/org-credential": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                toolId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** @description Stores a shared organization fallback token credential for toolId. Admins only. */
+        put: operations["setCLIToolOrgCredential"];
+        post?: never;
+        /** @description Removes the shared organization fallback credential from toolId. Admins only. */
+        delete: operations["clearCLIToolOrgCredential"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cli-tools/layer/build": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Rebuilds the shared read-only CLI tools layer across connected node architectures. Admins only. */
+        post: operations["buildCLILayer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cli-tools/layer/builds/{buildId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                buildId: string;
+            };
+            cookie?: never;
+        };
+        /** @description Returns a build record and live log of the shared CLI tools layer. Admins only. */
+        get: operations["getCLILayerBuild"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/clis": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Lists CLI tools enabled for the current user along with their connection status. */
+        get: operations["listMyCLIs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/clis/{toolId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                toolId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** @description Disconnects the current user's personal credential for toolId. */
+        delete: operations["disconnectCLI"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/clis/{toolId}/token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                toolId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** @description Connects a token/API-key/basic-auth credential for toolId (verifying it if configured). */
+        put: operations["connectCLIToken"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/clis/{toolId}/oauth/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                toolId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Starts an OAuth2 Authorization Code + PKCE or Device Authorization flow for toolId. */
+        post: operations["startCLIOAuth"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/clis/{toolId}/oauth/poll": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                toolId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Polls a pending OAuth2 Device Authorization flow. */
+        post: operations["pollCLIOAuthDevice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/clis/{toolId}/cli-login/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                toolId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Starts an interactive CLI login inside a throwaway $HOME on one of the user's sandboxes. */
+        post: operations["startCLILogin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/clis/{toolId}/cli-login/{flowId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                toolId: string;
+                flowId: string;
+            };
+            cookie?: never;
+        };
+        /** @description Polls the status and latest output of an interactive CLI login session. */
+        get: operations["pollCLILogin"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/clis/{toolId}/cli-login/submit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                toolId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Delivers an authorization code (stdin) or replays a localhost callback URL inside the throwaway sandbox and captures the saved credential files. */
+        post: operations["submitCLILogin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/clis/{toolId}/cli-login/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                toolId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Cancels a running interactive CLI login flow and deletes its throwaway home. */
+        post: operations["cancelCLILogin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
-  schemas: {
-    SlackSettings: {
-      /** @description Tokens are stored. */
-      configured: boolean;
-      enabled: boolean;
-      teamId?: string;
-      teamName?: string;
-      botUserId?: string;
-      /** @description The Socket Mode connection is up. */
-      connected: boolean;
-      /** @description Why the connection last failed. */
-      lastError?: string;
-      /** Format: date-time */
-      updatedAt?: string;
-    };
-    SlackTokens: {
-      /** @description Bot User OAuth Token (xoxb-…). */
-      botToken: string;
-      /** @description App-level token with connections:write (xapp-…). */
-      appToken: string;
-    };
-    SlackIdentity: {
-      teamId: string;
-      teamName: string;
-      slackUserId: string;
-      slackUserName: string;
-      /** Format: date-time */
-      createdAt: string;
-    };
-    SlackLinkPreview: {
-      teamId: string;
-      teamName: string;
-      slackUserId: string;
-      slackUserName: string;
-      /** Format: date-time */
-      expiresAt: string;
-    };
-    Error: {
-      error: string;
-    };
-    Version: {
-      version: string;
-      commit: string;
-    };
-    AuthProvider: {
-      id: string;
-      name: string;
-      /**
-       * @description local: sign in with username and password (POST /auth/local).
-       * @enum {string}
-       */
-      type: 'oidc' | 'github' | 'local';
-    };
-    LocalLoginInput: {
-      username: string;
-      password: string;
-    };
-    User: {
-      id: string;
-      email: string;
-      name: string;
-      avatarUrl: string;
-    };
-    Me: {
-      user: components['schemas']['User'];
-      role: components['schemas']['Role'];
-      /** @description The Admin role: manages the installation. */
-      admin: boolean;
-      agents: components['schemas']['AgentQuota'];
-    };
-    /**
-     * @description What a user may do. admin: everything, including the installation-wide admin pages, with no agent limit. user: its own and shared agents, and creating agents up to its quota. disabled: nothing but signing out.
-     * @enum {string}
-     */
-    Role: 'admin' | 'user' | 'disabled';
-    AgentQuota: {
-      /** @description Agents the user owns (templates and clones included). */
-      used: number;
-      /** @description The most the user may own (auth.user_max_agents); absent means no limit. */
-      max?: number;
-    };
-    AdminUser: {
-      user: components['schemas']['User'];
-      role: components['schemas']['Role'];
-      configRole: components['schemas']['Role'];
-      override?: components['schemas']['Role'];
-      /** @description The provider id the user signs in with (local for auth.local). */
-      provider: string;
-      username: string;
-      agents: number;
-      /** @description The local admin; its role is always admin. */
-      local: boolean;
-      /** Format: date-time */
-      createdAt: string;
-      /** Format: date-time */
-      lastLoginAt?: string;
-    };
-    /** @enum {string} */
-    SandboxState:
-      | 'creating'
-      | 'starting'
-      | 'running'
-      | 'stopping'
-      | 'sleeping'
-      | 'rebuilding'
-      | 'destroying'
-      | 'error'
-      | 'unreachable';
-    NodeInfo: {
-      id: string;
-      name: string;
-      online: boolean;
-      /** @description The controller's built-in node. */
-      local: boolean;
-      /** @description CPU architecture of the node (arm64 or amd64), when known. */
-      arch?: string;
-      /** @description Agents placed on this node. */
-      agents: number;
-      /** @description Logical CPUs reported by the node. */
-      cpus?: number;
-      /**
-       * Format: int64
-       * @description Available memory at the last report.
-       */
-      availableMemoryBytes?: number;
-      /**
-       * Format: int64
-       * @description Free data filesystem space at the last report.
-       */
-      freeDiskBytes?: number;
-      /**
-       * Format: date-time
-       * @description Last successful node contact.
-       */
-      lastSeen?: string;
-    };
-    /** @description Configured size (not usage) summed over a set of machines. */
-    OverviewAllocation: {
-      machines: number;
-      /**
-       * Format: float
-       * @description Sum of the machines' vCPUs.
-       */
-      cpus: number;
-      /**
-       * Format: int64
-       * @description Sum of the machines' memory in MiB.
-       */
-      memoryMb: number;
-    };
-    /** @description A node. `allocated` sums the configured size of every machine placed on it, whatever its state; `running` only of those running now. */
-    OverviewNode: {
-      id: string;
-      name: string;
-      online: boolean;
-      /** @description The controller's built-in node. */
-      local: boolean;
-      /** @description The agenthold release the node runs, if known. */
-      version?: string;
-      /** Format: date-time */
-      lastSeen?: string;
-      /** @description Logical CPUs (the last report if the node is offline). */
-      cpus?: number;
-      /**
-       * Format: int64
-       * @description Installed memory at the last report, if the node reports it.
-       */
-      memoryTotalBytes?: number;
-      /**
-       * Format: int64
-       * @description Available host memory at the last report.
-       */
-      availableMemoryBytes?: number;
-      /**
-       * Format: int64
-       * @description Free data filesystem space at the last report.
-       */
-      freeDiskBytes?: number;
-      /**
-       * Format: int64
-       * @description Space the machines' disk files occupy on the node (blocks actually allocated, not their sparse size), at the last report. Absent when the node does not report it.
-       */
-      diskAllocatedBytes?: number;
-      allocated: components['schemas']['OverviewAllocation'];
-      running: components['schemas']['OverviewAllocation'];
-    };
-    /** @description Usage measured inside a running machine. */
-    OverviewUsage: {
-      /** Format: date-time */
-      sampledAt: string;
-      /**
-       * Format: float
-       * @description Share of the machine's vCPUs in use (0 to 100) between the two latest samples. Absent until there are two samples, and from guests that do not report it.
-       */
-      cpuPercent?: number;
-      /** Format: int64 */
-      memUsedBytes?: number;
-      /** Format: int64 */
-      memTotalBytes?: number;
-      /**
-       * Format: int64
-       * @description Used space on the persistent home volume.
-       */
-      homeUsedBytes?: number;
-      /**
-       * Format: int64
-       * @description Size of the home volume.
-       */
-      homeTotalBytes?: number;
-      /**
-       * Format: int64
-       * @description Used space on the system volume (overlay).
-       */
-      rootUsedBytes?: number;
-      /**
-       * Format: int64
-       * @description Size of the system volume.
-       */
-      rootTotalBytes?: number;
-    };
-    AgentUsage: {
-      usage?: components['schemas']['OverviewUsage'];
-      /**
-       * @description Why a running machine has no usage. Absent when it is not running.
-       * @enum {string}
-       */
-      usageReason?:
-        'node_offline' | 'not_connected' | 'timeout' | 'unsupported' | 'error';
-    };
-    OverviewMachine: {
-      id: string;
-      name: string;
-      /** @enum {string} */
-      kind: 'agent' | 'app';
-      isTemplate: boolean;
-      owner: components['schemas']['User'];
-      nodeId?: string;
-      nodeName?: string;
-      state: components['schemas']['SandboxState'];
-      stateError: string;
-      /** Format: date-time */
-      stateChangedAt: string;
-      /** @description Agents only. */
-      harness?: string;
-      /** @description Agents only; empty is the harness default. */
-      model?: string;
-      /**
-       * Format: float
-       * @description Configured vCPUs.
-       */
-      cpus: number;
-      /**
-       * Format: int64
-       * @description Configured memory in MiB.
-       */
-      memoryMb: number;
-      /** @description Minutes without activity before it sleeps; 0 means never. */
-      idleMinutes?: number;
-      /**
-       * Format: date-time
-       * @description Only while running.
-       */
-      lastActivityAt?: string;
-      /**
-       * Format: date-time
-       * @description Only while running and not busy.
-       */
-      sleepsAt?: string;
-      /** Format: date-time */
-      createdAt: string;
-      usage?: components['schemas']['OverviewUsage'];
-      /**
-       * @description Why a running machine has no usage.
-       * @enum {string}
-       */
-      usageReason?:
-        'node_offline' | 'not_connected' | 'timeout' | 'unsupported' | 'error';
-    };
-    OverviewTotals: {
-      machines: number;
-      /** @description Machines per sandbox state (offline nodes' machines count as unreachable). */
-      byState: {
-        [key: string]: number;
-      };
-      allocated: components['schemas']['OverviewAllocation'];
-      running: components['schemas']['OverviewAllocation'];
-    };
-    AdminOverview: {
-      /** Format: date-time */
-      generatedAt: string;
-      nodes: components['schemas']['OverviewNode'][];
-      machines: components['schemas']['OverviewMachine'][];
-      totals: components['schemas']['OverviewTotals'];
-    };
-    CreateNodeJoinToken: {
-      /** @description Name for the node; by default the node proposes its hostname. */
-      name?: string;
-      ttlMinutes?: number;
-    };
-    NodeJoinToken: {
-      token: string;
-      /** Format: date-time */
-      expiresAt: string;
-      /** @description The command to run on the new node. */
-      command: string;
-    };
-    /**
-     * @description owner: full control. shared: use the agent (threads, terminal, files), not configure it.
-     * @enum {string}
-     */
-    AgentRole: 'owner' | 'shared';
-    Agent: {
-      id: string;
-      name: string;
-      owner: components['schemas']['User'];
-      /** @description Assigned node ID; absent before placement. */
-      nodeId?: string;
-      /** @description Assigned node name when known. */
-      nodeName?: string;
-      /** @description CPU architecture of the assigned node when known. */
-      nodeArch?: string;
-      /**
-       * Format: int64
-       * @description Disk the machine's files occupy on its node (allocated, not nominal size), when the node reports it.
-       */
-      diskBytes?: number;
-      move?: components['schemas']['AgentMove'];
-      /** @description Custom image ID, or empty string for the built-in agenthold Base image. */
-      imageId?: string;
-      /** @description Display name of the machine's image. */
-      imageName?: string;
-      /**
-       * Format: int64
-       * @description Pinned custom image revision (0 for built-in base).
-       */
-      imageRevision?: number;
-      /** @description True when the machine's custom image has a newer ready revision. */
-      imageUpdateAvailable?: boolean;
-      /** @description The harness new threads start on unless they choose another (always one of `harnesses`). */
-      harness: string;
-      /** @description Harness ids installed on the agent. A thread can use any of them, several at once. */
-      harnesses: string[];
-      cpus: number;
-      /** Format: int64 */
-      memoryMb: number;
-      idleMinutes: number;
-      state: components['schemas']['SandboxState'];
-      stateError: string;
-      /** Format: date-time */
-      stateChangedAt: string;
-      /** @description Resources or environment changed since the sandbox was built. */
-      needsRebuild: boolean;
-      /** @description The default model ('' is the harness's own default). */
-      model: string;
-      /** @description Default model options, by harness config option id (see ModelCatalog). */
-      modelOptions: {
-        [key: string]: string;
-      };
-      /** @enum {string} */
-      permissionPolicy: 'auto-approve' | 'ask';
-      /** @description A harness login was completed inside the sandbox; the agent can read its own credentials. */
-      credentialsInSandbox: boolean;
-      /** @description The machine is a template. It cannot be started, chatted with or scheduled; clone it for a new machine. */
-      isTemplate: boolean;
-      /** @description Id of the agent this one was cloned from, shown to the owner only. The source may no longer exist. */
-      clonedFrom?: string;
-      login: components['schemas']['AgentLogin'];
-      /**
-       * Format: date-time
-       * @description Last activity while running (prompts, terminals, files, CPU use in the sandbox).
-       */
-      lastActivityAt?: string;
-      /**
-       * Format: date-time
-       * @description When the agent goes to sleep if nothing happens. Absent while busy or not running.
-       */
-      sleepsAt?: string;
-      role: components['schemas']['AgentRole'];
-      /** Format: date-time */
-      createdAt: string;
-      /** Format: date-time */
-      updatedAt: string;
-    };
-    AgentInput: {
-      name: string;
-      cpus?: number;
-      /** Format: int64 */
-      memoryMb?: number;
-      idleMinutes?: number;
-      /** @description Default harness of new threads (see /harnesses); the first of `harnesses` when omitted. */
-      harness?: string;
-      /** @description Harness ids to install on the agent. Default claude-code only. */
-      harnesses?: string[];
-      model?: string;
-      /** @enum {string} */
-      permissionPolicy?: 'auto-approve' | 'ask';
-      /** @description Custom image ID to build the machine from, "base" for the built-in base image, or omit to use the installation's default image. */
-      imageId?: string;
-      /** @description Place the agent on this node (an `id` from `GET /nodes`). Omit it for automatic placement. Admins only (403 otherwise). 400 if the node does not exist; 409 if it is offline, cannot report its capacity or has less available memory than `memoryMb`. Admins can move it to another node later (`POST /agents/{agentId}/move`). */
-      nodeId?: string;
-    };
-    MoveAgentInput: {
-      /** @description The node to move the machine to (an `id` from `GET /nodes`). */
-      nodeId: string;
-    };
-    AgentMove: {
-      id: string;
-      agentId: string;
-      fromNodeId: string;
-      fromNodeName: string;
-      toNodeId: string;
-      toNodeName: string;
-      /**
-       * @description stopping: the machine is stopped. preparing: its image is delivered to the new node. copying: the home disk is copied. finishing: the new placement is recorded and the old copy removed. The others are final.
-       * @enum {string}
-       */
-      state:
-        | 'stopping'
-        | 'preparing'
-        | 'copying'
-        | 'finishing'
-        | 'done'
-        | 'failed'
-        | 'canceled';
-      /**
-       * Format: int64
-       * @description Home disk data copied so far.
-       */
-      doneBytes: number;
-      /**
-       * Format: int64
-       * @description About how much data the copy carries (the home disk's allocated space; 0 until the copy begins).
-       */
-      totalBytes: number;
-      /** @description Average copy rate since the copy began. */
-      bytesPerSecond?: number;
-      /** @description Why the move failed. */
-      error?: string;
-      /** @description A problem of a move that succeeded (for example the old copy was not removed). */
-      warning?: string;
-      /** @description The machine was running and is started again afterwards. */
-      wasRunning: boolean;
-      /** Format: date-time */
-      startedAt: string;
-      /** Format: date-time */
-      finishedAt?: string;
-    };
-    CloneInput: {
-      name: string;
-      /** @description Create the clone as a template instead of a machine. */
-      asTemplate?: boolean;
-    };
-    AgentPatch: {
-      /**
-       * @description Convert the machine to a template or back to a normal machine. It is stopped first (409 while it
-       *     works on a prompt). Converting to a template disables its schedules and webhooks; they stay
-       *     disabled when it is converted back, and cannot be enabled while it is a template.
-       */
-      isTemplate?: boolean;
-      name?: string;
-      cpus?: number;
-      /** Format: int64 */
-      memoryMb?: number;
-      idleMinutes?: number;
-      /** @description Harness id (see /harnesses). Default claude-code. */
-      harness?: string;
-      /** @description The default model. Changing the harness without a model resets it. */
-      model?: string;
-      /** @description Default model options, by harness config option id. Changing the harness resets them. */
-      modelOptions?: {
-        [key: string]: string;
-      };
-      /** @enum {string} */
-      permissionPolicy?: 'auto-approve' | 'ask';
-      /** @description Switch to another custom image ID (pinned to its latest ready revision), or "base" for the built-in base image. Takes effect after Reset system (needsRebuild). */
-      imageId?: string;
-      /**
-       * Format: int64
-       * @description Upgrade or pin a specific ready revision of the machine's current custom image. Takes effect after Reset system (needsRebuild).
-       */
-      imageRevision?: number;
-    };
-    ModelChoice: {
-      /** @description Model id ('' keeps the default). */
-      model: string;
-      /** @description Values by option id (ModelOption.id). */
-      options?: {
-        [key: string]: string;
-      };
-    };
-    ModelCatalog: {
-      harness: string;
-      /**
-       * @description harness: what the harness reported the last time it ran (seenAt). fallback: agenthold's list for the
-       *     harness, shown until the harness has reported its own; it may not match what the account can use.
-       * @enum {string}
-       */
-      source: 'harness' | 'fallback';
-      /**
-       * Format: date-time
-       * @description When the harness reported the list (source harness).
-       */
-      seenAt?: string;
-      /**
-       * @description The harness switches models within a conversation, from the next message on. Otherwise a new default
-       *     applies when the harness restarts, and conversations cannot choose their own.
-       */
-      switchable: boolean;
-      /** @description The harness accepts model ids it does not list (OpenCode's provider/model). */
-      customModels: boolean;
-      /** @description The id of the model the harness uses when none is chosen (the one a fresh session starts on). */
-      defaultModel?: string;
-      models: components['schemas']['CatalogModel'][];
-      /** @description Which login the agent has on this harness (its own, or the one asked for with `harness`). */
-      login?: components['schemas']['AgentLogin'];
-      /**
-       * @description Effort levels the harness reported for other models, for the models whose options are still unknown
-       *     (a harness describes only its current model; agenthold probes the others once the agent is idle).
-       *     The harness has the last word at the next message: a level the model lacks is refused with a notice.
-       */
-      provisionalOptions?: components['schemas']['ModelOption'][];
-    };
-    CatalogModel: {
-      id: string;
-      name: string;
-      description?: string;
-      /** @description Heading in the picker (provider or family). */
-      group?: string;
-      /** @description The model's options; absent while unknown (the harness describes a model's options only while it is the current one, agenthold learns the others when the agent is idle). */
-      options?: components['schemas']['ModelOption'][];
-    };
-    ModelOption: {
-      /** @description The harness's config option id. */
-      id: string;
-      /** @description The value reported for a fresh session on the default model. */
-      defaultValue?: string;
-      name: string;
-      description?: string;
-      /**
-       * @description effort: reasoning effort levels. toggle: on/off (fast mode); its values are off then on.
-       * @enum {string}
-       */
-      kind: 'effort' | 'toggle';
-      values: components['schemas']['ModelOptionValue'][];
-    };
-    ModelOptionValue: {
-      value: string;
-      name: string;
-      description?: string;
-    };
-    SandboxLimits: {
-      driver: string;
-      defaultCpus: number;
-      /** Format: int64 */
-      defaultMemoryMb: number;
-      maxCpus: number;
-      /** Format: int64 */
-      maxMemoryMb: number;
-      /**
-       * Format: int64
-       * @description Smallest memory an agent can be given; smaller guests cannot run a harness.
-       */
-      minMemoryMb: number;
-    };
-    FileEntry: {
-      name: string;
-      /** Format: int64 */
-      size: number;
-      mode: string;
-      isDir: boolean;
-      isLink: boolean;
-      /** Format: date-time */
-      modTime: string;
-    };
-    DirListing: {
-      /** @description Absolute path of the directory. */
-      path: string;
-      entries: components['schemas']['FileEntry'][];
-    };
-    TextFile: {
-      /** @description Path relative to the home. */
-      path: string;
-      /** Format: int64 */
-      size: number;
-      /** Format: date-time */
-      modTime: string;
-      mimeType: string;
-      isBinary: boolean;
-      /** @description Content holds only the start of the file (or of the line range). */
-      truncated: boolean;
-      /** @description UTF-8 text; empty for binary files. */
-      content: string;
-      /** @description First line in content (with a line range). */
-      startLine?: number;
-      /** @description Last line in content (with a line range). */
-      endLine?: number;
-      /** @description Lines in the file (with a line range, when it was read to the end). */
-      totalLines?: number;
-    };
-    FileMatch: {
-      /** @description Path relative to the search base. */
-      path: string;
-      name: string;
-      isDir: boolean;
-    };
-    FileSearchResult: {
-      /** @description The search base relative to the home. */
-      base: string;
-      results: components['schemas']['FileMatch'][];
-      /** @description There are more matches (or not every file was searched). */
-      truncated: boolean;
-    };
-    ProjectScript: {
-      /** @description The name as a slug, unique in the file. */
-      id: string;
-      name: string;
-      command: string;
-      /** @enum {string} */
-      icon: 'play' | 'test' | 'lint' | 'configure' | 'build' | 'debug';
-      runOnWorktreeCreate: boolean;
-      /** @description With runOnWorktreeCreate: do not wait for it to finish. */
-      async: boolean;
-      stopOnSettle: boolean;
-      runOnSettle: boolean;
-      previewUrl?: string;
-      autoOpenPreview: boolean;
-      /** @description Runs as a supervised service (it has a previewUrl or stops on settle). */
-      longRunning: boolean;
-      /** @description The service a long-running script runs as. */
-      service?: string;
-      status?: components['schemas']['ServiceStatus'];
-    };
-    ProjectScripts: {
-      /** @description The directory relative to the home. */
-      path: string;
-      /**
-       * @description The file the scripts come from (none when absent).
-       * @enum {string}
-       */
-      source?: 'agenthold.json' | 't3.json';
-      iconPath?: string;
-      /** @enum {string} */
-      defaultThreadEnvMode?: 'local' | 'worktree';
-      scripts: components['schemas']['ProjectScript'][];
-      /** @description Why the file could not be read. */
-      error?: string;
-    };
-    ProjectScriptRun: {
-      script: components['schemas']['ProjectScript'];
-      /** @enum {string} */
-      mode: 'exec' | 'service';
-      /** @description The service it runs as (mode service). */
-      service?: string;
-      exitCode?: number;
-      output?: string;
-      truncated?: boolean;
-      timedOut?: boolean;
-    };
-    HarnessVersionState: {
-      harnessId: string;
-      name: string;
-      /** @description False when the harness only updates with agenthold releases. */
-      updatable: boolean;
-      /** @description The version in the harnesses image layer. */
-      imageVersion: string;
-      /** @description The version new harness processes run. */
-      version: string;
-      /** @description `version` is the image's (nothing is installed into sandboxes). */
-      fromImage: boolean;
-      /** @description The latest release seen by the last check ('' before one). */
-      latestVersion: string;
-      autoUpdate: boolean;
-      /** @description `latestVersion` is newer than `version`. */
-      updateAvailable: boolean;
-      /** Format: date-time */
-      checkedAt?: string;
-      checkError: string;
-    };
-    HarnessType: {
-      id: string;
-      /** @description Its login can live on the user's account (/me/provider-logins). */
-      accountLogins: boolean;
-      /** @description Used when an agent does not name a harness. */
-      default: boolean;
-      name: string;
-      /** @enum {string} */
-      source?: 'builtin' | 'registry' | 'local';
-      /** @enum {string} */
-      protocol?: 'acp' | 'codex' | 'claude';
-      description?: string;
-      version?: string;
-      iconUrl?: string;
-    };
-    AcpRegistryAgent: {
-      id: string;
-      name: string;
-      version: string;
-      description: string;
-      authors?: string[];
-      license?: string;
-      website?: string;
-      repository?: string;
-      icon?: string;
-      distributions: string[];
-      /** @description Set when agenthold already ships a built-in harness for this agent. */
-      builtinId?: string;
-      /** @description ID of your already-added custom harness, if any. */
-      addedId?: string;
-    };
-    AcpRegistrySearchResponse: {
-      version: string;
-      agents: components['schemas']['AcpRegistryAgent'][];
-    };
-    CustomHarness: {
-      id: string;
-      /** @enum {string} */
-      kind: 'registry' | 'local';
-      name: string;
-      description: string;
-      registryId?: string;
-      registryVersion?: string;
-      distribution?: string;
-      command?: string;
-      args: string[];
-      env: {
-        [key: string]: string;
-      };
-      iconUrl?: string;
-      websiteUrl?: string;
-      repositoryUrl?: string;
-      customModels: string[];
-      authMethod?: string;
-      /** Format: date-time */
-      createdAt: string;
-      /** Format: date-time */
-      updatedAt: string;
-    };
-    CustomHarnessInput: {
-      /** @enum {string} */
-      kind: 'registry' | 'local';
-      /** @description Required when kind=registry. */
-      registryId?: string;
-      /**
-       * @description Preferred distribution for registry agents.
-       * @enum {string}
-       */
-      distribution?: 'auto' | 'binary' | 'npx' | 'uvx';
-      name?: string;
-      description?: string;
-      /** @description Required when kind=local; optional executable override for kind=registry. */
-      command?: string;
-      args?: string[];
-      env?: {
-        [key: string]: string;
-      };
-      customModels?: string[];
-      authMethod?: string;
-    };
-    CustomHarnessPatch: {
-      name?: string;
-      description?: string;
-      /** @enum {string} */
-      distribution?: 'auto' | 'binary' | 'npx' | 'uvx';
-      command?: string;
-      args?: string[];
-      env?: {
-        [key: string]: string;
-      };
-      customModels?: string[];
-      authMethod?: string;
-    };
-    HarnessAuthFlow: {
-      flowId: string;
-      /** @enum {string} */
-      status: 'waiting_for_code' | 'completed' | 'failed';
-      authorizationUrl?: string;
-      message?: string;
-    };
-    /** @description Which login the agent's harness uses. */
-    AgentLogin: {
-      /**
-       * @description account: the account login of `user`. org: an organization-wide shared provider login fallback.
-       *     sandbox: whatever is signed in inside the sandbox. unsupported: the harness has no account logins.
-       * @enum {string}
-       */
-      source: 'account' | 'org' | 'sandbox' | 'unsupported';
-      /** @description Whose account logins the agent uses. */
-      user?: components['schemas']['User'];
-      /** @description You are that user. */
-      mine: boolean;
-      /** @description That user has connected a login for the agent's harness. */
-      connected: boolean;
-      /** @description How that login was connected. */
-      kind?: string;
-      /** @enum {string} */
-      status?: 'ok' | 'error';
-      /** @description Why the account login is not used although a user is set. */
-      reason?: string;
-    };
-    ProviderLoginKind: {
-      id: string;
-      name: string;
-      description: string;
-      /** @description What to run on your own computer to get the credential. */
-      command?: string;
-      inputLabel: string;
-      multiline: boolean;
-      /** @description Connected with the interactive sign-in (/me/provider-logins/{provider}/sign-in), not by pasting. */
-      signIn: boolean;
-    };
-    ProviderLogin: {
-      kind: string;
-      /** @description Describes the login without revealing it. */
-      label: string;
-      /** @enum {string} */
-      status: 'ok' | 'error';
-      statusMessage: string;
-      /** Format: date-time */
-      expiresAt?: string;
-      /** Format: date-time */
-      connectedAt: string;
-      /** Format: date-time */
-      lastUsedAt?: string;
-    };
-    ProviderLoginInfo: {
-      /** @description Harness id. */
-      provider: string;
-      name: string;
-      kinds: components['schemas']['ProviderLoginKind'][];
-      login?: components['schemas']['ProviderLogin'];
-      /** @description Agents with this harness that use your logins. */
-      agents: components['schemas']['LoginAgent'][];
-    };
-    LoginAgent: {
-      id: string;
-      name: string;
-    };
-    ProviderLoginInput: {
-      kind: string;
-      /** @description The token, key or file contents. Never returned. */
-      credential: string;
-    };
-    AuthMethodInfo: {
-      id: string;
-      name: string;
-      description: string;
-      /** @description "terminal": run it in the agent terminal (terminal?auth=<id>). */
-      type: string;
-    };
-    HarnessState: {
-      harness: string;
-      connected: boolean;
-      agentName: string;
-      agentVersion: string;
-      loadSession: boolean;
-      authMethods: components['schemas']['AuthMethodInfo'][];
-    };
-    Session: {
-      id: string;
-      agentId: string;
-      /** @description Set when another agent or parent thread started this session (sub-thread, side chat, send_message, ask, or assign_task). */
-      origin?: {
-        agentId: string;
-        agentName: string;
-        /** @description The parent or calling agent's session that started this thread. */
-        sessionId: string;
-        /** @description The parent session's title */
-        sessionTitle?: string;
-      };
-      /** @description Relationship to origin session ('subthread', 'side_chat', 'a2a', or empty/absent for root threads). */
-      parentKind?: components['schemas']['SessionParentKind'];
-      /** @description The effective harness this session runs on (pinned per-thread override or the agent's default harness). */
-      harness?: string;
-      /** @description Per-thread permission mode (default full-access). */
-      permissionMode?: components['schemas']['PermissionMode'];
-      /** @description Number of follow-up messages currently waiting in this session's queue. */
-      queuedCount?: number;
-      title: string;
-      running: boolean;
-      /** @description Present while the current turn is automatically retrying after an interruption (such as a server restart or dropped connection). */
-      retry?: components['schemas']['SessionRetry'];
-      /** @description The last turn ended in an error (cleared when the next turn starts); absent otherwise. */
-      lastTurnFailed?: boolean;
-      /** @description Background tasks (monitors, background shells, subagents) the agent left running after its turn, oldest first; absent when none run. */
-      backgroundTasks?: components['schemas']['BackgroundTask'][];
-      /** @description Working directory relative to the agent's home directory. */
-      cwd?: string;
-      /** @description The git project and branch this session is on; absent when not in a git repository. */
-      git?: components['schemas']['SessionGit'];
-      /** @description The project this thread works on; absent for threads of no project. */
-      project?: components['schemas']['SessionProject'];
-      /** @description The session's own model choice; absent when it uses the agent's default. */
-      model?: components['schemas']['ModelChoice'];
-      createdBy: components['schemas']['User'];
-      /** Format: date-time */
-      createdAt: string;
-      /** Format: date-time */
-      updatedAt: string;
-      /**
-       * Format: date-time
-       * @description When the thread was pinned; absent when not pinned.
-       */
-      pinnedAt?: string;
-      /** @description True while the thread is snoozed (indefinitely or until snoozedUntil). */
-      snoozed?: boolean;
-      /**
-       * Format: date-time
-       * @description When a timed snooze expires; absent when not snoozed or snoozed indefinitely.
-       */
-      snoozedUntil?: string;
-      /**
-       * Format: date-time
-       * @description When the server continues the thread with the wake-up its agent scheduled (the schedule_wakeup platform tool); absent when nothing is scheduled.
-       */
-      wakesAt?: string;
-      /**
-       * Format: date-time
-       * @description When the thread was settled (done, out of the active list); absent while it is active.
-       */
-      settledAt?: string;
-      /**
-       * @description Who settled it: a user, the agent itself (platform tools), or the auto-settle job after the agent owner's period without activity. Absent while it is active.
-       * @enum {string}
-       */
-      settledBy?: 'user' | 'agent' | 'auto';
-      /** @description The caller's effective access level on this thread (owner, shared, collaborator, or viewer). */
-      shareRole?: components['schemas']['SessionAccessRole'];
-    };
-    /** @enum {string} */
-    PermissionMode: 'full-access' | 'auto-accept-edits' | 'supervised' | 'plan';
-    /** @enum {string} */
-    SessionParentKind: '' | 'subthread' | 'side_chat' | 'a2a';
-    SessionModelInput: {
-      /** @description Optional harness id to switch this session to without mutating the parent agent. */
-      harness?: string;
-      /** @description Model id ('' keeps the default). */
-      model?: string;
-      /** @description Values by option id (ModelOption.id). */
-      options?: {
-        [key: string]: string;
-      };
-    };
-    SessionSettingsPatch: {
-      /** @description Switch this session's harness without mutating the parent agent. */
-      harness?: string;
-      /** @description Model id ('' resets to the harness default). */
-      model?: string;
-      modelOptions?: {
-        [key: string]: string;
-      };
-      permissionMode?: components['schemas']['PermissionMode'];
-    };
-    PromptImageInput: {
-      /** @enum {string} */
-      mimeType: 'image/png' | 'image/jpeg' | 'image/gif' | 'image/webp';
-      /** @description Base64 encoded image bytes, without a data URL prefix. */
-      data: string;
-    };
-    QueueMessageInput: {
-      /** @description The message. May be empty when images are attached. */
-      text: string;
-      images?: components['schemas']['PromptImageInput'][];
-      /** @description When true and the session is running, interrupt the current turn and run this message next. */
-      steer?: boolean;
-    };
-    QueuedMessage: {
-      id: string;
-      sessionId: string;
-      userId: string;
-      userName: string;
-      text: string;
-      images?: components['schemas']['PromptImageInput'][];
-      steer: boolean;
-      /** Format: date-time */
-      createdAt: string;
-    };
-    EnqueueMessageResult: {
-      /** @description True if the session was idle and the message started a turn immediately. */
-      started: boolean;
-      message?: components['schemas']['QueuedMessage'];
-    };
-    SendQueuedMessageResult: {
-      /** @description True if the session was idle and the turn started immediately. */
-      started: boolean;
-      /** @description True if the running turn was interrupted to run this message next. */
-      steered: boolean;
-    };
-    RewindSessionInput: {
-      /** Format: int64 */
-      seq: number;
-      /** @description Best-effort safe git reset when the session works in a dedicated git worktree. */
-      revertFiles?: boolean;
-    };
-    RewindSessionResult: {
-      /** Format: int64 */
-      seq: number;
-      /** @description Prompt text that was at seq, if seq was a prompt event. */
-      promptText?: string;
-      /** Format: int64 */
-      deletedEvents: number;
-      filesReverted: boolean;
-      revertNote?: string;
-    };
-    SessionSearchResult: {
-      session: components['schemas']['Session'];
-      agentName?: string;
-      /** @enum {string} */
-      matchField: 'title' | 'branch' | 'project' | 'message';
-      snippet?: string;
-      /** Format: int64 */
-      matchSeq?: number;
-    };
-    UserSettings: {
-      /** @description The AGENTS.md template written into the workspace of every project thread (the default when you set none). Variables: {{name}}, {{description}}, {{layout}}, {{workflow}}, {{instructions}}, {{repo_guides}}. */
-      projectGuide: string;
-      /** @description The AGENTS.md written into an agent's home for threads outside any project (the default when you set none). */
-      homeGuide: string;
-      /** @description The built-in project guide template. */
-      defaultProjectGuide: string;
-      /** @description The built-in home guide template. */
-      defaultHomeGuide: string;
-      /** @description Threads of your agents settle themselves after this many days without activity; 0 = never. It applies to every thread of the agents you own, also those that people you share with started. */
-      threadAutoSettleDays: number;
-    };
-    UserSettingsUpdate: {
-      threadAutoSettleDays?: number;
-      /** @description The project guide template; empty restores the default. */
-      projectGuide?: string;
-      /** @description The home guide template; empty restores the default. */
-      homeGuide?: string;
-    };
-    BackgroundTask: {
-      /** @description What the harness calls the task (such as the command it runs); absent when unknown. */
-      description?: string;
-      /** Format: date-time */
-      startedAt: string;
-    };
-    SessionRetry: {
-      attempt: number;
-      maxAttempts: number;
-      /** @enum {string} */
-      status: 'waiting' | 'retrying';
-      reason?: string;
-      /** Format: date-time */
-      retryAt?: string;
-    };
-    SessionEvent: {
-      /** Format: int64 */
-      seq: number;
-      /** Format: date-time */
-      at: string;
-      /**
-       * @description prompt: {text, user{id,name}}; update: an ACP SessionUpdate
-       *     (discriminated by "sessionUpdate"); permission: {requestId,
-       *     toolCall, options[{optionId,name,kind}], policy};
-       *     permission_resolved: {requestId, optionId, by}; turn_end:
-       *     {stopReason}; error/notice: {message}; retry: {attempt,
-       *     maxAttempts, status, reason, backoffMs, retryAt}; subthread:
-       *     {sessionId, agentId, title, harness, model, status, summary};
-       *     visual:
-       *     {title, html, height}; mcp_app: {title, html, server,
-       *     toolCallId, resourceUri, actions, height}.
-       * @enum {string}
-       */
-      type:
-        | 'prompt'
-        | 'update'
-        | 'permission'
-        | 'permission_resolved'
-        | 'turn_end'
-        | 'error'
-        | 'notice'
-        | 'retry'
-        | 'subthread'
-        | 'visual'
-        | 'mcp_app';
-      userId?: string;
-      data: {
-        [key: string]: unknown;
-      };
-    };
-    ActivityEntry: {
-      /** Format: int64 */
-      seq: number;
-      /** Format: date-time */
-      at: string;
-      /** @enum {string} */
-      level: 'debug' | 'info' | 'warn' | 'error';
-      /** @description What wrote it: machine, guest, tunnel, harness, stderr, acp, server. */
-      source: string;
-      message: string;
-    };
-    AdminLogs: {
-      entries: components['schemas']['ServerLogEntry'][];
-      /** @description Records per type in the whole buffer. */
-      types: {
-        [key: string]: number;
-      };
-    };
-    ServerLogEntry: {
-      /** Format: int64 */
-      seq: number;
-      /** Format: date-time */
-      at: string;
-      /** @enum {string} */
-      level: 'debug' | 'info' | 'warn' | 'error';
-      /** @description Component or subsystem: server, machine, guest, tunnel, harness, ... */
-      type: string;
-      /** @description Agent id the record names */
-      agent?: string;
-      message: string;
-    };
-    ShareInput: {
-      /** @description The verified email of a user who has signed in before. */
-      email: string;
-    };
-    Share: {
-      user: components['schemas']['User'];
-      /** Format: date-time */
-      createdAt: string;
-    };
-    AccessList: {
-      owner: components['schemas']['User'];
-      shares: components['schemas']['Share'][];
-    };
-    AuditEntry: {
-      /** Format: int64 */
-      id: number;
-      /** Format: date-time */
-      at: string;
-      user: components['schemas']['User'];
-      action: string;
-      target: string;
-      details: {
-        [key: string]: unknown;
-      };
-    };
-    /**
-     * @description Who may open an exposure: `private` (the owner and users the machine
-     *     is shared with), `authenticated` (anyone signed in to this agenthold)
-     *     or `public` (anyone).
-     * @enum {string}
-     */
-    ExposureAccess: 'private' | 'authenticated' | 'public';
-    Exposure: {
-      id: string;
-      agentId: string;
-      port: number;
-      name: string;
-      access: components['schemas']['ExposureAccess'];
-      /**
-       * @description Whether visitors who are neither the owner nor a shared user wake a
-       *     sleeping machine (and keep it awake). Owner and shared users always do.
-       */
-      wakeOnRequest: boolean;
-      /** @description The full URL of the exposure. */
-      url: string;
-      /** @description The id of the user who created it, or `agent:<id>` for the agent itself. */
-      createdBy: string;
-      /** Format: date-time */
-      createdAt: string;
-    };
-    ExposureList: {
-      /** @description Whether the server has preview URLs configured. */
-      enabled: boolean;
-      hostSuffix: string;
-      exposures: components['schemas']['Exposure'][];
-    };
-    ExposureInput: {
-      port: number;
-      /**
-       * @description Lowercase letters, digits and hyphens, 1 to 40 characters. Some names
-       *     (www, api, admin, ...) and names starting with xn-- are reserved.
-       */
-      name?: string;
-      access?: components['schemas']['ExposureAccess'];
-      wakeOnRequest?: boolean;
-    };
-    ExposurePatch: {
-      name?: string;
-      access?: components['schemas']['ExposureAccess'];
-      wakeOnRequest?: boolean;
-    };
-    ServiceInput: {
-      /** @description Run with `sh -lc` as the agent account. */
-      command: string;
-      /** @description Relative to the home (default the home). */
-      workdir?: string;
-      env?: {
-        [key: string]: string;
-      };
-      /** @description Default true. */
-      enabled?: boolean;
-    };
-    ServiceStatus: {
-      /** @enum {string} */
-      state: 'running' | 'backoff' | 'stopped' | 'failed';
-      pid?: number;
-      restarts: number;
-      /** @description Exit code of the last run (absent when a signal ended it). */
-      exitCode?: number;
-      /** @description Signal that ended the last run. */
-      signal?: string;
-      /** @description Why it could not be started (state failed). */
-      error?: string;
-      /** Format: date-time */
-      startedAt?: string;
-    };
-    Service: {
-      name: string;
-      command: string;
-      workdir: string;
-      env: {
-        [key: string]: string;
-      };
-      enabled: boolean;
-      status?: components['schemas']['ServiceStatus'];
-      /** Format: date-time */
-      createdAt: string;
-      /** Format: date-time */
-      updatedAt: string;
-    };
-    ServiceList: {
-      /** @description Whether the machine is connected (its services can run). */
-      running: boolean;
-      /** @description Why the live status is missing although the machine runs. */
-      error?: string;
-      services: components['schemas']['Service'][];
-    };
-    App: {
-      id: string;
-      name: string;
-      owner: components['schemas']['User'];
-      nodeId?: string;
-      nodeName?: string;
-      /** @description Custom image ID, or empty string for the built-in agenthold Base image. */
-      imageId?: string;
-      /** @description Display name of the app's image. */
-      imageName?: string;
-      /**
-       * Format: int64
-       * @description Pinned custom image revision (0 for built-in base).
-       */
-      imageRevision?: number;
-      /** @description True when the app's custom image has a newer ready revision. */
-      imageUpdateAvailable?: boolean;
-      cpus: number;
-      /** Format: int64 */
-      memoryMb: number;
-      /** @description 0 means always on (never sleeps for idleness). */
-      idleMinutes: number;
-      state: components['schemas']['SandboxState'];
-      stateError: string;
-      /** Format: date-time */
-      stateChangedAt: string;
-      needsRebuild: boolean;
-      /** @description The app is a template: it is never started; clone it (POST /agents/{id}/clone). */
-      isTemplate: boolean;
-      role: components['schemas']['AgentRole'];
-      /**
-       * @description The agent that created the app with deploy_app and manages it (it may since have
-       *     been deleted). Absent once the owner took the app over.
-       */
-      createdByAgent?: {
-        id: string;
-        /** @description Empty when the agent was deleted. */
-        name: string;
-      };
-      /** @description The app's primary preview URL */
-      url?: string;
-      /** Format: date-time */
-      lastActivityAt?: string;
-      /** Format: date-time */
-      sleepsAt?: string;
-      /** @description Where the machine sub-resources of this app are. */
-      links: {
-        services: string;
-        exposures: string;
-        files: string;
-        terminal: string;
-        shares: string;
-        audit: string;
-      };
-      /** Format: date-time */
-      createdAt: string;
-      /** Format: date-time */
-      updatedAt: string;
-    };
-    AppInput: {
-      /** @description A DNS label: lowercase letters, digits and hyphens, unique among your apps. */
-      name: string;
-      cpus?: number;
-      /** Format: int64 */
-      memoryMb?: number;
-      /** @description Default 0 (always on). */
-      idleMinutes?: number;
-      /** @description Custom image ID, "base" for built-in base, or omit for the installation default. */
-      imageId?: string;
-    };
-    AppPatch: {
-      /** @description Convert to a template (it is stopped first) or back */
-      isTemplate?: boolean;
-      name?: string;
-      cpus?: number;
-      /** Format: int64 */
-      memoryMb?: number;
-      idleMinutes?: number;
-      /** @description Switch image (takes effect after Reset system). */
-      imageId?: string;
-      /**
-       * Format: int64
-       * @description Switch to a specific ready revision (takes effect after Reset system).
-       */
-      imageRevision?: number;
-    };
-    BuiltinBaseImage: {
-      id: string;
-      name: string;
-      description: string;
-      isDefault: boolean;
-    };
-    ImageInput: {
-      name: string;
-      description?: string;
-      aptPackages?: string[];
-      /** @description Bash script executed as root inside an isolated builder microVM. */
-      setupScript?: string;
-      /** @description Environment variables written to /etc/agenthold/image.env.d/10-custom.env. PATH supports $PATH/${PATH}. */
-      env?: {
-        [key: string]: string;
-      };
-      /** @description Make this custom image the installation default for new agents and apps. */
-      isDefault?: boolean;
-    };
-    CustomImage: {
-      id: string;
-      name: string;
-      description: string;
-      aptPackages: string[];
-      setupScript: string;
-      env: {
-        [key: string]: string;
-      };
-      isDefault: boolean;
-      /** Format: int64 */
-      latestRevision: number;
-      readyArches: string[];
-      building: boolean;
-      /** Format: int64 */
-      agentCount: number;
-      /** @enum {string} */
-      latestBuildStatus?: 'queued' | 'building' | 'ready' | 'failed';
-      /** Format: date-time */
-      createdAt: string;
-      /** Format: date-time */
-      updatedAt: string;
-    };
-    ImageBuild: {
-      id: string;
-      imageId: string;
-      /** Format: int64 */
-      revision: number;
-      arch: string;
-      nodeId: string;
-      /** @enum {string} */
-      status: 'queued' | 'building' | 'ready' | 'failed';
-      error: string;
-      baseKey?: string;
-      layerSha256: string;
-      /** Format: int64 */
-      layerSize: number;
-      /** Format: int64 */
-      zstdSize: number;
-      /** Format: date-time */
-      startedAt?: string;
-      /** Format: date-time */
-      finishedAt?: string;
-      /** Format: date-time */
-      createdAt: string;
-    };
-    ImageBuildDetail: components['schemas']['ImageBuild'] & {
-      log: string;
-    };
-    CustomImageDetail: components['schemas']['CustomImage'] & {
-      builds: components['schemas']['ImageBuild'][];
-    };
-    ImageList: {
-      base: components['schemas']['BuiltinBaseImage'];
-      images: components['schemas']['CustomImage'][];
-    };
-    DeployInput: {
-      /** @description The machine to copy from. */
-      sourceAgentId: string;
-      /** @description Directory in the source machine */
-      sourceDir: string;
-      /** @description Runs in `~/app/current` with `PORT` set. */
-      command: string;
-      port: number;
-      env?: {
-        [key: string]: string;
-      };
-      access?: components['schemas']['ExposureAccess'];
-      /** @description Names (any depth) or relative paths left out. Default [".git"]. */
-      exclude?: string[];
-    };
-    DeployResult: {
-      release: number;
-      /** @description The port accepted connections. */
-      ready: boolean;
-      /** @description The new release did not come up and the previous one serves again. */
-      rolledBack: boolean;
-      /** @description The service's last log lines when it did not come up. */
-      logs: string;
-      url?: string;
-      exposure?: components['schemas']['Exposure'];
-      service?: components['schemas']['ServiceStatus'];
-    };
-    APIToken: {
-      id: string;
-      name: string;
-      /** @description The first characters of the token. */
-      prefix: string;
-      /** Format: date-time */
-      createdAt: string;
-      /** Format: date-time */
-      lastUsedAt?: string;
-      /** Format: date-time */
-      expiresAt?: string;
-    };
-    CreatedAPIToken: components['schemas']['APIToken'] & {
-      token: string;
-    };
-    ScheduleInput: {
-      name: string;
-      /** @description Five fields (minute hour day month weekday) or @hourly, @daily, @weekly. */
-      cron: string;
-      /** @description IANA time zone. Default UTC. */
-      timezone?: string;
-      prompt: string;
-      enabled?: boolean;
-    };
-    Schedule: components['schemas']['ScheduleInput'] & {
-      id: string;
-      agentId: string;
-      sessionId: string;
-      createdBy: components['schemas']['User'];
-      /** Format: date-time */
-      nextRunAt: string;
-      /** Format: date-time */
-      lastRunAt?: string;
-      lastError: string;
-      /** Format: date-time */
-      createdAt: string;
-    };
-    WebhookInput: {
-      name: string;
-      /** @description {{payload}} marks where the delimited request body goes; otherwise it is appended. */
-      promptTemplate: string;
-      /** @description Set to require HMAC-SHA256 signatures; "" removes it; omit to keep. */
-      signingSecret?: string;
-      /** @description Header holding the signature. Default X-Hub-Signature-256. */
-      signatureHeader?: string;
-      enabled?: boolean;
-    };
-    Webhook: {
-      id: string;
-      agentId: string;
-      sessionId: string;
-      name: string;
-      promptTemplate: string;
-      signed: boolean;
-      signatureHeader: string;
-      enabled: boolean;
-      createdBy: components['schemas']['User'];
-      /** Format: date-time */
-      lastDeliveryAt?: string;
-      lastError: string;
-      /** Format: date-time */
-      createdAt: string;
-    };
-    CreatedWebhook: components['schemas']['Webhook'] & {
-      /** @description The secret delivery URL. Shown once. */
-      url: string;
-    };
-    SessionProject: {
-      id: string;
-      name: string;
-      /** @description Works in the main checkouts, not in a workspace of its own. */
-      direct: boolean;
-      /** @description The branch of the thread's workspace (absent when direct). */
-      branch?: string;
-    };
-    /**
-     * @description repo: cloned from url. folder: a directory (created, or the existing path), made a local git repository.
-     * @enum {string}
-     */
-    ProjectSourceKind: 'repo' | 'folder';
-    ProjectSource: {
-      id: string;
-      /** @description The source's directory in the project's workspaces. */
-      name: string;
-      kind: components['schemas']['ProjectSourceKind'];
-      url?: string;
-      /** @description Where the main checkout lives in agents' homes; default projects/<slug>/<name>. */
-      path?: string;
-      /** @description The branch threads start from and merge into; found on the first checkout when not set. */
-      defaultBranch?: string;
-    };
-    ProjectSourceInput: {
-      name?: string;
-      kind?: components['schemas']['ProjectSourceKind'];
-      url?: string;
-      path?: string;
-      defaultBranch?: string;
-    };
-    ProjectInput: {
-      name: string;
-      description?: string;
-      /** @description Written into every workspace's AGENTS.md. */
-      instructions?: string;
-      sources?: components['schemas']['ProjectSourceInput'][];
-    };
-    Project: {
-      id: string;
-      name: string;
-      /** @description The project's directory in agents' homes: projects/<slug>. */
-      slug: string;
-      description: string;
-      instructions: string;
-      sources: components['schemas']['ProjectSource'][];
-      /** Format: date-time */
-      createdAt: string;
-      /** Format: date-time */
-      updatedAt: string;
-    };
-    ProjectFileChange: {
-      path: string;
-      /** @description git's status letter (A, M, D, ...); ? untracked. */
-      status: string;
-    };
-    /** @enum {string} */
-    MemoryScope: 'project' | 'agent';
-    Memory: {
-      id: string;
-      scope: components['schemas']['MemoryScope'];
-      projectId?: string;
-      agentId?: string;
-      title: string;
-      content: string;
-      tags: string[];
-      pinned: boolean;
-      /** @description For project memories: shared across all users and agents working on the same project/repositories. */
-      shared: boolean;
-      sourceSessionId?: string;
-      createdBy: string;
-      createdByName: string;
-      /** Format: date-time */
-      createdAt: string;
-      /** Format: date-time */
-      updatedAt: string;
-    };
-    MemoryInput: {
-      title: string;
-      content: string;
-      tags?: string[];
-      pinned?: boolean;
-      /** @description For project memories (default true). */
-      shared?: boolean;
-    };
-    MemoryPatch: {
-      title?: string;
-      content?: string;
-      tags?: string[];
-      pinned?: boolean;
-      shared?: boolean;
-    };
-    /** @enum {string} */
-    MemoryImportMode: 'skip' | 'overwrite' | 'duplicate';
-    MemoryImportInput: {
-      /** @description Agent id to copy memories from (must be owned by or shared with you). */
-      sourceAgentId: string;
-      /** @description Specific memory ids to import; omit or pass empty to import all. */
-      memoryIds?: string[];
-      mode?: components['schemas']['MemoryImportMode'];
-    };
-    MemoryImportResult: {
-      imported: number;
-      updated: number;
-      skipped: number;
-      memories: components['schemas']['Memory'][];
-    };
-    ProjectSourceChanges: {
-      source: string;
-      /** @description The default branch the thread's branch forked from. */
-      base: string;
-      commits: number;
-      /** @description Uncommitted changes. */
-      dirty: boolean;
-      /** @description The repository has a remote to push to. */
-      remote: boolean;
-      files: components['schemas']['ProjectFileChange'][];
-      error?: string;
-    };
-    ProjectThread: {
-      session: components['schemas']['Session'];
-      agentId: string;
-      agentName: string;
-      /** @description The agent's machine runs; changes are only known then. */
-      connected: boolean;
-      sources: components['schemas']['ProjectSourceChanges'][];
-      error?: string;
-    };
-    ProjectOverlap: {
-      source: string;
-      path: string;
-      sessionIds: string[];
-    };
-    ProjectStatus: {
-      threads: components['schemas']['ProjectThread'][];
-      overlaps: components['schemas']['ProjectOverlap'][];
-    };
-    ProjectSourceResult: {
-      source: string;
-      /** @description Merged (or pushed). */
-      done: boolean;
-      commits: number;
-      error?: string;
-    };
-    SessionGit: {
-      project: string;
-      branch: string;
-      repoPath?: string;
-    };
-    GitCredentialInput: {
-      /** @description Hostname, e.g. github.com or gitlab.com. */
-      host: string;
-      /** @description Optional HTTP Basic username (defaults to x-access-token for github.com, oauth2 for gitlab.com, git otherwise). */
-      username?: string;
-      token: string;
-      label?: string;
-    };
-    GitCredential: {
-      id: string;
-      host: string;
-      username: string;
-      label: string;
-      /**
-       * @description token: pasted. github: a GitHub account connected through the device flow.
-       * @enum {string}
-       */
-      source: 'token' | 'github';
-      /** @description The connected GitHub login. */
-      account?: string;
-      /** @description Scopes GitHub granted the connected token (empty for GitHub Apps). */
-      scopes?: string;
-      /**
-       * Format: date-time
-       * @description When the token expires; agenthold refreshes refreshable tokens before then.
-       */
-      expiresAt?: string;
-      /** Format: date-time */
-      createdAt: string;
-      /** Format: date-time */
-      updatedAt: string;
-    };
-    GitHubConnectInfo: {
-      /** @description Whether this server can connect GitHub accounts (git.github.client_id). */
-      enabled: boolean;
-      /** @description The git host connected accounts are stored for. */
-      host: string;
-    };
-    GitHubDeviceFlow: {
-      id: string;
-      userCode: string;
-      verificationUri: string;
-      /** Format: date-time */
-      expiresAt: string;
-      /** @description Seconds to wait between polls. */
-      interval: number;
-    };
-    GitHubDevicePoll: {
-      /** @enum {string} */
-      status: 'pending' | 'connected' | 'denied' | 'expired';
-      credential?: components['schemas']['GitCredential'];
-    };
-    GitSettings: {
-      github: components['schemas']['GitHubConnectInfo'];
-      authorName: string;
-      authorEmail: string;
-      defaultAuthorName: string;
-      defaultAuthorEmail: string;
-      credentials: components['schemas']['GitCredential'][];
-    };
-    GitRepo: {
-      path: string;
-      project: string;
-      remoteUrl?: string;
-      branch: string;
-      detached: boolean;
-      dirty: boolean;
-      ahead: number;
-      behind: number;
-      isWorktree: boolean;
-      mainPath?: string;
-    };
-    GitRepoList: {
-      connected: boolean;
-      repos: components['schemas']['GitRepo'][];
-    };
-    GitRepoStatus: {
-      repo?: components['schemas']['GitRepo'];
-      branches: string[];
-    };
-    GitDiffFile: {
-      /** @description Path relative to the repository root. */
-      path: string;
-      /** @description The previous path of a renamed file. */
-      oldPath?: string;
-      /**
-       * @description Added, modified, deleted, renamed or untracked (?).
-       * @enum {string}
-       */
-      status: 'A' | 'M' | 'D' | 'R' | '?';
-      additions: number;
-      deletions: number;
-      binary: boolean;
-      /** @description The patch is left out because it is too large. */
-      truncated: boolean;
-      /** @description Unified diff of the file. */
-      patch?: string;
-    };
-    GitDiff: {
-      /** @enum {string} */
-      mode: 'uncommitted' | 'branch' | 'commit';
-      repo: components['schemas']['GitRepo'];
-      /** @description The branch a branch diff compares with. */
-      base?: string;
-      /** @description The commit the branch forked from. */
-      mergeBase?: string;
-      /** @description The commit a commit diff shows (full SHA). */
-      ref?: string;
-      files: components['schemas']['GitDiffFile'][];
-      additions: number;
-      deletions: number;
-      /** @description More files changed than are listed. */
-      truncated: boolean;
-    };
-    GitCommit: {
-      sha: string;
-      shortSha: string;
-      subject: string;
-      body: string;
-      author: string;
-      email: string;
-      /** Format: date-time */
-      date: string;
-      filesChanged: number;
-      additions: number;
-      deletions: number;
-    };
-    GitCommitList: {
-      repo: components['schemas']['GitRepo'];
-      commits: components['schemas']['GitCommit'][];
-    };
-    GitCommitResult: {
-      repo: components['schemas']['GitRepo'];
-      commit: components['schemas']['GitCommit'];
-    };
-    OrgProviderLogin: {
-      provider: string;
-      configured: boolean;
-      /** @enum {string} */
-      kind?: 'api_key' | 'oauth_token' | 'gateway';
-      label?: string;
-      enabled: boolean;
-      updatedBy?: string;
-      /** Format: date-time */
-      updatedAt?: string;
-    };
-    OrgProviderLoginInput: {
-      /** @enum {string} */
-      kind: 'api_key' | 'oauth_token' | 'gateway';
-      label?: string;
-      /** @description API key or OAuth token (write-only; required on initial setup). */
-      credential?: string;
-      /** @description Gateway base URL when kind is gateway. */
-      baseUrl?: string;
-      /** @description Optional custom auth header for gateway kind. */
-      header?: string;
-      hosts?: string[];
-      enabled?: boolean;
-    };
-    /** @description A box in viewport CSS pixels. */
-    BrowserRect: {
-      x: number;
-      y: number;
-      width: number;
-      height: number;
-    };
-    /** @description An interactive element of the page. */
-    BrowserElement: {
-      /** @description ARIA role (explicit or implicit), or the tag. */
-      role: string;
-      /** @description Accessible name (label */
-      name: string;
-      tag: string;
-      /** @description A CSS selector that finds it. */
-      selector: string;
-      rect: components['schemas']['BrowserRect'];
-      href?: string;
-      value?: string;
-      disabled?: boolean;
-    };
-    /** @description An element an `eval` query found. */
-    BrowserMatch: {
-      tag: string;
-      text: string;
-      selector: string;
-      attributes?: {
-        [key: string]: string;
-      };
-      rect: components['schemas']['BrowserRect'];
-    };
-    /**
-     * @description The machine's headless browser and its page. `screenshot` is a base64
-     *     PNG of the viewport (`width` x `height` CSS pixels) when the request
-     *     captures one; `text` is the page's visible text (snapshot).
-     */
-    BrowserState: {
-      /** @description The machine has a browser it can start. */
-      available: boolean;
-      running: boolean;
-      url?: string;
-      title?: string;
-      width: number;
-      height: number;
-      /** @description Console errors and uncaught exceptions since the last navigation. */
-      consoleErrors: number;
-      lastError?: string;
-      /** @description Base64 PNG. */
-      screenshot?: string;
-      elements: components['schemas']['BrowserElement'][];
-      text?: string;
-      truncated?: boolean;
-      matches?: components['schemas']['BrowserMatch'][];
-    };
-    BrowserNavigateInput: {
-      url: string;
-      width?: number;
-      height?: number;
-    };
-    BrowserInteractInput: {
-      /** @enum {string} */
-      action:
-        | 'click'
-        | 'type'
-        | 'press'
-        | 'scroll'
-        | 'back'
-        | 'forward'
-        | 'reload'
-        | 'eval';
-      x?: number;
-      y?: number;
-      selector?: string;
-      text?: string;
-      key?: string;
-      dx?: number;
-      dy?: number;
-    };
-    VisualEventData: {
-      title?: string;
-      html: string;
-      height?: number;
-    };
-    McpAppAction: {
-      name: string;
-      label?: string;
-      description?: string;
-      readOnly?: boolean;
-    };
-    McpAppEventData: {
-      title: string;
-      html: string;
-      server?: string;
-      toolCallId?: string;
-      resourceUri?: string;
-      height?: number;
-      actions?: components['schemas']['McpAppAction'][];
-    };
-    /** @enum {string} */
-    SessionShareRole: 'viewer' | 'collaborator';
-    /** @enum {string} */
-    SessionAccessRole: 'owner' | 'shared' | 'collaborator' | 'viewer';
-    SessionShareInput: {
-      /** Format: email */
-      email: string;
-      role: components['schemas']['SessionShareRole'];
-    };
-    SessionShare: {
-      user: components['schemas']['User'];
-      role: components['schemas']['SessionShareRole'];
-      createdBy: string;
-      /** Format: date-time */
-      createdAt: string;
-    };
-    SessionAccessList: {
-      owner: components['schemas']['User'];
-      shares: components['schemas']['SessionShare'][];
-    };
-    SharedThread: {
-      session: components['schemas']['Session'];
-      agentName: string;
-      role: components['schemas']['SessionShareRole'];
-      /** Format: date-time */
-      sharedAt: string;
-    };
-    GuestLink: {
-      id: string;
-      sessionId: string;
-      createdBy: string;
-      /** Format: date-time */
-      expiresAt: string;
-      /** Format: date-time */
-      revokedAt?: string;
-      /** Format: date-time */
-      createdAt: string;
-      active: boolean;
-    };
-    GuestLinkCreated: {
-      link: components['schemas']['GuestLink'];
-      token: string;
-      /** @description One-time shareable path (/guest/<token>). */
-      url: string;
-    };
-    /** @enum {string} */
-    GuestRequestStatus: 'pending' | 'approved' | 'dismissed';
-    GuestRequestInput: {
-      name?: string;
-      text: string;
-    };
-    GuestRequest: {
-      id: string;
-      sessionId: string;
-      guestLinkId: string;
-      guestName: string;
-      text: string;
-      status: components['schemas']['GuestRequestStatus'];
-      resolvedBy?: string;
-      /** Format: date-time */
-      createdAt: string;
-      /** Format: date-time */
-      resolvedAt?: string;
-    };
-    GuestThreadView: {
-      sessionId: string;
-      title: string;
-      agentName?: string;
-      running: boolean;
-      /** Format: date-time */
-      expiresAt: string;
-      events: components['schemas']['SessionEvent'][];
-      pendingRequests: components['schemas']['GuestRequest'][];
-    };
-    /** @enum {string} */
-    ReviewCommentSide: 'new' | 'old';
-    SessionReviewCommentInput: {
-      filePath: string;
-      startLine: number;
-      endLine: number;
-      side?: components['schemas']['ReviewCommentSide'];
-      body: string;
-    };
-    SessionReviewComment: {
-      id: string;
-      sessionId: string;
-      userId: string;
-      userName: string;
-      filePath: string;
-      startLine: number;
-      endLine: number;
-      side: components['schemas']['ReviewCommentSide'];
-      body: string;
-      /** Format: date-time */
-      resolvedAt?: string;
-      /** Format: date-time */
-      createdAt: string;
-    };
-    SessionHandoffInput: {
-      /** @description Email or name of a teammate with access to this thread. */
-      target: string;
-      note?: string;
-    };
-    SessionHandoffResult: {
-      to: components['schemas']['User'];
-      message: string;
-    };
-    /** @enum {string} */
-    WorkflowStepKind: 'agent' | 'shell' | 'ask';
-    WorkflowStepDef: {
-      name: string;
-      kind: components['schemas']['WorkflowStepKind'];
-      agentId?: string;
-      prompt?: string;
-      reuseSession?: boolean;
-      command?: string;
-      cwd?: string;
-      askTitle?: string;
-      askChoices?: string[];
-      continueOnChoices?: string[];
-    };
-    WorkflowDefinition: {
-      steps: components['schemas']['WorkflowStepDef'][];
-      schedule?: string;
-      timezone?: string;
-      concurrencyLimit?: number;
-      webhookEnabled?: boolean;
-    };
-    WorkflowInput: {
-      name: string;
-      description?: string;
-      definition: components['schemas']['WorkflowDefinition'];
-      enabled?: boolean;
-      rotateWebhookToken?: boolean;
-    };
-    Workflow: {
-      id: string;
-      ownerId: string;
-      name: string;
-      description: string;
-      definition: components['schemas']['WorkflowDefinition'];
-      enabled: boolean;
-      hasWebhook: boolean;
-      /** @description Only returned when a webhook token is created or rotated. */
-      webhookUrl?: string;
-      /** Format: date-time */
-      createdAt: string;
-      /** Format: date-time */
-      updatedAt: string;
-    };
-    WorkflowRunStartInput: {
-      input?: {
-        [key: string]: unknown;
-      };
-    };
-    /** @enum {string} */
-    WorkflowRunStatus:
-      | 'queued'
-      | 'running'
-      | 'needs_input'
-      | 'completed'
-      | 'failed'
-      | 'cancelled';
-    /** @enum {string} */
-    WorkflowTriggerKind: 'manual' | 'schedule' | 'webhook';
-    /** @enum {string} */
-    WorkflowStepStatus:
-      'pending' | 'running' | 'waiting' | 'completed' | 'failed' | 'skipped';
-    WorkflowStep: {
-      id: string;
-      runId: string;
-      stepIndex: number;
-      name: string;
-      kind: components['schemas']['WorkflowStepKind'];
-      status: components['schemas']['WorkflowStepStatus'];
-      agentId?: string;
-      sessionId?: string;
-      promptOrCmd?: string;
-      askTitle?: string;
-      askChoices: string[];
-      answerChoice?: string;
-      answerReason?: string;
-      answeredBy?: string;
-      output?: string;
-      error?: string;
-      /** Format: date-time */
-      startedAt?: string;
-      /** Format: date-time */
-      finishedAt?: string;
-    };
-    WorkflowRun: {
-      id: string;
-      workflowId: string;
-      workflowName: string;
-      ownerId: string;
-      status: components['schemas']['WorkflowRunStatus'];
-      triggerKind: components['schemas']['WorkflowTriggerKind'];
-      input: {
-        [key: string]: unknown;
-      };
-      output: {
-        [key: string]: unknown;
-      };
-      error?: string;
-      currentStep: number;
-      steps: components['schemas']['WorkflowStep'][];
-      /** Format: date-time */
-      startedAt?: string;
-      /** Format: date-time */
-      finishedAt?: string;
-      /** Format: date-time */
-      createdAt: string;
-      /** Format: date-time */
-      updatedAt: string;
-    };
-    WorkflowStepAnswerInput: {
-      choice: string;
-      reason?: string;
-    };
-    PushVapidKey: {
-      enabled: boolean;
-      publicKey: string;
-    };
-    PushResult: {
-      ok: boolean;
-    };
-    PushSubscriptionInput: {
-      endpoint: string;
-      p256dh: string;
-      auth: string;
-      userAgent?: string;
-    };
-    PushSubscription: {
-      id: string;
-      endpoint: string;
-      userAgent: string;
-      /** Format: int64 */
-      createdAt: number;
-    };
-    PushSubscriptionList: components['schemas']['PushSubscription'][];
-    CLIInstallConfig: {
-      aptPackages?: string[];
-      script?: string;
-    };
-    CLIFieldSpec: {
-      name: string;
-      label: string;
-      placeholder?: string;
-      secret?: boolean;
-      required?: boolean;
-      default?: string;
-    };
-    CLIEgressAuthConfig: {
-      hosts: string[];
-      header?: string;
-      template?: string;
-      placeholderOnly?: boolean;
-      placeholderPrefix?: string;
-      pathPrefixes?: string[];
-    };
-    CLIVerifyConfig: {
-      url: string;
-      method?: string;
-      labelJsonPath?: string;
-    };
-    CLIOAuth2Config: {
-      /** @enum {string} */
-      flow?: 'authorization_code' | 'device';
-      issuer?: string;
-      authorizeUrl?: string;
-      tokenUrl?: string;
-      deviceAuthUrl?: string;
-      userinfoUrl?: string;
-      labelJsonPath?: string;
-      clientId: string;
-      scopes?: string[];
-    };
-    CLILoginConfig: {
-      command: string;
-      credentialPaths: string[];
-      env?: {
-        [key: string]: string;
-      };
-      urlPattern?: string;
-      /** @enum {string} */
-      callbackMode?: 'auto' | 'stdin' | 'localhost_replay' | 'poll';
-    };
-    CLIAuthConfig: {
-      /** @enum {string} */
-      mode: 'none' | 'token' | 'oauth2' | 'cli_login';
-      allowOrgFallback?: boolean;
-      helpText?: string;
-      helpUrl?: string;
-      inSandbox?: boolean;
-      fields?: components['schemas']['CLIFieldSpec'][];
-      egress?: components['schemas']['CLIEgressAuthConfig'];
-      verify?: components['schemas']['CLIVerifyConfig'];
-      oauth?: components['schemas']['CLIOAuth2Config'];
-      cliLogin?: components['schemas']['CLILoginConfig'];
-    };
-    CLIToolConfig: {
-      install?: components['schemas']['CLIInstallConfig'];
-      instructions?: string;
-      env?: {
-        [key: string]: string;
-      };
-      files?: {
-        [key: string]: string;
-      };
-      auth: components['schemas']['CLIAuthConfig'];
-    };
-    CLIToolInput: {
-      slug: string;
-      name: string;
-      description?: string;
-      config: components['schemas']['CLIToolConfig'];
-      oauthClientSecret?: string;
-      allowedRoles?: string[];
-      enabled?: boolean;
-    };
-    CLITool: {
-      id: string;
-      slug: string;
-      name: string;
-      description: string;
-      config: components['schemas']['CLIToolConfig'];
-      allowedRoles: string[];
-      enabled: boolean;
-      hasClientSecret: boolean;
-      hasOrgCredential: boolean;
-      orgCredentialLabel: string;
-      /** Format: int64 */
-      connectedUsers: number;
-      inSandbox: boolean;
-      /** Format: date-time */
-      createdAt: string;
-      /** Format: date-time */
-      updatedAt: string;
-    };
-    CLILayerStatus: {
-      hasInstall: boolean;
-      /** Format: int64 */
-      latestRevision: number;
-      readyArches: string[];
-      building: boolean;
-      /** @enum {string} */
-      latestBuildStatus?: 'queued' | 'building' | 'ready' | 'failed';
-      builds: components['schemas']['ImageBuild'][];
-    };
-    CLIToolsList: {
-      tools: components['schemas']['CLITool'][];
-      layer: components['schemas']['CLILayerStatus'];
-    };
-    CLIPreset: {
-      id: string;
-      name: string;
-      description: string;
-      category: string;
-      slug: string;
-      toolName: string;
-      toolDescription: string;
-      config: components['schemas']['CLIToolConfig'];
-    };
-    CLITokenConnectInput: {
-      fields: {
-        [key: string]: string;
-      };
-    };
-    UserCLIStatus: {
-      id: string;
-      slug: string;
-      name: string;
-      description: string;
-      instructions?: string;
-      /** @enum {string} */
-      authMode: 'none' | 'token' | 'oauth2' | 'cli_login';
-      /** @enum {string} */
-      oauthFlow?: 'authorization_code' | 'device';
-      /** @enum {string} */
-      callbackMode?: 'auto' | 'stdin' | 'localhost_replay' | 'poll';
-      helpText?: string;
-      helpUrl?: string;
-      fields?: components['schemas']['CLIFieldSpec'][];
-      connected: boolean;
-      /** @enum {string} */
-      source: 'user' | 'org_fallback' | 'none';
-      label: string;
-      inSandbox: boolean;
-      /** Format: date-time */
-      expiresAt?: string;
-      /** Format: date-time */
-      lastUsedAt?: string;
-      refreshError?: string;
-      hasOrgFallback: boolean;
-      orgFallbackLabel: string;
-      allowOrgFallback: boolean;
-    };
-    CLIOAuthStart: {
-      /** @enum {string} */
-      flow: 'authorization_code' | 'device';
-      authorizationUrl?: string;
-      flowId?: string;
-      userCode?: string;
-      verificationUri?: string;
-      verificationUriComplete?: string;
-      expiresIn?: number;
-      interval?: number;
-    };
-    CLIOAuthDevicePoll: {
-      /** @enum {string} */
-      status: 'pending' | 'connected' | 'expired' | 'denied';
-      label?: string;
-      interval?: number;
-      message?: string;
-    };
-    CLILoginFlow: {
-      flowId: string;
-      /** @enum {string} */
-      status: 'waiting' | 'completed' | 'failed';
-      authorizationUrl?: string;
-      output?: string;
-      callbackMode?: string;
-      message?: string;
-      label?: string;
-    };
-  };
-  responses: {
-    /** @description Error. */
-    Error: {
-      headers: {
-        [name: string]: unknown;
-      };
-      content: {
-        'application/json': components['schemas']['Error'];
-      };
-    };
-  };
-  parameters: {
-    ProjectId: string;
-    MemoryId: string;
-    TaskId: string;
-    SessionId: string;
-    /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-    AgentId: string;
-    AppId: string;
-    ServiceName: string;
-  };
-  requestBodies: never;
-  headers: never;
-  pathItems: never;
+    schemas: {
+        SlackSettings: {
+            /** @description Tokens are stored. */
+            configured: boolean;
+            enabled: boolean;
+            teamId?: string;
+            teamName?: string;
+            botUserId?: string;
+            /** @description The Socket Mode connection is up. */
+            connected: boolean;
+            /** @description Why the connection last failed. */
+            lastError?: string;
+            /** Format: date-time */
+            updatedAt?: string;
+        };
+        SlackTokens: {
+            /** @description Bot User OAuth Token (xoxb-…). */
+            botToken: string;
+            /** @description App-level token with connections:write (xapp-…). */
+            appToken: string;
+        };
+        SlackIdentity: {
+            teamId: string;
+            teamName: string;
+            slackUserId: string;
+            slackUserName: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        SlackLinkPreview: {
+            teamId: string;
+            teamName: string;
+            slackUserId: string;
+            slackUserName: string;
+            /** Format: date-time */
+            expiresAt: string;
+        };
+        Error: {
+            error: string;
+        };
+        Version: {
+            version: string;
+            commit: string;
+        };
+        AuthProvider: {
+            id: string;
+            name: string;
+            /**
+             * @description local: sign in with username and password (POST /auth/local).
+             * @enum {string}
+             */
+            type: "oidc" | "github" | "local";
+        };
+        LocalLoginInput: {
+            username: string;
+            password: string;
+        };
+        User: {
+            id: string;
+            email: string;
+            name: string;
+            avatarUrl: string;
+        };
+        Me: {
+            user: components["schemas"]["User"];
+            role: components["schemas"]["Role"];
+            /** @description The Admin role: manages the installation. */
+            admin: boolean;
+            agents: components["schemas"]["AgentQuota"];
+        };
+        /**
+         * @description What a user may do. admin: everything, including the installation-wide admin pages, with no agent limit. user: its own and shared agents, and creating agents up to its quota. disabled: nothing but signing out.
+         * @enum {string}
+         */
+        Role: "admin" | "user" | "disabled";
+        AgentQuota: {
+            /** @description Agents the user owns (templates and clones included). */
+            used: number;
+            /** @description The most the user may own (auth.user_max_agents); absent means no limit. */
+            max?: number;
+        };
+        AdminUser: {
+            user: components["schemas"]["User"];
+            role: components["schemas"]["Role"];
+            configRole: components["schemas"]["Role"];
+            override?: components["schemas"]["Role"];
+            /** @description The provider id the user signs in with (local for auth.local). */
+            provider: string;
+            username: string;
+            agents: number;
+            /** @description The local admin; its role is always admin. */
+            local: boolean;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            lastLoginAt?: string;
+        };
+        /** @enum {string} */
+        SandboxState: "creating" | "starting" | "running" | "stopping" | "sleeping" | "rebuilding" | "destroying" | "error" | "unreachable";
+        NodeInfo: {
+            id: string;
+            name: string;
+            online: boolean;
+            /** @description The controller's built-in node. */
+            local: boolean;
+            /** @description CPU architecture of the node (arm64 or amd64), when known. */
+            arch?: string;
+            /** @description Agents placed on this node. */
+            agents: number;
+            /** @description Logical CPUs reported by the node. */
+            cpus?: number;
+            /**
+             * Format: int64
+             * @description Available memory at the last report.
+             */
+            availableMemoryBytes?: number;
+            /**
+             * Format: int64
+             * @description Free data filesystem space at the last report.
+             */
+            freeDiskBytes?: number;
+            /**
+             * Format: date-time
+             * @description Last successful node contact.
+             */
+            lastSeen?: string;
+        };
+        /** @description Configured size (not usage) summed over a set of machines. */
+        OverviewAllocation: {
+            machines: number;
+            /**
+             * Format: float
+             * @description Sum of the machines' vCPUs.
+             */
+            cpus: number;
+            /**
+             * Format: int64
+             * @description Sum of the machines' memory in MiB.
+             */
+            memoryMb: number;
+        };
+        /** @description A node. `allocated` sums the configured size of every machine placed on it, whatever its state; `running` only of those running now. */
+        OverviewNode: {
+            id: string;
+            name: string;
+            online: boolean;
+            /** @description The controller's built-in node. */
+            local: boolean;
+            /** @description The agenthold release the node runs, if known. */
+            version?: string;
+            /** Format: date-time */
+            lastSeen?: string;
+            /** @description Logical CPUs (the last report if the node is offline). */
+            cpus?: number;
+            /**
+             * Format: int64
+             * @description Installed memory at the last report, if the node reports it.
+             */
+            memoryTotalBytes?: number;
+            /**
+             * Format: int64
+             * @description Available host memory at the last report.
+             */
+            availableMemoryBytes?: number;
+            /**
+             * Format: int64
+             * @description Free data filesystem space at the last report.
+             */
+            freeDiskBytes?: number;
+            /**
+             * Format: int64
+             * @description Space the machines' disk files occupy on the node (blocks actually allocated, not their sparse size), at the last report. Absent when the node does not report it.
+             */
+            diskAllocatedBytes?: number;
+            allocated: components["schemas"]["OverviewAllocation"];
+            running: components["schemas"]["OverviewAllocation"];
+        };
+        /** @description Usage measured inside a running machine. */
+        OverviewUsage: {
+            /** Format: date-time */
+            sampledAt: string;
+            /**
+             * Format: float
+             * @description Share of the machine's vCPUs in use (0 to 100) between the two latest samples. Absent until there are two samples, and from guests that do not report it.
+             */
+            cpuPercent?: number;
+            /** Format: int64 */
+            memUsedBytes?: number;
+            /** Format: int64 */
+            memTotalBytes?: number;
+            /**
+             * Format: int64
+             * @description Used space on the persistent home volume.
+             */
+            homeUsedBytes?: number;
+            /**
+             * Format: int64
+             * @description Size of the home volume.
+             */
+            homeTotalBytes?: number;
+            /**
+             * Format: int64
+             * @description Used space on the system volume (overlay).
+             */
+            rootUsedBytes?: number;
+            /**
+             * Format: int64
+             * @description Size of the system volume.
+             */
+            rootTotalBytes?: number;
+        };
+        AgentUsage: {
+            usage?: components["schemas"]["OverviewUsage"];
+            /**
+             * @description Why a running machine has no usage. Absent when it is not running.
+             * @enum {string}
+             */
+            usageReason?: "node_offline" | "not_connected" | "timeout" | "unsupported" | "error";
+        };
+        OverviewMachine: {
+            id: string;
+            name: string;
+            /** @enum {string} */
+            kind: "agent" | "app";
+            isTemplate: boolean;
+            owner: components["schemas"]["User"];
+            nodeId?: string;
+            nodeName?: string;
+            state: components["schemas"]["SandboxState"];
+            stateError: string;
+            /** Format: date-time */
+            stateChangedAt: string;
+            /** @description Agents only. */
+            harness?: string;
+            /** @description Agents only; empty is the harness default. */
+            model?: string;
+            /**
+             * Format: float
+             * @description Configured vCPUs.
+             */
+            cpus: number;
+            /**
+             * Format: int64
+             * @description Configured memory in MiB.
+             */
+            memoryMb: number;
+            /** @description Minutes without activity before it sleeps; 0 means never. */
+            idleMinutes?: number;
+            /**
+             * Format: date-time
+             * @description Only while running.
+             */
+            lastActivityAt?: string;
+            /**
+             * Format: date-time
+             * @description Only while running and not busy.
+             */
+            sleepsAt?: string;
+            /** Format: date-time */
+            createdAt: string;
+            usage?: components["schemas"]["OverviewUsage"];
+            /**
+             * @description Why a running machine has no usage.
+             * @enum {string}
+             */
+            usageReason?: "node_offline" | "not_connected" | "timeout" | "unsupported" | "error";
+        };
+        OverviewTotals: {
+            machines: number;
+            /** @description Machines per sandbox state (offline nodes' machines count as unreachable). */
+            byState: {
+                [key: string]: number;
+            };
+            allocated: components["schemas"]["OverviewAllocation"];
+            running: components["schemas"]["OverviewAllocation"];
+        };
+        AdminOverview: {
+            /** Format: date-time */
+            generatedAt: string;
+            nodes: components["schemas"]["OverviewNode"][];
+            machines: components["schemas"]["OverviewMachine"][];
+            totals: components["schemas"]["OverviewTotals"];
+        };
+        CreateNodeJoinToken: {
+            /** @description Name for the node; by default the node proposes its hostname. */
+            name?: string;
+            ttlMinutes?: number;
+        };
+        NodeJoinToken: {
+            token: string;
+            /** Format: date-time */
+            expiresAt: string;
+            /** @description The command to run on the new node. */
+            command: string;
+        };
+        /**
+         * @description owner: full control. shared: use the agent (threads, terminal, files), not configure it.
+         * @enum {string}
+         */
+        AgentRole: "owner" | "shared";
+        Agent: {
+            id: string;
+            name: string;
+            owner: components["schemas"]["User"];
+            /** @description Assigned node ID; absent before placement. */
+            nodeId?: string;
+            /** @description Assigned node name when known. */
+            nodeName?: string;
+            /** @description CPU architecture of the assigned node when known. */
+            nodeArch?: string;
+            /**
+             * Format: int64
+             * @description Disk the machine's files occupy on its node (allocated, not nominal size), when the node reports it.
+             */
+            diskBytes?: number;
+            move?: components["schemas"]["AgentMove"];
+            /** @description Custom image ID, or empty string for the built-in agenthold Base image. */
+            imageId?: string;
+            /** @description Display name of the machine's image. */
+            imageName?: string;
+            /**
+             * Format: int64
+             * @description Pinned custom image revision (0 for built-in base).
+             */
+            imageRevision?: number;
+            /** @description True when the machine's custom image has a newer ready revision. */
+            imageUpdateAvailable?: boolean;
+            /** @description The harness new threads start on unless they choose another (always one of `harnesses`). */
+            harness: string;
+            /** @description Harness ids installed on the agent. A thread can use any of them, several at once. */
+            harnesses: string[];
+            cpus: number;
+            /** Format: int64 */
+            memoryMb: number;
+            idleMinutes: number;
+            state: components["schemas"]["SandboxState"];
+            stateError: string;
+            /** Format: date-time */
+            stateChangedAt: string;
+            /** @description Resources or environment changed since the sandbox was built. */
+            needsRebuild: boolean;
+            /** @description The default model ('' is the harness's own default). */
+            model: string;
+            /** @description Default model options, by harness config option id (see ModelCatalog). */
+            modelOptions: {
+                [key: string]: string;
+            };
+            /** @enum {string} */
+            permissionPolicy: "auto-approve" | "ask";
+            /** @description A harness login was completed inside the sandbox; the agent can read its own credentials. */
+            credentialsInSandbox: boolean;
+            /** @description The machine is a template. It cannot be started, chatted with or scheduled; clone it for a new machine. */
+            isTemplate: boolean;
+            /** @description Id of the agent this one was cloned from, shown to the owner only. The source may no longer exist. */
+            clonedFrom?: string;
+            login: components["schemas"]["AgentLogin"];
+            /**
+             * Format: date-time
+             * @description Last activity while running (prompts, terminals, files, CPU use in the sandbox).
+             */
+            lastActivityAt?: string;
+            /**
+             * Format: date-time
+             * @description When the agent goes to sleep if nothing happens. Absent while busy or not running.
+             */
+            sleepsAt?: string;
+            role: components["schemas"]["AgentRole"];
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        AgentInput: {
+            name: string;
+            cpus?: number;
+            /** Format: int64 */
+            memoryMb?: number;
+            idleMinutes?: number;
+            /** @description Default harness of new threads (see /harnesses); the first of `harnesses` when omitted. */
+            harness?: string;
+            /** @description Harness ids to install on the agent. Default claude-code only. */
+            harnesses?: string[];
+            model?: string;
+            /** @enum {string} */
+            permissionPolicy?: "auto-approve" | "ask";
+            /** @description Custom image ID to build the machine from, "base" for the built-in base image, or omit to use the installation's default image. */
+            imageId?: string;
+            /** @description Place the agent on this node (an `id` from `GET /nodes`). Omit it for automatic placement. Admins only (403 otherwise). 400 if the node does not exist; 409 if it is offline, cannot report its capacity or has less available memory than `memoryMb`. Admins can move it to another node later (`POST /agents/{agentId}/move`). */
+            nodeId?: string;
+        };
+        MoveAgentInput: {
+            /** @description The node to move the machine to (an `id` from `GET /nodes`). */
+            nodeId: string;
+        };
+        AgentMove: {
+            id: string;
+            agentId: string;
+            fromNodeId: string;
+            fromNodeName: string;
+            toNodeId: string;
+            toNodeName: string;
+            /**
+             * @description stopping: the machine is stopped. preparing: its image is delivered to the new node. copying: the home disk is copied. finishing: the new placement is recorded and the old copy removed. The others are final.
+             * @enum {string}
+             */
+            state: "stopping" | "preparing" | "copying" | "finishing" | "done" | "failed" | "canceled";
+            /**
+             * Format: int64
+             * @description Home disk data copied so far.
+             */
+            doneBytes: number;
+            /**
+             * Format: int64
+             * @description About how much data the copy carries (the home disk's allocated space; 0 until the copy begins).
+             */
+            totalBytes: number;
+            /** @description Average copy rate since the copy began. */
+            bytesPerSecond?: number;
+            /** @description Why the move failed. */
+            error?: string;
+            /** @description A problem of a move that succeeded (for example the old copy was not removed). */
+            warning?: string;
+            /** @description The machine was running and is started again afterwards. */
+            wasRunning: boolean;
+            /** Format: date-time */
+            startedAt: string;
+            /** Format: date-time */
+            finishedAt?: string;
+        };
+        CloneInput: {
+            name: string;
+            /** @description Create the clone as a template instead of a machine. */
+            asTemplate?: boolean;
+        };
+        AgentPatch: {
+            /**
+             * @description Convert the machine to a template or back to a normal machine. It is stopped first (409 while it
+             *     works on a prompt). Converting to a template disables its schedules and webhooks; they stay
+             *     disabled when it is converted back, and cannot be enabled while it is a template.
+             */
+            isTemplate?: boolean;
+            name?: string;
+            cpus?: number;
+            /** Format: int64 */
+            memoryMb?: number;
+            idleMinutes?: number;
+            /** @description Harness id (see /harnesses). Default claude-code. */
+            harness?: string;
+            /** @description The default model. Changing the harness without a model resets it. */
+            model?: string;
+            /** @description Default model options, by harness config option id. Changing the harness resets them. */
+            modelOptions?: {
+                [key: string]: string;
+            };
+            /** @enum {string} */
+            permissionPolicy?: "auto-approve" | "ask";
+            /** @description Switch to another custom image ID (pinned to its latest ready revision), or "base" for the built-in base image. Takes effect after Reset system (needsRebuild). */
+            imageId?: string;
+            /**
+             * Format: int64
+             * @description Upgrade or pin a specific ready revision of the machine's current custom image. Takes effect after Reset system (needsRebuild).
+             */
+            imageRevision?: number;
+        };
+        ModelChoice: {
+            /** @description Model id ('' keeps the default). */
+            model: string;
+            /** @description Values by option id (ModelOption.id). */
+            options?: {
+                [key: string]: string;
+            };
+        };
+        ModelCatalog: {
+            harness: string;
+            /**
+             * @description harness: what the harness reported the last time it ran (seenAt). fallback: agenthold's list for the
+             *     harness, shown until the harness has reported its own; it may not match what the account can use.
+             * @enum {string}
+             */
+            source: "harness" | "fallback";
+            /**
+             * Format: date-time
+             * @description When the harness reported the list (source harness).
+             */
+            seenAt?: string;
+            /**
+             * @description The harness switches models within a conversation, from the next message on. Otherwise a new default
+             *     applies when the harness restarts, and conversations cannot choose their own.
+             */
+            switchable: boolean;
+            /** @description The harness accepts model ids it does not list (OpenCode's provider/model). */
+            customModels: boolean;
+            /** @description The id of the model the harness uses when none is chosen (the one a fresh session starts on). */
+            defaultModel?: string;
+            models: components["schemas"]["CatalogModel"][];
+            /** @description Which login the agent has on this harness (its own, or the one asked for with `harness`). */
+            login?: components["schemas"]["AgentLogin"];
+            /**
+             * @description Effort levels the harness reported for other models, for the models whose options are still unknown
+             *     (a harness describes only its current model; agenthold probes the others once the agent is idle).
+             *     The harness has the last word at the next message: a level the model lacks is refused with a notice.
+             */
+            provisionalOptions?: components["schemas"]["ModelOption"][];
+        };
+        CatalogModel: {
+            id: string;
+            name: string;
+            description?: string;
+            /** @description Heading in the picker (provider or family). */
+            group?: string;
+            /** @description The model's options; absent while unknown (the harness describes a model's options only while it is the current one, agenthold learns the others when the agent is idle). */
+            options?: components["schemas"]["ModelOption"][];
+        };
+        ModelOption: {
+            /** @description The harness's config option id. */
+            id: string;
+            /** @description The value reported for a fresh session on the default model. */
+            defaultValue?: string;
+            name: string;
+            description?: string;
+            /**
+             * @description effort: reasoning effort levels. toggle: on/off (fast mode); its values are off then on.
+             * @enum {string}
+             */
+            kind: "effort" | "toggle";
+            values: components["schemas"]["ModelOptionValue"][];
+        };
+        ModelOptionValue: {
+            value: string;
+            name: string;
+            description?: string;
+        };
+        SandboxLimits: {
+            driver: string;
+            defaultCpus: number;
+            /** Format: int64 */
+            defaultMemoryMb: number;
+            maxCpus: number;
+            /** Format: int64 */
+            maxMemoryMb: number;
+            /**
+             * Format: int64
+             * @description Smallest memory an agent can be given; smaller guests cannot run a harness.
+             */
+            minMemoryMb: number;
+        };
+        FileEntry: {
+            name: string;
+            /** Format: int64 */
+            size: number;
+            mode: string;
+            isDir: boolean;
+            isLink: boolean;
+            /** Format: date-time */
+            modTime: string;
+        };
+        DirListing: {
+            /** @description Absolute path of the directory. */
+            path: string;
+            entries: components["schemas"]["FileEntry"][];
+        };
+        TextFile: {
+            /** @description Path relative to the home. */
+            path: string;
+            /** Format: int64 */
+            size: number;
+            /** Format: date-time */
+            modTime: string;
+            mimeType: string;
+            isBinary: boolean;
+            /** @description Content holds only the start of the file (or of the line range). */
+            truncated: boolean;
+            /** @description UTF-8 text; empty for binary files. */
+            content: string;
+            /** @description First line in content (with a line range). */
+            startLine?: number;
+            /** @description Last line in content (with a line range). */
+            endLine?: number;
+            /** @description Lines in the file (with a line range, when it was read to the end). */
+            totalLines?: number;
+        };
+        FileMatch: {
+            /** @description Path relative to the search base. */
+            path: string;
+            name: string;
+            isDir: boolean;
+        };
+        FileSearchResult: {
+            /** @description The search base relative to the home. */
+            base: string;
+            results: components["schemas"]["FileMatch"][];
+            /** @description There are more matches (or not every file was searched). */
+            truncated: boolean;
+        };
+        ProjectScript: {
+            /** @description The name as a slug, unique in the file. */
+            id: string;
+            name: string;
+            command: string;
+            /** @enum {string} */
+            icon: "play" | "test" | "lint" | "configure" | "build" | "debug";
+            runOnWorktreeCreate: boolean;
+            /** @description With runOnWorktreeCreate: do not wait for it to finish. */
+            async: boolean;
+            stopOnSettle: boolean;
+            runOnSettle: boolean;
+            previewUrl?: string;
+            autoOpenPreview: boolean;
+            /** @description Runs as a supervised service (it has a previewUrl or stops on settle). */
+            longRunning: boolean;
+            /** @description The service a long-running script runs as. */
+            service?: string;
+            status?: components["schemas"]["ServiceStatus"];
+        };
+        ProjectScripts: {
+            /** @description The directory relative to the home. */
+            path: string;
+            /**
+             * @description The file the scripts come from (none when absent).
+             * @enum {string}
+             */
+            source?: "agenthold.json" | "t3.json";
+            iconPath?: string;
+            /** @enum {string} */
+            defaultThreadEnvMode?: "local" | "worktree";
+            scripts: components["schemas"]["ProjectScript"][];
+            /** @description Why the file could not be read. */
+            error?: string;
+        };
+        ProjectScriptRun: {
+            script: components["schemas"]["ProjectScript"];
+            /** @enum {string} */
+            mode: "exec" | "service";
+            /** @description The service it runs as (mode service). */
+            service?: string;
+            exitCode?: number;
+            output?: string;
+            truncated?: boolean;
+            timedOut?: boolean;
+        };
+        HarnessVersionState: {
+            harnessId: string;
+            name: string;
+            /** @description False when the harness only updates with agenthold releases. */
+            updatable: boolean;
+            /** @description The version in the harnesses image layer. */
+            imageVersion: string;
+            /** @description The version new harness processes run. */
+            version: string;
+            /** @description `version` is the image's (nothing is installed into sandboxes). */
+            fromImage: boolean;
+            /** @description The latest release seen by the last check ('' before one). */
+            latestVersion: string;
+            autoUpdate: boolean;
+            /** @description `latestVersion` is newer than `version`. */
+            updateAvailable: boolean;
+            /** Format: date-time */
+            checkedAt?: string;
+            checkError: string;
+        };
+        HarnessType: {
+            id: string;
+            /** @description Its login can live on the user's account (/me/provider-logins). */
+            accountLogins: boolean;
+            /** @description Used when an agent does not name a harness. */
+            default: boolean;
+            name: string;
+            /** @enum {string} */
+            source?: "builtin" | "registry" | "local";
+            /** @enum {string} */
+            protocol?: "acp" | "codex" | "claude";
+            description?: string;
+            version?: string;
+            iconUrl?: string;
+        };
+        AcpRegistryAgent: {
+            id: string;
+            name: string;
+            version: string;
+            description: string;
+            authors?: string[];
+            license?: string;
+            website?: string;
+            repository?: string;
+            icon?: string;
+            distributions: string[];
+            /** @description Set when agenthold already ships a built-in harness for this agent. */
+            builtinId?: string;
+            /** @description ID of your already-added custom harness, if any. */
+            addedId?: string;
+        };
+        AcpRegistrySearchResponse: {
+            version: string;
+            agents: components["schemas"]["AcpRegistryAgent"][];
+        };
+        CustomHarness: {
+            id: string;
+            /** @enum {string} */
+            kind: "registry" | "local";
+            name: string;
+            description: string;
+            registryId?: string;
+            registryVersion?: string;
+            distribution?: string;
+            command?: string;
+            args: string[];
+            env: {
+                [key: string]: string;
+            };
+            iconUrl?: string;
+            websiteUrl?: string;
+            repositoryUrl?: string;
+            customModels: string[];
+            authMethod?: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        CustomHarnessInput: {
+            /** @enum {string} */
+            kind: "registry" | "local";
+            /** @description Required when kind=registry. */
+            registryId?: string;
+            /**
+             * @description Preferred distribution for registry agents.
+             * @enum {string}
+             */
+            distribution?: "auto" | "binary" | "npx" | "uvx";
+            name?: string;
+            description?: string;
+            /** @description Required when kind=local; optional executable override for kind=registry. */
+            command?: string;
+            args?: string[];
+            env?: {
+                [key: string]: string;
+            };
+            customModels?: string[];
+            authMethod?: string;
+        };
+        CustomHarnessPatch: {
+            name?: string;
+            description?: string;
+            /** @enum {string} */
+            distribution?: "auto" | "binary" | "npx" | "uvx";
+            command?: string;
+            args?: string[];
+            env?: {
+                [key: string]: string;
+            };
+            customModels?: string[];
+            authMethod?: string;
+        };
+        HarnessAuthFlow: {
+            flowId: string;
+            /** @enum {string} */
+            status: "waiting_for_code" | "completed" | "failed";
+            authorizationUrl?: string;
+            message?: string;
+        };
+        /** @description Which login the agent's harness uses. */
+        AgentLogin: {
+            /**
+             * @description account: the account login of `user`. org: an organization-wide shared provider login fallback.
+             *     sandbox: whatever is signed in inside the sandbox. unsupported: the harness has no account logins.
+             * @enum {string}
+             */
+            source: "account" | "org" | "sandbox" | "unsupported";
+            /** @description Whose account logins the agent uses. */
+            user?: components["schemas"]["User"];
+            /** @description You are that user. */
+            mine: boolean;
+            /** @description That user has connected a login for the agent's harness. */
+            connected: boolean;
+            /** @description How that login was connected. */
+            kind?: string;
+            /** @enum {string} */
+            status?: "ok" | "error";
+            /** @description Why the account login is not used although a user is set. */
+            reason?: string;
+        };
+        ProviderLoginKind: {
+            id: string;
+            name: string;
+            description: string;
+            /** @description What to run on your own computer to get the credential. */
+            command?: string;
+            inputLabel: string;
+            multiline: boolean;
+            /** @description Connected with the interactive sign-in (/me/provider-logins/{provider}/sign-in), not by pasting. */
+            signIn: boolean;
+        };
+        ProviderLogin: {
+            kind: string;
+            /** @description Describes the login without revealing it. */
+            label: string;
+            /** @enum {string} */
+            status: "ok" | "error";
+            statusMessage: string;
+            /** Format: date-time */
+            expiresAt?: string;
+            /** Format: date-time */
+            connectedAt: string;
+            /** Format: date-time */
+            lastUsedAt?: string;
+        };
+        ProviderLoginInfo: {
+            /** @description Harness id. */
+            provider: string;
+            name: string;
+            kinds: components["schemas"]["ProviderLoginKind"][];
+            login?: components["schemas"]["ProviderLogin"];
+            /** @description Agents with this harness that use your logins. */
+            agents: components["schemas"]["LoginAgent"][];
+        };
+        LoginAgent: {
+            id: string;
+            name: string;
+        };
+        ProviderLoginInput: {
+            kind: string;
+            /** @description The token, key or file contents. Never returned. */
+            credential: string;
+        };
+        AuthMethodInfo: {
+            id: string;
+            name: string;
+            description: string;
+            /** @description "terminal": run it in the agent terminal (terminal?auth=<id>). */
+            type: string;
+        };
+        HarnessState: {
+            harness: string;
+            connected: boolean;
+            agentName: string;
+            agentVersion: string;
+            loadSession: boolean;
+            authMethods: components["schemas"]["AuthMethodInfo"][];
+        };
+        Session: {
+            id: string;
+            agentId: string;
+            /** @description Set when another agent or parent thread started this session (sub-thread, side chat, send_message, ask, or assign_task). */
+            origin?: {
+                agentId: string;
+                agentName: string;
+                /** @description The parent or calling agent's session that started this thread. */
+                sessionId: string;
+                /** @description The parent session's title */
+                sessionTitle?: string;
+            };
+            /** @description Relationship to origin session ('subthread', 'side_chat', 'a2a', or empty/absent for root threads). */
+            parentKind?: components["schemas"]["SessionParentKind"];
+            /** @description The effective harness this session runs on (pinned per-thread override or the agent's default harness). */
+            harness?: string;
+            /** @description Per-thread permission mode (default full-access). */
+            permissionMode?: components["schemas"]["PermissionMode"];
+            /** @description Number of follow-up messages currently waiting in this session's queue. */
+            queuedCount?: number;
+            title: string;
+            running: boolean;
+            /** @description Present while the current turn is automatically retrying after an interruption (such as a server restart or dropped connection). */
+            retry?: components["schemas"]["SessionRetry"];
+            /** @description The last turn ended in an error (cleared when the next turn starts); absent otherwise. */
+            lastTurnFailed?: boolean;
+            /** @description Background tasks (monitors, background shells, subagents) the agent left running after its turn, oldest first; absent when none run. */
+            backgroundTasks?: components["schemas"]["BackgroundTask"][];
+            /** @description Working directory relative to the agent's home directory. */
+            cwd?: string;
+            /** @description The git project and branch this session is on; absent when not in a git repository. */
+            git?: components["schemas"]["SessionGit"];
+            /** @description The project this thread works on; absent for threads of no project. */
+            project?: components["schemas"]["SessionProject"];
+            /** @description The session's own model choice; absent when it uses the agent's default. */
+            model?: components["schemas"]["ModelChoice"];
+            createdBy: components["schemas"]["User"];
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+            /**
+             * Format: date-time
+             * @description When the thread was pinned; absent when not pinned.
+             */
+            pinnedAt?: string;
+            /** @description True while the thread is snoozed (indefinitely or until snoozedUntil). */
+            snoozed?: boolean;
+            /**
+             * Format: date-time
+             * @description When a timed snooze expires; absent when not snoozed or snoozed indefinitely.
+             */
+            snoozedUntil?: string;
+            /**
+             * Format: date-time
+             * @description When the server continues the thread with the wake-up its agent scheduled (the schedule_wakeup platform tool); absent when nothing is scheduled.
+             */
+            wakesAt?: string;
+            /**
+             * Format: date-time
+             * @description When the thread was settled (done, out of the active list); absent while it is active.
+             */
+            settledAt?: string;
+            /**
+             * @description Who settled it: a user, the agent itself (platform tools), or the auto-settle job after the agent owner's period without activity. Absent while it is active.
+             * @enum {string}
+             */
+            settledBy?: "user" | "agent" | "auto";
+            /** @description The caller's effective access level on this thread (owner, shared, collaborator, or viewer). */
+            shareRole?: components["schemas"]["SessionAccessRole"];
+        };
+        /** @enum {string} */
+        PermissionMode: "full-access" | "auto-accept-edits" | "supervised" | "plan";
+        /** @enum {string} */
+        SessionParentKind: "" | "subthread" | "side_chat" | "a2a";
+        SessionModelInput: {
+            /** @description Optional harness id to switch this session to without mutating the parent agent. */
+            harness?: string;
+            /** @description Model id ('' keeps the default). */
+            model?: string;
+            /** @description Values by option id (ModelOption.id). */
+            options?: {
+                [key: string]: string;
+            };
+        };
+        SessionSettingsPatch: {
+            /** @description Switch this session's harness without mutating the parent agent. */
+            harness?: string;
+            /** @description Model id ('' resets to the harness default). */
+            model?: string;
+            modelOptions?: {
+                [key: string]: string;
+            };
+            permissionMode?: components["schemas"]["PermissionMode"];
+        };
+        PromptImageInput: {
+            /** @enum {string} */
+            mimeType: "image/png" | "image/jpeg" | "image/gif" | "image/webp";
+            /** @description Base64 encoded image bytes, without a data URL prefix. */
+            data: string;
+        };
+        QueueMessageInput: {
+            /** @description The message. May be empty when images are attached. */
+            text: string;
+            images?: components["schemas"]["PromptImageInput"][];
+            /** @description When true and the session is running, interrupt the current turn and run this message next. */
+            steer?: boolean;
+        };
+        QueuedMessage: {
+            id: string;
+            sessionId: string;
+            userId: string;
+            userName: string;
+            text: string;
+            images?: components["schemas"]["PromptImageInput"][];
+            steer: boolean;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        EnqueueMessageResult: {
+            /** @description True if the session was idle and the message started a turn immediately. */
+            started: boolean;
+            message?: components["schemas"]["QueuedMessage"];
+        };
+        SendQueuedMessageResult: {
+            /** @description True if the session was idle and the turn started immediately. */
+            started: boolean;
+            /** @description True if the running turn was interrupted to run this message next. */
+            steered: boolean;
+        };
+        RewindSessionInput: {
+            /** Format: int64 */
+            seq: number;
+            /** @description Best-effort safe git reset when the session works in a dedicated git worktree. */
+            revertFiles?: boolean;
+        };
+        RewindSessionResult: {
+            /** Format: int64 */
+            seq: number;
+            /** @description Prompt text that was at seq, if seq was a prompt event. */
+            promptText?: string;
+            /** Format: int64 */
+            deletedEvents: number;
+            filesReverted: boolean;
+            revertNote?: string;
+        };
+        SessionSearchResult: {
+            session: components["schemas"]["Session"];
+            agentName?: string;
+            /** @enum {string} */
+            matchField: "title" | "branch" | "project" | "message";
+            snippet?: string;
+            /** Format: int64 */
+            matchSeq?: number;
+        };
+        UserSettings: {
+            /** @description The AGENTS.md template written into the workspace of every project thread (the default when you set none). Variables: {{name}}, {{description}}, {{layout}}, {{workflow}}, {{instructions}}, {{repo_guides}}. */
+            projectGuide: string;
+            /** @description The AGENTS.md written into an agent's home for threads outside any project (the default when you set none). */
+            homeGuide: string;
+            /** @description The built-in project guide template. */
+            defaultProjectGuide: string;
+            /** @description The built-in home guide template. */
+            defaultHomeGuide: string;
+            /** @description Threads of your agents settle themselves after this many days without activity; 0 = never. It applies to every thread of the agents you own, also those that people you share with started. */
+            threadAutoSettleDays: number;
+        };
+        UserSettingsUpdate: {
+            threadAutoSettleDays?: number;
+            /** @description The project guide template; empty restores the default. */
+            projectGuide?: string;
+            /** @description The home guide template; empty restores the default. */
+            homeGuide?: string;
+        };
+        BackgroundTask: {
+            /** @description What the harness calls the task (such as the command it runs); absent when unknown. */
+            description?: string;
+            /** Format: date-time */
+            startedAt: string;
+        };
+        SessionRetry: {
+            attempt: number;
+            maxAttempts: number;
+            /** @enum {string} */
+            status: "waiting" | "retrying";
+            reason?: string;
+            /** Format: date-time */
+            retryAt?: string;
+        };
+        SessionEvent: {
+            /** Format: int64 */
+            seq: number;
+            /** Format: date-time */
+            at: string;
+            /**
+             * @description prompt: {text, user{id,name}}; update: an ACP SessionUpdate
+             *     (discriminated by "sessionUpdate"); permission: {requestId,
+             *     toolCall, options[{optionId,name,kind}], policy};
+             *     permission_resolved: {requestId, optionId, by}; turn_end:
+             *     {stopReason}; error/notice: {message}; retry: {attempt,
+             *     maxAttempts, status, reason, backoffMs, retryAt}; subthread:
+             *     {sessionId, agentId, title, harness, model, status, summary};
+             *     visual:
+             *     {title, html, height}; mcp_app: {title, html, server,
+             *     toolCallId, resourceUri, actions, height}.
+             * @enum {string}
+             */
+            type: "prompt" | "update" | "permission" | "permission_resolved" | "turn_end" | "error" | "notice" | "retry" | "subthread" | "visual" | "mcp_app";
+            userId?: string;
+            data: {
+                [key: string]: unknown;
+            };
+        };
+        ActivityEntry: {
+            /** Format: int64 */
+            seq: number;
+            /** Format: date-time */
+            at: string;
+            /** @enum {string} */
+            level: "debug" | "info" | "warn" | "error";
+            /** @description What wrote it: machine, guest, tunnel, harness, stderr, acp, server. */
+            source: string;
+            message: string;
+        };
+        AdminLogs: {
+            entries: components["schemas"]["ServerLogEntry"][];
+            /** @description Records per type in the whole buffer. */
+            types: {
+                [key: string]: number;
+            };
+        };
+        ServerLogEntry: {
+            /** Format: int64 */
+            seq: number;
+            /** Format: date-time */
+            at: string;
+            /** @enum {string} */
+            level: "debug" | "info" | "warn" | "error";
+            /** @description Component or subsystem: server, machine, guest, tunnel, harness, ... */
+            type: string;
+            /** @description Agent id the record names */
+            agent?: string;
+            message: string;
+        };
+        ShareInput: {
+            /** @description The verified email of a user who has signed in before. */
+            email: string;
+        };
+        Share: {
+            user: components["schemas"]["User"];
+            /** Format: date-time */
+            createdAt: string;
+        };
+        AccessList: {
+            owner: components["schemas"]["User"];
+            shares: components["schemas"]["Share"][];
+        };
+        AuditEntry: {
+            /** Format: int64 */
+            id: number;
+            /** Format: date-time */
+            at: string;
+            user: components["schemas"]["User"];
+            action: string;
+            target: string;
+            details: {
+                [key: string]: unknown;
+            };
+        };
+        /**
+         * @description Who may open an exposure: `private` (the owner and users the machine
+         *     is shared with), `authenticated` (anyone signed in to this agenthold)
+         *     or `public` (anyone).
+         * @enum {string}
+         */
+        ExposureAccess: "private" | "authenticated" | "public";
+        Exposure: {
+            id: string;
+            agentId: string;
+            port: number;
+            name: string;
+            access: components["schemas"]["ExposureAccess"];
+            /**
+             * @description Whether visitors who are neither the owner nor a shared user wake a
+             *     sleeping machine (and keep it awake). Owner and shared users always do.
+             */
+            wakeOnRequest: boolean;
+            /** @description The full URL of the exposure. */
+            url: string;
+            /** @description The id of the user who created it, or `agent:<id>` for the agent itself. */
+            createdBy: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        ExposureList: {
+            /** @description Whether the server has preview URLs configured. */
+            enabled: boolean;
+            hostSuffix: string;
+            exposures: components["schemas"]["Exposure"][];
+        };
+        ExposureInput: {
+            port: number;
+            /**
+             * @description Lowercase letters, digits and hyphens, 1 to 40 characters. Some names
+             *     (www, api, admin, ...) and names starting with xn-- are reserved.
+             */
+            name?: string;
+            access?: components["schemas"]["ExposureAccess"];
+            wakeOnRequest?: boolean;
+        };
+        ExposurePatch: {
+            name?: string;
+            access?: components["schemas"]["ExposureAccess"];
+            wakeOnRequest?: boolean;
+        };
+        ServiceInput: {
+            /** @description Run with `sh -lc` as the agent account. */
+            command: string;
+            /** @description Relative to the home (default the home). */
+            workdir?: string;
+            env?: {
+                [key: string]: string;
+            };
+            /** @description Default true. */
+            enabled?: boolean;
+        };
+        ServiceStatus: {
+            /** @enum {string} */
+            state: "running" | "backoff" | "stopped" | "failed";
+            pid?: number;
+            restarts: number;
+            /** @description Exit code of the last run (absent when a signal ended it). */
+            exitCode?: number;
+            /** @description Signal that ended the last run. */
+            signal?: string;
+            /** @description Why it could not be started (state failed). */
+            error?: string;
+            /** Format: date-time */
+            startedAt?: string;
+        };
+        Service: {
+            name: string;
+            command: string;
+            workdir: string;
+            env: {
+                [key: string]: string;
+            };
+            enabled: boolean;
+            status?: components["schemas"]["ServiceStatus"];
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        ServiceList: {
+            /** @description Whether the machine is connected (its services can run). */
+            running: boolean;
+            /** @description Why the live status is missing although the machine runs. */
+            error?: string;
+            services: components["schemas"]["Service"][];
+        };
+        App: {
+            id: string;
+            name: string;
+            owner: components["schemas"]["User"];
+            nodeId?: string;
+            nodeName?: string;
+            /** @description Custom image ID, or empty string for the built-in agenthold Base image. */
+            imageId?: string;
+            /** @description Display name of the app's image. */
+            imageName?: string;
+            /**
+             * Format: int64
+             * @description Pinned custom image revision (0 for built-in base).
+             */
+            imageRevision?: number;
+            /** @description True when the app's custom image has a newer ready revision. */
+            imageUpdateAvailable?: boolean;
+            cpus: number;
+            /** Format: int64 */
+            memoryMb: number;
+            /** @description 0 means always on (never sleeps for idleness). */
+            idleMinutes: number;
+            state: components["schemas"]["SandboxState"];
+            stateError: string;
+            /** Format: date-time */
+            stateChangedAt: string;
+            needsRebuild: boolean;
+            /** @description The app is a template: it is never started; clone it (POST /agents/{id}/clone). */
+            isTemplate: boolean;
+            role: components["schemas"]["AgentRole"];
+            /**
+             * @description The agent that created the app with deploy_app and manages it (it may since have
+             *     been deleted). Absent once the owner took the app over.
+             */
+            createdByAgent?: {
+                id: string;
+                /** @description Empty when the agent was deleted. */
+                name: string;
+            };
+            /** @description The app's primary preview URL */
+            url?: string;
+            /** Format: date-time */
+            lastActivityAt?: string;
+            /** Format: date-time */
+            sleepsAt?: string;
+            /** @description Where the machine sub-resources of this app are. */
+            links: {
+                services: string;
+                exposures: string;
+                files: string;
+                terminal: string;
+                shares: string;
+                audit: string;
+            };
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        AppInput: {
+            /** @description A DNS label: lowercase letters, digits and hyphens, unique among your apps. */
+            name: string;
+            cpus?: number;
+            /** Format: int64 */
+            memoryMb?: number;
+            /** @description Default 0 (always on). */
+            idleMinutes?: number;
+            /** @description Custom image ID, "base" for built-in base, or omit for the installation default. */
+            imageId?: string;
+        };
+        AppPatch: {
+            /** @description Convert to a template (it is stopped first) or back */
+            isTemplate?: boolean;
+            name?: string;
+            cpus?: number;
+            /** Format: int64 */
+            memoryMb?: number;
+            idleMinutes?: number;
+            /** @description Switch image (takes effect after Reset system). */
+            imageId?: string;
+            /**
+             * Format: int64
+             * @description Switch to a specific ready revision (takes effect after Reset system).
+             */
+            imageRevision?: number;
+        };
+        BuiltinBaseImage: {
+            id: string;
+            name: string;
+            description: string;
+            isDefault: boolean;
+        };
+        ImageInput: {
+            name: string;
+            description?: string;
+            aptPackages?: string[];
+            /** @description Bash script executed as root inside an isolated builder microVM. */
+            setupScript?: string;
+            /** @description Environment variables written to /etc/agenthold/image.env.d/10-custom.env. PATH supports $PATH/${PATH}. */
+            env?: {
+                [key: string]: string;
+            };
+            /** @description Make this custom image the installation default for new agents and apps. */
+            isDefault?: boolean;
+        };
+        CustomImage: {
+            id: string;
+            name: string;
+            description: string;
+            aptPackages: string[];
+            setupScript: string;
+            env: {
+                [key: string]: string;
+            };
+            isDefault: boolean;
+            /** Format: int64 */
+            latestRevision: number;
+            readyArches: string[];
+            building: boolean;
+            /** Format: int64 */
+            agentCount: number;
+            /** @enum {string} */
+            latestBuildStatus?: "queued" | "building" | "ready" | "failed";
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        ImageBuild: {
+            id: string;
+            imageId: string;
+            /** Format: int64 */
+            revision: number;
+            arch: string;
+            nodeId: string;
+            /** @enum {string} */
+            status: "queued" | "building" | "ready" | "failed";
+            error: string;
+            baseKey?: string;
+            layerSha256: string;
+            /** Format: int64 */
+            layerSize: number;
+            /** Format: int64 */
+            zstdSize: number;
+            /** Format: date-time */
+            startedAt?: string;
+            /** Format: date-time */
+            finishedAt?: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        ImageBuildDetail: components["schemas"]["ImageBuild"] & {
+            log: string;
+        };
+        CustomImageDetail: components["schemas"]["CustomImage"] & {
+            builds: components["schemas"]["ImageBuild"][];
+        };
+        ImageList: {
+            base: components["schemas"]["BuiltinBaseImage"];
+            images: components["schemas"]["CustomImage"][];
+        };
+        DeployInput: {
+            /** @description The machine to copy from. */
+            sourceAgentId: string;
+            /** @description Directory in the source machine */
+            sourceDir: string;
+            /** @description Runs in `~/app/current` with `PORT` set. */
+            command: string;
+            port: number;
+            env?: {
+                [key: string]: string;
+            };
+            access?: components["schemas"]["ExposureAccess"];
+            /** @description Names (any depth) or relative paths left out. Default [".git"]. */
+            exclude?: string[];
+        };
+        DeployResult: {
+            release: number;
+            /** @description The port accepted connections. */
+            ready: boolean;
+            /** @description The new release did not come up and the previous one serves again. */
+            rolledBack: boolean;
+            /** @description The service's last log lines when it did not come up. */
+            logs: string;
+            url?: string;
+            exposure?: components["schemas"]["Exposure"];
+            service?: components["schemas"]["ServiceStatus"];
+        };
+        APIToken: {
+            id: string;
+            name: string;
+            /** @description The first characters of the token. */
+            prefix: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            lastUsedAt?: string;
+            /** Format: date-time */
+            expiresAt?: string;
+        };
+        CreatedAPIToken: components["schemas"]["APIToken"] & {
+            token: string;
+        };
+        ScheduleInput: {
+            name: string;
+            /** @description Five fields (minute hour day month weekday) or @hourly, @daily, @weekly. */
+            cron: string;
+            /** @description IANA time zone. Default UTC. */
+            timezone?: string;
+            prompt: string;
+            enabled?: boolean;
+        };
+        Schedule: components["schemas"]["ScheduleInput"] & {
+            id: string;
+            agentId: string;
+            sessionId: string;
+            createdBy: components["schemas"]["User"];
+            /** Format: date-time */
+            nextRunAt: string;
+            /** Format: date-time */
+            lastRunAt?: string;
+            lastError: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        WebhookInput: {
+            name: string;
+            /** @description {{payload}} marks where the delimited request body goes; otherwise it is appended. */
+            promptTemplate: string;
+            /** @description Set to require HMAC-SHA256 signatures; "" removes it; omit to keep. */
+            signingSecret?: string;
+            /** @description Header holding the signature. Default X-Hub-Signature-256. */
+            signatureHeader?: string;
+            enabled?: boolean;
+        };
+        Webhook: {
+            id: string;
+            agentId: string;
+            sessionId: string;
+            name: string;
+            promptTemplate: string;
+            signed: boolean;
+            signatureHeader: string;
+            enabled: boolean;
+            createdBy: components["schemas"]["User"];
+            /** Format: date-time */
+            lastDeliveryAt?: string;
+            lastError: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        CreatedWebhook: components["schemas"]["Webhook"] & {
+            /** @description The secret delivery URL. Shown once. */
+            url: string;
+        };
+        SessionProject: {
+            id: string;
+            name: string;
+            /** @description Works in the main checkouts, not in a workspace of its own. */
+            direct: boolean;
+            /** @description The branch of the thread's workspace (absent when direct). */
+            branch?: string;
+        };
+        /**
+         * @description repo: cloned from url. folder: a directory (created, or the existing path), made a local git repository.
+         * @enum {string}
+         */
+        ProjectSourceKind: "repo" | "folder";
+        ProjectSource: {
+            id: string;
+            /** @description The source's directory in the project's workspaces. */
+            name: string;
+            kind: components["schemas"]["ProjectSourceKind"];
+            url?: string;
+            /** @description Where the main checkout lives in agents' homes; default projects/<slug>/<name>. */
+            path?: string;
+            /** @description The branch threads start from and merge into; found on the first checkout when not set. */
+            defaultBranch?: string;
+        };
+        ProjectSourceInput: {
+            name?: string;
+            kind?: components["schemas"]["ProjectSourceKind"];
+            url?: string;
+            path?: string;
+            defaultBranch?: string;
+        };
+        ProjectInput: {
+            name: string;
+            description?: string;
+            /** @description Written into every workspace's AGENTS.md. */
+            instructions?: string;
+            sources?: components["schemas"]["ProjectSourceInput"][];
+        };
+        Project: {
+            id: string;
+            name: string;
+            /** @description The project's directory in agents' homes: projects/<slug>. */
+            slug: string;
+            description: string;
+            instructions: string;
+            sources: components["schemas"]["ProjectSource"][];
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        ProjectFileChange: {
+            path: string;
+            /** @description git's status letter (A, M, D, ...); ? untracked. */
+            status: string;
+        };
+        /** @enum {string} */
+        MemoryScope: "project" | "agent";
+        Memory: {
+            id: string;
+            scope: components["schemas"]["MemoryScope"];
+            projectId?: string;
+            agentId?: string;
+            title: string;
+            content: string;
+            tags: string[];
+            pinned: boolean;
+            /** @description For project memories: shared across all users and agents working on the same project/repositories. */
+            shared: boolean;
+            sourceSessionId?: string;
+            createdBy: string;
+            createdByName: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        MemoryInput: {
+            title: string;
+            content: string;
+            tags?: string[];
+            pinned?: boolean;
+            /** @description For project memories (default true). */
+            shared?: boolean;
+        };
+        MemoryPatch: {
+            title?: string;
+            content?: string;
+            tags?: string[];
+            pinned?: boolean;
+            shared?: boolean;
+        };
+        /** @enum {string} */
+        MemoryImportMode: "skip" | "overwrite" | "duplicate";
+        MemoryImportInput: {
+            /** @description Agent id to copy memories from (must be owned by or shared with you). */
+            sourceAgentId: string;
+            /** @description Specific memory ids to import; omit or pass empty to import all. */
+            memoryIds?: string[];
+            mode?: components["schemas"]["MemoryImportMode"];
+        };
+        MemoryImportResult: {
+            imported: number;
+            updated: number;
+            skipped: number;
+            memories: components["schemas"]["Memory"][];
+        };
+        ProjectSourceChanges: {
+            source: string;
+            /** @description The default branch the thread's branch forked from. */
+            base: string;
+            commits: number;
+            /** @description Uncommitted changes. */
+            dirty: boolean;
+            /** @description The repository has a remote to push to. */
+            remote: boolean;
+            files: components["schemas"]["ProjectFileChange"][];
+            error?: string;
+        };
+        ProjectThread: {
+            session: components["schemas"]["Session"];
+            agentId: string;
+            agentName: string;
+            /** @description The agent's machine runs; changes are only known then. */
+            connected: boolean;
+            sources: components["schemas"]["ProjectSourceChanges"][];
+            error?: string;
+        };
+        ProjectOverlap: {
+            source: string;
+            path: string;
+            sessionIds: string[];
+        };
+        ProjectStatus: {
+            threads: components["schemas"]["ProjectThread"][];
+            overlaps: components["schemas"]["ProjectOverlap"][];
+        };
+        ProjectSourceResult: {
+            source: string;
+            /** @description Merged (or pushed). */
+            done: boolean;
+            commits: number;
+            error?: string;
+        };
+        SessionGit: {
+            project: string;
+            branch: string;
+            repoPath?: string;
+        };
+        GitCredentialInput: {
+            /** @description Hostname, e.g. github.com or gitlab.com. */
+            host: string;
+            /** @description Optional HTTP Basic username (defaults to x-access-token for github.com, oauth2 for gitlab.com, git otherwise). */
+            username?: string;
+            token: string;
+            label?: string;
+        };
+        GitCredential: {
+            id: string;
+            host: string;
+            username: string;
+            label: string;
+            /**
+             * @description token: pasted. github: a GitHub account connected through the device flow.
+             * @enum {string}
+             */
+            source: "token" | "github";
+            /** @description The connected GitHub login. */
+            account?: string;
+            /** @description Scopes GitHub granted the connected token (empty for GitHub Apps). */
+            scopes?: string;
+            /**
+             * Format: date-time
+             * @description When the token expires; agenthold refreshes refreshable tokens before then.
+             */
+            expiresAt?: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        GitHubConnectInfo: {
+            /** @description Whether this server can connect GitHub accounts (git.github.client_id). */
+            enabled: boolean;
+            /** @description The git host connected accounts are stored for. */
+            host: string;
+        };
+        GitHubDeviceFlow: {
+            id: string;
+            userCode: string;
+            verificationUri: string;
+            /** Format: date-time */
+            expiresAt: string;
+            /** @description Seconds to wait between polls. */
+            interval: number;
+        };
+        GitHubDevicePoll: {
+            /** @enum {string} */
+            status: "pending" | "connected" | "denied" | "expired";
+            credential?: components["schemas"]["GitCredential"];
+        };
+        GitSettings: {
+            github: components["schemas"]["GitHubConnectInfo"];
+            authorName: string;
+            authorEmail: string;
+            defaultAuthorName: string;
+            defaultAuthorEmail: string;
+            credentials: components["schemas"]["GitCredential"][];
+        };
+        GitRepo: {
+            path: string;
+            project: string;
+            remoteUrl?: string;
+            branch: string;
+            detached: boolean;
+            dirty: boolean;
+            ahead: number;
+            behind: number;
+            isWorktree: boolean;
+            mainPath?: string;
+        };
+        GitRepoList: {
+            connected: boolean;
+            repos: components["schemas"]["GitRepo"][];
+        };
+        GitRepoStatus: {
+            repo?: components["schemas"]["GitRepo"];
+            branches: string[];
+        };
+        GitDiffFile: {
+            /** @description Path relative to the repository root. */
+            path: string;
+            /** @description The previous path of a renamed file. */
+            oldPath?: string;
+            /**
+             * @description Added, modified, deleted, renamed or untracked (?).
+             * @enum {string}
+             */
+            status: "A" | "M" | "D" | "R" | "?";
+            additions: number;
+            deletions: number;
+            binary: boolean;
+            /** @description The patch is left out because it is too large. */
+            truncated: boolean;
+            /** @description Unified diff of the file. */
+            patch?: string;
+        };
+        GitDiff: {
+            /** @enum {string} */
+            mode: "uncommitted" | "branch" | "commit";
+            repo: components["schemas"]["GitRepo"];
+            /** @description The branch a branch diff compares with. */
+            base?: string;
+            /** @description The commit the branch forked from. */
+            mergeBase?: string;
+            /** @description The commit a commit diff shows (full SHA). */
+            ref?: string;
+            files: components["schemas"]["GitDiffFile"][];
+            additions: number;
+            deletions: number;
+            /** @description More files changed than are listed. */
+            truncated: boolean;
+        };
+        GitCommit: {
+            sha: string;
+            shortSha: string;
+            subject: string;
+            body: string;
+            author: string;
+            email: string;
+            /** Format: date-time */
+            date: string;
+            filesChanged: number;
+            additions: number;
+            deletions: number;
+        };
+        GitCommitList: {
+            repo: components["schemas"]["GitRepo"];
+            commits: components["schemas"]["GitCommit"][];
+        };
+        GitCommitResult: {
+            repo: components["schemas"]["GitRepo"];
+            commit: components["schemas"]["GitCommit"];
+        };
+        OrgProviderLogin: {
+            provider: string;
+            configured: boolean;
+            /** @enum {string} */
+            kind?: "api_key" | "oauth_token" | "gateway";
+            label?: string;
+            enabled: boolean;
+            updatedBy?: string;
+            /** Format: date-time */
+            updatedAt?: string;
+        };
+        OrgProviderLoginInput: {
+            /** @enum {string} */
+            kind: "api_key" | "oauth_token" | "gateway";
+            label?: string;
+            /** @description API key or OAuth token (write-only; required on initial setup). */
+            credential?: string;
+            /** @description Gateway base URL when kind is gateway. */
+            baseUrl?: string;
+            /** @description Optional custom auth header for gateway kind. */
+            header?: string;
+            hosts?: string[];
+            enabled?: boolean;
+        };
+        /** @description A box in viewport CSS pixels. */
+        BrowserRect: {
+            x: number;
+            y: number;
+            width: number;
+            height: number;
+        };
+        /** @description An interactive element of the page. */
+        BrowserElement: {
+            /** @description ARIA role (explicit or implicit), or the tag. */
+            role: string;
+            /** @description Accessible name (label */
+            name: string;
+            tag: string;
+            /** @description A CSS selector that finds it. */
+            selector: string;
+            rect: components["schemas"]["BrowserRect"];
+            href?: string;
+            value?: string;
+            disabled?: boolean;
+        };
+        /** @description An element an `eval` query found. */
+        BrowserMatch: {
+            tag: string;
+            text: string;
+            selector: string;
+            attributes?: {
+                [key: string]: string;
+            };
+            rect: components["schemas"]["BrowserRect"];
+        };
+        /**
+         * @description The machine's headless browser and its page. `screenshot` is a base64
+         *     PNG of the viewport (`width` x `height` CSS pixels) when the request
+         *     captures one; `text` is the page's visible text (snapshot).
+         */
+        BrowserState: {
+            /** @description The machine has a browser it can start. */
+            available: boolean;
+            running: boolean;
+            url?: string;
+            title?: string;
+            width: number;
+            height: number;
+            /** @description Console errors and uncaught exceptions since the last navigation. */
+            consoleErrors: number;
+            lastError?: string;
+            /** @description Base64 PNG. */
+            screenshot?: string;
+            elements: components["schemas"]["BrowserElement"][];
+            text?: string;
+            truncated?: boolean;
+            matches?: components["schemas"]["BrowserMatch"][];
+        };
+        BrowserNavigateInput: {
+            url: string;
+            width?: number;
+            height?: number;
+        };
+        BrowserInteractInput: {
+            /** @enum {string} */
+            action: "click" | "type" | "press" | "scroll" | "back" | "forward" | "reload" | "eval";
+            x?: number;
+            y?: number;
+            selector?: string;
+            text?: string;
+            key?: string;
+            dx?: number;
+            dy?: number;
+        };
+        VisualEventData: {
+            title?: string;
+            html: string;
+            height?: number;
+        };
+        McpAppAction: {
+            name: string;
+            label?: string;
+            description?: string;
+            readOnly?: boolean;
+        };
+        McpAppEventData: {
+            title: string;
+            html: string;
+            server?: string;
+            toolCallId?: string;
+            resourceUri?: string;
+            height?: number;
+            actions?: components["schemas"]["McpAppAction"][];
+        };
+        /** @enum {string} */
+        SessionShareRole: "viewer" | "collaborator";
+        /** @enum {string} */
+        SessionAccessRole: "owner" | "shared" | "collaborator" | "viewer";
+        SessionShareInput: {
+            /** Format: email */
+            email: string;
+            role: components["schemas"]["SessionShareRole"];
+        };
+        SessionShare: {
+            user: components["schemas"]["User"];
+            role: components["schemas"]["SessionShareRole"];
+            createdBy: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        SessionAccessList: {
+            owner: components["schemas"]["User"];
+            shares: components["schemas"]["SessionShare"][];
+        };
+        SharedThread: {
+            session: components["schemas"]["Session"];
+            agentName: string;
+            role: components["schemas"]["SessionShareRole"];
+            /** Format: date-time */
+            sharedAt: string;
+        };
+        GuestLink: {
+            id: string;
+            sessionId: string;
+            createdBy: string;
+            /** Format: date-time */
+            expiresAt: string;
+            /** Format: date-time */
+            revokedAt?: string;
+            /** Format: date-time */
+            createdAt: string;
+            active: boolean;
+        };
+        GuestLinkCreated: {
+            link: components["schemas"]["GuestLink"];
+            token: string;
+            /** @description One-time shareable path (/guest/<token>). */
+            url: string;
+        };
+        /** @enum {string} */
+        GuestRequestStatus: "pending" | "approved" | "dismissed";
+        GuestRequestInput: {
+            name?: string;
+            text: string;
+        };
+        GuestRequest: {
+            id: string;
+            sessionId: string;
+            guestLinkId: string;
+            guestName: string;
+            text: string;
+            status: components["schemas"]["GuestRequestStatus"];
+            resolvedBy?: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            resolvedAt?: string;
+        };
+        GuestThreadView: {
+            sessionId: string;
+            title: string;
+            agentName?: string;
+            running: boolean;
+            /** Format: date-time */
+            expiresAt: string;
+            events: components["schemas"]["SessionEvent"][];
+            pendingRequests: components["schemas"]["GuestRequest"][];
+        };
+        /** @enum {string} */
+        ReviewCommentSide: "new" | "old";
+        SessionReviewCommentInput: {
+            filePath: string;
+            startLine: number;
+            endLine: number;
+            side?: components["schemas"]["ReviewCommentSide"];
+            body: string;
+        };
+        SessionReviewComment: {
+            id: string;
+            sessionId: string;
+            userId: string;
+            userName: string;
+            filePath: string;
+            startLine: number;
+            endLine: number;
+            side: components["schemas"]["ReviewCommentSide"];
+            body: string;
+            /** Format: date-time */
+            resolvedAt?: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        SessionHandoffInput: {
+            /** @description Email or name of a teammate with access to this thread. */
+            target: string;
+            note?: string;
+        };
+        SessionHandoffResult: {
+            to: components["schemas"]["User"];
+            message: string;
+        };
+        /** @enum {string} */
+        WorkflowStepKind: "agent" | "shell" | "ask";
+        WorkflowStepDef: {
+            name: string;
+            kind: components["schemas"]["WorkflowStepKind"];
+            agentId?: string;
+            prompt?: string;
+            reuseSession?: boolean;
+            command?: string;
+            cwd?: string;
+            askTitle?: string;
+            askChoices?: string[];
+            continueOnChoices?: string[];
+        };
+        WorkflowDefinition: {
+            steps: components["schemas"]["WorkflowStepDef"][];
+            schedule?: string;
+            timezone?: string;
+            concurrencyLimit?: number;
+            webhookEnabled?: boolean;
+        };
+        WorkflowInput: {
+            name: string;
+            description?: string;
+            definition: components["schemas"]["WorkflowDefinition"];
+            enabled?: boolean;
+            rotateWebhookToken?: boolean;
+        };
+        Workflow: {
+            id: string;
+            ownerId: string;
+            name: string;
+            description: string;
+            definition: components["schemas"]["WorkflowDefinition"];
+            enabled: boolean;
+            hasWebhook: boolean;
+            /** @description Only returned when a webhook token is created or rotated. */
+            webhookUrl?: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        WorkflowRunStartInput: {
+            input?: {
+                [key: string]: unknown;
+            };
+        };
+        /** @enum {string} */
+        WorkflowRunStatus: "queued" | "running" | "needs_input" | "completed" | "failed" | "cancelled";
+        /** @enum {string} */
+        WorkflowTriggerKind: "manual" | "schedule" | "webhook";
+        /** @enum {string} */
+        WorkflowStepStatus: "pending" | "running" | "waiting" | "completed" | "failed" | "skipped";
+        WorkflowStep: {
+            id: string;
+            runId: string;
+            stepIndex: number;
+            name: string;
+            kind: components["schemas"]["WorkflowStepKind"];
+            status: components["schemas"]["WorkflowStepStatus"];
+            agentId?: string;
+            sessionId?: string;
+            promptOrCmd?: string;
+            askTitle?: string;
+            askChoices: string[];
+            answerChoice?: string;
+            answerReason?: string;
+            answeredBy?: string;
+            output?: string;
+            error?: string;
+            /** Format: date-time */
+            startedAt?: string;
+            /** Format: date-time */
+            finishedAt?: string;
+        };
+        WorkflowRun: {
+            id: string;
+            workflowId: string;
+            workflowName: string;
+            ownerId: string;
+            status: components["schemas"]["WorkflowRunStatus"];
+            triggerKind: components["schemas"]["WorkflowTriggerKind"];
+            input: {
+                [key: string]: unknown;
+            };
+            output: {
+                [key: string]: unknown;
+            };
+            error?: string;
+            currentStep: number;
+            steps: components["schemas"]["WorkflowStep"][];
+            /** Format: date-time */
+            startedAt?: string;
+            /** Format: date-time */
+            finishedAt?: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        WorkflowStepAnswerInput: {
+            choice: string;
+            reason?: string;
+        };
+        PushVapidKey: {
+            enabled: boolean;
+            publicKey: string;
+        };
+        PushResult: {
+            ok: boolean;
+        };
+        PushSubscriptionInput: {
+            endpoint: string;
+            p256dh: string;
+            auth: string;
+            userAgent?: string;
+        };
+        PushSubscription: {
+            id: string;
+            endpoint: string;
+            userAgent: string;
+            /** Format: int64 */
+            createdAt: number;
+        };
+        PushSubscriptionList: components["schemas"]["PushSubscription"][];
+        CLIInstallConfig: {
+            aptPackages?: string[];
+            script?: string;
+        };
+        CLIFieldSpec: {
+            name: string;
+            label: string;
+            placeholder?: string;
+            secret?: boolean;
+            required?: boolean;
+            default?: string;
+        };
+        CLIEgressAuthConfig: {
+            hosts: string[];
+            header?: string;
+            template?: string;
+            placeholderOnly?: boolean;
+            placeholderPrefix?: string;
+            pathPrefixes?: string[];
+        };
+        CLIVerifyConfig: {
+            url: string;
+            method?: string;
+            labelJsonPath?: string;
+        };
+        CLIOAuth2Config: {
+            /** @enum {string} */
+            flow?: "authorization_code" | "device";
+            issuer?: string;
+            authorizeUrl?: string;
+            tokenUrl?: string;
+            deviceAuthUrl?: string;
+            userinfoUrl?: string;
+            labelJsonPath?: string;
+            clientId: string;
+            scopes?: string[];
+        };
+        CLILoginConfig: {
+            command: string;
+            credentialPaths: string[];
+            env?: {
+                [key: string]: string;
+            };
+            urlPattern?: string;
+            /** @enum {string} */
+            callbackMode?: "auto" | "stdin" | "localhost_replay" | "poll";
+        };
+        CLIAuthConfig: {
+            /** @enum {string} */
+            mode: "none" | "token" | "oauth2" | "cli_login";
+            allowOrgFallback?: boolean;
+            helpText?: string;
+            helpUrl?: string;
+            inSandbox?: boolean;
+            fields?: components["schemas"]["CLIFieldSpec"][];
+            egress?: components["schemas"]["CLIEgressAuthConfig"];
+            verify?: components["schemas"]["CLIVerifyConfig"];
+            oauth?: components["schemas"]["CLIOAuth2Config"];
+            cliLogin?: components["schemas"]["CLILoginConfig"];
+        };
+        CLIToolConfig: {
+            install?: components["schemas"]["CLIInstallConfig"];
+            instructions?: string;
+            env?: {
+                [key: string]: string;
+            };
+            files?: {
+                [key: string]: string;
+            };
+            auth: components["schemas"]["CLIAuthConfig"];
+        };
+        CLIToolInput: {
+            slug: string;
+            name: string;
+            description?: string;
+            config: components["schemas"]["CLIToolConfig"];
+            oauthClientSecret?: string;
+            allowedRoles?: string[];
+            enabled?: boolean;
+        };
+        CLITool: {
+            id: string;
+            slug: string;
+            name: string;
+            description: string;
+            config: components["schemas"]["CLIToolConfig"];
+            allowedRoles: string[];
+            enabled: boolean;
+            hasClientSecret: boolean;
+            hasOrgCredential: boolean;
+            orgCredentialLabel: string;
+            /** Format: int64 */
+            connectedUsers: number;
+            inSandbox: boolean;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        CLILayerStatus: {
+            hasInstall: boolean;
+            /** Format: int64 */
+            latestRevision: number;
+            readyArches: string[];
+            building: boolean;
+            /** @enum {string} */
+            latestBuildStatus?: "queued" | "building" | "ready" | "failed";
+            builds: components["schemas"]["ImageBuild"][];
+        };
+        CLIToolsList: {
+            tools: components["schemas"]["CLITool"][];
+            layer: components["schemas"]["CLILayerStatus"];
+        };
+        CLIPreset: {
+            id: string;
+            name: string;
+            description: string;
+            category: string;
+            slug: string;
+            toolName: string;
+            toolDescription: string;
+            config: components["schemas"]["CLIToolConfig"];
+        };
+        CLITokenConnectInput: {
+            fields: {
+                [key: string]: string;
+            };
+        };
+        UserCLIStatus: {
+            id: string;
+            slug: string;
+            name: string;
+            description: string;
+            instructions?: string;
+            /** @enum {string} */
+            authMode: "none" | "token" | "oauth2" | "cli_login";
+            /** @enum {string} */
+            oauthFlow?: "authorization_code" | "device";
+            /** @enum {string} */
+            callbackMode?: "auto" | "stdin" | "localhost_replay" | "poll";
+            helpText?: string;
+            helpUrl?: string;
+            fields?: components["schemas"]["CLIFieldSpec"][];
+            connected: boolean;
+            /** @enum {string} */
+            source: "user" | "org_fallback" | "none";
+            label: string;
+            inSandbox: boolean;
+            /** Format: date-time */
+            expiresAt?: string;
+            /** Format: date-time */
+            lastUsedAt?: string;
+            refreshError?: string;
+            hasOrgFallback: boolean;
+            orgFallbackLabel: string;
+            allowOrgFallback: boolean;
+        };
+        CLIOAuthStart: {
+            /** @enum {string} */
+            flow: "authorization_code" | "device";
+            authorizationUrl?: string;
+            flowId?: string;
+            userCode?: string;
+            verificationUri?: string;
+            verificationUriComplete?: string;
+            expiresIn?: number;
+            interval?: number;
+        };
+        CLIOAuthDevicePoll: {
+            /** @enum {string} */
+            status: "pending" | "connected" | "expired" | "denied";
+            label?: string;
+            interval?: number;
+            message?: string;
+        };
+        CLILoginFlow: {
+            flowId: string;
+            /** @enum {string} */
+            status: "waiting" | "completed" | "failed";
+            authorizationUrl?: string;
+            output?: string;
+            callbackMode?: string;
+            message?: string;
+            label?: string;
+        };
+    };
+    responses: {
+        /** @description Error. */
+        Error: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+    };
+    parameters: {
+        ProjectId: string;
+        MemoryId: string;
+        TaskId: string;
+        SessionId: string;
+        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+        AgentId: string;
+        AppId: string;
+        ServiceName: string;
+    };
+    requestBodies: never;
+    headers: never;
+    pathItems: never;
 }
 export type $defs = Record<string, never>;
 export interface operations {
-  getVersion: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Build information. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['Version'];
-        };
-      };
-    };
-  };
-  getSandboxLimits: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Defaults and limits for agent sandboxes. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['SandboxLimits'];
-        };
-      };
-    };
-  };
-  listAuthProviders: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Configured sign-in providers. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['AuthProvider'][];
-        };
-      };
-    };
-  };
-  login: {
-    parameters: {
-      query?: {
-        /** @description Local path to return to after login. Defaults to "/". */
-        redirect?: string;
-      };
-      header?: never;
-      path: {
-        provider: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Redirect to the identity provider. */
-      302: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      404: components['responses']['Error'];
-    };
-  };
-  loginCallback: {
-    parameters: {
-      query?: {
-        code?: string;
-        state?: string;
-        error?: string;
-      };
-      header?: never;
-      path: {
-        provider: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Session cookie set, redirect into the app. */
-      302: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      400: components['responses']['Error'];
-    };
-  };
-  localLogin: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['LocalLoginInput'];
-      };
-    };
-    responses: {
-      /** @description Signed in; session cookie set. */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      400: components['responses']['Error'];
-      401: components['responses']['Error'];
-      404: components['responses']['Error'];
-      429: components['responses']['Error'];
-    };
-  };
-  logout: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Session ended. */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  getMe: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description The signed-in user. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['Me'];
-        };
-      };
-      401: components['responses']['Error'];
-    };
-  };
-  listAdminUsers: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description The users, oldest first. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['AdminUser'][];
-        };
-      };
-      401: components['responses']['Error'];
-      403: components['responses']['Error'];
-    };
-  };
-  setUserRoleOverride: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        userId: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': {
-          /**
-           * @description The role to give the user, or null to let configuration decide.
-           * @enum {string|null}
-           */
-          override: 'admin' | 'user' | 'disabled' | null;
-        };
-      };
-    };
-    responses: {
-      /** @description The user with its new role. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['AdminUser'];
-        };
-      };
-      400: components['responses']['Error'];
-      401: components['responses']['Error'];
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-      409: components['responses']['Error'];
-    };
-  };
-  listNodes: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Nodes and their last reported capacity. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['NodeInfo'][];
-        };
-      };
-      401: components['responses']['Error'];
-      403: components['responses']['Error'];
-    };
-  };
-  getAdminOverview: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description The overview. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['AdminOverview'];
-        };
-      };
-      401: components['responses']['Error'];
-      403: components['responses']['Error'];
-    };
-  };
-  listHarnessVersions: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description One entry per built-in harness. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['HarnessVersionState'][];
-        };
-      };
-      401: components['responses']['Error'];
-      403: components['responses']['Error'];
-    };
-  };
-  checkHarnessVersions: {
-    parameters: {
-      query?: {
-        /** @description Only this harness (default all). */
-        harnessId?: string;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description The versions after the check. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['HarnessVersionState'][];
-        };
-      };
-      401: components['responses']['Error'];
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-    };
-  };
-  updateHarnessVersionSettings: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        harnessId: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': {
-          autoUpdate: boolean;
-        };
-      };
-    };
-    responses: {
-      /** @description Updated. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['HarnessVersionState'];
-        };
-      };
-      401: components['responses']['Error'];
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-    };
-  };
-  updateHarness: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        harnessId: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description The harness's versions after the update. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['HarnessVersionState'];
-        };
-      };
-      401: components['responses']['Error'];
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-      502: components['responses']['Error'];
-    };
-  };
-  useImageHarnessVersion: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        harnessId: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description The harness's versions. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['HarnessVersionState'];
-        };
-      };
-      401: components['responses']['Error'];
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-    };
-  };
-  getAdminLogs: {
-    parameters: {
-      query?: {
-        /** @description Only records after this seq. */
-        after?: number;
-        /** @description Minimum level. */
-        level?: 'debug' | 'info' | 'warn' | 'error';
-        type?: string[];
-        agent?: string;
-        /** @description Case-insensitive text. */
-        q?: string;
-        limit?: number;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Records. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['AdminLogs'];
-        };
-      };
-      401: components['responses']['Error'];
-      403: components['responses']['Error'];
-    };
-  };
-  getSlackSettings: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description The Slack settings. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['SlackSettings'];
-        };
-      };
-      401: components['responses']['Error'];
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-    };
-  };
-  configureSlack: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['SlackTokens'];
-      };
-    };
-    responses: {
-      /** @description Connected. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['SlackSettings'];
-        };
-      };
-      400: components['responses']['Error'];
-      401: components['responses']['Error'];
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-    };
-  };
-  deleteSlack: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Disconnected. */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      401: components['responses']['Error'];
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-    };
-  };
-  getSlackManifest: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description The manifest. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': {
-            [key: string]: unknown;
-          };
-        };
-      };
-      401: components['responses']['Error'];
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-    };
-  };
-  createNodeJoinToken: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['CreateNodeJoinToken'];
-      };
-    };
-    responses: {
-      /** @description The new token. */
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['NodeJoinToken'];
-        };
-      };
-      400: components['responses']['Error'];
-      401: components['responses']['Error'];
-      403: components['responses']['Error'];
-      409: components['responses']['Error'];
-    };
-  };
-  deleteNode: {
-    parameters: {
-      query?: {
-        force?: boolean;
-      };
-      header?: never;
-      path: {
-        nodeId: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Removed. */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      401: components['responses']['Error'];
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-      409: components['responses']['Error'];
-    };
-  };
-  listImages: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Images. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ImageList'];
-        };
-      };
-    };
-  };
-  createImage: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['ImageInput'];
-      };
-    };
-    responses: {
-      /** @description Created. */
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['CustomImage'];
-        };
-      };
-      400: components['responses']['Error'];
-      403: components['responses']['Error'];
-      409: components['responses']['Error'];
-    };
-  };
-  getImage: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        imageId: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Image details. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['CustomImageDetail'];
-        };
-      };
-      404: components['responses']['Error'];
-    };
-  };
-  deleteImage: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        imageId: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Deleted. */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-      409: components['responses']['Error'];
-    };
-  };
-  updateImage: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        imageId: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['ImageInput'];
-      };
-    };
-    responses: {
-      /** @description Updated. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['CustomImage'];
-        };
-      };
-      400: components['responses']['Error'];
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-      409: components['responses']['Error'];
-    };
-  };
-  listImageBuilds: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        imageId: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Builds. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ImageBuild'][];
-        };
-      };
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-    };
-  };
-  startImageBuild: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        imageId: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Build started. */
-      202: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ImageBuild'][];
-        };
-      };
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-      409: components['responses']['Error'];
-    };
-  };
-  getImageBuild: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        imageId: string;
-        buildId: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Build details with logs. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ImageBuildDetail'];
-        };
-      };
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-    };
-  };
-  listAgents: {
-    parameters: {
-      query?: {
-        /** @description `false` (default) lists the machines that are not templates, `true` only templates, `all` both. */
-        template?: 'true' | 'false' | 'all';
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Agents. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['Agent'][];
-        };
-      };
-    };
-  };
-  createAgent: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['AgentInput'];
-      };
-    };
-    responses: {
-      /** @description Created. The sandbox is provisioned in the background. */
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['Agent'];
-        };
-      };
-      400: components['responses']['Error'];
-      403: components['responses']['Error'];
-      409: components['responses']['Error'];
-      503: components['responses']['Error'];
-    };
-  };
-  getAgent: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description The agent. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['Agent'];
-        };
-      };
-      404: components['responses']['Error'];
-    };
-  };
-  deleteAgent: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Destruction started. */
-      202: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-      409: components['responses']['Error'];
-    };
-  };
-  updateAgent: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['AgentPatch'];
-      };
-    };
-    responses: {
-      /** @description Updated. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['Agent'];
-        };
-      };
-      400: components['responses']['Error'];
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-    };
-  };
-  getAgentUsage: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description The usage, if any. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['AgentUsage'];
-        };
-      };
-      404: components['responses']['Error'];
-    };
-  };
-  startAgent: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Starting. */
-      202: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['Agent'];
-        };
-      };
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-      409: components['responses']['Error'];
-    };
-  };
-  stopAgent: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Stopping. The home volume is kept. */
-      202: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['Agent'];
-        };
-      };
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-      409: components['responses']['Error'];
-    };
-  };
-  rebuildAgent: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Resetting the system and applying current resources; the home disk is kept. */
-      202: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['Agent'];
-        };
-      };
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-      409: components['responses']['Error'];
-    };
-  };
-  cloneAgent: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['CloneInput'];
-      };
-    };
-    responses: {
-      /** @description Created. The disks are copied in the background; the new agent is `creating` until then. */
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['Agent'];
-        };
-      };
-      400: components['responses']['Error'];
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-      409: components['responses']['Error'];
-      503: components['responses']['Error'];
-    };
-  };
-  getAgentMove: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description The move. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['AgentMove'];
-        };
-      };
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-    };
-  };
-  moveAgent: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['MoveAgentInput'];
-      };
-    };
-    responses: {
-      /** @description The move has begun; follow it with GET. */
-      202: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['AgentMove'];
-        };
-      };
-      400: components['responses']['Error'];
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-      409: components['responses']['Error'];
-      503: components['responses']['Error'];
-    };
-  };
-  cancelAgentMove: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Cancelled. */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-      409: components['responses']['Error'];
-    };
-  };
-  listApps: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Apps. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['App'][];
-        };
-      };
-    };
-  };
-  createApp: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['AppInput'];
-      };
-    };
-    responses: {
-      /** @description Created. The machine is provisioned in the background. */
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['App'];
-        };
-      };
-      400: components['responses']['Error'];
-      409: components['responses']['Error'];
-    };
-  };
-  getApp: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        appId: components['parameters']['AppId'];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description The app. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['App'];
-        };
-      };
-      404: components['responses']['Error'];
-    };
-  };
-  deleteApp: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        appId: components['parameters']['AppId'];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Destruction started. */
-      202: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-      409: components['responses']['Error'];
-    };
-  };
-  updateApp: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        appId: components['parameters']['AppId'];
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['AppPatch'];
-      };
-    };
-    responses: {
-      /** @description Updated. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['App'];
-        };
-      };
-      400: components['responses']['Error'];
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-    };
-  };
-  startApp: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        appId: components['parameters']['AppId'];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Starting. Its services start with it. */
-      202: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['App'];
-        };
-      };
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-      409: components['responses']['Error'];
-    };
-  };
-  stopApp: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        appId: components['parameters']['AppId'];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Stopping. Its services stop; the disks are kept. */
-      202: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['App'];
-        };
-      };
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-      409: components['responses']['Error'];
-    };
-  };
-  rebuildApp: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        appId: components['parameters']['AppId'];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Resetting. */
-      202: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['App'];
-        };
-      };
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-      409: components['responses']['Error'];
-    };
-  };
-  takeOverApp: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        appId: components['parameters']['AppId'];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Taken over. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['App'];
-        };
-      };
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-    };
-  };
-  deployApp: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        appId: components['parameters']['AppId'];
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['DeployInput'];
-      };
-    };
-    responses: {
-      /** @description Deployed (see `ready`). */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['DeployResult'];
-        };
-      };
-      400: components['responses']['Error'];
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-      409: components['responses']['Error'];
-    };
-  };
-  openTerminal: {
-    parameters: {
-      query?: {
-        cols?: number;
-        rows?: number;
-        /** @description Run this harness login method (owner only) instead of a shell. */
-        auth?: string;
-      };
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Switching to WebSocket. */
-      101: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-    };
-  };
-  listFiles: {
-    parameters: {
-      query?: {
-        path?: string;
-      };
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Directory listing. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['DirListing'];
-        };
-      };
-      400: components['responses']['Error'];
-      404: components['responses']['Error'];
-      409: components['responses']['Error'];
-    };
-  };
-  deleteFile: {
-    parameters: {
-      query: {
-        path: string;
-        recursive?: boolean;
-      };
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Deleted. */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      400: components['responses']['Error'];
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-      409: components['responses']['Error'];
-    };
-  };
-  downloadFile: {
-    parameters: {
-      query: {
-        path: string;
-      };
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description File content. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/octet-stream': string;
-        };
-      };
-      400: components['responses']['Error'];
-      404: components['responses']['Error'];
-      409: components['responses']['Error'];
-    };
-  };
-  uploadFile: {
-    parameters: {
-      query: {
-        path: string;
-      };
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/octet-stream': string;
-      };
-    };
-    responses: {
-      /** @description Written. */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      400: components['responses']['Error'];
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-      409: components['responses']['Error'];
-    };
-  };
-  makeDirectory: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': {
-          path: string;
-        };
-      };
-    };
-    responses: {
-      /** @description Created. */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      400: components['responses']['Error'];
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-      409: components['responses']['Error'];
-    };
-  };
-  readFileText: {
-    parameters: {
-      query: {
-        /** @description File path relative to the home. */
-        path: string;
-        maxBytes?: number;
-        startLine?: number;
-        endLine?: number;
-      };
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description The file. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['TextFile'];
-        };
-      };
-      400: components['responses']['Error'];
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-      409: components['responses']['Error'];
-    };
-  };
-  writeFileText: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': {
-          /** @description File path relative to the home. */
-          path: string;
-          content: string;
-        };
-      };
-    };
-    responses: {
-      /** @description The written file (without content). */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['TextFile'];
-        };
-      };
-      400: components['responses']['Error'];
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-      409: components['responses']['Error'];
-    };
-  };
-  searchFiles: {
-    parameters: {
-      query?: {
-        /** @description Base directory relative to the home (default the home). */
-        path?: string;
-        q?: string;
-        limit?: number;
-      };
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Matching paths, best first. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['FileSearchResult'];
-        };
-      };
-      400: components['responses']['Error'];
-      404: components['responses']['Error'];
-      409: components['responses']['Error'];
-    };
-  };
-  getProjectScripts: {
-    parameters: {
-      query?: {
-        /** @description Directory relative to the home (a repository or workspace root). */
-        path?: string;
-      };
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description The scripts. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ProjectScripts'];
-        };
-      };
-      400: components['responses']['Error'];
-      404: components['responses']['Error'];
-      409: components['responses']['Error'];
-    };
-  };
-  runProjectScript: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': {
-          /** @description Directory relative to the home. */
-          path?: string;
-          /** @description The script's id or name. */
-          name: string;
-        };
-      };
-    };
-    responses: {
-      /** @description What the script did. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ProjectScriptRun'];
-        };
-      };
-      400: components['responses']['Error'];
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-      409: components['responses']['Error'];
-    };
-  };
-  getEgressCA: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description PEM certificate. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/x-pem-file': string;
-        };
-      };
-    };
-  };
-  listHarnesses: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Available harnesses (built-in plus your ACP Store and local ACP harnesses). */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['HarnessType'][];
-        };
-      };
-    };
-  };
-  searchAcpRegistry: {
-    parameters: {
-      query?: {
-        q?: string;
-        limit?: number;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Matching ACP Registry agents. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['AcpRegistrySearchResponse'];
-        };
-      };
-      502: components['responses']['Error'];
-    };
-  };
-  listCustomHarnesses: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Custom harnesses. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['CustomHarness'][];
-        };
-      };
-    };
-  };
-  createCustomHarness: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['CustomHarnessInput'];
-      };
-    };
-    responses: {
-      /** @description Added. */
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['CustomHarness'];
-        };
-      };
-      400: components['responses']['Error'];
-      502: components['responses']['Error'];
-    };
-  };
-  deleteCustomHarness: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        harnessId: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Deleted. */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      404: components['responses']['Error'];
-      409: components['responses']['Error'];
-    };
-  };
-  updateCustomHarness: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        harnessId: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['CustomHarnessPatch'];
-      };
-    };
-    responses: {
-      /** @description Updated. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['CustomHarness'];
-        };
-      };
-      400: components['responses']['Error'];
-      404: components['responses']['Error'];
-    };
-  };
-  startHarnessAuth: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    requestBody?: {
-      content: {
-        'application/json': {
-          /** @description Optional auth method id (default oauth-personal for Antigravity). */
-          method?: string;
-        };
-      };
-    };
-    responses: {
-      /** @description Sign-in flow started. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['HarnessAuthFlow'];
-        };
-      };
-      400: components['responses']['Error'];
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-      409: components['responses']['Error'];
-    };
-  };
-  submitHarnessAuth: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': {
-          flowId: string;
-          /** @description Authorization code or full callback URL shown on the provider's sign-in page. */
-          code: string;
-        };
-      };
-    };
-    responses: {
-      /** @description Sign-in completed. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['HarnessAuthFlow'];
-        };
-      };
-      400: components['responses']['Error'];
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-      409: components['responses']['Error'];
-    };
-  };
-  cancelHarnessAuth: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    requestBody?: {
-      content: {
-        'application/json': {
-          flowId?: string;
-        };
-      };
-    };
-    responses: {
-      /** @description Cancelled. */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-    };
-  };
-  installAgentHarness: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': {
-          /** @description Harness id (see /harnesses). */
-          harness: string;
-        };
-      };
-    };
-    responses: {
-      /** @description The agent with its installed harnesses. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['Agent'];
-        };
-      };
-      400: components['responses']['Error'];
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-    };
-  };
-  getHarness: {
-    parameters: {
-      query?: {
-        connect?: boolean;
-      };
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Harness state. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['HarnessState'];
-        };
-      };
-      404: components['responses']['Error'];
-      409: components['responses']['Error'];
-    };
-  };
-  listModels: {
-    parameters: {
-      query?: {
-        /** @description Another harness id (see /harnesses). Default is the agent's own. */
-        harness?: string;
-      };
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description The model catalog. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ModelCatalog'];
-        };
-      };
-      404: components['responses']['Error'];
-      409: components['responses']['Error'];
-    };
-  };
-  listSessions: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Sessions, most recently active first. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['Session'][];
-        };
-      };
-      404: components['responses']['Error'];
-    };
-  };
-  createSession: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    requestBody?: {
-      content: {
-        'application/json': {
-          title?: string;
-          /** @description Optional working directory relative to the agent's home directory. */
-          cwd?: string;
-          /** @description Optional branch to check out or create when starting in a git repository. */
-          gitBranch?: string;
-          /** @description Create gitBranch if it does not exist. */
-          createBranch?: boolean;
-          /** @description Create a new git worktree on gitBranch for this session. */
-          createWorktree?: boolean;
-          /** @description Optional harness id for this thread (defaults to the agent's harness). */
-          harness?: string;
-          /** @description Optional model id for this thread. */
-          model?: string;
-          modelOptions?: {
-            [key: string]: string;
-          };
-          permissionMode?: components['schemas']['PermissionMode'];
-        };
-      };
-    };
-    responses: {
-      /** @description Created. */
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['Session'];
-        };
-      };
-      400: components['responses']['Error'];
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-      409: components['responses']['Error'];
-    };
-  };
-  searchSessions: {
-    parameters: {
-      query: {
-        q: string;
-        limit?: number;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Matching sessions with match snippets. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['SessionSearchResult'][];
-        };
-      };
-      400: components['responses']['Error'];
-    };
-  };
-  getSession: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        sessionId: components['parameters']['SessionId'];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description The session. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['Session'];
-        };
-      };
-      404: components['responses']['Error'];
-    };
-  };
-  deleteSession: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        sessionId: components['parameters']['SessionId'];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Deleted. */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-      409: components['responses']['Error'];
-    };
-  };
-  renameSession: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        sessionId: components['parameters']['SessionId'];
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': {
-          title: string;
-        };
-      };
-    };
-    responses: {
-      /** @description Renamed. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['Session'];
-        };
-      };
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-    };
-  };
-  updateSessionSettings: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        sessionId: components['parameters']['SessionId'];
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['SessionSettingsPatch'];
-      };
-    };
-    responses: {
-      /** @description Updated session. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['Session'];
-        };
-      };
-      400: components['responses']['Error'];
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-      409: components['responses']['Error'];
-    };
-  };
-  setSessionHarness: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        sessionId: components['parameters']['SessionId'];
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': {
-          harness: string;
-          model?: string;
-          modelOptions?: {
-            [key: string]: string;
-          };
-        };
-      };
-    };
-    responses: {
-      /** @description Harness updated. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['Session'];
-        };
-      };
-      400: components['responses']['Error'];
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-      409: components['responses']['Error'];
-    };
-  };
-  setSessionModel: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        sessionId: components['parameters']['SessionId'];
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['SessionModelInput'];
-      };
-    };
-    responses: {
-      /** @description Set. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['Session'];
-        };
-      };
-      400: components['responses']['Error'];
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-      409: components['responses']['Error'];
-    };
-  };
-  promptSession: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        sessionId: components['parameters']['SessionId'];
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': {
-          /** @description The message. May be empty when images are attached. */
-          text: string;
-          /** @description Images attached to the message (PNG, JPEG, GIF or WebP, up to 5 MiB each). */
-          images?: {
-            /** @enum {string} */
-            mimeType: 'image/png' | 'image/jpeg' | 'image/gif' | 'image/webp';
-            /** @description Base64 encoded image bytes, without a data URL prefix. */
-            data: string;
-          }[];
-        };
-      };
-    };
-    responses: {
-      /** @description The turn started. */
-      202: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      400: components['responses']['Error'];
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-      409: components['responses']['Error'];
-    };
-  };
-  startSubthread: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        sessionId: components['parameters']['SessionId'];
-      };
-      cookie?: never;
-    };
-    requestBody?: {
-      content: {
-        'application/json': {
-          title?: string;
-          /** @description Harness id for this sub-thread (default: the agent's harness). */
-          harness?: string;
-          /** @description Optional model id for the sub-thread's harness. */
-          model?: string;
-          modelOptions?: {
-            [key: string]: string;
-          };
-          /** @description Optional first prompt to send immediately. */
-          text?: string;
-        };
-      };
-    };
-    responses: {
-      /** @description Sub-thread started. */
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['Session'];
-        };
-      };
-      400: components['responses']['Error'];
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-    };
-  };
-  startSideChat: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        sessionId: components['parameters']['SessionId'];
-      };
-      cookie?: never;
-    };
-    requestBody?: {
-      content: {
-        'application/json': {
-          title?: string;
-          /** @description Optional harness id for this side chat. */
-          harness?: string;
-          /** @description Optional model id for this side chat. */
-          model?: string;
-          modelOptions?: {
-            [key: string]: string;
-          };
-          /** @description Optional first prompt to send immediately. */
-          text?: string;
-        };
-      };
-    };
-    responses: {
-      /** @description Side chat created. */
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['Session'];
-        };
-      };
-      400: components['responses']['Error'];
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-    };
-  };
-  listSessionQueue: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        sessionId: components['parameters']['SessionId'];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Queued messages. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['QueuedMessage'][];
-        };
-      };
-      404: components['responses']['Error'];
-    };
-  };
-  enqueueSessionMessage: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        sessionId: components['parameters']['SessionId'];
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['QueueMessageInput'];
-      };
-    };
-    responses: {
-      /** @description Message queued or started. */
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['EnqueueMessageResult'];
-        };
-      };
-      400: components['responses']['Error'];
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-    };
-  };
-  deleteQueuedMessage: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        sessionId: components['parameters']['SessionId'];
-        messageId: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Removed. */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-    };
-  };
-  updateQueuedMessage: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        sessionId: components['parameters']['SessionId'];
-        messageId: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': {
-          text: string;
-        };
-      };
-    };
-    responses: {
-      /** @description Updated queued message. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['QueuedMessage'];
-        };
-      };
-      400: components['responses']['Error'];
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-    };
-  };
-  sendQueuedMessageNow: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        sessionId: components['parameters']['SessionId'];
-        messageId: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Promoted. */
-      202: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['SendQueuedMessageResult'];
-        };
-      };
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-    };
-  };
-  rewindSession: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        sessionId: components['parameters']['SessionId'];
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['RewindSessionInput'];
-      };
-    };
-    responses: {
-      /** @description Rewound. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['RewindSessionResult'];
-        };
-      };
-      400: components['responses']['Error'];
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-      409: components['responses']['Error'];
-    };
-  };
-  pinSession: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        sessionId: components['parameters']['SessionId'];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Pinned. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['Session'];
-        };
-      };
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-    };
-  };
-  unpinSession: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        sessionId: components['parameters']['SessionId'];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Unpinned. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['Session'];
-        };
-      };
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-    };
-  };
-  snoozeSession: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        sessionId: components['parameters']['SessionId'];
-      };
-      cookie?: never;
-    };
-    requestBody?: {
-      content: {
-        'application/json': {
-          /**
-           * Format: date-time
-           * @description Optional RFC3339 wake-up time. Omit or pass null to snooze indefinitely.
-           */
-          until?: string | null;
-        };
-      };
-    };
-    responses: {
-      /** @description Snoozed. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['Session'];
-        };
-      };
-      400: components['responses']['Error'];
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-    };
-  };
-  unsnoozeSession: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        sessionId: components['parameters']['SessionId'];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Unsnoozed. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['Session'];
-        };
-      };
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-    };
-  };
-  settleSession: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        sessionId: components['parameters']['SessionId'];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Settled. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['Session'];
-        };
-      };
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-    };
-  };
-  unsettleSession: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        sessionId: components['parameters']['SessionId'];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Active again. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['Session'];
-        };
-      };
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-    };
-  };
-  cancelSession: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        sessionId: components['parameters']['SessionId'];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Cancellation requested. */
-      202: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-      409: components['responses']['Error'];
-    };
-  };
-  answerPermission: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        sessionId: components['parameters']['SessionId'];
-        requestId: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': {
-          optionId: string;
-        };
-      };
-    };
-    responses: {
-      /** @description Answered. */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-    };
-  };
-  listSessionEvents: {
-    parameters: {
-      query?: {
-        after?: number;
-        limit?: number;
-      };
-      header?: never;
-      path: {
-        sessionId: components['parameters']['SessionId'];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Events in order. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['SessionEvent'][];
-        };
-      };
-      404: components['responses']['Error'];
-    };
-  };
-  streamSession: {
-    parameters: {
-      query?: {
-        after?: number;
-      };
-      header?: never;
-      path: {
-        sessionId: components['parameters']['SessionId'];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Switching to WebSocket. */
-      101: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      404: components['responses']['Error'];
-    };
-  };
-  listShares: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Access list. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['AccessList'];
-        };
-      };
-      404: components['responses']['Error'];
-    };
-  };
-  shareAgent: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['ShareInput'];
-      };
-    };
-    responses: {
-      /** @description Shared (or already shared). */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['Share'];
-        };
-      };
-      400: components['responses']['Error'];
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-      409: components['responses']['Error'];
-    };
-  };
-  unshareAgent: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-        userId: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Removed. */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-    };
-  };
-  listAgentAudit: {
-    parameters: {
-      query?: {
-        before?: number;
-        limit?: number;
-      };
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Audit entries. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['AuditEntry'][];
-        };
-      };
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-    };
-  };
-  listAgentActivity: {
-    parameters: {
-      query?: {
-        /** @description Only entries after this seq. */
-        after?: number;
-      };
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Entries in order. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ActivityEntry'][];
-        };
-      };
-      404: components['responses']['Error'];
-    };
-  };
-  listExposures: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Exposures. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ExposureList'];
-        };
-      };
-      404: components['responses']['Error'];
-    };
-  };
-  createExposure: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['ExposureInput'];
-      };
-    };
-    responses: {
-      /** @description Exposed. */
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['Exposure'];
-        };
-      };
-      400: components['responses']['Error'];
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-      409: components['responses']['Error'];
-    };
-  };
-  deleteExposure: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-        exposureId: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Removed. */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-    };
-  };
-  updateExposure: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-        exposureId: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['ExposurePatch'];
-      };
-    };
-    responses: {
-      /** @description Updated. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['Exposure'];
-        };
-      };
-      400: components['responses']['Error'];
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-      409: components['responses']['Error'];
-    };
-  };
-  listServices: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Services. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ServiceList'];
-        };
-      };
-      404: components['responses']['Error'];
-    };
-  };
-  getService: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-        serviceName: components['parameters']['ServiceName'];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description The service. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['Service'];
-        };
-      };
-      404: components['responses']['Error'];
-    };
-  };
-  putService: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-        serviceName: components['parameters']['ServiceName'];
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['ServiceInput'];
-      };
-    };
-    responses: {
-      /** @description Saved. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['Service'];
-        };
-      };
-      400: components['responses']['Error'];
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-      409: components['responses']['Error'];
-    };
-  };
-  deleteService: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-        serviceName: components['parameters']['ServiceName'];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Removed. */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-      409: components['responses']['Error'];
-    };
-  };
-  startService: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-        serviceName: components['parameters']['ServiceName'];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Started. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['Service'];
-        };
-      };
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-      409: components['responses']['Error'];
-    };
-  };
-  stopService: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-        serviceName: components['parameters']['ServiceName'];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Stopped. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['Service'];
-        };
-      };
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-      409: components['responses']['Error'];
-    };
-  };
-  restartService: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-        serviceName: components['parameters']['ServiceName'];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Restarted. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['Service'];
-        };
-      };
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-      409: components['responses']['Error'];
-    };
-  };
-  getServiceLogs: {
-    parameters: {
-      query?: {
-        lines?: number;
-      };
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-        serviceName: components['parameters']['ServiceName'];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Log output. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'text/plain': string;
-        };
-      };
-      404: components['responses']['Error'];
-      409: components['responses']['Error'];
-    };
-  };
-  streamServiceLogs: {
-    parameters: {
-      query?: {
-        lines?: number;
-      };
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-        serviceName: components['parameters']['ServiceName'];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Switching to WebSocket. */
-      101: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      404: components['responses']['Error'];
-    };
-  };
-  authorizePreview: {
-    parameters: {
-      query: {
-        host: string;
-        /** @description Path on the exposure host to return to. Defaults to "/". */
-        return?: string;
-        /** @description Hash of the exposure host's state cookie; binds the code to the browser. */
-        state: string;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Consent page: an authenticated exposure of a machine you have no access to asks to see your identity. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Redirect to the exposure host or the login page. */
-      302: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description No access to this exposure (HTML page). */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description No such exposure (HTML page). */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  confirmPreview: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/x-www-form-urlencoded': {
-          host: string;
-          return?: string;
-          state?: string;
-        };
-      };
-    };
-    responses: {
-      /** @description Redirect to the exposure host. */
-      302: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Refused (HTML page). */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  getMySettings: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Your settings. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['UserSettings'];
-        };
-      };
-    };
-  };
-  updateMySettings: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['UserSettingsUpdate'];
-      };
-    };
-    responses: {
-      /** @description Your settings. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['UserSettings'];
-        };
-      };
-      400: components['responses']['Error'];
-    };
-  };
-  listTokens: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Your personal access tokens (without their values). */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['APIToken'][];
-        };
-      };
-    };
-  };
-  createToken: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': {
-          name: string;
-          expiresInDays?: number;
-        };
-      };
-    };
-    responses: {
-      /** @description Created. */
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['CreatedAPIToken'];
-        };
-      };
-      400: components['responses']['Error'];
-    };
-  };
-  deleteToken: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        tokenId: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Revoked. */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      404: components['responses']['Error'];
-    };
-  };
-  listProviderLogins: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description One entry per harness with account logins. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ProviderLoginInfo'][];
-        };
-      };
-    };
-  };
-  connectProviderLogin: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description Harness id (claude-code, codex, antigravity). */
-        provider: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['ProviderLoginInput'];
-      };
-    };
-    responses: {
-      /** @description Connected. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ProviderLoginInfo'];
-        };
-      };
-      400: components['responses']['Error'];
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-    };
-  };
-  disconnectProviderLogin: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description Harness id (claude-code, codex, antigravity). */
-        provider: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Disconnected. */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      404: components['responses']['Error'];
-    };
-  };
-  startProviderSignIn: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description Harness id (antigravity). */
-        provider: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: {
-      content: {
-        'application/json': {
-          /** @description The agent whose sandbox runs the sign-in (default: one of yours, preferring a running one). */
-          agentId?: string;
-        };
-      };
-    };
-    responses: {
-      /** @description Sign-in started. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['HarnessAuthFlow'];
-        };
-      };
-      400: components['responses']['Error'];
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-      409: components['responses']['Error'];
-    };
-  };
-  submitProviderSignIn: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        provider: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': {
-          flowId: string;
-          /** @description Authorization code or full callback URL shown on the provider's sign-in page. */
-          code: string;
-        };
-      };
-    };
-    responses: {
-      /** @description The sign-in's outcome. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['HarnessAuthFlow'];
-        };
-      };
-      400: components['responses']['Error'];
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-    };
-  };
-  cancelProviderSignIn: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        provider: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: {
-      content: {
-        'application/json': {
-          flowId?: string;
-        };
-      };
-    };
-    responses: {
-      /** @description Cancelled. */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      404: components['responses']['Error'];
-    };
-  };
-  listSlackLinks: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Linked Slack users. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['SlackIdentity'][];
-        };
-      };
-      404: components['responses']['Error'];
-    };
-  };
-  linkSlack: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': {
-          code: string;
-        };
-      };
-    };
-    responses: {
-      /** @description Linked. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['SlackIdentity'];
-        };
-      };
-      400: components['responses']['Error'];
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-    };
-  };
-  getSlackLink: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        code: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description The Slack user and workspace. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['SlackLinkPreview'];
-        };
-      };
-      404: components['responses']['Error'];
-    };
-  };
-  unlinkSlack: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        teamId: string;
-        slackUserId: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Unlinked. */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      404: components['responses']['Error'];
-    };
-  };
-  useMyLogins: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description The agent. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['Agent'];
-        };
-      };
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-    };
-  };
-  stopUsingLogins: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description The agent. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['Agent'];
-        };
-      };
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-    };
-  };
-  listSchedules: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description The agent's schedules. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['Schedule'][];
-        };
-      };
-      404: components['responses']['Error'];
-    };
-  };
-  createSchedule: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['ScheduleInput'];
-      };
-    };
-    responses: {
-      /** @description Created. */
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['Schedule'];
-        };
-      };
-      400: components['responses']['Error'];
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-    };
-  };
-  updateSchedule: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        scheduleId: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['ScheduleInput'];
-      };
-    };
-    responses: {
-      /** @description Updated. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['Schedule'];
-        };
-      };
-      400: components['responses']['Error'];
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-    };
-  };
-  deleteSchedule: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        scheduleId: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Deleted. */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-    };
-  };
-  runSchedule: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        scheduleId: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description The turn started. */
-      202: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-      409: components['responses']['Error'];
-    };
-  };
-  listWebhooks: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description The agent's webhooks. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['Webhook'][];
-        };
-      };
-      404: components['responses']['Error'];
-    };
-  };
-  createWebhook: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['WebhookInput'];
-      };
-    };
-    responses: {
-      /** @description Created. */
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['CreatedWebhook'];
-        };
-      };
-      400: components['responses']['Error'];
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-    };
-  };
-  updateWebhook: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        webhookId: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['WebhookInput'];
-      };
-    };
-    responses: {
-      /** @description Updated. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['Webhook'];
-        };
-      };
-      400: components['responses']['Error'];
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-    };
-  };
-  deleteWebhook: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        webhookId: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Deleted. */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-    };
-  };
-  deliverWebhook: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        token: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: {
-      content: {
-        '*/*': string;
-      };
-    };
-    responses: {
-      /** @description The turn started. */
-      202: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      401: components['responses']['Error'];
-      404: components['responses']['Error'];
-      409: components['responses']['Error'];
-      413: components['responses']['Error'];
-    };
-  };
-  getGitSettings: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Current git settings. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['GitSettings'];
-        };
-      };
-    };
-  };
-  updateGitSettings: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': {
-          authorName: string;
-          authorEmail: string;
-        };
-      };
-    };
-    responses: {
-      /** @description Updated git settings. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['GitSettings'];
-        };
-      };
-      400: components['responses']['Error'];
-    };
-  };
-  upsertGitCredential: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['GitCredentialInput'];
-      };
-    };
-    responses: {
-      /** @description Stored credential metadata. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['GitCredential'];
-        };
-      };
-      400: components['responses']['Error'];
-    };
-  };
-  deleteGitCredential: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        credentialId: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Deleted. */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      404: components['responses']['Error'];
-    };
-  };
-  startGitHubConnect: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description The code to enter at GitHub. */
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['GitHubDeviceFlow'];
-        };
-      };
-      502: components['responses']['Error'];
-      503: components['responses']['Error'];
-    };
-  };
-  pollGitHubConnect: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        flowId: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description The state of the connection attempt. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['GitHubDevicePoll'];
-        };
-      };
-      404: components['responses']['Error'];
-      502: components['responses']['Error'];
-      503: components['responses']['Error'];
-    };
-  };
-  cancelGitHubConnect: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        flowId: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Cancelled. */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  listAgentGitRepos: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Discovered repositories. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['GitRepoList'];
-        };
-      };
-      404: components['responses']['Error'];
-    };
-  };
-  getAgentGitStatus: {
-    parameters: {
-      query?: {
-        /** @description Relative path inside the agent's home directory (empty for home). */
-        path?: string;
-      };
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Repository status and branch list. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['GitRepoStatus'];
-        };
-      };
-      404: components['responses']['Error'];
-      409: components['responses']['Error'];
-    };
-  };
-  cloneAgentGitRepo: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': {
-          url: string;
-          /** @description Optional target directory relative to home. */
-          path?: string;
-          /** @description Optional branch to check out. */
-          branch?: string;
-        };
-      };
-    };
-    responses: {
-      /** @description Cloned repository. */
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['GitRepo'];
-        };
-      };
-      400: components['responses']['Error'];
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-      409: components['responses']['Error'];
-    };
-  };
-  checkoutAgentGitBranch: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': {
-          path: string;
-          branch: string;
-          create?: boolean;
-          fromRef?: string;
-        };
-      };
-    };
-    responses: {
-      /** @description Updated repository state. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['GitRepo'];
-        };
-      };
-      400: components['responses']['Error'];
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-      409: components['responses']['Error'];
-    };
-  };
-  createAgentGitWorktree: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': {
-          /** @description Repository path relative to home. */
-          path: string;
-          branch: string;
-          /** @description Create a new branch for the worktree. */
-          create?: boolean;
-          /** @description Optional base ref when creating a new branch. */
-          fromRef?: string;
-          /** @description Optional worktree path relative to home. */
-          worktreePath?: string;
-        };
-      };
-    };
-    responses: {
-      /** @description Created worktree. */
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['GitRepo'];
-        };
-      };
-      400: components['responses']['Error'];
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-      409: components['responses']['Error'];
-    };
-  };
-  pullAgentGitRepo: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': {
-          path: string;
-          fetchOnly?: boolean;
-        };
-      };
-    };
-    responses: {
-      /** @description Updated repository state. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['GitRepo'];
-        };
-      };
-      400: components['responses']['Error'];
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-      409: components['responses']['Error'];
-    };
-  };
-  pushAgentGitRepo: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': {
-          path: string;
-          force?: boolean;
-        };
-      };
-    };
-    responses: {
-      /** @description Repository state after the push. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['GitRepo'];
-        };
-      };
-      400: components['responses']['Error'];
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-      409: components['responses']['Error'];
-    };
-  };
-  removeAgentGitWorktree: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': {
-          /** @description Worktree path relative to home. */
-          path: string;
-          force?: boolean;
-        };
-      };
-    };
-    responses: {
-      /** @description The worktree's main repository. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['GitRepo'];
-        };
-      };
-      400: components['responses']['Error'];
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-      409: components['responses']['Error'];
-    };
-  };
-  getAgentGitDiff: {
-    parameters: {
-      query?: {
-        /** @description A directory of the repository, relative to the home. */
-        path?: string;
-        mode?: 'uncommitted' | 'branch' | 'commit';
-        /** @description The commit (mode commit). */
-        ref?: string;
-        /** @description The branch to compare with (mode branch). */
-        base?: string;
-        /** @description Context lines. */
-        context?: number;
-      };
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description The diff. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['GitDiff'];
-        };
-      };
-      400: components['responses']['Error'];
-      404: components['responses']['Error'];
-      409: components['responses']['Error'];
-    };
-  };
-  listAgentGitCommits: {
-    parameters: {
-      query?: {
-        /** @description A directory of the repository, relative to the home. */
-        path?: string;
-        limit?: number;
-      };
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Commits, newest first. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['GitCommitList'];
-        };
-      };
-      400: components['responses']['Error'];
-      404: components['responses']['Error'];
-      409: components['responses']['Error'];
-    };
-  };
-  commitAgentGitRepo: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': {
-          path: string;
-          message: string;
-          /** @description Stage all changes (git add -A) first. */
-          all?: boolean;
-        };
-      };
-    };
-    responses: {
-      /** @description The new commit and the repository after it. */
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['GitCommitResult'];
-        };
-      };
-      400: components['responses']['Error'];
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-      409: components['responses']['Error'];
-    };
-  };
-  updateSessionGit: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        sessionId: components['parameters']['SessionId'];
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': {
-          /** @description Working directory relative to home (empty clears). */
-          cwd?: string;
-          /** @description Re-detect git project and branch from the running sandbox. */
-          refresh?: boolean;
-        };
-      };
-    };
-    responses: {
-      /** @description Updated session. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['Session'];
-        };
-      };
-      400: components['responses']['Error'];
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-      409: components['responses']['Error'];
-    };
-  };
-  listProjects: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Projects by name. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['Project'][];
-        };
-      };
-    };
-  };
-  createProject: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['ProjectInput'];
-      };
-    };
-    responses: {
-      /** @description Created. */
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['Project'];
-        };
-      };
-      400: components['responses']['Error'];
-      409: components['responses']['Error'];
-    };
-  };
-  getProject: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        projectId: components['parameters']['ProjectId'];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description The project. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['Project'];
-        };
-      };
-      404: components['responses']['Error'];
-    };
-  };
-  deleteProject: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        projectId: components['parameters']['ProjectId'];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Deleted. */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      404: components['responses']['Error'];
-    };
-  };
-  updateProject: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        projectId: components['parameters']['ProjectId'];
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['ProjectInput'];
-      };
-    };
-    responses: {
-      /** @description Updated. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['Project'];
-        };
-      };
-      400: components['responses']['Error'];
-      404: components['responses']['Error'];
-    };
-  };
-  getProjectStatus: {
-    parameters: {
-      query?: {
-        includeSettled?: boolean;
-      };
-      header?: never;
-      path: {
-        projectId: components['parameters']['ProjectId'];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Status. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ProjectStatus'];
-        };
-      };
-      404: components['responses']['Error'];
-    };
-  };
-  startProjectThread: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        projectId: components['parameters']['ProjectId'];
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': {
-          agentId: string;
-          title?: string;
-          direct?: boolean;
-        };
-      };
-    };
-    responses: {
-      /** @description Created. */
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['Session'];
-        };
-      };
-      400: components['responses']['Error'];
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-      409: components['responses']['Error'];
-    };
-  };
-  listProjectMemories: {
-    parameters: {
-      query?: {
-        /** @description Optional keyword filter against title, content, and tags. */
-        q?: string;
-      };
-      header?: never;
-      path: {
-        projectId: components['parameters']['ProjectId'];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Project memories, pinned first then newest. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['Memory'][];
-        };
-      };
-      404: components['responses']['Error'];
-    };
-  };
-  createProjectMemory: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        projectId: components['parameters']['ProjectId'];
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['MemoryInput'];
-      };
-    };
-    responses: {
-      /** @description Created. */
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['Memory'];
-        };
-      };
-      400: components['responses']['Error'];
-      404: components['responses']['Error'];
-    };
-  };
-  deleteProjectMemory: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        projectId: components['parameters']['ProjectId'];
-        memoryId: components['parameters']['MemoryId'];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Deleted. */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      404: components['responses']['Error'];
-    };
-  };
-  updateProjectMemory: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        projectId: components['parameters']['ProjectId'];
-        memoryId: components['parameters']['MemoryId'];
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['MemoryPatch'];
-      };
-    };
-    responses: {
-      /** @description Updated. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['Memory'];
-        };
-      };
-      400: components['responses']['Error'];
-      404: components['responses']['Error'];
-    };
-  };
-  listAgentMemories: {
-    parameters: {
-      query?: {
-        /** @description Optional keyword filter against title, content, and tags. */
-        q?: string;
-      };
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Agent memories, pinned first then newest. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['Memory'][];
-        };
-      };
-      404: components['responses']['Error'];
-    };
-  };
-  createAgentMemory: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['MemoryInput'];
-      };
-    };
-    responses: {
-      /** @description Created. */
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['Memory'];
-        };
-      };
-      400: components['responses']['Error'];
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-    };
-  };
-  deleteAgentMemory: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-        memoryId: components['parameters']['MemoryId'];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Deleted. */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-    };
-  };
-  updateAgentMemory: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-        memoryId: components['parameters']['MemoryId'];
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['MemoryPatch'];
-      };
-    };
-    responses: {
-      /** @description Updated. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['Memory'];
-        };
-      };
-      400: components['responses']['Error'];
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-    };
-  };
-  importAgentMemories: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['MemoryImportInput'];
-      };
-    };
-    responses: {
-      /** @description Import summary and created/updated memories. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['MemoryImportResult'];
-        };
-      };
-      400: components['responses']['Error'];
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-    };
-  };
-  getSessionProjectChanges: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        sessionId: components['parameters']['SessionId'];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Changes. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ProjectSourceChanges'][];
-        };
-      };
-      400: components['responses']['Error'];
-      404: components['responses']['Error'];
-      409: components['responses']['Error'];
-    };
-  };
-  mergeSessionProject: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        sessionId: components['parameters']['SessionId'];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description What was merged. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ProjectSourceResult'][];
-        };
-      };
-      400: components['responses']['Error'];
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-      409: components['responses']['Error'];
-    };
-  };
-  pushSessionProject: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        sessionId: components['parameters']['SessionId'];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description What was pushed. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ProjectSourceResult'][];
-        };
-      };
-      400: components['responses']['Error'];
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-      409: components['responses']['Error'];
-    };
-  };
-  closeSessionProject: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        sessionId: components['parameters']['SessionId'];
-      };
-      cookie?: never;
-    };
-    requestBody?: {
-      content: {
-        'application/json': {
-          force?: boolean;
-        };
-      };
-    };
-    responses: {
-      /** @description Closed. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['Session'];
-        };
-      };
-      400: components['responses']['Error'];
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-      409: components['responses']['Error'];
-    };
-  };
-  listOrgProviders: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Organization provider logins. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['OrgProviderLogin'][];
-        };
-      };
-    };
-  };
-  upsertOrgProvider: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        provider: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['OrgProviderLoginInput'];
-      };
-    };
-    responses: {
-      /** @description Configured organization provider login. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['OrgProviderLogin'];
-        };
-      };
-      400: components['responses']['Error'];
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-    };
-  };
-  deleteOrgProvider: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        provider: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Deleted. */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-    };
-  };
-  getBrowserStatus: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Status. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['BrowserState'];
-        };
-      };
-      404: components['responses']['Error'];
-      409: components['responses']['Error'];
-    };
-  };
-  browserNavigate: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['BrowserNavigateInput'];
-      };
-    };
-    responses: {
-      /** @description The page. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['BrowserState'];
-        };
-      };
-      400: components['responses']['Error'];
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-      409: components['responses']['Error'];
-      503: components['responses']['Error'];
-    };
-  };
-  browserScreenshot: {
-    parameters: {
-      query?: {
-        width?: number;
-        height?: number;
-      };
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description The page. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['BrowserState'];
-        };
-      };
-      400: components['responses']['Error'];
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-      409: components['responses']['Error'];
-      503: components['responses']['Error'];
-    };
-  };
-  browserInteract: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['BrowserInteractInput'];
-      };
-    };
-    responses: {
-      /** @description The page after the action. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['BrowserState'];
-        };
-      };
-      400: components['responses']['Error'];
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-      409: components['responses']['Error'];
-      503: components['responses']['Error'];
-    };
-  };
-  browserSnapshot: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description The page. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['BrowserState'];
-        };
-      };
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-      409: components['responses']['Error'];
-      503: components['responses']['Error'];
-    };
-  };
-  browserClose: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
-        agentId: components['parameters']['AgentId'];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Stopped. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['BrowserState'];
-        };
-      };
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-      409: components['responses']['Error'];
-    };
-  };
-  listMySharedThreads: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Threads shared with the current user. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['SharedThread'][];
-        };
-      };
-    };
-  };
-  listSessionShares: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        sessionId: components['parameters']['SessionId'];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Thread access list. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['SessionAccessList'];
-        };
-      };
-      404: components['responses']['Error'];
-    };
-  };
-  shareSession: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        sessionId: components['parameters']['SessionId'];
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['SessionShareInput'];
-      };
-    };
-    responses: {
-      /** @description Thread shared. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['SessionShare'];
-        };
-      };
-      400: components['responses']['Error'];
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-      409: components['responses']['Error'];
-    };
-  };
-  unshareSession: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        sessionId: components['parameters']['SessionId'];
-        userId: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Share removed. */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-    };
-  };
-  listSessionGuestLinks: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        sessionId: components['parameters']['SessionId'];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Guest links. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['GuestLink'][];
-        };
-      };
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-    };
-  };
-  createSessionGuestLink: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        sessionId: components['parameters']['SessionId'];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Guest link created. */
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['GuestLinkCreated'];
-        };
-      };
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-    };
-  };
-  revokeSessionGuestLink: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        sessionId: components['parameters']['SessionId'];
-        linkId: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Guest link revoked. */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-    };
-  };
-  listSessionGuestRequests: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        sessionId: components['parameters']['SessionId'];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Guest requests. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['GuestRequest'][];
-        };
-      };
-      404: components['responses']['Error'];
-    };
-  };
-  approveSessionGuestRequest: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        sessionId: components['parameters']['SessionId'];
-        requestId: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Approved and sent. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['GuestRequest'];
-        };
-      };
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-      409: components['responses']['Error'];
-    };
-  };
-  dismissSessionGuestRequest: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        sessionId: components['parameters']['SessionId'];
-        requestId: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Dismissed. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['GuestRequest'];
-        };
-      };
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-      409: components['responses']['Error'];
-    };
-  };
-  listSessionReviewComments: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        sessionId: components['parameters']['SessionId'];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Review comments. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['SessionReviewComment'][];
-        };
-      };
-      404: components['responses']['Error'];
-    };
-  };
-  createSessionReviewComment: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        sessionId: components['parameters']['SessionId'];
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['SessionReviewCommentInput'];
-      };
-    };
-    responses: {
-      /** @description Comment created. */
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['SessionReviewComment'];
-        };
-      };
-      400: components['responses']['Error'];
-      404: components['responses']['Error'];
-    };
-  };
-  resolveSessionReviewComment: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        sessionId: components['parameters']['SessionId'];
-        commentId: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Resolved comment. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['SessionReviewComment'];
-        };
-      };
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-    };
-  };
-  deleteSessionReviewComment: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        sessionId: components['parameters']['SessionId'];
-        commentId: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Deleted. */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-    };
-  };
-  handoffSession: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        sessionId: components['parameters']['SessionId'];
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['SessionHandoffInput'];
-      };
-    };
-    responses: {
-      /** @description Handoff recorded. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['SessionHandoffResult'];
-        };
-      };
-      400: components['responses']['Error'];
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-    };
-  };
-  getGuestThread: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        token: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Guest thread view. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['GuestThreadView'];
-        };
-      };
-      404: components['responses']['Error'];
-    };
-  };
-  streamGuestThread: {
-    parameters: {
-      query?: {
-        after?: number;
-      };
-      header?: never;
-      path: {
-        token: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description WebSocket upgrade. */
-      101: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      404: components['responses']['Error'];
-    };
-  };
-  createGuestRequest: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        token: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['GuestRequestInput'];
-      };
-    };
-    responses: {
-      /** @description Guest request queued. */
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['GuestRequest'];
-        };
-      };
-      400: components['responses']['Error'];
-      404: components['responses']['Error'];
-    };
-  };
-  getSessionVisual: {
-    parameters: {
-      query?: {
-        download?: boolean;
-      };
-      header?: never;
-      path: {
-        sessionId: components['parameters']['SessionId'];
-        eventSeq: number;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Sandboxed HTML document. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'text/html': string;
-        };
-      };
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-    };
-  };
-  listWorkflows: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Workflows. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['Workflow'][];
-        };
-      };
-    };
-  };
-  createWorkflow: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['WorkflowInput'];
-      };
-    };
-    responses: {
-      /** @description Created workflow. */
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['Workflow'];
-        };
-      };
-      400: components['responses']['Error'];
-    };
-  };
-  updateWorkflow: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        workflowId: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['WorkflowInput'];
-      };
-    };
-    responses: {
-      /** @description Updated workflow. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['Workflow'];
-        };
-      };
-      400: components['responses']['Error'];
-      404: components['responses']['Error'];
-    };
-  };
-  deleteWorkflow: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        workflowId: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Deleted. */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      404: components['responses']['Error'];
-    };
-  };
-  startWorkflowRun: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        workflowId: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: {
-      content: {
-        'application/json': components['schemas']['WorkflowRunStartInput'];
-      };
-    };
-    responses: {
-      /** @description Started or queued workflow run. */
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['WorkflowRun'];
-        };
-      };
-      400: components['responses']['Error'];
-      404: components['responses']['Error'];
-      409: components['responses']['Error'];
-    };
-  };
-  listWorkflowRuns: {
-    parameters: {
-      query?: {
-        status?: 'all' | 'needs_input' | 'running';
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Workflow runs with step checkpoints. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['WorkflowRun'][];
-        };
-      };
-    };
-  };
-  getWorkflowRun: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        runId: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Workflow run. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['WorkflowRun'];
-        };
-      };
-      404: components['responses']['Error'];
-    };
-  };
-  cancelWorkflowRun: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        runId: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Cancelled workflow run. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['WorkflowRun'];
-        };
-      };
-      404: components['responses']['Error'];
-      409: components['responses']['Error'];
-    };
-  };
-  resumeWorkflowRun: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        runId: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Resumed workflow run. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['WorkflowRun'];
-        };
-      };
-      404: components['responses']['Error'];
-      409: components['responses']['Error'];
-    };
-  };
-  answerWorkflowStep: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        runId: string;
-        stepId: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['WorkflowStepAnswerInput'];
-      };
-    };
-    responses: {
-      /** @description Updated workflow run. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['WorkflowRun'];
-        };
-      };
-      400: components['responses']['Error'];
-      404: components['responses']['Error'];
-      409: components['responses']['Error'];
-    };
-  };
-  GetPushVapidKey: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Success */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['PushVapidKey'];
-        };
-      };
-    };
-  };
-  ListPushSubscriptions: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Success */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['PushSubscriptionList'];
-        };
-      };
-    };
-  };
-  RegisterPushSubscription: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['PushSubscriptionInput'];
-      };
-    };
-    responses: {
-      /** @description Success */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['PushSubscriptionList'];
-        };
-      };
-    };
-  };
-  DeletePushSubscription: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        subscriptionId: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Success */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['PushResult'];
-        };
-      };
-    };
-  };
-  TestPush: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Success */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['PushResult'];
-        };
-      };
-    };
-  };
-  listCLIPresets: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Starter presets. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['CLIPreset'][];
-        };
-      };
-      401: components['responses']['Error'];
-      403: components['responses']['Error'];
-    };
-  };
-  listCLITools: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description CLI tools and shared layer status. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['CLIToolsList'];
-        };
-      };
-      401: components['responses']['Error'];
-      403: components['responses']['Error'];
-    };
-  };
-  createCLITool: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['CLIToolInput'];
-      };
-    };
-    responses: {
-      /** @description Created CLI tool. */
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['CLITool'];
-        };
-      };
-      400: components['responses']['Error'];
-      401: components['responses']['Error'];
-      403: components['responses']['Error'];
-      409: components['responses']['Error'];
-    };
-  };
-  getCLITool: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        toolId: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description The CLI tool. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['CLITool'];
-        };
-      };
-      401: components['responses']['Error'];
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-    };
-  };
-  updateCLITool: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        toolId: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['CLIToolInput'];
-      };
-    };
-    responses: {
-      /** @description Updated CLI tool. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['CLITool'];
-        };
-      };
-      400: components['responses']['Error'];
-      401: components['responses']['Error'];
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-      409: components['responses']['Error'];
-    };
-  };
-  deleteCLITool: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        toolId: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Deleted. */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      401: components['responses']['Error'];
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-    };
-  };
-  setCLIToolOrgCredential: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        toolId: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['CLITokenConnectInput'];
-      };
-    };
-    responses: {
-      /** @description Updated CLI tool. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['CLITool'];
-        };
-      };
-      400: components['responses']['Error'];
-      401: components['responses']['Error'];
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-    };
-  };
-  clearCLIToolOrgCredential: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        toolId: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Cleared. */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      401: components['responses']['Error'];
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-    };
-  };
-  buildCLILayer: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Build scheduled. */
-      202: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ImageBuild'][];
-        };
-      };
-      401: components['responses']['Error'];
-      403: components['responses']['Error'];
-      409: components['responses']['Error'];
-    };
-  };
-  getCLILayerBuild: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        buildId: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Build details with log. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ImageBuildDetail'];
-        };
-      };
-      401: components['responses']['Error'];
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-    };
-  };
-  listMyCLIs: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description User's CLI tools and connection status. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['UserCLIStatus'][];
-        };
-      };
-      401: components['responses']['Error'];
-    };
-  };
-  disconnectCLI: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        toolId: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Disconnected. */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      401: components['responses']['Error'];
-      404: components['responses']['Error'];
-    };
-  };
-  connectCLIToken: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        toolId: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['CLITokenConnectInput'];
-      };
-    };
-    responses: {
-      /** @description Updated connection status. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['UserCLIStatus'];
-        };
-      };
-      400: components['responses']['Error'];
-      401: components['responses']['Error'];
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-    };
-  };
-  startCLIOAuth: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        toolId: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Flow initiation payload. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['CLIOAuthStart'];
-        };
-      };
-      400: components['responses']['Error'];
-      401: components['responses']['Error'];
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-    };
-  };
-  pollCLIOAuthDevice: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        toolId: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': {
-          flowId: string;
-        };
-      };
-    };
-    responses: {
-      /** @description Poll result. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['CLIOAuthDevicePoll'];
-        };
-      };
-      400: components['responses']['Error'];
-      401: components['responses']['Error'];
-      404: components['responses']['Error'];
-    };
-  };
-  startCLILogin: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        toolId: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: {
-      content: {
-        'application/json': {
-          agentId?: string;
-        };
-      };
-    };
-    responses: {
-      /** @description Interactive login flow state. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['CLILoginFlow'];
-        };
-      };
-      400: components['responses']['Error'];
-      401: components['responses']['Error'];
-      403: components['responses']['Error'];
-      404: components['responses']['Error'];
-      409: components['responses']['Error'];
-      504: components['responses']['Error'];
-    };
-  };
-  pollCLILogin: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        toolId: string;
-        flowId: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Current flow state. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['CLILoginFlow'];
-        };
-      };
-      401: components['responses']['Error'];
-      404: components['responses']['Error'];
-    };
-  };
-  submitCLILogin: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        toolId: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': {
-          flowId: string;
-          input: string;
-        };
-      };
-    };
-    responses: {
-      /** @description Updated flow state. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['CLILoginFlow'];
-        };
-      };
-      400: components['responses']['Error'];
-      401: components['responses']['Error'];
-      404: components['responses']['Error'];
-    };
-  };
-  cancelCLILogin: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        toolId: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': {
-          flowId: string;
-        };
-      };
-    };
-    responses: {
-      /** @description Cancelled. */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      401: components['responses']['Error'];
-    };
-  };
+    getVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Build information. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Version"];
+                };
+            };
+        };
+    };
+    getSandboxLimits: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Defaults and limits for agent sandboxes. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SandboxLimits"];
+                };
+            };
+        };
+    };
+    listAuthProviders: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Configured sign-in providers. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthProvider"][];
+                };
+            };
+        };
+    };
+    login: {
+        parameters: {
+            query?: {
+                /** @description Local path to return to after login. Defaults to "/". */
+                redirect?: string;
+            };
+            header?: never;
+            path: {
+                provider: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Redirect to the identity provider. */
+            302: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["Error"];
+        };
+    };
+    loginCallback: {
+        parameters: {
+            query?: {
+                code?: string;
+                state?: string;
+                error?: string;
+            };
+            header?: never;
+            path: {
+                provider: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Session cookie set, redirect into the app. */
+            302: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error"];
+        };
+    };
+    localLogin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LocalLoginInput"];
+            };
+        };
+        responses: {
+            /** @description Signed in; session cookie set. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    logout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Session ended. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getMe: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The signed-in user. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Me"];
+                };
+            };
+            401: components["responses"]["Error"];
+        };
+    };
+    listAdminUsers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The users, oldest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUser"][];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    setUserRoleOverride: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * @description The role to give the user, or null to let configuration decide.
+                     * @enum {string|null}
+                     */
+                    override: "admin" | "user" | "disabled" | null;
+                };
+            };
+        };
+        responses: {
+            /** @description The user with its new role. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUser"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    listNodes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Nodes and their last reported capacity. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NodeInfo"][];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    getAdminOverview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The overview. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminOverview"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    listHarnessVersions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One entry per built-in harness. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HarnessVersionState"][];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    checkHarnessVersions: {
+        parameters: {
+            query?: {
+                /** @description Only this harness (default all). */
+                harnessId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The versions after the check. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HarnessVersionState"][];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    updateHarnessVersionSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                harnessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    autoUpdate: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Updated. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HarnessVersionState"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    updateHarness: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                harnessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The harness's versions after the update. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HarnessVersionState"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            502: components["responses"]["Error"];
+        };
+    };
+    useImageHarnessVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                harnessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The harness's versions. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HarnessVersionState"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    getAdminLogs: {
+        parameters: {
+            query?: {
+                /** @description Only records after this seq. */
+                after?: number;
+                /** @description Minimum level. */
+                level?: "debug" | "info" | "warn" | "error";
+                type?: string[];
+                agent?: string;
+                /** @description Case-insensitive text. */
+                q?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Records. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminLogs"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    getSlackSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The Slack settings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SlackSettings"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    configureSlack: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SlackTokens"];
+            };
+        };
+        responses: {
+            /** @description Connected. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SlackSettings"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    deleteSlack: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Disconnected. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    getSlackManifest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The manifest. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    createNodeJoinToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateNodeJoinToken"];
+            };
+        };
+        responses: {
+            /** @description The new token. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NodeJoinToken"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    deleteNode: {
+        parameters: {
+            query?: {
+                force?: boolean;
+            };
+            header?: never;
+            path: {
+                nodeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    listImages: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Images. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImageList"];
+                };
+            };
+        };
+    };
+    createImage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImageInput"];
+            };
+        };
+        responses: {
+            /** @description Created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomImage"];
+                };
+            };
+            400: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    getImage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                imageId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Image details. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomImageDetail"];
+                };
+            };
+            404: components["responses"]["Error"];
+        };
+    };
+    deleteImage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                imageId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    updateImage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                imageId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImageInput"];
+            };
+        };
+        responses: {
+            /** @description Updated. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomImage"];
+                };
+            };
+            400: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    listImageBuilds: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                imageId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Builds. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImageBuild"][];
+                };
+            };
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    startImageBuild: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                imageId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Build started. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImageBuild"][];
+                };
+            };
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    getImageBuild: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                imageId: string;
+                buildId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Build details with logs. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImageBuildDetail"];
+                };
+            };
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    listAgents: {
+        parameters: {
+            query?: {
+                /** @description `false` (default) lists the machines that are not templates, `true` only templates, `all` both. */
+                template?: "true" | "false" | "all";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Agents. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Agent"][];
+                };
+            };
+        };
+    };
+    createAgent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentInput"];
+            };
+        };
+        responses: {
+            /** @description Created. The sandbox is provisioned in the background. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Agent"];
+                };
+            };
+            400: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    getAgent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The agent. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Agent"];
+                };
+            };
+            404: components["responses"]["Error"];
+        };
+    };
+    deleteAgent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Destruction started. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    updateAgent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentPatch"];
+            };
+        };
+        responses: {
+            /** @description Updated. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Agent"];
+                };
+            };
+            400: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    getAgentUsage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The usage, if any. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentUsage"];
+                };
+            };
+            404: components["responses"]["Error"];
+        };
+    };
+    startAgent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Starting. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Agent"];
+                };
+            };
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    stopAgent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Stopping. The home volume is kept. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Agent"];
+                };
+            };
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    rebuildAgent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Resetting the system and applying current resources; the home disk is kept. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Agent"];
+                };
+            };
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    cloneAgent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CloneInput"];
+            };
+        };
+        responses: {
+            /** @description Created. The disks are copied in the background; the new agent is `creating` until then. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Agent"];
+                };
+            };
+            400: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    getAgentMove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The move. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentMove"];
+                };
+            };
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    moveAgent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MoveAgentInput"];
+            };
+        };
+        responses: {
+            /** @description The move has begun; follow it with GET. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentMove"];
+                };
+            };
+            400: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    cancelAgentMove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cancelled. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    listApps: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Apps. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["App"][];
+                };
+            };
+        };
+    };
+    createApp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AppInput"];
+            };
+        };
+        responses: {
+            /** @description Created. The machine is provisioned in the background. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["App"];
+                };
+            };
+            400: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    getApp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                appId: components["parameters"]["AppId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The app. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["App"];
+                };
+            };
+            404: components["responses"]["Error"];
+        };
+    };
+    deleteApp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                appId: components["parameters"]["AppId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Destruction started. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    updateApp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                appId: components["parameters"]["AppId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AppPatch"];
+            };
+        };
+        responses: {
+            /** @description Updated. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["App"];
+                };
+            };
+            400: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    startApp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                appId: components["parameters"]["AppId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Starting. Its services start with it. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["App"];
+                };
+            };
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    stopApp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                appId: components["parameters"]["AppId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Stopping. Its services stop; the disks are kept. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["App"];
+                };
+            };
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    rebuildApp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                appId: components["parameters"]["AppId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Resetting. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["App"];
+                };
+            };
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    takeOverApp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                appId: components["parameters"]["AppId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Taken over. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["App"];
+                };
+            };
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    deployApp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                appId: components["parameters"]["AppId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeployInput"];
+            };
+        };
+        responses: {
+            /** @description Deployed (see `ready`). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeployResult"];
+                };
+            };
+            400: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    openTerminal: {
+        parameters: {
+            query?: {
+                cols?: number;
+                rows?: number;
+                /** @description Run this harness login method (owner only) instead of a shell. */
+                auth?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Switching to WebSocket. */
+            101: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    listFiles: {
+        parameters: {
+            query?: {
+                path?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Directory listing. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DirListing"];
+                };
+            };
+            400: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    deleteFile: {
+        parameters: {
+            query: {
+                path: string;
+                recursive?: boolean;
+            };
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    downloadFile: {
+        parameters: {
+            query: {
+                path: string;
+            };
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description File content. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            400: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    uploadFile: {
+        parameters: {
+            query: {
+                path: string;
+            };
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/octet-stream": string;
+            };
+        };
+        responses: {
+            /** @description Written. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    makeDirectory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    path: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Created. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    readFileText: {
+        parameters: {
+            query: {
+                /** @description File path relative to the home. */
+                path: string;
+                maxBytes?: number;
+                startLine?: number;
+                endLine?: number;
+            };
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The file. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TextFile"];
+                };
+            };
+            400: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    writeFileText: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description File path relative to the home. */
+                    path: string;
+                    content: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The written file (without content). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TextFile"];
+                };
+            };
+            400: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    searchFiles: {
+        parameters: {
+            query?: {
+                /** @description Base directory relative to the home (default the home). */
+                path?: string;
+                q?: string;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Matching paths, best first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FileSearchResult"];
+                };
+            };
+            400: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    getProjectScripts: {
+        parameters: {
+            query?: {
+                /** @description Directory relative to the home (a repository or workspace root). */
+                path?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The scripts. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectScripts"];
+                };
+            };
+            400: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    runProjectScript: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Directory relative to the home. */
+                    path?: string;
+                    /** @description The script's id or name. */
+                    name: string;
+                };
+            };
+        };
+        responses: {
+            /** @description What the script did. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectScriptRun"];
+                };
+            };
+            400: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    getEgressCA: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description PEM certificate. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/x-pem-file": string;
+                };
+            };
+        };
+    };
+    listHarnesses: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Available harnesses (built-in plus your ACP Store and local ACP harnesses). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HarnessType"][];
+                };
+            };
+        };
+    };
+    searchAcpRegistry: {
+        parameters: {
+            query?: {
+                q?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Matching ACP Registry agents. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AcpRegistrySearchResponse"];
+                };
+            };
+            502: components["responses"]["Error"];
+        };
+    };
+    listCustomHarnesses: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Custom harnesses. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomHarness"][];
+                };
+            };
+        };
+    };
+    createCustomHarness: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CustomHarnessInput"];
+            };
+        };
+        responses: {
+            /** @description Added. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomHarness"];
+                };
+            };
+            400: components["responses"]["Error"];
+            502: components["responses"]["Error"];
+        };
+    };
+    deleteCustomHarness: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                harnessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    updateCustomHarness: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                harnessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CustomHarnessPatch"];
+            };
+        };
+        responses: {
+            /** @description Updated. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomHarness"];
+                };
+            };
+            400: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    startHarnessAuth: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Optional auth method id (default oauth-personal for Antigravity). */
+                    method?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Sign-in flow started. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HarnessAuthFlow"];
+                };
+            };
+            400: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    submitHarnessAuth: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    flowId: string;
+                    /** @description Authorization code or full callback URL shown on the provider's sign-in page. */
+                    code: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Sign-in completed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HarnessAuthFlow"];
+                };
+            };
+            400: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    cancelHarnessAuth: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    flowId?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Cancelled. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    installAgentHarness: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Harness id (see /harnesses). */
+                    harness: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The agent with its installed harnesses. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Agent"];
+                };
+            };
+            400: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    getHarness: {
+        parameters: {
+            query?: {
+                connect?: boolean;
+            };
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Harness state. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HarnessState"];
+                };
+            };
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    listModels: {
+        parameters: {
+            query?: {
+                /** @description Another harness id (see /harnesses). Default is the agent's own. */
+                harness?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The model catalog. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelCatalog"];
+                };
+            };
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    listSessions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Sessions, most recently active first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Session"][];
+                };
+            };
+            404: components["responses"]["Error"];
+        };
+    };
+    createSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    title?: string;
+                    /** @description Optional working directory relative to the agent's home directory. */
+                    cwd?: string;
+                    /** @description Optional branch to check out or create when starting in a git repository. */
+                    gitBranch?: string;
+                    /** @description Create gitBranch if it does not exist. */
+                    createBranch?: boolean;
+                    /** @description Create a new git worktree on gitBranch for this session. */
+                    createWorktree?: boolean;
+                    /** @description Optional harness id for this thread (defaults to the agent's harness). */
+                    harness?: string;
+                    /** @description Optional model id for this thread. */
+                    model?: string;
+                    modelOptions?: {
+                        [key: string]: string;
+                    };
+                    permissionMode?: components["schemas"]["PermissionMode"];
+                };
+            };
+        };
+        responses: {
+            /** @description Created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Session"];
+                };
+            };
+            400: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    searchSessions: {
+        parameters: {
+            query: {
+                q: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Matching sessions with match snippets. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionSearchResult"][];
+                };
+            };
+            400: components["responses"]["Error"];
+        };
+    };
+    getSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: components["parameters"]["SessionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The session. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Session"];
+                };
+            };
+            404: components["responses"]["Error"];
+        };
+    };
+    deleteSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: components["parameters"]["SessionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    renameSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: components["parameters"]["SessionId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    title: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Renamed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Session"];
+                };
+            };
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    updateSessionSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: components["parameters"]["SessionId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SessionSettingsPatch"];
+            };
+        };
+        responses: {
+            /** @description Updated session. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Session"];
+                };
+            };
+            400: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    setSessionHarness: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: components["parameters"]["SessionId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    harness: string;
+                    model?: string;
+                    modelOptions?: {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description Harness updated. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Session"];
+                };
+            };
+            400: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    setSessionModel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: components["parameters"]["SessionId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SessionModelInput"];
+            };
+        };
+        responses: {
+            /** @description Set. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Session"];
+                };
+            };
+            400: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    promptSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: components["parameters"]["SessionId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description The message. May be empty when images are attached. */
+                    text: string;
+                    /** @description Images attached to the message (PNG, JPEG, GIF or WebP, up to 5 MiB each). */
+                    images?: {
+                        /** @enum {string} */
+                        mimeType: "image/png" | "image/jpeg" | "image/gif" | "image/webp";
+                        /** @description Base64 encoded image bytes, without a data URL prefix. */
+                        data: string;
+                    }[];
+                };
+            };
+        };
+        responses: {
+            /** @description The turn started. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    startSubthread: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: components["parameters"]["SessionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    title?: string;
+                    /** @description Harness id for this sub-thread (default: the agent's harness). */
+                    harness?: string;
+                    /** @description Optional model id for the sub-thread's harness. */
+                    model?: string;
+                    modelOptions?: {
+                        [key: string]: string;
+                    };
+                    /** @description Optional first prompt to send immediately. */
+                    text?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Sub-thread started. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Session"];
+                };
+            };
+            400: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    startSideChat: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: components["parameters"]["SessionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    title?: string;
+                    /** @description Optional harness id for this side chat. */
+                    harness?: string;
+                    /** @description Optional model id for this side chat. */
+                    model?: string;
+                    modelOptions?: {
+                        [key: string]: string;
+                    };
+                    /** @description Optional first prompt to send immediately. */
+                    text?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Side chat created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Session"];
+                };
+            };
+            400: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    listSessionQueue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: components["parameters"]["SessionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Queued messages. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QueuedMessage"][];
+                };
+            };
+            404: components["responses"]["Error"];
+        };
+    };
+    enqueueSessionMessage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: components["parameters"]["SessionId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QueueMessageInput"];
+            };
+        };
+        responses: {
+            /** @description Message queued or started. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnqueueMessageResult"];
+                };
+            };
+            400: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    deleteQueuedMessage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: components["parameters"]["SessionId"];
+                messageId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    updateQueuedMessage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: components["parameters"]["SessionId"];
+                messageId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    text: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Updated queued message. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QueuedMessage"];
+                };
+            };
+            400: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    sendQueuedMessageNow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: components["parameters"]["SessionId"];
+                messageId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Promoted. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SendQueuedMessageResult"];
+                };
+            };
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    rewindSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: components["parameters"]["SessionId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RewindSessionInput"];
+            };
+        };
+        responses: {
+            /** @description Rewound. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RewindSessionResult"];
+                };
+            };
+            400: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    pinSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: components["parameters"]["SessionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Pinned. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Session"];
+                };
+            };
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    unpinSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: components["parameters"]["SessionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Unpinned. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Session"];
+                };
+            };
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    snoozeSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: components["parameters"]["SessionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /**
+                     * Format: date-time
+                     * @description Optional RFC3339 wake-up time. Omit or pass null to snooze indefinitely.
+                     */
+                    until?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Snoozed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Session"];
+                };
+            };
+            400: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    unsnoozeSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: components["parameters"]["SessionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Unsnoozed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Session"];
+                };
+            };
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    settleSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: components["parameters"]["SessionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Settled. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Session"];
+                };
+            };
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    unsettleSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: components["parameters"]["SessionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Active again. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Session"];
+                };
+            };
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    cancelSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: components["parameters"]["SessionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cancellation requested. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    answerPermission: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: components["parameters"]["SessionId"];
+                requestId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    optionId: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Answered. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    listSessionEvents: {
+        parameters: {
+            query?: {
+                after?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                sessionId: components["parameters"]["SessionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Events in order. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionEvent"][];
+                };
+            };
+            404: components["responses"]["Error"];
+        };
+    };
+    streamSession: {
+        parameters: {
+            query?: {
+                after?: number;
+            };
+            header?: never;
+            path: {
+                sessionId: components["parameters"]["SessionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Switching to WebSocket. */
+            101: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["Error"];
+        };
+    };
+    listShares: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Access list. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessList"];
+                };
+            };
+            404: components["responses"]["Error"];
+        };
+    };
+    shareAgent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShareInput"];
+            };
+        };
+        responses: {
+            /** @description Shared (or already shared). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Share"];
+                };
+            };
+            400: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    unshareAgent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    listAgentAudit: {
+        parameters: {
+            query?: {
+                before?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Audit entries. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditEntry"][];
+                };
+            };
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    listAgentActivity: {
+        parameters: {
+            query?: {
+                /** @description Only entries after this seq. */
+                after?: number;
+            };
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Entries in order. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActivityEntry"][];
+                };
+            };
+            404: components["responses"]["Error"];
+        };
+    };
+    listExposures: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Exposures. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExposureList"];
+                };
+            };
+            404: components["responses"]["Error"];
+        };
+    };
+    createExposure: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExposureInput"];
+            };
+        };
+        responses: {
+            /** @description Exposed. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Exposure"];
+                };
+            };
+            400: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    deleteExposure: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+                exposureId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    updateExposure: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+                exposureId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExposurePatch"];
+            };
+        };
+        responses: {
+            /** @description Updated. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Exposure"];
+                };
+            };
+            400: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    listServices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Services. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceList"];
+                };
+            };
+            404: components["responses"]["Error"];
+        };
+    };
+    getService: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+                serviceName: components["parameters"]["ServiceName"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The service. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Service"];
+                };
+            };
+            404: components["responses"]["Error"];
+        };
+    };
+    putService: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+                serviceName: components["parameters"]["ServiceName"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ServiceInput"];
+            };
+        };
+        responses: {
+            /** @description Saved. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Service"];
+                };
+            };
+            400: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    deleteService: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+                serviceName: components["parameters"]["ServiceName"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    startService: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+                serviceName: components["parameters"]["ServiceName"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Started. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Service"];
+                };
+            };
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    stopService: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+                serviceName: components["parameters"]["ServiceName"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Stopped. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Service"];
+                };
+            };
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    restartService: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+                serviceName: components["parameters"]["ServiceName"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Restarted. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Service"];
+                };
+            };
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    getServiceLogs: {
+        parameters: {
+            query?: {
+                lines?: number;
+            };
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+                serviceName: components["parameters"]["ServiceName"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Log output. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    streamServiceLogs: {
+        parameters: {
+            query?: {
+                lines?: number;
+            };
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+                serviceName: components["parameters"]["ServiceName"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Switching to WebSocket. */
+            101: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["Error"];
+        };
+    };
+    authorizePreview: {
+        parameters: {
+            query: {
+                host: string;
+                /** @description Path on the exposure host to return to. Defaults to "/". */
+                return?: string;
+                /** @description Hash of the exposure host's state cookie; binds the code to the browser. */
+                state: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Consent page: an authenticated exposure of a machine you have no access to asks to see your identity. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Redirect to the exposure host or the login page. */
+            302: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No access to this exposure (HTML page). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such exposure (HTML page). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    confirmPreview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/x-www-form-urlencoded": {
+                    host: string;
+                    return?: string;
+                    state?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Redirect to the exposure host. */
+            302: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Refused (HTML page). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getMySettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Your settings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserSettings"];
+                };
+            };
+        };
+    };
+    updateMySettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UserSettingsUpdate"];
+            };
+        };
+        responses: {
+            /** @description Your settings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserSettings"];
+                };
+            };
+            400: components["responses"]["Error"];
+        };
+    };
+    listTokens: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Your personal access tokens (without their values). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIToken"][];
+                };
+            };
+        };
+    };
+    createToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                    expiresInDays?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreatedAPIToken"];
+                };
+            };
+            400: components["responses"]["Error"];
+        };
+    };
+    deleteToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tokenId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Revoked. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["Error"];
+        };
+    };
+    listProviderLogins: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One entry per harness with account logins. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProviderLoginInfo"][];
+                };
+            };
+        };
+    };
+    connectProviderLogin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Harness id (claude-code, codex, antigravity). */
+                provider: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProviderLoginInput"];
+            };
+        };
+        responses: {
+            /** @description Connected. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProviderLoginInfo"];
+                };
+            };
+            400: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    disconnectProviderLogin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Harness id (claude-code, codex, antigravity). */
+                provider: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Disconnected. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["Error"];
+        };
+    };
+    startProviderSignIn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Harness id (antigravity). */
+                provider: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description The agent whose sandbox runs the sign-in (default: one of yours, preferring a running one). */
+                    agentId?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Sign-in started. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HarnessAuthFlow"];
+                };
+            };
+            400: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    submitProviderSignIn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    flowId: string;
+                    /** @description Authorization code or full callback URL shown on the provider's sign-in page. */
+                    code: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The sign-in's outcome. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HarnessAuthFlow"];
+                };
+            };
+            400: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    cancelProviderSignIn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    flowId?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Cancelled. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["Error"];
+        };
+    };
+    listSlackLinks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Linked Slack users. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SlackIdentity"][];
+                };
+            };
+            404: components["responses"]["Error"];
+        };
+    };
+    linkSlack: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    code: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Linked. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SlackIdentity"];
+                };
+            };
+            400: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    getSlackLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The Slack user and workspace. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SlackLinkPreview"];
+                };
+            };
+            404: components["responses"]["Error"];
+        };
+    };
+    unlinkSlack: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                teamId: string;
+                slackUserId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Unlinked. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["Error"];
+        };
+    };
+    useMyLogins: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The agent. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Agent"];
+                };
+            };
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    stopUsingLogins: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The agent. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Agent"];
+                };
+            };
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    listSchedules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The agent's schedules. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Schedule"][];
+                };
+            };
+            404: components["responses"]["Error"];
+        };
+    };
+    createSchedule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScheduleInput"];
+            };
+        };
+        responses: {
+            /** @description Created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Schedule"];
+                };
+            };
+            400: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    updateSchedule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                scheduleId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScheduleInput"];
+            };
+        };
+        responses: {
+            /** @description Updated. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Schedule"];
+                };
+            };
+            400: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    deleteSchedule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                scheduleId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    runSchedule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                scheduleId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The turn started. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    listWebhooks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The agent's webhooks. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Webhook"][];
+                };
+            };
+            404: components["responses"]["Error"];
+        };
+    };
+    createWebhook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WebhookInput"];
+            };
+        };
+        responses: {
+            /** @description Created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreatedWebhook"];
+                };
+            };
+            400: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    updateWebhook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                webhookId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WebhookInput"];
+            };
+        };
+        responses: {
+            /** @description Updated. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Webhook"];
+                };
+            };
+            400: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    deleteWebhook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                webhookId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    deliverWebhook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "*/*": string;
+            };
+        };
+        responses: {
+            /** @description The turn started. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            413: components["responses"]["Error"];
+        };
+    };
+    getGitSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current git settings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitSettings"];
+                };
+            };
+        };
+    };
+    updateGitSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    authorName: string;
+                    authorEmail: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Updated git settings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitSettings"];
+                };
+            };
+            400: components["responses"]["Error"];
+        };
+    };
+    upsertGitCredential: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GitCredentialInput"];
+            };
+        };
+        responses: {
+            /** @description Stored credential metadata. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitCredential"];
+                };
+            };
+            400: components["responses"]["Error"];
+        };
+    };
+    deleteGitCredential: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                credentialId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["Error"];
+        };
+    };
+    startGitHubConnect: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The code to enter at GitHub. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitHubDeviceFlow"];
+                };
+            };
+            502: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    pollGitHubConnect: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                flowId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The state of the connection attempt. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitHubDevicePoll"];
+                };
+            };
+            404: components["responses"]["Error"];
+            502: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    cancelGitHubConnect: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                flowId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cancelled. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listAgentGitRepos: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Discovered repositories. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitRepoList"];
+                };
+            };
+            404: components["responses"]["Error"];
+        };
+    };
+    getAgentGitStatus: {
+        parameters: {
+            query?: {
+                /** @description Relative path inside the agent's home directory (empty for home). */
+                path?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Repository status and branch list. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitRepoStatus"];
+                };
+            };
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    cloneAgentGitRepo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    url: string;
+                    /** @description Optional target directory relative to home. */
+                    path?: string;
+                    /** @description Optional branch to check out. */
+                    branch?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Cloned repository. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitRepo"];
+                };
+            };
+            400: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    checkoutAgentGitBranch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    path: string;
+                    branch: string;
+                    create?: boolean;
+                    fromRef?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Updated repository state. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitRepo"];
+                };
+            };
+            400: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    createAgentGitWorktree: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Repository path relative to home. */
+                    path: string;
+                    branch: string;
+                    /** @description Create a new branch for the worktree. */
+                    create?: boolean;
+                    /** @description Optional base ref when creating a new branch. */
+                    fromRef?: string;
+                    /** @description Optional worktree path relative to home. */
+                    worktreePath?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Created worktree. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitRepo"];
+                };
+            };
+            400: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    pullAgentGitRepo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    path: string;
+                    fetchOnly?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Updated repository state. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitRepo"];
+                };
+            };
+            400: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    pushAgentGitRepo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    path: string;
+                    force?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Repository state after the push. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitRepo"];
+                };
+            };
+            400: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    removeAgentGitWorktree: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Worktree path relative to home. */
+                    path: string;
+                    force?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description The worktree's main repository. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitRepo"];
+                };
+            };
+            400: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    getAgentGitDiff: {
+        parameters: {
+            query?: {
+                /** @description A directory of the repository, relative to the home. */
+                path?: string;
+                mode?: "uncommitted" | "branch" | "commit";
+                /** @description The commit (mode commit). */
+                ref?: string;
+                /** @description The branch to compare with (mode branch). */
+                base?: string;
+                /** @description Context lines. */
+                context?: number;
+            };
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The diff. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitDiff"];
+                };
+            };
+            400: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    listAgentGitCommits: {
+        parameters: {
+            query?: {
+                /** @description A directory of the repository, relative to the home. */
+                path?: string;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Commits, newest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitCommitList"];
+                };
+            };
+            400: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    commitAgentGitRepo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    path: string;
+                    message: string;
+                    /** @description Stage all changes (git add -A) first. */
+                    all?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description The new commit and the repository after it. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitCommitResult"];
+                };
+            };
+            400: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    updateSessionGit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: components["parameters"]["SessionId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Working directory relative to home (empty clears). */
+                    cwd?: string;
+                    /** @description Re-detect git project and branch from the running sandbox. */
+                    refresh?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Updated session. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Session"];
+                };
+            };
+            400: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    listProjects: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Projects by name. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Project"][];
+                };
+            };
+        };
+    };
+    createProject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProjectInput"];
+            };
+        };
+        responses: {
+            /** @description Created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Project"];
+                };
+            };
+            400: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    getProject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The project. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Project"];
+                };
+            };
+            404: components["responses"]["Error"];
+        };
+    };
+    deleteProject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["Error"];
+        };
+    };
+    updateProject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProjectInput"];
+            };
+        };
+        responses: {
+            /** @description Updated. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Project"];
+                };
+            };
+            400: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    getProjectStatus: {
+        parameters: {
+            query?: {
+                includeSettled?: boolean;
+            };
+            header?: never;
+            path: {
+                projectId: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Status. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectStatus"];
+                };
+            };
+            404: components["responses"]["Error"];
+        };
+    };
+    startProjectThread: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    agentId: string;
+                    title?: string;
+                    direct?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Session"];
+                };
+            };
+            400: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    listProjectMemories: {
+        parameters: {
+            query?: {
+                /** @description Optional keyword filter against title, content, and tags. */
+                q?: string;
+            };
+            header?: never;
+            path: {
+                projectId: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Project memories, pinned first then newest. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Memory"][];
+                };
+            };
+            404: components["responses"]["Error"];
+        };
+    };
+    createProjectMemory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MemoryInput"];
+            };
+        };
+        responses: {
+            /** @description Created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Memory"];
+                };
+            };
+            400: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    deleteProjectMemory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: components["parameters"]["ProjectId"];
+                memoryId: components["parameters"]["MemoryId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["Error"];
+        };
+    };
+    updateProjectMemory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: components["parameters"]["ProjectId"];
+                memoryId: components["parameters"]["MemoryId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MemoryPatch"];
+            };
+        };
+        responses: {
+            /** @description Updated. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Memory"];
+                };
+            };
+            400: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    listAgentMemories: {
+        parameters: {
+            query?: {
+                /** @description Optional keyword filter against title, content, and tags. */
+                q?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Agent memories, pinned first then newest. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Memory"][];
+                };
+            };
+            404: components["responses"]["Error"];
+        };
+    };
+    createAgentMemory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MemoryInput"];
+            };
+        };
+        responses: {
+            /** @description Created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Memory"];
+                };
+            };
+            400: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    deleteAgentMemory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+                memoryId: components["parameters"]["MemoryId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    updateAgentMemory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+                memoryId: components["parameters"]["MemoryId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MemoryPatch"];
+            };
+        };
+        responses: {
+            /** @description Updated. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Memory"];
+                };
+            };
+            400: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    importAgentMemories: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MemoryImportInput"];
+            };
+        };
+        responses: {
+            /** @description Import summary and created/updated memories. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemoryImportResult"];
+                };
+            };
+            400: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    getSessionProjectChanges: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: components["parameters"]["SessionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Changes. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectSourceChanges"][];
+                };
+            };
+            400: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    mergeSessionProject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: components["parameters"]["SessionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What was merged. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectSourceResult"][];
+                };
+            };
+            400: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    pushSessionProject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: components["parameters"]["SessionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What was pushed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectSourceResult"][];
+                };
+            };
+            400: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    closeSessionProject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: components["parameters"]["SessionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    force?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Closed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Session"];
+                };
+            };
+            400: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    listOrgProviders: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Organization provider logins. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgProviderLogin"][];
+                };
+            };
+        };
+    };
+    upsertOrgProvider: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OrgProviderLoginInput"];
+            };
+        };
+        responses: {
+            /** @description Configured organization provider login. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgProviderLogin"];
+                };
+            };
+            400: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    deleteOrgProvider: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    getBrowserStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Status. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrowserState"];
+                };
+            };
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    browserNavigate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BrowserNavigateInput"];
+            };
+        };
+        responses: {
+            /** @description The page. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrowserState"];
+                };
+            };
+            400: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    browserScreenshot: {
+        parameters: {
+            query?: {
+                width?: number;
+                height?: number;
+            };
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The page. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrowserState"];
+                };
+            };
+            400: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    browserInteract: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BrowserInteractInput"];
+            };
+        };
+        responses: {
+            /** @description The page after the action. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrowserState"];
+                };
+            };
+            400: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    browserSnapshot: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The page. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrowserState"];
+                };
+            };
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    browserClose: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Stopped. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrowserState"];
+                };
+            };
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    listMySharedThreads: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Threads shared with the current user. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedThread"][];
+                };
+            };
+        };
+    };
+    listSessionShares: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: components["parameters"]["SessionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thread access list. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionAccessList"];
+                };
+            };
+            404: components["responses"]["Error"];
+        };
+    };
+    shareSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: components["parameters"]["SessionId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SessionShareInput"];
+            };
+        };
+        responses: {
+            /** @description Thread shared. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionShare"];
+                };
+            };
+            400: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    unshareSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: components["parameters"]["SessionId"];
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Share removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    listSessionGuestLinks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: components["parameters"]["SessionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Guest links. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GuestLink"][];
+                };
+            };
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    createSessionGuestLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: components["parameters"]["SessionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Guest link created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GuestLinkCreated"];
+                };
+            };
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    revokeSessionGuestLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: components["parameters"]["SessionId"];
+                linkId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Guest link revoked. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    listSessionGuestRequests: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: components["parameters"]["SessionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Guest requests. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GuestRequest"][];
+                };
+            };
+            404: components["responses"]["Error"];
+        };
+    };
+    approveSessionGuestRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: components["parameters"]["SessionId"];
+                requestId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Approved and sent. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GuestRequest"];
+                };
+            };
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    dismissSessionGuestRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: components["parameters"]["SessionId"];
+                requestId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Dismissed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GuestRequest"];
+                };
+            };
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    listSessionReviewComments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: components["parameters"]["SessionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Review comments. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionReviewComment"][];
+                };
+            };
+            404: components["responses"]["Error"];
+        };
+    };
+    createSessionReviewComment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: components["parameters"]["SessionId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SessionReviewCommentInput"];
+            };
+        };
+        responses: {
+            /** @description Comment created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionReviewComment"];
+                };
+            };
+            400: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    resolveSessionReviewComment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: components["parameters"]["SessionId"];
+                commentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Resolved comment. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionReviewComment"];
+                };
+            };
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    deleteSessionReviewComment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: components["parameters"]["SessionId"];
+                commentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    handoffSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: components["parameters"]["SessionId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SessionHandoffInput"];
+            };
+        };
+        responses: {
+            /** @description Handoff recorded. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionHandoffResult"];
+                };
+            };
+            400: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    getGuestThread: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Guest thread view. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GuestThreadView"];
+                };
+            };
+            404: components["responses"]["Error"];
+        };
+    };
+    streamGuestThread: {
+        parameters: {
+            query?: {
+                after?: number;
+            };
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description WebSocket upgrade. */
+            101: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["Error"];
+        };
+    };
+    createGuestRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GuestRequestInput"];
+            };
+        };
+        responses: {
+            /** @description Guest request queued. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GuestRequest"];
+                };
+            };
+            400: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    getSessionVisual: {
+        parameters: {
+            query?: {
+                download?: boolean;
+            };
+            header?: never;
+            path: {
+                sessionId: components["parameters"]["SessionId"];
+                eventSeq: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Sandboxed HTML document. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/html": string;
+                };
+            };
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    listWorkflows: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Workflows. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Workflow"][];
+                };
+            };
+        };
+    };
+    createWorkflow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkflowInput"];
+            };
+        };
+        responses: {
+            /** @description Created workflow. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Workflow"];
+                };
+            };
+            400: components["responses"]["Error"];
+        };
+    };
+    updateWorkflow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workflowId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkflowInput"];
+            };
+        };
+        responses: {
+            /** @description Updated workflow. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Workflow"];
+                };
+            };
+            400: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    deleteWorkflow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workflowId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["Error"];
+        };
+    };
+    startWorkflowRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workflowId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["WorkflowRunStartInput"];
+            };
+        };
+        responses: {
+            /** @description Started or queued workflow run. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowRun"];
+                };
+            };
+            400: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    listWorkflowRuns: {
+        parameters: {
+            query?: {
+                status?: "all" | "needs_input" | "running";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Workflow runs with step checkpoints. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowRun"][];
+                };
+            };
+        };
+    };
+    getWorkflowRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Workflow run. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowRun"];
+                };
+            };
+            404: components["responses"]["Error"];
+        };
+    };
+    cancelWorkflowRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cancelled workflow run. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowRun"];
+                };
+            };
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    resumeWorkflowRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Resumed workflow run. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowRun"];
+                };
+            };
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    answerWorkflowStep: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runId: string;
+                stepId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkflowStepAnswerInput"];
+            };
+        };
+        responses: {
+            /** @description Updated workflow run. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowRun"];
+                };
+            };
+            400: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    GetPushVapidKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PushVapidKey"];
+                };
+            };
+        };
+    };
+    ListPushSubscriptions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PushSubscriptionList"];
+                };
+            };
+        };
+    };
+    RegisterPushSubscription: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PushSubscriptionInput"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PushSubscriptionList"];
+                };
+            };
+        };
+    };
+    DeletePushSubscription: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                subscriptionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PushResult"];
+                };
+            };
+        };
+    };
+    TestPush: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PushResult"];
+                };
+            };
+        };
+    };
+    listCLIPresets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Starter presets. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CLIPreset"][];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    listCLITools: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description CLI tools and shared layer status. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CLIToolsList"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    createCLITool: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CLIToolInput"];
+            };
+        };
+        responses: {
+            /** @description Created CLI tool. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CLITool"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    getCLITool: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                toolId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The CLI tool. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CLITool"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    updateCLITool: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                toolId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CLIToolInput"];
+            };
+        };
+        responses: {
+            /** @description Updated CLI tool. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CLITool"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    deleteCLITool: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                toolId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    setCLIToolOrgCredential: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                toolId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CLITokenConnectInput"];
+            };
+        };
+        responses: {
+            /** @description Updated CLI tool. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CLITool"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    clearCLIToolOrgCredential: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                toolId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cleared. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    buildCLILayer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Build scheduled. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImageBuild"][];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    getCLILayerBuild: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                buildId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Build details with log. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImageBuildDetail"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    listMyCLIs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description User's CLI tools and connection status. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserCLIStatus"][];
+                };
+            };
+            401: components["responses"]["Error"];
+        };
+    };
+    disconnectCLI: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                toolId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Disconnected. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    connectCLIToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                toolId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CLITokenConnectInput"];
+            };
+        };
+        responses: {
+            /** @description Updated connection status. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserCLIStatus"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    startCLIOAuth: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                toolId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Flow initiation payload. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CLIOAuthStart"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    pollCLIOAuthDevice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                toolId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    flowId: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Poll result. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CLIOAuthDevicePoll"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    startCLILogin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                toolId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    agentId?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Interactive login flow state. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CLILoginFlow"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            504: components["responses"]["Error"];
+        };
+    };
+    pollCLILogin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                toolId: string;
+                flowId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current flow state. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CLILoginFlow"];
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    submitCLILogin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                toolId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    flowId: string;
+                    input: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Updated flow state. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CLILoginFlow"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    cancelCLILogin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                toolId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    flowId: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Cancelled. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+        };
+    };
 }

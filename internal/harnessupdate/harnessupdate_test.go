@@ -5,6 +5,7 @@ import (
 	"crypto/sha512"
 	"database/sql"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -287,18 +288,10 @@ func (g *hostGuest) Exec(ctx context.Context, argv []string, dir string, env map
 	cmd.Dir = dir
 	out, err := cmd.CombinedOutput()
 	var ee *exec.ExitError
-	if err != nil && !errorsAs(err, &ee) {
+	if err != nil && !errors.As(err, &ee) {
 		return tunnel.ExecReply{}, err
 	}
 	return tunnel.ExecReply{Output: string(out), ExitCode: cmd.ProcessState.ExitCode()}, nil
-}
-
-func errorsAs(err error, ee **exec.ExitError) bool {
-	e, ok := err.(*exec.ExitError)
-	if ok {
-		*ee = e
-	}
-	return ok
 }
 
 // agyTarball builds a fake Antigravity CLI release.

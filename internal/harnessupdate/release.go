@@ -86,7 +86,7 @@ func (s *Service) latest(ctx context.Context, ad *harness.Adapter) (Release, err
 			if err := s.getJSON(ctx, strings.TrimRight(base, "/")+"/linux_"+arch+".json", &m); err != nil {
 				return Release{}, err
 			}
-			if !versionPattern.MatchString(m.Version) || !(strings.HasPrefix(m.URL, "https://") || s.fileURLs && strings.HasPrefix(m.URL, "file://")) || !sha512Pattern.MatchString(m.SHA512) {
+			if !versionPattern.MatchString(m.Version) || !s.downloadable(m.URL) || !sha512Pattern.MatchString(m.SHA512) {
 				return Release{}, fmt.Errorf("the %s updater manifest is invalid", arch)
 			}
 			if rel.Version != "" && rel.Version != m.Version {
@@ -157,4 +157,9 @@ func Compare(a, b string) int {
 		return -1
 	}
 	return strings.Compare(apre, bpre)
+}
+
+// downloadable reports whether url is an accepted download location.
+func (s *Service) downloadable(url string) bool {
+	return strings.HasPrefix(url, "https://") || (s.fileURLs && strings.HasPrefix(url, "file://"))
 }

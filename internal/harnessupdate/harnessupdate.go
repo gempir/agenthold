@@ -159,10 +159,10 @@ func managedAdapter(harnessID string) (*harness.Adapter, error) {
 	return ad, nil
 }
 
-// ErrUnknown: the harness does not exist or is not managed.
+// ErrUnknown is returned for a harness that does not exist or is not managed.
 var ErrUnknown = errors.New("not a built-in harness")
 
-// ErrNoRelease: nothing is known about the latest release yet.
+// ErrNoRelease is returned when nothing is known about the latest release yet.
 var ErrNoRelease = errors.New("no release found")
 
 // updatable reports whether ad has a release channel.
@@ -181,11 +181,7 @@ func (s *Service) row(ctx context.Context, harnessID string) (db.HarnessVersion,
 
 func (s *Service) save(ctx context.Context, r db.HarnessVersion) error {
 	r.UpdatedAt = time.Now().Unix()
-	return s.Store.UpsertHarnessVersion(ctx, db.UpsertHarnessVersionParams{
-		HarnessID: r.HarnessID, AutoUpdate: r.AutoUpdate, Version: r.Version, ArtifactsJson: r.ArtifactsJson,
-		LatestVersion: r.LatestVersion, LatestJson: r.LatestJson, CheckedAt: r.CheckedAt,
-		CheckError: r.CheckError, UpdatedAt: r.UpdatedAt,
-	})
+	return s.Store.UpsertHarnessVersion(ctx, db.UpsertHarnessVersionParams(r))
 }
 
 func (s *Service) state(ad *harness.Adapter, r db.HarnessVersion) State {

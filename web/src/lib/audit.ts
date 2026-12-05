@@ -29,6 +29,9 @@ const ACTIONS: Record<string, string> = {
   'browser.navigate': 'Opened a page in the browser',
   'browser.interact': 'Used the browser',
   'browser.close': 'Closed the browser',
+  'memory.save': 'Saved a memory',
+  'memory.delete': 'Deleted a memory',
+  'memory.import': 'Imported memories',
 };
 
 /** Human wording for an audit action; the raw action if unknown. */
@@ -64,6 +67,10 @@ export function describeDetails(e: Pick<AuditEntry, 'action' | 'details'>) {
     return [s(d.name), typeof d.port === 'number' ? `port ${d.port}` : '']
       .filter(Boolean)
       .join(', ');
+  if (e.action === 'memory.save' || e.action === 'memory.delete')
+    return s(d.title);
+  if (e.action === 'memory.import')
+    return s(d.sourceAgent) ? `from ${s(d.sourceAgent)}` : '';
   const t = s(d.text);
   return t.length > MAX_TEXT ? `${t.slice(0, MAX_TEXT)}…` : t;
 }

@@ -13,6 +13,7 @@ import (
 	"github.com/gempir/agenthold/internal/audit"
 	"github.com/gempir/agenthold/internal/authz"
 	"github.com/gempir/agenthold/internal/id"
+	"github.com/gempir/agenthold/internal/memory"
 	"github.com/gempir/agenthold/internal/project"
 	"github.com/gempir/agenthold/internal/sandbox"
 	"github.com/gempir/agenthold/internal/session"
@@ -242,6 +243,9 @@ func (a *API) UpdateProject(ctx context.Context, req gen.UpdateProjectRequestObj
 	if err != nil {
 		return nil, err
 	}
+	if !keep {
+		_ = a.memSvc().SyncProjectRepos(ctx, p.ID)
+	}
 	p.Name, p.Description, p.Instructions, p.UpdatedAt = name, desc, instr, now
 	g, err := a.projectOut(ctx, p)
 	if err != nil {
@@ -258,6 +262,9 @@ func (a *API) DeleteProject(ctx context.Context, req gen.DeleteProjectRequestObj
 	}
 	err = a.Store.Tx(ctx, func(q *db.Queries) error {
 		if err := q.ClearProjectSessions(ctx, p.ID); err != nil {
+			return err
+		}
+		if err := memory.OnProjectDeletedTx(ctx, q, p.ID); err != nil {
 			return err
 		}
 		return q.DeleteProject(ctx, p.ID)

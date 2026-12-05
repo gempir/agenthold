@@ -3373,6 +3373,171 @@ paths:
         "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
 
+  /projects/{projectId}/memories:
+    parameters:
+      - $ref: "#/components/parameters/ProjectId"
+    get:
+      operationId: listProjectMemories
+      tags: [projects]
+      description: >-
+        List memories of a project, including shared project memories from any user whose project references the
+        same git repository.
+      parameters:
+        - name: q
+          in: query
+          description: Optional keyword filter against title, content, and tags.
+          schema: { type: string }
+      responses:
+        "200":
+          description: Project memories, pinned first then newest.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Memory" }
+        "404": { $ref: "#/components/responses/Error" }
+    post:
+      operationId: createProjectMemory
+      tags: [projects]
+      description: Create a memory on a project. Shared across all users on the same project/repositories by default.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/MemoryInput" }
+      responses:
+        "201":
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Memory" }
+        "400": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /projects/{projectId}/memories/{memoryId}:
+    parameters:
+      - $ref: "#/components/parameters/ProjectId"
+      - $ref: "#/components/parameters/MemoryId"
+    patch:
+      operationId: updateProjectMemory
+      tags: [projects]
+      description: Update a project memory (including a shared memory linked to this project's repositories).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/MemoryPatch" }
+      responses:
+        "200":
+          description: Updated.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Memory" }
+        "400": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+    delete:
+      operationId: deleteProjectMemory
+      tags: [projects]
+      description: Delete a project memory.
+      responses:
+        "204": { description: Deleted. }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /agents/{agentId}/memories:
+    parameters:
+      - $ref: "#/components/parameters/AgentId"
+    get:
+      operationId: listAgentMemories
+      tags: [agents]
+      description: List private memories of an agent. Accessible to anyone who can view the agent (for inspection and import).
+      parameters:
+        - name: q
+          in: query
+          description: Optional keyword filter against title, content, and tags.
+          schema: { type: string }
+      responses:
+        "200":
+          description: Agent memories, pinned first then newest.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Memory" }
+        "404": { $ref: "#/components/responses/Error" }
+    post:
+      operationId: createAgentMemory
+      tags: [agents]
+      description: Create a private memory on an agent (owner only).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/MemoryInput" }
+      responses:
+        "201":
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Memory" }
+        "400": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /agents/{agentId}/memories/{memoryId}:
+    parameters:
+      - $ref: "#/components/parameters/AgentId"
+      - $ref: "#/components/parameters/MemoryId"
+    patch:
+      operationId: updateAgentMemory
+      tags: [agents]
+      description: Update an agent's memory (owner only).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/MemoryPatch" }
+      responses:
+        "200":
+          description: Updated.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Memory" }
+        "400": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+    delete:
+      operationId: deleteAgentMemory
+      tags: [agents]
+      description: Delete an agent's memory (owner only).
+      responses:
+        "204": { description: Deleted. }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /agents/{agentId}/memories/import:
+    parameters:
+      - $ref: "#/components/parameters/AgentId"
+    post:
+      operationId: importAgentMemories
+      tags: [agents]
+      description: >-
+        Copy memories from another accessible agent (owned or shared) into this agent.
+        Owner of the target agent only.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/MemoryImportInput" }
+      responses:
+        "200":
+          description: Import summary and created/updated memories.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MemoryImportResult" }
+        "400": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+
   /sessions/{sessionId}/project/changes:
     parameters:
       - $ref: "#/components/parameters/SessionId"
@@ -4586,6 +4751,11 @@ components:
   parameters:
     ProjectId:
       name: projectId
+      in: path
+      required: true
+      schema: { type: string }
+    MemoryId:
+      name: memoryId
       in: path
       required: true
       schema: { type: string }
@@ -6208,6 +6378,82 @@ components:
       properties:
         path: { type: string }
         status: { type: string, description: "git's status letter (A, M, D, ...); ? untracked." }
+
+    MemoryScope:
+      type: string
+      enum: [project, agent]
+
+    Memory:
+      type: object
+      required: [id, scope, title, content, tags, pinned, shared, createdBy, createdByName, createdAt, updatedAt]
+      properties:
+        id: { type: string }
+        scope: { $ref: "#/components/schemas/MemoryScope" }
+        projectId: { type: string }
+        agentId: { type: string }
+        title: { type: string }
+        content: { type: string }
+        tags:
+          type: array
+          items: { type: string }
+        pinned: { type: boolean }
+        shared: { type: boolean, description: "For project memories: shared across all users and agents working on the same project/repositories." }
+        sourceSessionId: { type: string }
+        createdBy: { type: string }
+        createdByName: { type: string }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    MemoryInput:
+      type: object
+      required: [title, content]
+      properties:
+        title: { type: string, minLength: 1, maxLength: 200 }
+        content: { type: string, minLength: 1, maxLength: 20000 }
+        tags:
+          type: array
+          maxItems: 12
+          items: { type: string, maxLength: 40 }
+        pinned: { type: boolean }
+        shared: { type: boolean, description: "For project memories (default true)." }
+
+    MemoryPatch:
+      type: object
+      properties:
+        title: { type: string, minLength: 1, maxLength: 200 }
+        content: { type: string, minLength: 1, maxLength: 20000 }
+        tags:
+          type: array
+          maxItems: 12
+          items: { type: string, maxLength: 40 }
+        pinned: { type: boolean }
+        shared: { type: boolean }
+
+    MemoryImportMode:
+      type: string
+      enum: [skip, overwrite, duplicate]
+
+    MemoryImportInput:
+      type: object
+      required: [sourceAgentId]
+      properties:
+        sourceAgentId: { type: string, description: "Agent id to copy memories from (must be owned by or shared with you)." }
+        memoryIds:
+          type: array
+          description: "Specific memory ids to import; omit or pass empty to import all."
+          items: { type: string }
+        mode: { $ref: "#/components/schemas/MemoryImportMode" }
+
+    MemoryImportResult:
+      type: object
+      required: [imported, updated, skipped, memories]
+      properties:
+        imported: { type: integer }
+        updated: { type: integer }
+        skipped: { type: integer }
+        memories:
+          type: array
+          items: { $ref: "#/components/schemas/Memory" }
 
     ProjectSourceChanges:
       type: object

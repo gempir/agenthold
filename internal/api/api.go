@@ -25,6 +25,7 @@ import (
 	"github.com/gempir/agenthold/internal/idle"
 	"github.com/gempir/agenthold/internal/images"
 	"github.com/gempir/agenthold/internal/logins"
+	"github.com/gempir/agenthold/internal/memory"
 	"github.com/gempir/agenthold/internal/node"
 	"github.com/gempir/agenthold/internal/preview"
 	"github.com/gempir/agenthold/internal/project"
@@ -61,6 +62,8 @@ type Deps struct {
 	CLIs *clis.Service
 	// Projects works with projects on agents' machines; nil disables them.
 	Projects *project.Service
+	// Memories manages project and agent memories.
+	Memories *memory.Service
 	// Apps manages services and apps.
 	Apps *apps.Manager
 	// Images manages custom enterprise VM images and builds.
@@ -127,6 +130,9 @@ func New(d Deps) *API {
 	}
 	if d.Harnesses == nil {
 		d.Harnesses = &acpstore.Resolver{Store: d.Store, Catalog: d.ACPStore}
+	}
+	if d.Memories == nil {
+		d.Memories = &memory.Service{Store: d.Store, Now: d.Now}
 	}
 	a := &API{
 		Deps:      d,

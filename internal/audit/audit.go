@@ -105,6 +105,10 @@ const (
 	CLICredConnect      = "cli_credential.connect"
 	CLICredDisconnect   = "cli_credential.disconnect"
 	CLICredRefreshError = "cli_credential.refresh_failed"
+
+	MemorySave   = "memory.save"
+	MemoryDelete = "memory.delete"
+	MemoryImport = "memory.import"
 )
 
 // Entry is one audit record. AgentID is empty for account-level actions.

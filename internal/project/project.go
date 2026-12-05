@@ -25,6 +25,7 @@ import (
 	"time"
 
 	"github.com/gempir/agenthold/internal/guide"
+	"github.com/gempir/agenthold/internal/memory"
 	"github.com/gempir/agenthold/internal/scripts"
 	"github.com/gempir/agenthold/internal/session"
 	"github.com/gempir/agenthold/internal/store"
@@ -195,6 +196,8 @@ type Service struct {
 	Scripts *scripts.Runner
 	// CLIGuide appends the Available CLIs section to project AGENTS.md when non-empty.
 	CLIGuide func(ctx context.Context, ag db.Agent) string
+	// Memories renders MEMORY.md into project workspaces and imports @MEMORY.md in AGENTS.md.
+	Memories *memory.Service
 	Log      *slog.Logger
 }
 
@@ -317,11 +320,23 @@ func (s *Service) Prepare(ctx context.Context, ts *tunnel.Session, sess db.Agent
 		return "", fmt.Errorf("project directory: %w", err)
 	}
 	body := Guide(guide.For(ctx, s.Store, sess).Project, p, sources, sess)
-	if s.CLIGuide != nil {
-		if ag, err := s.Store.GetAgent(ctx, sess.AgentID); err == nil {
-			if sec := s.CLIGuide(ctx, ag); sec != "" {
-				body = strings.TrimRight(body, "\n") + "\n\n" + sec + "\n"
-			}
+	ag, agErr := s.Store.GetAgent(ctx, sess.AgentID)
+	if s.CLIGuide != nil && agErr == nil {
+		if sec := s.CLIGuide(ctx, ag); sec != "" {
+			body = strings.TrimRight(body, "\n") + "\n\n" + sec + "\n"
+		}
+	}
+	if s.Memories != nil {
+		agentName := ""
+		if agErr == nil {
+			agentName = ag.Name
+		}
+		if memMD, err := s.Memories.RenderMarkdown(ctx, p.ID, p.Name, sess.AgentID, agentName); err != nil {
+			s.logger().Warn("render project MEMORY.md", "project", p.ID, "agent", sess.AgentID, "err", err)
+		} else if err := ts.WriteFile(ctx, path.Join(cwd, memory.FileName), 0o644, strings.NewReader(memMD)); err != nil {
+			s.logger().Warn("write project MEMORY.md", "project", p.ID, "agent", sess.AgentID, "err", err)
+		} else if !strings.Contains(body, "@"+memory.FileName) {
+			body = strings.TrimRight(body, "\n") + "\n\n" + memory.GuideSection() + "\n"
 		}
 	}
 	if err := ts.WriteFile(ctx, path.Join(cwd, "AGENTS.md"), 0o644, bytes.NewReader([]byte(body))); err != nil {

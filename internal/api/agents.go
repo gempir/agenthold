@@ -510,6 +510,7 @@ func (a *API) DeleteAgent(ctx context.Context, req gen.DeleteAgentRequestObject)
 	if err := a.deleteMachine(ctx, acc.Row.Agent); err != nil {
 		return nil, err
 	}
+	_ = a.memSvc().OnAgentDeleted(ctx, acc.Row.Agent.ID)
 	a.record(ctx, acc.Row.Agent, audit.AgentDelete, acc.Row.Agent.Name, nil)
 	return gen.DeleteAgent202Response{}, nil
 }
@@ -711,6 +712,9 @@ func (a *API) CloneAgent(ctx context.Context, req gen.CloneAgentRequestObject) (
 	})
 	if err != nil {
 		return nil, err
+	}
+	if !isApp {
+		_ = a.memSvc().CloneAgent(ctx, dstID, src.ID)
 	}
 	a.Egress.Invalidate() // the proxy picks up the clone
 	provision()

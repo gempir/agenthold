@@ -135,10 +135,22 @@ async function handle(req: Request): Promise<Response> {
       if (sub === 'usage') return json({ usage: fx.usage() });
       if (sub === 'services') return json({ services: [] });
       if (sub === 'exposures') return json({ exposures: [] });
+      if (sub === 'memories')
+        return json(
+          fx.memories.filter((m) => m.scope === 'agent' && m.agentId === id),
+        );
     }
-    if (kind === 'projects' && !sub) {
+    if (kind === 'projects') {
       const project = fx.projects.find((p) => p.id === id);
-      if (project) return json(project);
+      if (project && !sub) return json(project);
+      if (project && sub === 'memories')
+        return json(
+          fx.memories.filter(
+            (m) => m.scope === 'project' && m.projectId === id,
+          ),
+        );
+      if (project && sub === 'status')
+        return json({ threads: [], overlaps: [] });
     }
     if (path.endsWith('/shares')) return json({ owner: fx.user, shares: [] });
     if (EMPTY.test(path)) return json([]);
@@ -153,7 +165,95 @@ async function handle(req: Request): Promise<Response> {
       authorizationUrl:
         'https://accounts.google.com/o/oauth2/auth?redirect_uri=https%3A%2F%2Fantigravity.google%2Foauth-callback&response_type=code&state=mock',
     });
-  const [, kind, id, action] = path.split('/');
+  const [, kind, id, action, itemId] = path.split('/');
+  if ((kind === 'projects' || kind === 'agents') && action === 'memories') {
+    const scope = kind === 'projects' ? 'project' : 'agent';
+    const nowIso = new Date().toISOString();
+    if (req.method === 'POST' && itemId === 'import' && kind === 'agents') {
+      const srcId = String(body.sourceAgentId ?? '');
+      const ids = Array.isArray(body.memoryIds)
+        ? (body.memoryIds as string[])
+        : [];
+      const mode = String(body.mode ?? 'skip');
+      const src = fx.memories.filter(
+        (m) =>
+          m.scope === 'agent' &&
+          m.agentId === srcId &&
+          (ids.length === 0 || ids.includes(m.id)),
+      );
+      let imported = 0;
+      let updated = 0;
+      let skipped = 0;
+      const out: typeof fx.memories = [];
+      for (const m of src) {
+        const cur = fx.memories.find(
+          (x) =>
+            x.scope === 'agent' &&
+            x.agentId === id &&
+            x.title.toLowerCase() === m.title.toLowerCase(),
+        );
+        if (cur && mode === 'skip') {
+          skipped++;
+          continue;
+        }
+        if (cur && mode === 'overwrite') {
+          cur.content = m.content;
+          cur.tags = [...m.tags];
+          cur.pinned = m.pinned;
+          cur.updatedAt = nowIso;
+          updated++;
+          out.push(cur);
+          continue;
+        }
+        const copy: (typeof fx.memories)[number] = {
+          ...m,
+          id: `mem_${Date.now()}_${imported}`,
+          agentId: id,
+          createdAt: nowIso,
+          updatedAt: nowIso,
+        };
+        fx.memories.unshift(copy);
+        imported++;
+        out.push(copy);
+      }
+      return json({ imported, updated, skipped, memories: out });
+    }
+    if (req.method === 'POST' && !itemId) {
+      const created: (typeof fx.memories)[number] = {
+        id: `mem_${Date.now()}`,
+        scope,
+        ...(scope === 'project' ? { projectId: id } : { agentId: id }),
+        title: String(body.title ?? ''),
+        content: String(body.content ?? ''),
+        tags: Array.isArray(body.tags) ? (body.tags as string[]) : [],
+        pinned: Boolean(body.pinned),
+        shared: scope === 'project' ? body.shared !== false : false,
+        createdBy: fx.user.id,
+        createdByName: fx.user.name,
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      };
+      fx.memories.unshift(created);
+      return json(created, 201);
+    }
+    if (req.method === 'PATCH' && itemId) {
+      const mem = fx.memories.find((m) => m.id === itemId);
+      if (!mem) return json({ error: 'not found' }, 404);
+      if (typeof body.title === 'string') mem.title = body.title;
+      if (typeof body.content === 'string') mem.content = body.content;
+      if (Array.isArray(body.tags)) mem.tags = body.tags as string[];
+      if (typeof body.pinned === 'boolean') mem.pinned = body.pinned;
+      if (typeof body.shared === 'boolean' && scope === 'project')
+        mem.shared = body.shared;
+      mem.updatedAt = nowIso;
+      return json(mem);
+    }
+    if (req.method === 'DELETE' && itemId) {
+      const i = fx.memories.findIndex((m) => m.id === itemId);
+      if (i >= 0) fx.memories.splice(i, 1);
+      return new Response(null, { status: 204 });
+    }
+  }
   const s = kind === 'sessions' && fx.sessions.find((x) => x.id === id);
   if (kind === 'agents' && action === 'sessions') {
     const created: (typeof fx.sessions)[number] = {

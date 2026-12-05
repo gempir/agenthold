@@ -34,6 +34,7 @@ var harnessOps = map[string]bool{
 	"ListSessions": true, "CreateSession": true,
 	"ListSchedules": true, "CreateSchedule": true, "ListWebhooks": true, "CreateWebhook": true,
 	"UseMyLogins": true, "StopUsingLogins": true,
+	"ListAgentMemories": true, "CreateAgentMemory": true, "UpdateAgentMemory": true, "DeleteAgentMemory": true, "ImportAgentMemories": true,
 }
 
 var errAppNoHarness = errStatus(http.StatusConflict, "this machine is an app: it runs services, not a harness, so it has no sessions, schedules, webhooks or logins")

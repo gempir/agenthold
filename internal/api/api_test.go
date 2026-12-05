@@ -42,6 +42,7 @@ import (
 	"github.com/gempir/agenthold/internal/idle"
 	"github.com/gempir/agenthold/internal/images"
 	"github.com/gempir/agenthold/internal/logins"
+	"github.com/gempir/agenthold/internal/memory"
 	"github.com/gempir/agenthold/internal/node"
 	"github.com/gempir/agenthold/internal/node/enrollment"
 	"github.com/gempir/agenthold/internal/password"
@@ -294,21 +295,23 @@ func newEnvOpts(t *testing.T, configure func(*config.Config), remote bool) *env 
 	e.store = st
 	e.acpStore = acpstore.NewCatalog(t.TempDir())
 	resolver := &acpstore.Resolver{Store: st, Catalog: e.acpStore}
+	e.clock = &clock{t: time.Now()}
+	memSvc := &memory.Service{Store: st, Now: e.clock.Now}
 	e.sessions = session.NewManager(st, nil, activityLog)
 	e.sessions.SetResolver(resolver)
 	e.sessions.SetLogins(e.logins)
 	e.sessions.SetCLIs(e.clis)
+	e.sessions.SetMemories(memSvc)
 	e.sessions.SetAudit(&audit.Log{Store: st})
-	e.projects = &project.Service{Store: st, Machine: project.NodeMachine(n), Sessions: e.sessions, Scripts: &scripts.Runner{Apps: e.apps}, CLIGuide: e.clis.GuideSection}
+	e.projects = &project.Service{Store: st, Machine: project.NodeMachine(n), Sessions: e.sessions, Scripts: &scripts.Runner{Apps: e.apps}, CLIGuide: e.clis.GuideSection, Memories: memSvc}
 	e.sessions.SetWorkspaces(e.projects)
 	e.logins.Restart = e.sessions.Restart
 	e.sessions.SetTools(tools.Provider{PlatformCommand: sandboxdBin})
 	e.preview = &preview.Service{Store: st, Hosts: preview.NewHosts(".apps.test", srv.URL)}
 	e.identity = sharedSigner
 	e.apps.Preview = e.preview
-	e.clock = &clock{t: time.Now()}
 	platformSvc := &platform.Service{
-		Store: st, Sessions: e.sessions, Audit: &audit.Log{Store: st}, Preview: e.preview, Apps: e.apps, Projects: e.projects,
+		Store: st, Sessions: e.sessions, Audit: &audit.Log{Store: st}, Preview: e.preview, Apps: e.apps, Projects: e.projects, Memories: memSvc,
 		Now: e.clock.Now,
 	}
 	e.platform = platformSvc
@@ -343,7 +346,7 @@ func newEnvOpts(t *testing.T, configure func(*config.Config), remote bool) *env 
 		},
 		Store: st, Auth: authSvc, PublicURL: srv.URL, Sandboxes: e.sandboxes, Node: n, Nodes: nodes, Limits: cfg.Sandbox,
 		Box: box, Egress: e.directory, Sessions: e.sessions, Idle: e.sleeper, Audit: &audit.Log{Store: st}, ShowTestHarness: true,
-		Triggers: &trigger.Runner{Store: st, Sessions: e.sessions, Audit: &audit.Log{Store: st}}, Logins: e.logins, Git: e.git, CLIs: e.clis, Projects: e.projects,
+		Triggers: &trigger.Runner{Store: st, Sessions: e.sessions, Audit: &audit.Log{Store: st}}, Logins: e.logins, Git: e.git, CLIs: e.clis, Projects: e.projects, Memories: memSvc,
 		Preview: e.preview, Identity: e.identity, Apps: e.apps, Images: e.images, Activity: e.activity, UserMaxAgents: cfg.Auth.UserMaxAgents,
 		ACPStore: e.acpStore, Harnesses: resolver, Now: e.clock.Now,
 	})

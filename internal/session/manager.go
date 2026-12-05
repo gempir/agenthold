@@ -21,6 +21,7 @@ import (
 	"github.com/gempir/agenthold/internal/guide"
 	"github.com/gempir/agenthold/internal/harness"
 	"github.com/gempir/agenthold/internal/id"
+	"github.com/gempir/agenthold/internal/memory"
 	"github.com/gempir/agenthold/internal/store"
 	"github.com/gempir/agenthold/internal/store/db"
 	"github.com/gempir/agenthold/internal/tunnel"
@@ -114,6 +115,7 @@ type Manager struct {
 	workspaces Workspaces
 	logins     Logins
 	clis       CLIs
+	memories   *memory.Service
 	resolver   Resolver
 	catMu      sync.Mutex // serializes model catalog updates
 	qmu        sync.Mutex // serializes queue enqueue/pop transitions
@@ -174,6 +176,9 @@ type CLIs interface {
 
 // SetCLIs sets the org CLI tools provider.
 func (m *Manager) SetCLIs(c CLIs) { m.clis = c }
+
+// SetMemories sets the memories service for rendering home MEMORY.md files.
+func (m *Manager) SetMemories(mem *memory.Service) { m.memories = mem }
 
 // Restart stops the agent's harnesses so the next turn starts them with current
 // settings (an account login changed). Running turns finish first.
@@ -414,10 +419,22 @@ const homeGuide = "AGENTS.md"
 // the user or the agent wrote themselves (without agenthold's marker) stays.
 func (m *Manager) writeHomeGuide(ctx context.Context, ts *tunnel.Session, sess db.AgentSession) error {
 	want := guide.Render(guide.For(ctx, m.store, sess).Home, nil)
-	if m.clis != nil {
-		if ag, err := m.store.GetAgent(ctx, sess.AgentID); err == nil {
-			if sec := m.clis.GuideSection(ctx, ag); sec != "" {
-				want = strings.TrimRight(want, "\n") + "\n\n" + sec + "\n"
+	ag, agErr := m.store.GetAgent(ctx, sess.AgentID)
+	if m.clis != nil && agErr == nil {
+		if sec := m.clis.GuideSection(ctx, ag); sec != "" {
+			want = strings.TrimRight(want, "\n") + "\n\n" + sec + "\n"
+		}
+	}
+	if m.memories != nil {
+		agentName := ""
+		if agErr == nil {
+			agentName = ag.Name
+		}
+		if memMD, err := m.memories.RenderMarkdown(ctx, "", "", sess.AgentID, agentName); err == nil {
+			if err := ts.WriteFile(ctx, memory.FileName, 0o644, strings.NewReader(memMD)); err == nil {
+				if !strings.Contains(want, "@"+memory.FileName) {
+					want = strings.TrimRight(want, "\n") + "\n\n" + memory.GuideSection() + "\n"
+				}
 			}
 		}
 	}

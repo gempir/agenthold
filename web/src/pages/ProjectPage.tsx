@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
 import {
+  Brain,
   CircleAlert,
   GitBranch,
   GitMerge,
@@ -21,6 +22,7 @@ import {
   type ProjectThread,
 } from '@/api/queries';
 import { AgentStateDot } from '@/components/AgentStateBadge';
+import { MemorySection } from '@/components/MemorySection';
 import { ProjectForm } from '@/components/ProjectForm';
 import { ErrorText, Loading } from '@/components/Spinner';
 import { Button } from '@/components/ui/button';
@@ -37,7 +39,7 @@ import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import { accessOf } from '@/pages/AgentPage';
 import { cn } from '@/lib/utils';
 
-export type ProjectSection = 'threads' | 'settings';
+export type ProjectSection = 'threads' | 'memory' | 'settings';
 
 const SECTIONS: {
   id: ProjectSection;
@@ -50,6 +52,12 @@ const SECTIONS: {
     label: 'Threads',
     hint: 'Each thread works on a branch of its own. Merge its work into the main checkouts, push it, or discard it.',
     icon: MessagesSquare,
+  },
+  {
+    id: 'memory',
+    label: 'Memory',
+    hint: 'Problems, gotchas and notes indexed into @MEMORY.md for every agent on this project. Shared entries apply across all users working on the same repositories.',
+    icon: Brain,
   },
   {
     id: 'settings',
@@ -125,6 +133,9 @@ export function ProjectPage({
     >
       <SettingsHeader title={current.label} description={current.hint} />
       {current.id === 'threads' && <Threads project={p} />}
+      {current.id === 'memory' && (
+        <MemorySection scope="project" projectId={p.id} canEdit />
+      )}
       {current.id === 'settings' && <ProjectSettings project={p} />}
     </SettingsLayout>
   );

@@ -5,6 +5,7 @@ package db
 import "github.com/gempir/agenthold/internal/store/sqlite"
 
 type AddAgentHarnessParams = sqlite.AddAgentHarnessParams
+type AddMemoryRepoParams = sqlite.AddMemoryRepoParams
 type Agent = sqlite.Agent
 type AgentHarness = sqlite.AgentHarness
 type AgentModelCatalog = sqlite.AgentModelCatalog
@@ -34,6 +35,7 @@ type CreateIdentityParams = sqlite.CreateIdentityParams
 type CreateImageBuildParams = sqlite.CreateImageBuildParams
 type CreateImageParams = sqlite.CreateImageParams
 type CreateLoginStateParams = sqlite.CreateLoginStateParams
+type CreateMemoryParams = sqlite.CreateMemoryParams
 type CreateNodeJoinTokenParams = sqlite.CreateNodeJoinTokenParams
 type CreateNodeParams = sqlite.CreateNodeParams
 type CreatePreviewCodeParams = sqlite.CreatePreviewCodeParams
@@ -136,6 +138,8 @@ type ListUsersWithIdentityRow = sqlite.ListUsersWithIdentityRow
 type ListWorkflowRunsByWorkflowParams = sqlite.ListWorkflowRunsByWorkflowParams
 type LoginState = sqlite.LoginState
 type MarkSessionRunningParams = sqlite.MarkSessionRunningParams
+type Memory = sqlite.Memory
+type MemoryRepo = sqlite.MemoryRepo
 type Node = sqlite.Node
 type NodeJoinToken = sqlite.NodeJoinToken
 type OrgProviderLogin = sqlite.OrgProviderLogin
@@ -248,6 +252,7 @@ type UpdateCustomHarnessParams = sqlite.UpdateCustomHarnessParams
 type UpdateExposureParams = sqlite.UpdateExposureParams
 type UpdateGitCredentialParams = sqlite.UpdateGitCredentialParams
 type UpdateImageParams = sqlite.UpdateImageParams
+type UpdateMemoryParams = sqlite.UpdateMemoryParams
 type UpdateProjectParams = sqlite.UpdateProjectParams
 type UpdateProjectSourceParams = sqlite.UpdateProjectSourceParams
 type UpdateScheduleParams = sqlite.UpdateScheduleParams

@@ -705,3 +705,34 @@ export const myCLIsQuery = queryOptions({
   queryFn: () => unwrap(api.GET('/me/clis')),
   retry: false,
 });
+
+export type Memory = components['schemas']['Memory'];
+export type MemoryInput = components['schemas']['MemoryInput'];
+export type MemoryPatch = components['schemas']['MemoryPatch'];
+export type MemoryImportMode = components['schemas']['MemoryImportMode'];
+export type MemoryImportInput = components['schemas']['MemoryImportInput'];
+export type MemoryImportResult = components['schemas']['MemoryImportResult'];
+
+export const projectMemoriesQuery = (projectId: string) =>
+  queryOptions({
+    queryKey: ['projects', projectId, 'memories'],
+    queryFn: () =>
+      unwrap(
+        api.GET('/projects/{projectId}/memories', {
+          params: { path: { projectId } },
+        }),
+      ),
+    retry: false,
+  });
+
+export const agentMemoriesQuery = (agentId: string) =>
+  queryOptions({
+    queryKey: ['agents', agentId, 'memories'],
+    queryFn: () =>
+      unwrap(
+        api.GET('/agents/{agentId}/memories', {
+          params: { path: { agentId } },
+        }),
+      ),
+    retry: false,
+  });

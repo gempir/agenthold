@@ -9,6 +9,7 @@ import (
 
 	"github.com/gempir/agenthold/internal/apps"
 	"github.com/gempir/agenthold/internal/authz"
+	"github.com/gempir/agenthold/internal/memory"
 	"github.com/gempir/agenthold/internal/node"
 	"github.com/gempir/agenthold/internal/project"
 	"github.com/gempir/agenthold/internal/sandbox"
@@ -68,7 +69,7 @@ func toHTTP(err error) (int, string) {
 		return http.StatusConflict, err.Error()
 	case errors.Is(err, apps.ErrNotFound):
 		return http.StatusNotFound, err.Error()
-	case errors.Is(err, project.ErrInvalid), errors.Is(err, project.ErrNoWork):
+	case errors.Is(err, project.ErrInvalid), errors.Is(err, project.ErrNoWork), errors.Is(err, memory.ErrInvalid):
 		return http.StatusBadRequest, err.Error()
 	case errors.As(err, &inv):
 		return http.StatusBadRequest, inv.Msg

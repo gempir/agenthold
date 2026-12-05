@@ -1,5 +1,6 @@
 import {
   Activity,
+  Brain,
   Cpu,
   Server,
   Settings2,
@@ -9,7 +10,13 @@ import {
 } from 'lucide-react';
 
 export type AgentSection =
-  'general' | 'harness' | 'services' | 'triggers' | 'sharing' | 'activity';
+  | 'general'
+  | 'harness'
+  | 'memory'
+  | 'services'
+  | 'triggers'
+  | 'sharing'
+  | 'activity';
 
 export interface Access {
   canUse: boolean;
@@ -36,6 +43,13 @@ export const AGENT_SECTIONS: {
     label: 'Harness',
     hint: 'Harness, model, sign-in',
     icon: Cpu,
+    show: () => true,
+  },
+  {
+    id: 'memory',
+    label: 'Memory',
+    hint: 'Private notes indexed into @MEMORY.md; import memories from another agent',
+    icon: Brain,
     show: () => true,
   },
   {

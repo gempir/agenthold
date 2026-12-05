@@ -5,6 +5,7 @@ import { agentQuery, type Agent } from '@/api/queries';
 import { ActivityTab } from '@/components/ActivityTab';
 import { AgentAvatar } from '@/components/AgentAvatar';
 import { HarnessPanel } from '@/components/HarnessPanel';
+import { MemorySection } from '@/components/MemorySection';
 import { ServicesTab } from '@/components/ServicesTab';
 import { SharingTab } from '@/components/SharingTab';
 import { Loading } from '@/components/Spinner';
@@ -139,6 +140,8 @@ function Section({
       );
     case 'harness':
       return <HarnessPanel agent={a} isOwner={isOwner} onSaved={setAgent} />;
+    case 'memory':
+      return <MemorySection scope="agent" agentId={a.id} canEdit={isOwner} />;
     case 'services':
       return <ServicesTab agentId={a.id} isOwner={isOwner} />;
     case 'triggers':

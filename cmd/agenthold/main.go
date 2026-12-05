@@ -40,6 +40,7 @@ import (
 	"github.com/gempir/agenthold/internal/idle"
 	"github.com/gempir/agenthold/internal/images"
 	"github.com/gempir/agenthold/internal/logins"
+	"github.com/gempir/agenthold/internal/memory"
 	"github.com/gempir/agenthold/internal/node"
 	"github.com/gempir/agenthold/internal/node/enrollment"
 	"github.com/gempir/agenthold/internal/platform"
@@ -342,17 +343,20 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("initialize web push: %w", err)
 	}
+	memorySvc := &memory.Service{Store: st, Log: logger.With("component", "memory")}
 	sessions := session.NewManager(st, nil, logger)
 	sessions.Notifier = pushSvc
 	sessions.SetResolver(harnessResolver)
 	sessions.SetLogins(loginSvc)
 	sessions.SetCLIs(cliSvc)
+	sessions.SetMemories(memorySvc)
 	sessions.SetModelProbe(true)
 	sessions.SetAudit(auditLog)
 	projects := &project.Service{
 		Store: st, Machine: project.NodeMachine(cluster), Sessions: sessions, Log: logger,
 		Scripts:  &scripts.Runner{Apps: appsMgr, Log: logger.With("component", "scripts")},
 		CLIGuide: cliSvc.GuideSection,
+		Memories: memorySvc,
 	}
 	sessions.SetWorkspaces(projects)
 	go (&session.AutoSettler{Store: st, Audit: auditLog, Log: logger}).Run(ctx)
@@ -388,7 +392,7 @@ func run() error {
 	}
 	appsMgr.Preview = previewSvc
 	platformSvc := &platform.Service{
-		Store: st, Sessions: sessions, Audit: auditLog, Log: logger, Preview: previewSvc, Apps: appsMgr, Projects: projects,
+		Store: st, Sessions: sessions, Audit: auditLog, Log: logger, Preview: previewSvc, Apps: appsMgr, Projects: projects, Memories: memorySvc,
 	}
 	go func() {
 		for {
@@ -426,6 +430,7 @@ func run() error {
 		Push: pushSvc, Store: st, Auth: authSvc, PublicURL: cfg.PublicURL, Sandboxes: sandboxes, Node: cluster, Nodes: cluster, Limits: cfg.Sandbox,
 		Box: box, Egress: directory, Sessions: sessions, Idle: sleeper, Audit: auditLog, Triggers: runner, Logins: loginSvc, Git: gitSvc, CLIs: cliSvc,
 		Projects: projects,
+		Memories: memorySvc,
 		Preview:  previewSvc, Identity: identity, Apps: appsMgr, Images: imageMgr, Activity: activityLog, ServerLog: serverLog,
 		ACPStore: acpCatalog, Harnesses: harnessResolver,
 		ShowTestHarness: cfg.TestHarness || driverName == "fake", UserMaxAgents: cfg.Auth.UserMaxAgents,

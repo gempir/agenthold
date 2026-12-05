@@ -248,6 +248,28 @@ type LoginState struct {
 	ExpiresAt  int64
 }
 
+type Memory struct {
+	ID              string
+	Scope           string
+	ProjectID       string
+	AgentID         string
+	Title           string
+	Content         string
+	Tags            string
+	Pinned          int64
+	Shared          int64
+	SourceSessionID string
+	CreatedBy       string
+	CreatedByName   string
+	CreatedAt       int64
+	UpdatedAt       int64
+}
+
+type MemoryRepo struct {
+	MemoryID string
+	RepoKey  string
+}
+
 type Node struct {
 	ID                 string
 	Name               string

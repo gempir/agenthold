@@ -21,6 +21,7 @@ import (
 	"github.com/gempir/agenthold/internal/audit"
 	"github.com/gempir/agenthold/internal/authz"
 	"github.com/gempir/agenthold/internal/config"
+	"github.com/gempir/agenthold/internal/memory"
 	"github.com/gempir/agenthold/internal/preview"
 	"github.com/gempir/agenthold/internal/project"
 	"github.com/gempir/agenthold/internal/session"
@@ -51,6 +52,8 @@ type Service struct {
 	Apps *apps.Manager
 	// Projects works with projects; their tools are listed when it is set.
 	Projects *project.Service
+	// Memories manages project and agent memories; their tools are listed when it is set.
+	Memories *memory.Service
 	// Machine reaches the calling agent's machine for the browser tools
 	// (preview_*), which are listed when it (or Projects.Machine) is set.
 	Machine project.MachineFunc
@@ -137,6 +140,9 @@ func (p *Service) tools() []map[string]any {
 	if p.Projects != nil {
 		out = append(out, projectTools...)
 	}
+	if p.Memories != nil {
+		out = append(out, memoryTools...)
+	}
 	if p.machine() != nil {
 		out = append(out, browserTools...)
 	}
@@ -190,6 +196,9 @@ func (p *Service) Call(ctx context.Context, callerID, sessionID, tool string, ar
 	}
 	if p.Projects != nil && isProjectTool(tool) {
 		return p.projectCall(ctx, caller, sessionID, tool, args)
+	}
+	if p.Memories != nil && isMemoryTool(tool) {
+		return p.memoryCall(ctx, caller, sessionID, tool, args)
 	}
 	if isBrowserTool(tool) {
 		return p.browserCall(ctx, caller, tool, args)

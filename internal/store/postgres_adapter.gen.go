@@ -17,6 +17,10 @@ func (p postgresQueries) AddAgentHarness(ctx context.Context, arg db.AddAgentHar
 	return p.q.AddAgentHarness(ctx, postgres.AddAgentHarnessParams(arg))
 }
 
+func (p postgresQueries) AddMemoryRepo(ctx context.Context, arg db.AddMemoryRepoParams) error {
+	return p.q.AddMemoryRepo(ctx, postgres.AddMemoryRepoParams(arg))
+}
+
 func (p postgresQueries) AutoSettleSession(ctx context.Context, arg db.AutoSettleSessionParams) (int64, error) {
 	value, err := p.q.AutoSettleSession(ctx, postgres.AutoSettleSessionParams(arg))
 	return value, err
@@ -176,6 +180,10 @@ func (p postgresQueries) CreateLoginState(ctx context.Context, arg db.CreateLogi
 	return p.q.CreateLoginState(ctx, postgres.CreateLoginStateParams(arg))
 }
 
+func (p postgresQueries) CreateMemory(ctx context.Context, arg db.CreateMemoryParams) error {
+	return p.q.CreateMemory(ctx, postgres.CreateMemoryParams(arg))
+}
+
 func (p postgresQueries) CreateNode(ctx context.Context, arg db.CreateNodeParams) error {
 	return p.q.CreateNode(ctx, postgres.CreateNodeParams(arg))
 }
@@ -277,6 +285,10 @@ func (p postgresQueries) DeleteAgent(ctx context.Context, id string) error {
 	return p.q.DeleteAgent(ctx, id)
 }
 
+func (p postgresQueries) DeleteAgentMemories(ctx context.Context, agentID string) error {
+	return p.q.DeleteAgentMemories(ctx, agentID)
+}
+
 func (p postgresQueries) DeleteAgentSession(ctx context.Context, id string) error {
 	return p.q.DeleteAgentSession(ctx, id)
 }
@@ -325,6 +337,14 @@ func (p postgresQueries) DeleteImage(ctx context.Context, id string) error {
 	return p.q.DeleteImage(ctx, id)
 }
 
+func (p postgresQueries) DeleteMemory(ctx context.Context, id string) error {
+	return p.q.DeleteMemory(ctx, id)
+}
+
+func (p postgresQueries) DeleteMemoryRepos(ctx context.Context, memoryID string) error {
+	return p.q.DeleteMemoryRepos(ctx, memoryID)
+}
+
 func (p postgresQueries) DeleteNode(ctx context.Context, id string) error {
 	return p.q.DeleteNode(ctx, id)
 }
@@ -357,6 +377,10 @@ func (p postgresQueries) DeleteProviderLogin(ctx context.Context, arg db.DeleteP
 
 func (p postgresQueries) DeletePushSubscription(ctx context.Context, arg db.DeletePushSubscriptionParams) error {
 	return p.q.DeletePushSubscription(ctx, postgres.DeletePushSubscriptionParams(arg))
+}
+
+func (p postgresQueries) DeleteRemainingProjectMemories(ctx context.Context, projectID string) error {
+	return p.q.DeleteRemainingProjectMemories(ctx, projectID)
 }
 
 func (p postgresQueries) DeleteSchedule(ctx context.Context, id string) error {
@@ -438,6 +462,10 @@ func (p postgresQueries) DeleteWebhook(ctx context.Context, id string) error {
 func (p postgresQueries) DeleteWorkflow(ctx context.Context, id string) (int64, error) {
 	value, err := p.q.DeleteWorkflow(ctx, id)
 	return value, err
+}
+
+func (p postgresQueries) DetachProjectMemoriesWithRepos(ctx context.Context, projectID string) error {
+	return p.q.DetachProjectMemoriesWithRepos(ctx, projectID)
 }
 
 func (p postgresQueries) DisableAgentSchedules(ctx context.Context, arg db.DisableAgentSchedulesParams) error {
@@ -572,6 +600,11 @@ func (p postgresQueries) GetImageBuildByRevArch(ctx context.Context, arg db.GetI
 func (p postgresQueries) GetImageByName(ctx context.Context, name string) (db.Image, error) {
 	value, err := p.q.GetImageByName(ctx, name)
 	return db.Image(value), err
+}
+
+func (p postgresQueries) GetMemory(ctx context.Context, id string) (db.Memory, error) {
+	value, err := p.q.GetMemory(ctx, id)
+	return db.Memory(value), err
 }
 
 func (p postgresQueries) GetModelCatalog(ctx context.Context, agentID string) (db.AgentModelCatalog, error) {
@@ -953,6 +986,18 @@ func (p postgresQueries) ListAllMachines(ctx context.Context) ([]db.ListAllMachi
 	return result, nil
 }
 
+func (p postgresQueries) ListAllSharedProjectMemories(ctx context.Context) ([]db.Memory, error) {
+	value, err := p.q.ListAllSharedProjectMemories(ctx)
+	if err != nil {
+		return nil, err
+	}
+	result := make([]db.Memory, 0, len(value))
+	for _, row := range value {
+		result = append(result, db.Memory(row))
+	}
+	return result, nil
+}
+
 func (p postgresQueries) ListAutoSettleCandidates(ctx context.Context, now int64) ([]db.ListAutoSettleCandidatesRow, error) {
 	value, err := p.q.ListAutoSettleCandidates(ctx, now)
 	if err != nil {
@@ -1093,6 +1138,42 @@ func (p postgresQueries) ListImages(ctx context.Context) ([]db.Image, error) {
 	result := make([]db.Image, 0, len(value))
 	for _, row := range value {
 		result = append(result, db.Image(row))
+	}
+	return result, nil
+}
+
+func (p postgresQueries) ListMemoriesByAgent(ctx context.Context, agentID string) ([]db.Memory, error) {
+	value, err := p.q.ListMemoriesByAgent(ctx, agentID)
+	if err != nil {
+		return nil, err
+	}
+	result := make([]db.Memory, 0, len(value))
+	for _, row := range value {
+		result = append(result, db.Memory(row))
+	}
+	return result, nil
+}
+
+func (p postgresQueries) ListMemoriesByProject(ctx context.Context, projectID string) ([]db.Memory, error) {
+	value, err := p.q.ListMemoriesByProject(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	result := make([]db.Memory, 0, len(value))
+	for _, row := range value {
+		result = append(result, db.Memory(row))
+	}
+	return result, nil
+}
+
+func (p postgresQueries) ListMemoryRepos(ctx context.Context, memoryID string) ([]string, error) {
+	value, err := p.q.ListMemoryRepos(ctx, memoryID)
+	if err != nil {
+		return nil, err
+	}
+	result := make([]string, 0, len(value))
+	for _, row := range value {
+		result = append(result, row)
 	}
 	return result, nil
 }
@@ -1345,6 +1426,18 @@ func (p postgresQueries) ListSessionShares(ctx context.Context, sessionID string
 	result := make([]db.ListSessionSharesRow, 0, len(value))
 	for _, row := range value {
 		result = append(result, db.ListSessionSharesRow{User: db.User(row.User), Role: row.Role, CreatedBy: row.CreatedBy, SharedAt: row.SharedAt})
+	}
+	return result, nil
+}
+
+func (p postgresQueries) ListSharedProjectMemoriesByRepoKey(ctx context.Context, repoKey string) ([]db.Memory, error) {
+	value, err := p.q.ListSharedProjectMemoriesByRepoKey(ctx, repoKey)
+	if err != nil {
+		return nil, err
+	}
+	result := make([]db.Memory, 0, len(value))
+	for _, row := range value {
+		result = append(result, db.Memory(row))
 	}
 	return result, nil
 }
@@ -2002,6 +2095,10 @@ func (p postgresQueries) UpdateGitCredential(ctx context.Context, arg db.UpdateG
 
 func (p postgresQueries) UpdateImage(ctx context.Context, arg db.UpdateImageParams) error {
 	return p.q.UpdateImage(ctx, postgres.UpdateImageParams(arg))
+}
+
+func (p postgresQueries) UpdateMemory(ctx context.Context, arg db.UpdateMemoryParams) error {
+	return p.q.UpdateMemory(ctx, postgres.UpdateMemoryParams(arg))
 }
 
 func (p postgresQueries) UpdateProject(ctx context.Context, arg db.UpdateProjectParams) error {

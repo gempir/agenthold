@@ -10,6 +10,7 @@ import (
 
 type Querier interface {
 	AddAgentHarness(ctx context.Context, arg AddAgentHarnessParams) error
+	AddMemoryRepo(ctx context.Context, arg AddMemoryRepoParams) error
 	// Settles a candidate unless it saw activity since it was listed.
 	AutoSettleSession(ctx context.Context, arg AutoSettleSessionParams) (int64, error)
 	ClaimExposureName(ctx context.Context, name string) error
@@ -50,6 +51,7 @@ type Querier interface {
 	CreateImage(ctx context.Context, arg CreateImageParams) error
 	CreateImageBuild(ctx context.Context, arg CreateImageBuildParams) error
 	CreateLoginState(ctx context.Context, arg CreateLoginStateParams) error
+	CreateMemory(ctx context.Context, arg CreateMemoryParams) error
 	CreateNode(ctx context.Context, arg CreateNodeParams) error
 	CreateNodeJoinToken(ctx context.Context, arg CreateNodeJoinTokenParams) error
 	CreatePreviewCode(ctx context.Context, arg CreatePreviewCodeParams) error
@@ -75,6 +77,7 @@ type Querier interface {
 	CreateWorkflowStep(ctx context.Context, arg CreateWorkflowStepParams) error
 	DeleteAPIToken(ctx context.Context, arg DeleteAPITokenParams) (int64, error)
 	DeleteAgent(ctx context.Context, id string) error
+	DeleteAgentMemories(ctx context.Context, agentID string) error
 	DeleteAgentSession(ctx context.Context, id string) error
 	DeleteCLITool(ctx context.Context, id string) (int64, error)
 	DeleteCustomHarness(ctx context.Context, arg DeleteCustomHarnessParams) (int64, error)
@@ -86,6 +89,8 @@ type Querier interface {
 	DeleteExposure(ctx context.Context, id string) (int64, error)
 	DeleteGitCredential(ctx context.Context, arg DeleteGitCredentialParams) (int64, error)
 	DeleteImage(ctx context.Context, id string) error
+	DeleteMemory(ctx context.Context, id string) error
+	DeleteMemoryRepos(ctx context.Context, memoryID string) error
 	DeleteNode(ctx context.Context, id string) error
 	DeleteOldReleasedExposureNames(ctx context.Context, releasedAt int64) error
 	DeleteOrgProviderLogin(ctx context.Context, provider string) (int64, error)
@@ -94,6 +99,7 @@ type Querier interface {
 	DeleteProjectSource(ctx context.Context, id string) error
 	DeleteProviderLogin(ctx context.Context, arg DeleteProviderLoginParams) (int64, error)
 	DeletePushSubscription(ctx context.Context, arg DeletePushSubscriptionParams) error
+	DeleteRemainingProjectMemories(ctx context.Context, projectID string) error
 	DeleteSchedule(ctx context.Context, id string) error
 	DeleteService(ctx context.Context, arg DeleteServiceParams) (int64, error)
 	DeleteSession(ctx context.Context, tokenHash string) error
@@ -112,6 +118,7 @@ type Querier interface {
 	DeleteUserSessions(ctx context.Context, userID string) error
 	DeleteWebhook(ctx context.Context, id string) error
 	DeleteWorkflow(ctx context.Context, id string) (int64, error)
+	DetachProjectMemoriesWithRepos(ctx context.Context, projectID string) error
 	DisableAgentSchedules(ctx context.Context, arg DisableAgentSchedulesParams) error
 	DisableAgentWebhooks(ctx context.Context, arg DisableAgentWebhooksParams) error
 	DueSchedules(ctx context.Context, nextRunAt int64) ([]Schedule, error)
@@ -137,6 +144,7 @@ type Querier interface {
 	GetImageBuild(ctx context.Context, id string) (ImageBuild, error)
 	GetImageBuildByRevArch(ctx context.Context, arg GetImageBuildByRevArchParams) (ImageBuild, error)
 	GetImageByName(ctx context.Context, name string) (Image, error)
+	GetMemory(ctx context.Context, id string) (Memory, error)
 	GetModelCatalog(ctx context.Context, agentID string) (AgentModelCatalog, error)
 	GetNode(ctx context.Context, id string) (Node, error)
 	GetNodeByFingerprint(ctx context.Context, certFingerprint string) (Node, error)
@@ -198,6 +206,7 @@ type Querier interface {
 	ListAllImageBuilds(ctx context.Context) ([]ImageBuild, error)
 	// Every machine with its sandbox and owner (the admin overview).
 	ListAllMachines(ctx context.Context) ([]ListAllMachinesRow, error)
+	ListAllSharedProjectMemories(ctx context.Context) ([]Memory, error)
 	// Active, idle sessions whose agent owner's auto-settle period has passed
 	// since their last activity or their last unsettle by hand.
 	ListAutoSettleCandidates(ctx context.Context, now int64) ([]ListAutoSettleCandidatesRow, error)
@@ -214,6 +223,9 @@ type Querier interface {
 	ListImageBuilds(ctx context.Context, imageID string) ([]ImageBuild, error)
 	ListImageBuildsByRev(ctx context.Context, arg ListImageBuildsByRevParams) ([]ImageBuild, error)
 	ListImages(ctx context.Context) ([]Image, error)
+	ListMemoriesByAgent(ctx context.Context, agentID string) ([]Memory, error)
+	ListMemoriesByProject(ctx context.Context, projectID string) ([]Memory, error)
+	ListMemoryRepos(ctx context.Context, memoryID string) ([]string, error)
 	ListNodeSandboxes(ctx context.Context, nodeID string) ([]Sandbox, error)
 	ListNodes(ctx context.Context) ([]Node, error)
 	ListOrgProviderLogins(ctx context.Context) ([]OrgProviderLogin, error)
@@ -235,6 +247,7 @@ type Querier interface {
 	ListSessionQueuedMessages(ctx context.Context, sessionID string) ([]SessionQueuedMessage, error)
 	ListSessionReviewComments(ctx context.Context, sessionID string) ([]SessionReviewComment, error)
 	ListSessionShares(ctx context.Context, sessionID string) ([]ListSessionSharesRow, error)
+	ListSharedProjectMemoriesByRepoKey(ctx context.Context, repoKey string) ([]Memory, error)
 	ListSlackCodeChannels(ctx context.Context, teamID string) ([]SlackCodeChannel, error)
 	ListSlackThreadSessions(ctx context.Context) ([]string, error)
 	ListSlackThreads(ctx context.Context) ([]SlackThread, error)
@@ -373,6 +386,7 @@ type Querier interface {
 	UpdateExposure(ctx context.Context, arg UpdateExposureParams) error
 	UpdateGitCredential(ctx context.Context, arg UpdateGitCredentialParams) error
 	UpdateImage(ctx context.Context, arg UpdateImageParams) error
+	UpdateMemory(ctx context.Context, arg UpdateMemoryParams) error
 	UpdateProject(ctx context.Context, arg UpdateProjectParams) error
 	UpdateProjectSource(ctx context.Context, arg UpdateProjectSourceParams) error
 	UpdateSchedule(ctx context.Context, arg UpdateScheduleParams) error

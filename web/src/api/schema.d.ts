@@ -2695,6 +2695,110 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/projects/{projectId}/memories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        /** @description List memories of a project, including shared project memories from any user whose project references the same git repository. */
+        get: operations["listProjectMemories"];
+        put?: never;
+        /** @description Create a memory on a project. Shared across all users on the same project/repositories by default. */
+        post: operations["createProjectMemory"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{projectId}/memories/{memoryId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: components["parameters"]["ProjectId"];
+                memoryId: components["parameters"]["MemoryId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** @description Delete a project memory. */
+        delete: operations["deleteProjectMemory"];
+        options?: never;
+        head?: never;
+        /** @description Update a project memory (including a shared memory linked to this project's repositories). */
+        patch: operations["updateProjectMemory"];
+        trace?: never;
+    };
+    "/agents/{agentId}/memories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        /** @description List private memories of an agent. Accessible to anyone who can view the agent (for inspection and import). */
+        get: operations["listAgentMemories"];
+        put?: never;
+        /** @description Create a private memory on an agent (owner only). */
+        post: operations["createAgentMemory"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agents/{agentId}/memories/{memoryId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+                memoryId: components["parameters"]["MemoryId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** @description Delete an agent's memory (owner only). */
+        delete: operations["deleteAgentMemory"];
+        options?: never;
+        head?: never;
+        /** @description Update an agent's memory (owner only). */
+        patch: operations["updateAgentMemory"];
+        trace?: never;
+    };
+    "/agents/{agentId}/memories/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Copy memories from another accessible agent (owned or shared) into this agent. Owner of the target agent only. */
+        post: operations["importAgentMemories"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/sessions/{sessionId}/project/changes": {
         parameters: {
             query?: never;
@@ -5256,6 +5360,57 @@ export interface components {
             /** @description git's status letter (A, M, D, ...); ? untracked. */
             status: string;
         };
+        /** @enum {string} */
+        MemoryScope: "project" | "agent";
+        Memory: {
+            id: string;
+            scope: components["schemas"]["MemoryScope"];
+            projectId?: string;
+            agentId?: string;
+            title: string;
+            content: string;
+            tags: string[];
+            pinned: boolean;
+            /** @description For project memories: shared across all users and agents working on the same project/repositories. */
+            shared: boolean;
+            sourceSessionId?: string;
+            createdBy: string;
+            createdByName: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        MemoryInput: {
+            title: string;
+            content: string;
+            tags?: string[];
+            pinned?: boolean;
+            /** @description For project memories (default true). */
+            shared?: boolean;
+        };
+        MemoryPatch: {
+            title?: string;
+            content?: string;
+            tags?: string[];
+            pinned?: boolean;
+            shared?: boolean;
+        };
+        /** @enum {string} */
+        MemoryImportMode: "skip" | "overwrite" | "duplicate";
+        MemoryImportInput: {
+            /** @description Agent id to copy memories from (must be owned by or shared with you). */
+            sourceAgentId: string;
+            /** @description Specific memory ids to import; omit or pass empty to import all. */
+            memoryIds?: string[];
+            mode?: components["schemas"]["MemoryImportMode"];
+        };
+        MemoryImportResult: {
+            imported: number;
+            updated: number;
+            skipped: number;
+            memories: components["schemas"]["Memory"][];
+        };
         ProjectSourceChanges: {
             source: string;
             /** @description The default branch the thread's branch forked from. */
@@ -5979,6 +6134,7 @@ export interface components {
     };
     parameters: {
         ProjectId: string;
+        MemoryId: string;
         TaskId: string;
         SessionId: string;
         /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
@@ -10723,6 +10879,253 @@ export interface operations {
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
+        };
+    };
+    listProjectMemories: {
+        parameters: {
+            query?: {
+                /** @description Optional keyword filter against title, content, and tags. */
+                q?: string;
+            };
+            header?: never;
+            path: {
+                projectId: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Project memories, pinned first then newest. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Memory"][];
+                };
+            };
+            404: components["responses"]["Error"];
+        };
+    };
+    createProjectMemory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MemoryInput"];
+            };
+        };
+        responses: {
+            /** @description Created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Memory"];
+                };
+            };
+            400: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    deleteProjectMemory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: components["parameters"]["ProjectId"];
+                memoryId: components["parameters"]["MemoryId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["Error"];
+        };
+    };
+    updateProjectMemory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: components["parameters"]["ProjectId"];
+                memoryId: components["parameters"]["MemoryId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MemoryPatch"];
+            };
+        };
+        responses: {
+            /** @description Updated. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Memory"];
+                };
+            };
+            400: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    listAgentMemories: {
+        parameters: {
+            query?: {
+                /** @description Optional keyword filter against title, content, and tags. */
+                q?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Agent memories, pinned first then newest. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Memory"][];
+                };
+            };
+            404: components["responses"]["Error"];
+        };
+    };
+    createAgentMemory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MemoryInput"];
+            };
+        };
+        responses: {
+            /** @description Created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Memory"];
+                };
+            };
+            400: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    deleteAgentMemory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+                memoryId: components["parameters"]["MemoryId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    updateAgentMemory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+                memoryId: components["parameters"]["MemoryId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MemoryPatch"];
+            };
+        };
+        responses: {
+            /** @description Updated. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Memory"];
+                };
+            };
+            400: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    importAgentMemories: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MemoryImportInput"];
+            };
+        };
+        responses: {
+            /** @description Import summary and created/updated memories. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemoryImportResult"];
+                };
+            };
+            400: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
         };
     };
     getSessionProjectChanges: {

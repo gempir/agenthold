@@ -75,6 +75,7 @@ const fixed: Record<string, () => unknown> = {
   '/projects': () => fx.projects,
   '/nodes': () => fx.nodes,
   '/images': () => fx.images,
+  '/admin/harness-versions': () => fx.harnessVersions,
   '/admin/overview': fx.overview,
   '/admin/logs': () => ({
     entries: [
@@ -165,6 +166,24 @@ async function handle(req: Request): Promise<Response> {
       authorizationUrl:
         'https://accounts.google.com/o/oauth2/auth?redirect_uri=https%3A%2F%2Fantigravity.google%2Foauth-callback&response_type=code&state=mock',
     });
+  if (path === '/admin/harness-versions/check') return json(fx.harnessVersions);
+  const hv =
+    /^\/admin\/harness-versions\/([^/]+)(?:\/(update|use-image))?$/.exec(path);
+  const h = hv && fx.harnessVersions.find((x) => x.harnessId === hv[1]);
+  if (h) {
+    if (hv[2] === 'update' && h.latestVersion)
+      Object.assign(h, { version: h.latestVersion, fromImage: false });
+    if (hv[2] === 'use-image')
+      Object.assign(h, {
+        version: h.imageVersion,
+        fromImage: true,
+        autoUpdate: false,
+      });
+    if (!hv[2] && typeof body.autoUpdate === 'boolean')
+      h.autoUpdate = body.autoUpdate;
+    h.updateAvailable = !!h.latestVersion && h.latestVersion !== h.version;
+    return json(h);
+  }
   const [, kind, id, action, itemId] = path.split('/');
   if ((kind === 'projects' || kind === 'agents') && action === 'memories') {
     const scope = kind === 'projects' ? 'project' : 'agent';

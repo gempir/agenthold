@@ -577,6 +577,11 @@ func (p postgresQueries) GetHarnessModelCatalog(ctx context.Context, harness str
 	return db.HarnessModelCatalog(value), err
 }
 
+func (p postgresQueries) GetHarnessVersion(ctx context.Context, harnessID string) (db.HarnessVersion, error) {
+	value, err := p.q.GetHarnessVersion(ctx, harnessID)
+	return db.HarnessVersion(value), err
+}
+
 func (p postgresQueries) GetIdentity(ctx context.Context, arg db.GetIdentityParams) (db.Identity, error) {
 	value, err := p.q.GetIdentity(ctx, postgres.GetIdentityParams(arg))
 	return db.Identity(value), err
@@ -1090,6 +1095,18 @@ func (p postgresQueries) ListGitCredentials(ctx context.Context, userID string) 
 	result := make([]db.GitCredential, 0, len(value))
 	for _, row := range value {
 		result = append(result, db.GitCredential(row))
+	}
+	return result, nil
+}
+
+func (p postgresQueries) ListHarnessVersions(ctx context.Context) ([]db.HarnessVersion, error) {
+	value, err := p.q.ListHarnessVersions(ctx)
+	if err != nil {
+		return nil, err
+	}
+	result := make([]db.HarnessVersion, 0, len(value))
+	for _, row := range value {
+		result = append(result, db.HarnessVersion(row))
 	}
 	return result, nil
 }
@@ -2144,6 +2161,10 @@ func (p postgresQueries) UpdateWorkflowStep(ctx context.Context, arg db.UpdateWo
 
 func (p postgresQueries) UpsertHarnessModelCatalog(ctx context.Context, arg db.UpsertHarnessModelCatalogParams) error {
 	return p.q.UpsertHarnessModelCatalog(ctx, postgres.UpsertHarnessModelCatalogParams(arg))
+}
+
+func (p postgresQueries) UpsertHarnessVersion(ctx context.Context, arg db.UpsertHarnessVersionParams) error {
+	return p.q.UpsertHarnessVersion(ctx, postgres.UpsertHarnessVersionParams(arg))
 }
 
 func (p postgresQueries) UpsertLocalNode(ctx context.Context, arg db.UpsertLocalNodeParams) error {

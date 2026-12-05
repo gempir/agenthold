@@ -129,6 +129,7 @@ type Querier interface {
 	GetGitCredential(ctx context.Context, id string) (GitCredential, error)
 	GetGitCredentialByHost(ctx context.Context, arg GetGitCredentialByHostParams) (GitCredential, error)
 	GetHarnessModelCatalog(ctx context.Context, harness string) (HarnessModelCatalog, error)
+	GetHarnessVersion(ctx context.Context, harnessID string) (HarnessVersion, error)
 	GetIdentity(ctx context.Context, arg GetIdentityParams) (Identity, error)
 	GetImage(ctx context.Context, id string) (Image, error)
 	GetImageBuild(ctx context.Context, id string) (ImageBuild, error)
@@ -202,6 +203,7 @@ type Querier interface {
 	ListEnabledWorkflows(ctx context.Context) ([]Workflow, error)
 	ListExposures(ctx context.Context, agentID string) ([]Exposure, error)
 	ListGitCredentials(ctx context.Context, userID string) ([]GitCredential, error)
+	ListHarnessVersions(ctx context.Context) ([]HarnessVersion, error)
 	ListIdentities(ctx context.Context) ([]ListIdentitiesRow, error)
 	ListImageBuilds(ctx context.Context, imageID string) ([]ImageBuild, error)
 	ListImageBuildsByRev(ctx context.Context, arg ListImageBuildsByRevParams) ([]ImageBuild, error)
@@ -358,6 +360,7 @@ type Querier interface {
 	UpdateWorkflowRunState(ctx context.Context, arg UpdateWorkflowRunStateParams) error
 	UpdateWorkflowStep(ctx context.Context, arg UpdateWorkflowStepParams) error
 	UpsertHarnessModelCatalog(ctx context.Context, arg UpsertHarnessModelCatalogParams) error
+	UpsertHarnessVersion(ctx context.Context, arg UpsertHarnessVersionParams) error
 	UpsertLocalNode(ctx context.Context, arg UpsertLocalNodeParams) error
 	UpsertModelCatalog(ctx context.Context, arg UpsertModelCatalogParams) error
 	UpsertOrgProviderLogin(ctx context.Context, arg UpsertOrgProviderLoginParams) error

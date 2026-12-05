@@ -1,0 +1,418 @@
+package harnessupdate
+
+import (
+	"context"
+	"crypto/sha512"
+	"database/sql"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"sort"
+	"strings"
+	"sync"
+	"testing"
+
+	_ "github.com/gempir/agenthold/internal/harness/antigravity"
+	_ "github.com/gempir/agenthold/internal/harness/claude"
+	_ "github.com/gempir/agenthold/internal/harness/codex"
+	_ "github.com/gempir/agenthold/internal/harness/opencode"
+
+	"github.com/gempir/agenthold/internal/harness"
+	"github.com/gempir/agenthold/internal/store/db"
+	"github.com/gempir/agenthold/internal/tunnel"
+)
+
+type memStore struct {
+	mu   sync.Mutex
+	rows map[string]db.HarnessVersion
+}
+
+func (m *memStore) ListHarnessVersions(context.Context) ([]db.HarnessVersion, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var out []db.HarnessVersion
+	for _, r := range m.rows {
+		out = append(out, r)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].HarnessID < out[j].HarnessID })
+	return out, nil
+}
+
+func (m *memStore) GetHarnessVersion(_ context.Context, id string) (db.HarnessVersion, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	r, ok := m.rows[id]
+	if !ok {
+		return r, sql.ErrNoRows
+	}
+	return r, nil
+}
+
+func (m *memStore) UpsertHarnessVersion(_ context.Context, p db.UpsertHarnessVersionParams) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.rows == nil {
+		m.rows = map[string]db.HarnessVersion{}
+	}
+	m.rows[p.HarnessID] = db.HarnessVersion(p)
+	return nil
+}
+
+// channels serves fake npm dist-tags and Antigravity manifests.
+type channels struct {
+	mu     sync.Mutex
+	npm    map[string]string
+	agy    string
+	agyURL string
+	agySHA string
+	fail   bool
+}
+
+func (c *channels) server(t *testing.T) *httptest.Server {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		if c.fail {
+			http.Error(w, "down", http.StatusServiceUnavailable)
+			return
+		}
+		switch {
+		case strings.HasPrefix(r.URL.Path, "/npm/") && strings.HasSuffix(r.URL.Path, "/latest"):
+			pkg := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/npm/"), "/latest")
+			v, ok := c.npm[pkg]
+			if !ok {
+				http.NotFound(w, r)
+				return
+			}
+			_, _ = fmt.Fprintf(w, `{"name":%q,"version":%q}`, pkg, v)
+		case strings.HasPrefix(r.URL.Path, "/agy/linux_"):
+			sha := c.agySHA
+			if sha == "" {
+				sha = strings.Repeat("ab", 64)
+			}
+			url := c.agyURL
+			if url == "" {
+				url = "https://example.invalid/" + r.URL.Path
+			}
+			_, _ = fmt.Fprintf(w, `{"version":%q,"url":%q,"sha512":%q}`, c.agy, url, sha)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+func newService(t *testing.T, ch *channels) (*Service, *[]string) {
+	srv := ch.server(t)
+	var changes []string
+	var mu sync.Mutex
+	s := &Service{
+		Store:        &memStore{},
+		NPMRegistry:  srv.URL + "/npm",
+		AgyManifests: srv.URL + "/agy",
+		Pins:         map[string]string{"claude-code": "2.1.330", "codex": "0.171.0", "opencode": "1.19.5", "antigravity": "1.5.21"},
+		OnChange: func(id string) {
+			mu.Lock()
+			changes = append(changes, id)
+			mu.Unlock()
+		},
+	}
+	return s, &changes
+}
+
+func state(t *testing.T, s *Service, id string) State {
+	t.Helper()
+	st, err := s.Get(context.Background(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return st
+}
+
+func TestCompare(t *testing.T) {
+	for _, c := range []struct {
+		a, b string
+		want int
+	}{
+		{"1.2.3", "1.2.3", 0},
+		{"1.10.0", "1.9.9", 1},
+		{"0.171.0", "0.174.0", -1},
+		{"2.0.0-beta.1", "2.0.0", -1},
+		{"2.0.0", "2.0.0-beta.1", 1},
+		{"", "0.0.1", -1},
+		{"1.2", "1.2.0", 0},
+		{"1.2.3+build", "1.2.3", 0},
+	} {
+		if got := Compare(c.a, c.b); got != c.want {
+			t.Errorf("Compare(%q, %q) = %d, want %d", c.a, c.b, got, c.want)
+		}
+	}
+}
+
+func TestImagePinsMatchTheImage(t *testing.T) {
+	pins, err := ImagePins()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"claude-code", "codex", "opencode", "antigravity"} {
+		if !versionPattern.MatchString(pins[id]) {
+			t.Errorf("%s: image version %q", id, pins[id])
+		}
+	}
+}
+
+func TestDefaultsToImageWithAutoUpdate(t *testing.T) {
+	s, _ := newService(t, &channels{})
+	list, err := s.List(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list) != 4 {
+		t.Fatalf("got %d harnesses, want the four built-in ones", len(list))
+	}
+	for _, st := range list {
+		if !st.AutoUpdate || !st.FromImage || st.Version != st.ImageVersion || !st.Updatable {
+			t.Errorf("%s: %+v", st.HarnessID, st)
+		}
+	}
+}
+
+func TestCheckAutoUpdates(t *testing.T) {
+	ch := &channels{npm: map[string]string{"@anthropic-ai/claude-code": "2.1.337", "@openai/codex": "0.171.0", "opencode-ai": "1.19.6"}, agy: "1.5.25"}
+	s, changes := newService(t, ch)
+	if err := s.Check(context.Background(), ""); err != nil {
+		t.Fatal(err)
+	}
+	if st := state(t, s, "claude-code"); st.Version != "2.1.337" || st.FromImage || st.LatestVersion != "2.1.337" || st.UpdateAvailable() || st.CheckedAt.IsZero() {
+		t.Errorf("claude-code: %+v", st)
+	}
+	if st := state(t, s, "codex"); st.Version != "0.171.0" || !st.FromImage {
+		t.Errorf("codex (no newer release): %+v", st)
+	}
+	if st := state(t, s, "antigravity"); st.Version != "1.5.25" {
+		t.Errorf("antigravity: %+v", st)
+	}
+	rel, err := s.target(context.Background(), mustAdapter(t, "antigravity"))
+	if err != nil || rel == nil || rel.Artifacts["arm64"].URL == "" || rel.Artifacts["amd64"].SHA512 == "" {
+		t.Errorf("antigravity target %+v, %v", rel, err)
+	}
+	sort.Strings(*changes)
+	if got := strings.Join(*changes, ","); got != "antigravity,claude-code,opencode" {
+		t.Errorf("changes %s", got)
+	}
+
+	// A second check without new releases changes nothing.
+	*changes = nil
+	if err := s.Check(context.Background(), ""); err != nil {
+		t.Fatal(err)
+	}
+	if len(*changes) != 0 {
+		t.Errorf("changes %v", *changes)
+	}
+}
+
+func TestManualUpdateAndImage(t *testing.T) {
+	ch := &channels{npm: map[string]string{"@openai/codex": "0.174.0"}}
+	s, changes := newService(t, ch)
+	ctx := context.Background()
+	if _, err := s.SetAutoUpdate(ctx, "codex", false); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Check(ctx, "codex"); err != nil {
+		t.Fatal(err)
+	}
+	st := state(t, s, "codex")
+	if st.Version != "0.171.0" || !st.UpdateAvailable() || st.LatestVersion != "0.174.0" {
+		t.Fatalf("auto-update off still selected: %+v", st)
+	}
+	if len(*changes) != 0 {
+		t.Fatalf("changes %v", *changes)
+	}
+	st, err := s.Update(ctx, "codex")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.Version != "0.174.0" || st.AutoUpdate || st.UpdateAvailable() {
+		t.Errorf("after update: %+v", st)
+	}
+	if st, err = s.UseImage(ctx, "codex"); err != nil || st.Version != "0.171.0" || !st.FromImage || st.AutoUpdate {
+		t.Errorf("use image: %+v %v", st, err)
+	}
+	if got := strings.Join(*changes, ","); got != "codex,codex" {
+		t.Errorf("changes %s", got)
+	}
+	// Turning auto-update on selects the known latest release.
+	if st, err = s.SetAutoUpdate(ctx, "codex", true); err != nil || st.Version != "0.174.0" {
+		t.Errorf("auto-update on: %+v %v", st, err)
+	}
+}
+
+func TestCheckFailureIsRecorded(t *testing.T) {
+	ch := &channels{fail: true}
+	s, _ := newService(t, ch)
+	if err := s.Check(context.Background(), "opencode"); err == nil {
+		t.Fatal("no error")
+	}
+	if st := state(t, s, "opencode"); st.CheckError == "" || st.Version != "1.19.5" {
+		t.Errorf("%+v", st)
+	}
+	if _, err := s.Update(context.Background(), "opencode"); err == nil {
+		t.Error("update without a release succeeded")
+	}
+	if err := s.Check(context.Background(), "nope"); err == nil {
+		t.Error("unknown harness checked")
+	}
+}
+
+func mustAdapter(t *testing.T, id string) *harness.Adapter {
+	t.Helper()
+	ad, ok := harness.Get(id)
+	if !ok {
+		t.Fatal(id)
+	}
+	return ad
+}
+
+// hostGuest runs the guest commands on this machine.
+type hostGuest struct{ calls int }
+
+func (g *hostGuest) Exec(ctx context.Context, argv []string, dir string, env map[string]string, _ int, _ int64) (tunnel.ExecReply, error) {
+	g.calls++
+	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
+	cmd.Dir = dir
+	out, err := cmd.CombinedOutput()
+	var ee *exec.ExitError
+	if err != nil && !errors.As(err, &ee) {
+		return tunnel.ExecReply{}, err
+	}
+	return tunnel.ExecReply{Output: string(out), ExitCode: cmd.ProcessState.ExitCode()}, nil
+}
+
+// agyTarball builds a fake Antigravity CLI release.
+func agyTarball(t *testing.T, version string) (string, string) {
+	dir := t.TempDir()
+	src := filepath.Join(dir, "src")
+	if err := os.MkdirAll(src, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(src, "antigravity"), []byte("#!/bin/sh\necho "+version+"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	tgz := filepath.Join(dir, "cli.tar.gz")
+	if out, err := exec.Command("tar", "-czf", tgz, "-C", src, "antigravity").CombinedOutput(); err != nil {
+		t.Fatalf("tar: %v %s", err, out)
+	}
+	raw, err := os.ReadFile(tgz)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sum := sha512.Sum512(raw)
+	return "file://" + tgz, hex.EncodeToString(sum[:])
+}
+
+func TestResolveAndInstallBinary(t *testing.T) {
+	for _, tool := range []string{"bash", "curl", "tar", "sha512sum"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			t.Skip(tool + " is not installed")
+		}
+	}
+	url, sum := agyTarball(t, "1.5.25")
+	ch := &channels{agy: "1.5.25", agyURL: url, agySHA: sum}
+	s, _ := newService(t, ch)
+	s.fileURLs = true
+	ctx := context.Background()
+	ad := mustAdapter(t, "antigravity")
+	home := t.TempDir()
+	g := &hostGuest{}
+
+	// The image's version: nothing to install, nothing run in the guest.
+	if r := s.Resolve(ctx, ad, g, home); r.Pending || r.Version != "1.5.21" || r.Command[0] != "agy" || g.calls != 0 {
+		t.Fatalf("before an update: %+v (%d calls)", r, g.calls)
+	}
+	if err := s.Check(ctx, "antigravity"); err != nil {
+		t.Fatal(err)
+	}
+	// Selected but not installed: the image's version runs meanwhile.
+	r := s.Resolve(ctx, ad, g, home)
+	if !r.Pending || r.Version != "1.5.21" || r.Command[0] != "agy" {
+		t.Fatalf("pending: %+v", r)
+	}
+	v, err := s.Install(ctx, "agent", ad, g, home)
+	if err != nil || v != "1.5.25" {
+		t.Fatalf("install: %q %v", v, err)
+	}
+	r = s.Resolve(ctx, ad, g, home)
+	bin := filepath.Join(home, Subdir, "antigravity", "1.5.25", "antigravity")
+	if r.Pending || r.Version != "1.5.25" || r.Command[0] != bin || strings.Join(r.Command[1:], " ") != strings.Join(ad.Command[1:], " ") {
+		t.Fatalf("installed: %+v", r)
+	}
+	// Installing again is a no-op.
+	if v, err := s.Install(ctx, "agent", ad, g, home); err != nil || v != "1.5.25" {
+		t.Fatalf("reinstall: %q %v", v, err)
+	}
+
+	// A newer release: the installed one runs until the new one is there,
+	// and the one before stays (a running process may use it).
+	url2, sum2 := agyTarball(t, "1.6.0")
+	ch.mu.Lock()
+	ch.agy, ch.agyURL, ch.agySHA = "1.6.0", url2, sum2
+	ch.mu.Unlock()
+	if err := s.Check(ctx, "antigravity"); err != nil {
+		t.Fatal(err)
+	}
+	if r := s.Resolve(ctx, ad, g, home); !r.Pending || r.Version != "1.5.25" || r.Command[0] != bin {
+		t.Fatalf("fallback: %+v", r)
+	}
+	if _, err := s.Install(ctx, "agent", ad, g, home); err != nil {
+		t.Fatal(err)
+	}
+	if r := s.Resolve(ctx, ad, g, home); r.Pending || r.Version != "1.6.0" {
+		t.Fatalf("after second install: %+v", r)
+	}
+	if _, err := os.Stat(bin); err != nil {
+		t.Errorf("the previous version was removed: %v", err)
+	}
+
+	// A third release removes the oldest.
+	url3, sum3 := agyTarball(t, "1.7.0")
+	ch.mu.Lock()
+	ch.agy, ch.agyURL, ch.agySHA = "1.7.0", url3, sum3
+	ch.mu.Unlock()
+	if err := s.Check(ctx, "antigravity"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Install(ctx, "agent", ad, g, home); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(bin); !os.IsNotExist(err) {
+		t.Errorf("the oldest version was kept: %v", err)
+	}
+
+	// A bad checksum fails and installs nothing.
+	ch.mu.Lock()
+	ch.agy, ch.agySHA = "1.8.0", strings.Repeat("00", 64)
+	ch.mu.Unlock()
+	if err := s.Check(ctx, "antigravity"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Install(ctx, "agent", ad, g, home); err == nil {
+		t.Fatal("installed a download with a wrong checksum")
+	}
+	if _, err := os.Stat(filepath.Join(home, Subdir, "antigravity", "1.8.0")); !os.IsNotExist(err) {
+		t.Errorf("a failed install left files: %v", err)
+	}
+
+	// Back to the image's version.
+	if _, err := s.UseImage(ctx, "antigravity"); err != nil {
+		t.Fatal(err)
+	}
+	if r := s.Resolve(ctx, ad, g, home); r.Pending || r.Command[0] != "agy" {
+		t.Fatalf("image again: %+v", r)
+	}
+}

@@ -204,6 +204,97 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/harness-versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The versions of the built-in harnesses: the one in the harnesses image layer, the one new harness processes run, the latest release seen and whether it is selected automatically. Admins only. */
+        get: operations["listHarnessVersions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/harness-versions/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Ask the release channels (npm, Antigravity's updater) for the latest versions now. Harnesses with auto-update select a newer release; running harnesses install it in the background and restart once no turn uses them. Failures are reported per harness in `checkError`. */
+        post: operations["checkHarnessVersions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/harness-versions/{harnessId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                harnessId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** @description Turn auto-update on or off (on selects the latest known release if newer). */
+        patch: operations["updateHarnessVersionSettings"];
+        trace?: never;
+    };
+    "/admin/harness-versions/{harnessId}/update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                harnessId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Check for and select the latest release of the harness now. Each sandbox installs it in the background; a running harness restarts on it once no turn uses it, so work is never interrupted. */
+        post: operations["updateHarness"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/harness-versions/{harnessId}/use-image": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                harnessId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Go back to the version in the harnesses image layer and turn auto-update off. */
+        post: operations["useImageHarnessVersion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/logs": {
         parameters: {
             query?: never;
@@ -4509,6 +4600,26 @@ export interface components {
             truncated?: boolean;
             timedOut?: boolean;
         };
+        HarnessVersionState: {
+            harnessId: string;
+            name: string;
+            /** @description False when the harness only updates with agenthold releases. */
+            updatable: boolean;
+            /** @description The version in the harnesses image layer. */
+            imageVersion: string;
+            /** @description The version new harness processes run. */
+            version: string;
+            /** @description `version` is the image's (nothing is installed into sandboxes). */
+            fromImage: boolean;
+            /** @description The latest release seen by the last check ('' before one). */
+            latestVersion: string;
+            autoUpdate: boolean;
+            /** @description `latestVersion` is newer than `version`. */
+            updateAvailable: boolean;
+            /** Format: date-time */
+            checkedAt?: string;
+            checkError: string;
+        };
         HarnessType: {
             id: string;
             /** @description Its login can live on the user's account (/me/provider-logins). */
@@ -6423,6 +6534,136 @@ export interface operations {
             };
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
+        };
+    };
+    listHarnessVersions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One entry per built-in harness. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HarnessVersionState"][];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    checkHarnessVersions: {
+        parameters: {
+            query?: {
+                /** @description Only this harness (default all). */
+                harnessId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The versions after the check. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HarnessVersionState"][];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    updateHarnessVersionSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                harnessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    autoUpdate: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Updated. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HarnessVersionState"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    updateHarness: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                harnessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The harness's versions after the update. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HarnessVersionState"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            502: components["responses"]["Error"];
+        };
+    };
+    useImageHarnessVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                harnessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The harness's versions. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HarnessVersionState"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
         };
     };
     getAdminLogs: {

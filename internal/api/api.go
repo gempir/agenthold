@@ -22,6 +22,7 @@ import (
 	"github.com/gempir/agenthold/internal/egress"
 	"github.com/gempir/agenthold/internal/git"
 	"github.com/gempir/agenthold/internal/harness"
+	"github.com/gempir/agenthold/internal/harnessupdate"
 	"github.com/gempir/agenthold/internal/idle"
 	"github.com/gempir/agenthold/internal/images"
 	"github.com/gempir/agenthold/internal/logins"
@@ -85,6 +86,9 @@ type Deps struct {
 	ACPStore *acpstore.Catalog
 	// Harnesses resolves built-in and user-added custom harnesses.
 	Harnesses *acpstore.Resolver
+	// HarnessVersions manages the built-in harnesses' versions (nil: the
+	// image's versions only).
+	HarnessVersions *harnessupdate.Service
 	// Workflows runs always-on durable multi-stage pipelines.
 	Workflows *workflows.Engine
 	// AntigravityLoginCmd overrides the command launched by StartHarnessAuth (tests).

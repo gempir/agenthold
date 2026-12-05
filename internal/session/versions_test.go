@@ -1,0 +1,65 @@
+package session
+
+import (
+	"context"
+	"sync"
+	"testing"
+
+	"github.com/gempir/agenthold/internal/harness"
+	"github.com/gempir/agenthold/internal/harnessupdate"
+)
+
+type fakeVersions struct {
+	mu        sync.Mutex
+	installed chan string
+	version   string
+}
+
+func (f *fakeVersions) Resolve(_ context.Context, ad *harness.Adapter, _ harnessupdate.Guest, _ string) harnessupdate.Resolved {
+	return harnessupdate.Resolved{Command: ad.Command, Version: "1.0.0", Pending: true}
+}
+
+func (f *fakeVersions) Install(_ context.Context, key string, _ *harness.Adapter, _ harnessupdate.Guest, _ string) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	defer func() { f.installed <- key }()
+	return f.version, nil
+}
+
+func TestHarnessVersionChangedRetiresOutdatedProcesses(t *testing.T) {
+	m := NewManager(nil, nil, nil)
+	defer m.cancel()
+	fv := &fakeVersions{installed: make(chan string, 4), version: "2.0.0"}
+	m.SetHarnessVersions(fv)
+	ad := &harness.Adapter{ID: "h", Name: "H", Package: "h", Command: []string{"h"}}
+	other := &harness.Adapter{ID: "o", Name: "O", Package: "o", Command: []string{"o"}}
+	outdated := newHarnessConn(m, "a1", ad, nil)
+	outdated.version = "1.0.0"
+	current := newHarnessConn(m, "a2", ad, nil)
+	current.version = "2.0.0"
+	unrelated := newHarnessConn(m, "a1", other, nil)
+	unrelated.version = "1.0.0"
+	m.conns[connKey{agentID: "a1", harness: "h"}] = outdated
+	m.conns[connKey{agentID: "a2", harness: "h"}] = current
+	m.conns[connKey{agentID: "a1", harness: "o"}] = unrelated
+
+	m.HarnessVersionChanged("h")
+	got := map[string]bool{<-fv.installed: true, <-fv.installed: true}
+	if !got["a1"] || !got["a2"] {
+		t.Fatalf("installed for %v", got)
+	}
+	// installHarness marks after Install returns; wait for the marks.
+	waitFor(t, "the outdated harness to be retired", func() bool {
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		return outdated.stale
+	})
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if current.stale || unrelated.stale {
+		t.Errorf("current stale %v, unrelated stale %v", current.stale, unrelated.stale)
+	}
+	if !m.restartable(outdated) {
+		t.Error("an idle outdated harness is not restartable")
+	}
+}

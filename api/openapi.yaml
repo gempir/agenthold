@@ -252,6 +252,109 @@ paths:
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
 
+  /admin/harness-versions:
+    get:
+      operationId: listHarnessVersions
+      tags: [admin]
+      description: >-
+        The versions of the built-in harnesses: the one in the harnesses image layer, the one new harness
+        processes run, the latest release seen and whether it is selected automatically. Admins only.
+      responses:
+        "200":
+          description: One entry per built-in harness.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/HarnessVersionState" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+
+  /admin/harness-versions/check:
+    post:
+      operationId: checkHarnessVersions
+      tags: [admin]
+      description: >-
+        Ask the release channels (npm, Antigravity's updater) for the latest versions now. Harnesses with
+        auto-update select a newer release; running harnesses install it in the background and restart
+        once no turn uses them. Failures are reported per harness in `checkError`.
+      parameters:
+        - { name: harnessId, in: query, description: Only this harness (default all)., schema: { type: string } }
+      responses:
+        "200":
+          description: The versions after the check.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/HarnessVersionState" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /admin/harness-versions/{harnessId}:
+    parameters:
+      - { name: harnessId, in: path, required: true, schema: { type: string } }
+    patch:
+      operationId: updateHarnessVersionSettings
+      tags: [admin]
+      description: Turn auto-update on or off (on selects the latest known release if newer).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [autoUpdate]
+              properties:
+                autoUpdate: { type: boolean }
+      responses:
+        "200":
+          description: Updated.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/HarnessVersionState" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /admin/harness-versions/{harnessId}/update:
+    parameters:
+      - { name: harnessId, in: path, required: true, schema: { type: string } }
+    post:
+      operationId: updateHarness
+      tags: [admin]
+      description: >-
+        Check for and select the latest release of the harness now. Each sandbox installs it in the
+        background; a running harness restarts on it once no turn uses it, so work is never interrupted.
+      responses:
+        "200":
+          description: The harness's versions after the update.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/HarnessVersionState" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "502": { $ref: "#/components/responses/Error" }
+
+  /admin/harness-versions/{harnessId}/use-image:
+    parameters:
+      - { name: harnessId, in: path, required: true, schema: { type: string } }
+    post:
+      operationId: useImageHarnessVersion
+      tags: [admin]
+      description: Go back to the version in the harnesses image layer and turn auto-update off.
+      responses:
+        "200":
+          description: The harness's versions.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/HarnessVersionState" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+
   /admin/logs:
     get:
       operationId: getAdminLogs
@@ -5401,6 +5504,22 @@ components:
         output: { type: string }
         truncated: { type: boolean }
         timedOut: { type: boolean }
+
+    HarnessVersionState:
+      type: object
+      required: [harnessId, name, updatable, imageVersion, version, fromImage, latestVersion, autoUpdate, updateAvailable, checkError]
+      properties:
+        harnessId: { type: string }
+        name: { type: string }
+        updatable: { type: boolean, description: "False when the harness only updates with agenthold releases." }
+        imageVersion: { type: string, description: The version in the harnesses image layer. }
+        version: { type: string, description: The version new harness processes run. }
+        fromImage: { type: boolean, description: "`version` is the image's (nothing is installed into sandboxes)." }
+        latestVersion: { type: string, description: The latest release seen by the last check ('' before one). }
+        autoUpdate: { type: boolean }
+        updateAvailable: { type: boolean, description: "`latestVersion` is newer than `version`." }
+        checkedAt: { type: string, format: date-time }
+        checkError: { type: string }
 
     HarnessType:
       type: object

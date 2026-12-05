@@ -16,6 +16,7 @@ import { isPanelTab, type PanelTab } from '@/components/agent/AgentPanel';
 import { isAgentSection, type AgentSection } from '@/components/agent/sections';
 import { AccountSettings } from '@/pages/AccountSettings';
 import { AdminCLIsPage } from '@/pages/AdminCLIsPage';
+import { HarnessVersionsPage } from '@/pages/HarnessVersionsPage';
 import { AgentPage } from '@/pages/AgentPage';
 import { CLIsPage } from '@/pages/CLIsPage';
 import { GuestThreadPage } from '@/pages/GuestThreadPage';
@@ -267,6 +268,12 @@ const cliToolsRoute = createRoute({
   component: AdminCLIsPage,
 });
 
+const harnessVersionsRoute = createRoute({
+  getParentRoute: () => settingsRoute,
+  path: '/harnesses',
+  component: HarnessVersionsPage,
+});
+
 const clisRoute = createRoute({
   getParentRoute: () => settingsRoute,
   path: '/clis',
@@ -367,6 +374,7 @@ const routeTree = rootRoute.addChildren([
       clisRoute,
       imagesRoute,
       cliToolsRoute,
+      harnessVersionsRoute,
       nodesRoute,
     ]),
   ]),

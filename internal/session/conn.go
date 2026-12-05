@@ -37,9 +37,11 @@ type harnessConn struct {
 	proc    *tunnel.Process
 	ts      *tunnel.Session
 	// home is the agent account's home in the sandbox.
-	home  string
-	proto protoClient
-	init  acp.InitializeResponse
+	home string
+	// version is the harness version the process runs ("" when unknown).
+	version string
+	proto   protoClient
+	init    acp.InitializeResponse
 	// stale: restart once no turn uses it (guarded by Manager.mu). staleWhy
 	// says why.
 	stale    bool

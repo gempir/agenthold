@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link, Outlet, useRouterState } from '@tanstack/react-router';
 import {
   Bot,
+  Boxes,
   FolderKanban,
   GitBranch,
   KeyRound,
@@ -114,6 +115,13 @@ export const ACCOUNT_SETTINGS_NAV: {
     to: '/settings/cli-tools',
     label: 'CLI tools',
     icon: Terminal,
+    group: 'Administration',
+    admin: true,
+  },
+  {
+    to: '/settings/harnesses',
+    label: 'Harnesses',
+    icon: Boxes,
     group: 'Administration',
     admin: true,
   },

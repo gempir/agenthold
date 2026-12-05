@@ -4,6 +4,7 @@ import {
   groupModels,
   keepOptions,
   modelOptionsFor,
+  shortModelName,
   type ModelCatalog,
 } from './models';
 
@@ -102,4 +103,30 @@ it('uses the harness levels of other models while a model is not described', () 
   expect(keepOptions(withProvisional, 'openai/gpt', { effort: 'max' })).toEqual(
     {},
   );
+});
+
+it('shortens model names for the sidebar', () => {
+  const c: ModelCatalog = {
+    harness: 'x',
+    source: 'harness',
+    switchable: true,
+    customModels: false,
+    models: [
+      { id: 'gemini-4-neon', name: 'Gemini 4 Neon', group: 'Gemini' },
+      { id: 'gemini-3.8-flash', name: 'Gemini 3.8 Flash', group: 'Gemini' },
+      { id: 'opus', name: 'Opus 5.5' },
+      {
+        id: 'default',
+        name: 'Default (recommended)',
+        description: 'Sonnet 5.5 · everyday tasks',
+      },
+      { id: 'plain', name: 'Default (recommended)' },
+    ],
+  };
+  expect(shortModelName(c, 'gemini-4-neon')).toBe('Neon');
+  expect(shortModelName(c, 'gemini-3.8-flash')).toBe('Flash');
+  expect(shortModelName(c, 'opus')).toBe('Opus 5.5');
+  expect(shortModelName(c, 'default')).toBe('Sonnet 5.5');
+  expect(shortModelName(c, 'plain')).toBe('Default');
+  expect(shortModelName(c, 'custom/x')).toBe('custom/x');
 });

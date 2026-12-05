@@ -147,6 +147,24 @@ export function modelName(
 }
 
 /**
+ * A short name for a model where space is tight (the sidebar): "Gemini 4
+ * Neon" is "Neon". An alias entry like Claude's "Default (recommended)" is
+ * the model its description names, when it names one.
+ */
+export function shortModelName(
+  catalog: ModelCatalog | undefined,
+  id: string,
+): string {
+  const m = catalog?.models.find((x) => x.id === id);
+  if (!m) return id;
+  if (/^default\b/i.test(m.name)) {
+    const named = m.description?.match(/\b(?:Fable|Opus|Sonnet|Haiku) [\d.]+/);
+    return named ? named[0] : 'Default';
+  }
+  return m.name.replace(/^Gemini [\d.]+ (?=\S)/, '');
+}
+
+/**
  * The compact label of a choice: "Opus 5.5 · Medium", "Swift 1 · High · Fast".
  * fallback names an empty model.
  */

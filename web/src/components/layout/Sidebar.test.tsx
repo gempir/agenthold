@@ -3,7 +3,7 @@ import { fireEvent, waitFor, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, it } from 'bun:test';
 import type { Agent, Session } from '@/api/queries';
-import { SETTLED_OPEN_PREF, shortBranch } from '@/components/layout/Sidebar';
+import { SETTLED_OPEN_PREF } from '@/components/layout/Sidebar';
 import { mockApi, renderApp } from '@/test-utils';
 
 const me = {
@@ -264,7 +264,7 @@ it('shows threads of a single project without a project header', async () => {
   expect(within(threads).queryByRole('button', { name: /web/ })).toBeNull();
 });
 
-it('groups active threads under their project, with the branch but not the project in the row', async () => {
+it('groups active threads under their project, without project or branch in the row', async () => {
   setup([
     session({ git: { project: 'web', branch: 'feat/login' } }),
     session({
@@ -280,17 +280,11 @@ it('groups active threads under their project, with the branch but not the proje
   const header = await within(threads).findByRole('button', { name: /web/ });
   expect(header).toHaveAttribute('aria-expanded', 'true');
   expect(within(threads).queryByTestId('chat-git')).toBeNull();
-  expect(screen.getByText('feat/login')).toBeInTheDocument();
+  expect(screen.queryByText('feat/login')).toBeNull();
   const list = screen.getByRole('list', { name: 'Settled threads' });
   expect(within(list).queryByTestId('chat-branch')).toBeNull();
   await userEvent.click(header);
   expect(header).toHaveAttribute('aria-expanded', 'false');
-});
-
-it('shortens a thread branch by its agenthold/ prefix', () => {
-  expect(shortBranch('agenthold/0tk80exkrc')).toBe('0tk80exkrc');
-  expect(shortBranch('feat/login')).toBe('feat/login');
-  expect(shortBranch(undefined)).toBe('');
 });
 
 it('switches the sidebar between threads, agents and apps from the footer bar', async () => {

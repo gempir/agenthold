@@ -164,25 +164,25 @@ func (p *Service) resolveMemoryProject(ctx context.Context, caller db.Agent, ses
 	return db.Project{}, ErrNoProject
 }
 
-func (p *Service) canReadMemory(ctx context.Context, caller db.Agent, sessionID string, m db.Memory) (bool, error) {
+func (p *Service) canReadMemory(ctx context.Context, caller db.Agent, sessionID string, m db.Memory) bool {
 	switch m.Scope {
 	case memory.ScopeAgent:
-		return m.AgentID == caller.ID, nil
+		return m.AgentID == caller.ID
 	case memory.ScopeProject:
 		if m.Shared == 1 {
-			return true, nil
+			return true
 		}
 		if cur, ok := p.threadProject(ctx, caller, sessionID); ok && cur.ID == m.ProjectID {
-			return true, nil
+			return true
 		}
 		if m.ProjectID != "" {
 			if pr, err := p.Store.GetProject(ctx, m.ProjectID); err == nil && pr.OwnerID == caller.OwnerID {
-				return true, nil
+				return true
 			}
 		}
-		return false, nil
+		return false
 	}
-	return false, nil
+	return false
 }
 
 func (p *Service) canWriteMemory(ctx context.Context, caller db.Agent, sessionID string, m db.Memory) (bool, error) {
@@ -415,11 +415,7 @@ func (p *Service) memoryGet(ctx context.Context, caller db.Agent, sessionID, mem
 	if err != nil {
 		return "", err
 	}
-	ok, err := p.canReadMemory(ctx, caller, sessionID, m)
-	if err != nil {
-		return "", err
-	}
-	if !ok {
+	if !p.canReadMemory(ctx, caller, sessionID, m) {
 		return "", ErrNoMemory
 	}
 	return toJSON(toMemoryItem(m, true)), nil

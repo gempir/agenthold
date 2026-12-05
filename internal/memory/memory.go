@@ -300,22 +300,7 @@ func (s *Service) Create(ctx context.Context, in CreateParams) (db.Memory, error
 		UpdatedAt:       now,
 	}
 	err = s.Store.Tx(ctx, func(q *db.Queries) error {
-		if err := q.CreateMemory(ctx, db.CreateMemoryParams{
-			ID:              m.ID,
-			Scope:           m.Scope,
-			ProjectID:       m.ProjectID,
-			AgentID:         m.AgentID,
-			Title:           m.Title,
-			Content:         m.Content,
-			Tags:            m.Tags,
-			Pinned:          m.Pinned,
-			Shared:          m.Shared,
-			SourceSessionID: m.SourceSessionID,
-			CreatedBy:       m.CreatedBy,
-			CreatedByName:   m.CreatedByName,
-			CreatedAt:       m.CreatedAt,
-			UpdatedAt:       m.UpdatedAt,
-		}); err != nil {
+		if err := q.CreateMemory(ctx, db.CreateMemoryParams(m)); err != nil {
 			return err
 		}
 		for _, k := range repoKeys {
@@ -644,22 +629,7 @@ func (s *Service) ImportAgent(ctx context.Context, in ImportAgentParams) (Import
 				CreatedAt:       now,
 				UpdatedAt:       now,
 			}
-			if err := q.CreateMemory(ctx, db.CreateMemoryParams{
-				ID:              copied.ID,
-				Scope:           copied.Scope,
-				ProjectID:       copied.ProjectID,
-				AgentID:         copied.AgentID,
-				Title:           copied.Title,
-				Content:         copied.Content,
-				Tags:            copied.Tags,
-				Pinned:          copied.Pinned,
-				Shared:          copied.Shared,
-				SourceSessionID: copied.SourceSessionID,
-				CreatedBy:       copied.CreatedBy,
-				CreatedByName:   copied.CreatedByName,
-				CreatedAt:       copied.CreatedAt,
-				UpdatedAt:       copied.UpdatedAt,
-			}); err != nil {
+			if err := q.CreateMemory(ctx, db.CreateMemoryParams(copied)); err != nil {
 				return err
 			}
 			byTitle[key] = copied

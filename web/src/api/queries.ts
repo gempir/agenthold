@@ -736,3 +736,12 @@ export const agentMemoriesQuery = (agentId: string) =>
       ),
     retry: false,
   });
+
+export type HarnessVersionState = components['schemas']['HarnessVersionState'];
+
+/** The built-in harnesses' versions and update settings. Admins only. */
+export const harnessVersionsQuery = queryOptions({
+  queryKey: ['harness-versions'],
+  queryFn: () => unwrap(api.GET('/admin/harness-versions')),
+  retry: false,
+});

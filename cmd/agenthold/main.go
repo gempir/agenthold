@@ -37,6 +37,7 @@ import (
 	_ "github.com/gempir/agenthold/internal/harness/claude"
 	_ "github.com/gempir/agenthold/internal/harness/codex"
 	_ "github.com/gempir/agenthold/internal/harness/opencode"
+	"github.com/gempir/agenthold/internal/harnessupdate"
 	"github.com/gempir/agenthold/internal/idle"
 	"github.com/gempir/agenthold/internal/images"
 	"github.com/gempir/agenthold/internal/logins"
@@ -352,6 +353,11 @@ func run() error {
 	sessions.SetMemories(memorySvc)
 	sessions.SetModelProbe(true)
 	sessions.SetAudit(auditLog)
+	harnessVersions := &harnessupdate.Service{
+		Store: st, Log: logger.With("component", "harness-versions"), OnChange: sessions.HarnessVersionChanged,
+	}
+	sessions.SetHarnessVersions(harnessVersions)
+	go harnessVersions.Run(ctx)
 	projects := &project.Service{
 		Store: st, Machine: project.NodeMachine(cluster), Sessions: sessions, Log: logger,
 		Scripts:  &scripts.Runner{Apps: appsMgr, Log: logger.With("component", "scripts")},
@@ -432,7 +438,7 @@ func run() error {
 		Projects: projects,
 		Memories: memorySvc,
 		Preview:  previewSvc, Identity: identity, Apps: appsMgr, Images: imageMgr, Activity: activityLog, ServerLog: serverLog,
-		ACPStore: acpCatalog, Harnesses: harnessResolver,
+		ACPStore: acpCatalog, Harnesses: harnessResolver, HarnessVersions: harnessVersions,
 		ShowTestHarness: cfg.TestHarness || driverName == "fake", UserMaxAgents: cfg.Auth.UserMaxAgents,
 	})
 	sessions.SetWaker(apiSrv.Wake)

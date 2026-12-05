@@ -73,6 +73,27 @@ sha256. Keep the Go compiler, GCC, e2fsprogs and mmdebstrap versions fixed when 
 bytes; the kernel manifest records GCC. These pins do not imply that different build toolchains
 produce byte-identical artifacts.
 
+## Harness updates
+
+The harnesses layer pins one version of each harness, but the server can run newer ones without a new image.
+Admins manage this under **Settings → Harnesses** (`/api/v1/admin/harness-versions`): each harness shows the version
+new harness processes run, the image's version and the latest release, with **Check version**, **Update** and
+**Use image version** buttons and an **Update automatically** switch (on by default).
+
+- The server checks the release channels shortly after it starts and every six hours: the npm registry's `latest`
+  tag for Claude Code, Codex and OpenCode, and Antigravity CLI's updater manifests (version, tarball URL and
+  sha512 per architecture). With auto-update on, a newer release is selected right away. Versions are stored in
+  the `harness_versions` table; a version not newer than the image's means the image's.
+- A selected version installs into the agent's home at `~/.agenthold/harnesses/<harness>/<version>/` (npm packages
+  with `bun add --exact`, Antigravity from its tarball after checking the sha512), smoke-tested with `--version`.
+  `current` names the version installed last; the one before it is kept for processes that still run it, older
+  ones are removed.
+- Updates never block or interrupt work. A harness that starts before its sandbox has the selected version runs
+  the newest installed one (or the image's) while the selected one installs in the background. When a version is
+  installed, or an admin changes the selection, running harnesses are marked stale and restart on it once no turn
+  uses them; the next turn resumes the session in the new process.
+- **Use image version** goes back to the layer's version and turns auto-update off.
+
 ## One binary
 
 There is one Go program, `cmd/agenthold`. It is the server, the edge node (`agenthold node`) and the

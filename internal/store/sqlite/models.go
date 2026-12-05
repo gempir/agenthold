@@ -193,6 +193,18 @@ type HarnessModelCatalog struct {
 	SeenAt  int64
 }
 
+type HarnessVersion struct {
+	HarnessID     string
+	AutoUpdate    int64
+	Version       string
+	ArtifactsJson string
+	LatestVersion string
+	LatestJson    string
+	CheckedAt     int64
+	CheckError    string
+	UpdatedAt     int64
+}
+
 type Identity struct {
 	Provider     string
 	Subject      string

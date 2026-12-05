@@ -117,6 +117,7 @@ type Manager struct {
 	clis       CLIs
 	memories   *memory.Service
 	resolver   Resolver
+	versions   HarnessVersions
 	catMu      sync.Mutex // serializes model catalog updates
 	qmu        sync.Mutex // serializes queue enqueue/pop transitions
 	probe      bool       // describe unknown models after turns (SetModelProbe)
@@ -1773,6 +1774,9 @@ func (m *Manager) Harness(ctx context.Context, agentID string, connect bool) (Ha
 	if c.init.AgentInfo != nil {
 		info.AgentName, info.AgentVer = c.init.AgentInfo.Name, c.init.AgentInfo.Version
 	}
+	if info.AgentVer == "" {
+		info.AgentVer = c.version
+	}
 	return info, nil
 }
 
@@ -1946,6 +1950,10 @@ func (m *Manager) connectionFor(ctx context.Context, agentID, harnessID string, 
 			return nil, fmt.Errorf("prepare %s: %w", ad.Name, err)
 		}
 	}
+	version, outdated := "", false
+	if m.versions != nil && (ad.Package != "" || ad.Binary != "") {
+		cmd, version, outdated = m.harnessCommand(ctx, ad, ts, home)
+	}
 	m.lg.Info("harness: machine reachable", "agent", agentID, "took", time.Since(began))
 	if m.logins != nil {
 		lbegan := time.Now()
@@ -1978,6 +1986,7 @@ func (m *Manager) connectionFor(ctx context.Context, agentID, harnessID string, 
 	hc := newHarnessConn(m, agentID, ad, ts)
 	hc.startModel = cfg.Model
 	hc.home = home
+	hc.version = version
 	spawned := time.Now()
 	proc, err := m.open(ctx, hc, ts, cmd, env)
 	if err != nil {
@@ -2025,6 +2034,10 @@ func (m *Manager) connectionFor(ctx context.Context, agentID, harnessID string, 
 	}
 	m.conns[key] = hc
 	m.mu.Unlock()
+	if outdated {
+		// Registered first, so the install can mark this process stale.
+		go m.installHarness(agentID, ad, ts, home)
+	}
 	m.lg.Info("harness connected", "agent", agentID, "harness", ad.ID, "took", time.Since(began))
 	return hc, nil
 }

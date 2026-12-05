@@ -314,7 +314,7 @@ export function Sidebar() {
       aria-label="Sidebar"
       className="flex h-full w-full flex-col bg-sidebar pt-(--safe-top) pl-(--safe-left) text-sm [--edge-color:var(--sidebar)] [--edge-size:0.5rem]"
     >
-      <div className="scroll-edge-t relative z-10 flex h-14 shrink-0 items-center gap-1 px-2.5">
+      <div className="scroll-edge-t relative z-10 flex h-11 shrink-0 items-center gap-1 px-2.5">
         <Link
           to="/"
           aria-label="agenthold"
@@ -358,7 +358,7 @@ export function Sidebar() {
 
       {view === 'threads' && (
         <>
-          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 py-2">
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pt-1 pb-2">
             <ErrorText error={index.error ?? settle.error} />
             <ErrorText error={actionError} />
             <ul aria-label="Threads" className="grid grid-cols-1 gap-px">

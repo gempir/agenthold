@@ -200,7 +200,7 @@ func TestOverviewHungMachineDoesNotSlowTheResponse(t *testing.T) {
 	if d := time.Since(start); d > timeout+time.Second {
 		t.Fatalf("overview took %s with a %s stats timeout", d, timeout)
 	}
-	if len(o.Machines) != 3 {
+	if len(o.Machines) != 4 {
 		t.Fatalf("machines = %d", len(o.Machines))
 	}
 	if m := machineOf(t, o, good.Id); m.Usage == nil {

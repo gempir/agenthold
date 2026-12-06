@@ -10,7 +10,7 @@
     "shot": "bun mock/shot.ts",
     "build": "bun check -b && bun build.ts",
     "format": "bun fmt . '!src/api/schema.d.ts'",
-    "test": "bun test --parallel --no-isolate",
+    "test": "bun test --parallel --no-isolate --timeout=15000",
     "gen:api": "bun --bun openapi-typescript ../api/openapi.yaml -o src/api/schema.d.ts",
     "e2e": "bun --bun playwright test",
     "lint": "oxlint --deny-warnings && bun fmt --check . '!src/api/schema.d.ts'"

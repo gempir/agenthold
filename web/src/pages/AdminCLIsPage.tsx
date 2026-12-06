@@ -34,7 +34,6 @@ import {
   authModeLabel,
   defaultCLIInput,
   defaultMCPInput,
-  isGitHubManagedAuth,
   PresetPickerDialog,
   presetToToolInput,
   ToolEditorDialog,
@@ -399,10 +398,9 @@ function AdminToolCard({
         )}
         {!tool.enabled && <Badge variant="outline">disabled</Badge>}
         <Badge variant="soft" className="text-2xs">
-          {authModeLabel(tool.config.auth.mode, tool.slug)}
+          {authModeLabel(tool.config.auth.mode)}
         </Badge>
-        {(tool.config.auth.mode !== 'none' ||
-          isGitHubManagedAuth(tool.slug, tool.config.auth.mode)) &&
+        {tool.config.auth.mode !== 'none' &&
           (tool.inSandbox ? (
             <Badge variant="outline" className="text-2xs text-muted-foreground">
               in sandbox

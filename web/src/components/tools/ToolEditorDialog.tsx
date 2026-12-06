@@ -8,7 +8,6 @@ import {
   Loader2,
   Plug,
   Plus,
-  ShieldCheck,
   SlidersHorizontal,
   Terminal,
   X,
@@ -87,14 +86,7 @@ function hostFromUrl(raw: string): string {
   }
 }
 
-export function isGitHubManagedAuth(slug: string, mode: string): boolean {
-  return slug.trim().toLowerCase() === 'gh' && mode === 'none';
-}
-
-export function authModeLabel(mode: string, slug = ''): string {
-  if (isGitHubManagedAuth(slug, mode)) {
-    return 'Settings → Git';
-  }
+export function authModeLabel(mode: string): string {
   switch (mode) {
     case 'token':
       return 'API token';
@@ -341,7 +333,6 @@ export function PresetPickerDialog({
               !alreadyInstalled && isQuickInstallable(p, scope);
             const isInstalling =
               quickInstallMut.isPending && installingId === p.id;
-            const ghManaged = isGitHubManagedAuth(p.slug, p.config.auth.mode);
 
             if (canQuickInstall) {
               return (
@@ -352,20 +343,9 @@ export function PresetPickerDialog({
                   <div className="grid min-w-0 flex-1 gap-1">
                     <div className="flex flex-wrap items-center gap-1.5">
                       <span className="text-sm font-medium">{p.name}</span>
-                      {ghManaged ? (
-                        <Badge
-                          variant="soft"
-                          tone="success"
-                          className="gap-1 text-2xs"
-                        >
-                          <ShieldCheck className="size-3" />
-                          Settings → Git
-                        </Badge>
-                      ) : (
-                        <Badge variant="outline" className="text-2xs">
-                          {authModeLabel(p.config.auth.mode, p.slug)}
-                        </Badge>
-                      )}
+                      <Badge variant="outline" className="text-2xs">
+                        {authModeLabel(p.config.auth.mode)}
+                      </Badge>
                     </div>
                     <p className="text-xs text-muted-foreground">
                       {p.description}
@@ -422,20 +402,9 @@ export function PresetPickerDialog({
                           : 'Local stdio'}
                       </Badge>
                     )}
-                    {ghManaged ? (
-                      <Badge
-                        variant="soft"
-                        tone="success"
-                        className="gap-1 text-2xs"
-                      >
-                        <ShieldCheck className="size-3" />
-                        Settings → Git
-                      </Badge>
-                    ) : (
-                      <Badge variant="outline" className="text-2xs">
-                        {authModeLabel(p.config.auth.mode, p.slug)}
-                      </Badge>
-                    )}
+                    <Badge variant="outline" className="text-2xs">
+                      {authModeLabel(p.config.auth.mode)}
+                    </Badge>
                   </div>
                   <p className="text-xs text-muted-foreground">
                     {p.description}
@@ -634,7 +603,6 @@ export function ToolEditorDialog({
     mapToRows(initial.config.auth.cliLogin?.env),
   );
 
-  const isGhTool = slug.trim().toLowerCase() === 'gh';
   const inferredMcpHost =
     isMCP && mcpTransport === 'http' ? hostFromUrl(mcpUrl) : '';
 
@@ -660,47 +628,6 @@ export function ToolEditorDialog({
       }
       return [...prev, { key: nextKey, value: '{{placeholder}}' }];
     });
-  };
-
-  const handleAuthModeChange = (next: CLIToolConfig['auth']['mode']) => {
-    setAuthMode(next);
-    if (isGhTool && next === 'token') {
-      if (!hosts.trim()) setHosts('api.github.com, uploads.github.com');
-      if (!tokenEnvVar) setTokenEnvVar('GH_TOKEN');
-      if (!verifyUrl.trim()) setVerifyUrl('https://api.github.com/user');
-      if (!verifyLabelPath.trim()) setVerifyLabelPath('login');
-      if (!helpUrl.trim()) setHelpUrl('https://github.com/settings/tokens');
-      if (!helpText.trim()) {
-        setHelpText(
-          'Create a GitHub Personal Access Token and paste it below.',
-        );
-      }
-      if (
-        fields.length === 1 &&
-        fields[0].name === 'token' &&
-        fields[0].label === 'API Token'
-      ) {
-        setFields([
-          {
-            name: 'token',
-            label: 'GitHub Token',
-            placeholder: 'ghp_...',
-            secret: true,
-            required: true,
-          },
-        ]);
-      }
-    } else if (isGhTool && next === 'none') {
-      // Let agenthold's Settings -> Git marker drive gh auth instead of a CLI placeholder.
-      setEnvRows((prev) =>
-        prev.filter(
-          (r) =>
-            !(
-              r.key.trim() === 'GH_TOKEN' && r.value.includes('{{placeholder}}')
-            ),
-        ),
-      );
-    }
   };
 
   const buildPayload = (): CLIToolInput => {
@@ -1276,39 +1203,21 @@ export function ToolEditorDialog({
                     className="w-auto min-w-52"
                     value={authMode}
                     onChange={(e) =>
-                      handleAuthModeChange(
+                      setAuthMode(
                         e.target.value as CLIToolConfig['auth']['mode'],
                       )
                     }
                   >
-                    {isGhTool && (
-                      <option value="none">
-                        GitHub account (Settings → Git)
-                      </option>
-                    )}
                     <option value="token">API token / key</option>
                     <option value="oauth2">OAuth2 / OIDC sign-in</option>
                     {!isMCP && (
                       <option value="cli_login">Interactive CLI login</option>
                     )}
-                    {!isGhTool && (
-                      <option value="none">No authentication</option>
-                    )}
+                    <option value="none">No authentication</option>
                   </Select>
                 </div>
 
-                {authMode === 'none' && isGhTool && (
-                  <div className="flex items-start gap-2 rounded-md bg-success/10 px-3 py-2 text-xs text-foreground">
-                    <ShieldCheck className="mt-0.5 size-4 shrink-0 text-success" />
-                    <span>
-                      Uses each user&apos;s connected GitHub account from{' '}
-                      <strong>Settings → Git</strong> via the egress proxy. No
-                      extra token needed.
-                    </span>
-                  </div>
-                )}
-
-                {authMode === 'none' && !isGhTool && (
+                {authMode === 'none' && (
                   <p className="text-xs text-muted-foreground">
                     Agents can use this {isMCP ? 'MCP server' : 'CLI'} right
                     away without connecting credentials.

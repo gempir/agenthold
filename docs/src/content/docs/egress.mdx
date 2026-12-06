@@ -51,8 +51,8 @@ replaces the placeholder only inside the one header the harness sends it in, for
 the header itself. Some rules are limited to URL paths. For a Codex ChatGPT login the proxy also answers the
 harness's token refresh requests itself, so the account's rotating refresh token never leaves the server.
 
-For a git credential, the proxy adds HTTP Basic auth to HTTPS requests for the credential's host, and replaces the
-`GH_TOKEN` marker that the GitHub CLI sends (see [GitHub CLI](/git/#github-cli)).
+For a git credential, the proxy adds HTTP Basic auth to HTTPS requests for the credential's host. For CLI and MCP
+tools configured in **Settings → Tools**, the proxy swaps each tool's placeholder token on its allowed hosts.
 
 To inject, the proxy terminates TLS with the installation's CA. TLS to hosts without a credential is passed
 through untouched. The CA is generated on first start (`<data_dir>/egress/ca.crt`). It is written into every

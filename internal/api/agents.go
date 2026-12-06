@@ -17,6 +17,7 @@ import (
 	"github.com/gempir/agenthold/internal/config"
 	"github.com/gempir/agenthold/internal/harness"
 	"github.com/gempir/agenthold/internal/id"
+	"github.com/gempir/agenthold/internal/memory"
 	"github.com/gempir/agenthold/internal/node"
 	"github.com/gempir/agenthold/internal/sandbox"
 	"github.com/gempir/agenthold/internal/session"
@@ -290,6 +291,8 @@ func (a *API) CreateAgent(ctx context.Context, req gen.CreateAgentRequestObject)
 	}
 	now := a.Now().Unix()
 	agentID := id.New("ag")
+	memorySourceID := strings.TrimSpace(deref(b.MemorySourceAgentId))
+	var imported newAgentMemoryImport
 	var provision func()
 	defer a.agentLock(u.ID)()
 	err = a.Store.Tx(ctx, func(q *db.Queries) error {
@@ -316,6 +319,12 @@ func (a *API) CreateAgent(ctx context.Context, req gen.CreateAgentRequestObject)
 			}
 		}
 		var err error
+		if memorySourceID != "" {
+			imported, err = a.importNewAgentMemories(ctx, q, agentID, memorySourceID)
+			if err != nil {
+				return err
+			}
+		}
 		provision, err = a.Sandboxes.ProvisionAt(ctx, q, agentID, place)
 		return err
 	})
@@ -328,6 +337,9 @@ func (a *API) CreateAgent(ctx context.Context, req gen.CreateAgentRequestObject)
 		return nil, err
 	}
 	a.record(ctx, row.Agent, audit.AgentCreate, row.Agent.Name, map[string]any{"harness": s.harness})
+	if memorySourceID != "" {
+		a.recordMemoryImport(ctx, row.Agent, imported.source, imported.result)
+	}
 	infos, err := a.nodeInfos(ctx)
 	if err != nil {
 		return nil, err
@@ -693,6 +705,9 @@ func (a *API) CloneAgent(ctx context.Context, req gen.CloneAgentRequestObject) (
 	}
 	now := a.Now().Unix()
 	dstID := id.New("ag")
+	memorySourceID := strings.TrimSpace(deref(req.Body.MemorySourceAgentId))
+	importExtraMemories := memorySourceID != "" && memorySourceID != src.ID
+	var imported newAgentMemoryImport
 	var provision func()
 	err = a.Store.Tx(ctx, func(q *db.Queries) error {
 		if err := a.checkAgentQuota(ctx, q, *u); err != nil {
@@ -730,14 +745,26 @@ func (a *API) CloneAgent(ctx context.Context, req gen.CloneAgentRequestObject) (
 		if err := q.CopyServices(ctx, db.CopyServicesParams{DstID: dstID, Now: now, SrcID: src.ID}); err != nil {
 			return err
 		}
+		if _, err := a.memSvc().ImportAgentTx(ctx, q, memory.ImportAgentParams{
+			TargetAgentID: dstID,
+			SourceAgentID: src.ID,
+			Mode:          memory.ImportModeDuplicate,
+		}); err != nil {
+			return err
+		}
 		var err error
+		if importExtraMemories {
+			imported, err = a.importNewAgentMemories(ctx, q, dstID, memorySourceID)
+			if err != nil {
+				return err
+			}
+		}
 		provision, err = a.Sandboxes.ProvisionClone(ctx, q, src.ID, dstID)
 		return err
 	})
 	if err != nil {
 		return nil, err
 	}
-	_ = a.memSvc().CloneAgent(ctx, dstID, src.ID)
 	a.Egress.Invalidate() // the proxy picks up the clone
 	provision()
 	row, err := a.Store.GetAgentWithSandbox(ctx, dstID)
@@ -746,6 +773,9 @@ func (a *API) CloneAgent(ctx context.Context, req gen.CloneAgentRequestObject) (
 	}
 	a.record(ctx, src, audit.AgentClone, row.Agent.Name, map[string]any{"cloneId": dstID, "asTemplate": asTemplate})
 	a.record(ctx, row.Agent, audit.AgentCreate, row.Agent.Name, map[string]any{"harness": row.Agent.Harness, "clonedFrom": src.ID})
+	if importExtraMemories {
+		a.recordMemoryImport(ctx, row.Agent, imported.source, imported.result)
+	}
 	infos, err := a.nodeInfos(ctx)
 	if err != nil {
 		return nil, err

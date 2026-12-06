@@ -134,6 +134,45 @@ it('creates an agent with its own instructions and the chosen default harness', 
   );
 });
 
+for (const fromTemplate of [false, true]) {
+  it(`imports memories when creating from ${fromTemplate ? 'a template' : 'scratch'}`, async () => {
+    const path = fromTemplate ? '/agents/t1/clone' : '/agents';
+    const { calls } = mockApi({
+      'GET /sandbox/limits': limits,
+      'GET /harnesses': [],
+      'GET /agents': [
+        agent({ role: 'shared', owner: { ...me.user, id: 'u2', name: 'Bob' } }),
+      ],
+      'GET /agents?template=true': [template()],
+      [`POST ${path}`]: { status: 500, body: { error: 'stop' } },
+    });
+    renderDialog();
+    if (fromTemplate)
+      await userEvent.selectOptions(
+        await screen.findByLabelText('Start from'),
+        't1',
+      );
+    else await screen.findByDisplayValue('4096');
+    const source = await screen.findByLabelText('Import memories from');
+    expect(source).toHaveValue('');
+    if (fromTemplate) {
+      expect(
+        within(source).getByRole('option', { name: 'Template only' }),
+      ).toBeInTheDocument();
+      expect(
+        within(source).queryByRole('option', { name: /toolchain/ }),
+      ).toBeNull();
+    }
+    await userEvent.selectOptions(source, 'builder (shared by Bob)');
+    await userEvent.click(screen.getByRole('button', { name: 'Create' }));
+    await waitFor(() =>
+      expect(calls.find((c) => c.key === `POST ${path}`)?.body).toMatchObject({
+        memorySourceAgentId: 'a1',
+      }),
+    );
+  });
+}
+
 it('has no template choice without templates, or for templates shared by others', async () => {
   mockApi({
     'GET /sandbox/limits': limits,

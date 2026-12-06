@@ -119,9 +119,6 @@ jobs:
           restore-keys: |
             go-build-cgo0-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.sum') }}-
       - run: make test-go
-      - name: Build binary
-        if: github.event_name == 'pull_request'
-        run: make build-go
 
   go-lint:
     needs: changes

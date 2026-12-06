@@ -80,6 +80,7 @@ func (a *API) apiAgent(ctx context.Context, ag db.Agent, sb db.Sandbox, role aut
 		b := int64(min(n, math.MaxInt64))
 		result.DiskBytes = &b
 	}
+	result.DiskUsage = a.diskUsage(ag.ID)
 	if mv, ok := a.Sandboxes.GetMove(ag.ID); ok && mv.State.Active() {
 		m := apiMove(mv, infos)
 		result.Move = &m

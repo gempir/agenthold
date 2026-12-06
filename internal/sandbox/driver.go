@@ -133,6 +133,12 @@ type DiskAccounter interface {
 	SandboxDiskBytes(ctx context.Context) (map[ID]uint64, error)
 }
 
+// DiskSizer is implemented by drivers whose machines' disks have a size: the
+// space a new machine can grow to take on the node.
+type DiskSizer interface {
+	NewSandboxDiskBytes() uint64
+}
+
 // HomeExport describes the home disk a HomeMover exports.
 type HomeExport struct {
 	// Size is the disk's apparent size in bytes.

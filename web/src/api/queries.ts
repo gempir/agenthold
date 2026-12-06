@@ -375,6 +375,24 @@ export const servicesQuery = (agentId: string) =>
     retry: false,
   });
 
+export type AgentStorage = components['schemas']['AgentStorage'];
+export type StorageWorkspace = components['schemas']['StorageWorkspace'];
+export type AgentDiskUsage = components['schemas']['AgentDiskUsage'];
+
+/** What takes space in an agent's machine; measuring takes a moment. */
+export const agentStorageQuery = (agentId: string) =>
+  queryOptions({
+    queryKey: ['agents', agentId, 'storage'],
+    queryFn: () =>
+      unwrap(
+        api.GET('/agents/{agentId}/storage', {
+          params: { path: { agentId } },
+        }),
+      ),
+    staleTime: 30_000,
+    retry: false,
+  });
+
 export type App = components['schemas']['App'];
 
 /** Apps you own and apps shared with you. */

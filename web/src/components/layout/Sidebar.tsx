@@ -853,14 +853,13 @@ function ThreadCard({
     </span>
   ) : session.running && session.retry ? (
     <span
-      className="flex shrink-0 items-center gap-1 text-2xs font-medium text-warning tabular-nums"
+      className="shrink-0 text-2xs font-medium text-warning tabular-nums"
       title={
         session.retry.reason
           ? `Retrying (${session.retry.attempt}/${session.retry.maxAttempts}): ${session.retry.reason}`
           : `Retrying (${session.retry.attempt}/${session.retry.maxAttempts})`
       }
     >
-      <RotateCw className="size-3 animate-spin" aria-hidden />
       Retry {session.retry.attempt}/{session.retry.maxAttempts}
     </span>
   ) : watching ? (

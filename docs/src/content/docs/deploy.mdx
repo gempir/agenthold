@@ -39,8 +39,7 @@ release binary's `SHA256SUMS`, version and that the kernel, base and harnesses k
 the source computes (`scripts/guest/{kernel,base,harnesses}-key.sh`), and runs, in this order:
 
 1. `scripts/deploy/pull_test.sh` and `bootstrap_test.sh` (build user)
-2. `make test-go`: the full race suite on SQLite, also with remote edge nodes (build user; PostgreSQL is
-   covered by GitHub CI)
+2. `make test-go`: the Go unit and integration test suite on SQLite, including remote edge-node coverage (build user)
 3. `make web` (build user), and with `AGENTHOLD_BUILD_RELEASES=local` the release binary (`scripts/release/build.sh`).
 4. the guest kernel, cached in `/var/cache/agenthold-build/kernel/<kernel key>` (build user)
 5. If an asset is missing, `scripts/release/build-assets.sh` (root: `mmdebstrap` for the base), which builds the base image and

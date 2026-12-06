@@ -1052,23 +1052,29 @@ it('keeps a reopened thread at the bottom when a resize precedes its scroll even
   expect(screen.queryByRole('button', { name: 'Scroll to latest' })).toBeNull();
 });
 
-it('waits before showing reconnecting and clears it when history arrives', async () => {
-  mockApi({});
-  renderChat(true);
-  const socket = FakeSocket.all[0];
-  act(() => socket.onopen?.());
-  expect(screen.getByText('Loading conversation…')).toBeInTheDocument();
-  expect(screen.queryByText('Reconnecting…')).toBeNull();
+it('waits before showing reconnecting and clears it when history arrives', () => {
+  vi.useFakeTimers();
+  try {
+    mockApi({});
+    renderChat(true);
+    const socket = FakeSocket.all[0];
+    act(() => socket.onopen?.());
+    expect(screen.getByText('Loading conversation…')).toBeInTheDocument();
+    expect(screen.queryByText('Reconnecting…')).toBeNull();
 
-  expect(
-    await screen.findByText('Reconnecting…', {}, { timeout: 2000 }),
-  ).toBeInTheDocument();
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
+    expect(screen.getByText('Reconnecting…')).toBeInTheDocument();
 
-  act(() => {
-    socket.emit({ type: 'backlog', events: [], lastSeq: 0 });
-  });
-  expect(screen.queryByText('Reconnecting…')).toBeNull();
-  expect(screen.getByText('No messages yet.')).toBeInTheDocument();
+    act(() => {
+      socket.emit({ type: 'backlog', events: [], lastSeq: 0 });
+    });
+    expect(screen.queryByText('Reconnecting…')).toBeNull();
+    expect(screen.getByText('No messages yet.')).toBeInTheDocument();
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it('windows long history to the tail and loads earlier local and server messages on demand', async () => {

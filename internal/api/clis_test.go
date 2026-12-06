@@ -18,6 +18,7 @@ import (
 )
 
 func TestCLIToolsAdminAndTokenFlow(t *testing.T) {
+	t.Parallel()
 	e := newEnvWith(t, func(c *config.Config) { c.Auth.Admins = []string{"admin@example.com"} })
 	admin := e.login("admin", "Admin", "admin@example.com")
 	alice := e.login("alice", "Alice", "alice@example.com")
@@ -132,6 +133,7 @@ func TestCLIToolsAdminAndTokenFlow(t *testing.T) {
 }
 
 func TestCLIOAuth2BrowserFlow(t *testing.T) {
+	t.Parallel()
 	e := newEnvWith(t, func(c *config.Config) { c.Auth.Admins = []string{"admin@example.com"} })
 	admin := e.login("admin", "Admin", "admin@example.com")
 	alice := e.login("alice", "Alice", "alice@example.com")
@@ -213,6 +215,7 @@ func TestCLIOAuth2BrowserFlow(t *testing.T) {
 }
 
 func TestCLILoginInteractiveFlowAndDelivery(t *testing.T) {
+	t.Parallel()
 	e := newEnvWith(t, func(c *config.Config) { c.Auth.Admins = []string{"admin@example.com"} })
 	admin := e.login("admin", "Admin", "admin@example.com")
 	alice := e.login("alice", "Alice", "alice@example.com")
@@ -301,6 +304,7 @@ echo "Signed in!"
 }
 
 func TestPersonalCLIToolsMCPAndPromote(t *testing.T) {
+	t.Parallel()
 	e := newEnvWith(t, func(c *config.Config) { c.Auth.Admins = []string{"admin@example.com"} })
 	admin := e.login("admin", "Admin", "admin@example.com")
 	alice := e.login("alice", "Alice", "alice@example.com")

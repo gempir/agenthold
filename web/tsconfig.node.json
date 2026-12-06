@@ -10,11 +10,5 @@
     "isolatedModules": true,
     "noEmit": true
   },
-  "include": [
-    "build.ts",
-    "vite.config.ts",
-    "playwright.config.ts",
-    "eslint.config.js",
-    "mock"
-  ]
+  "include": ["build.ts", "vite.config.ts", "playwright.config.ts", "mock"]
 }

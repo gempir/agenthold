@@ -100,6 +100,7 @@ func TestRejectsBadToken(t *testing.T) {
 }
 
 func TestFiles(t *testing.T) {
+	t.Parallel()
 	s, home := setup(t)
 	ctx := t.Context()
 	if err := s.Ping(ctx); err != nil {
@@ -146,6 +147,7 @@ func TestFiles(t *testing.T) {
 }
 
 func TestPTY(t *testing.T) {
+	t.Parallel()
 	s, home := setup(t)
 	term, err := s.PTY(t.Context(), tunnel.Open{
 		Cmd:  []string{"/bin/sh", "-c", `stty size; pwd; read line; echo "got:$line"; exit 3`},
@@ -175,6 +177,7 @@ func TestPTY(t *testing.T) {
 }
 
 func TestReconnectsAfterDrop(t *testing.T) {
+	t.Parallel()
 	s, _ := setup(t)
 	hub := s.Hub()
 	hub.Disconnect("ag_1")

@@ -225,9 +225,10 @@ func TestServiceLogRotationAndFollow(t *testing.T) {
 		return err == nil
 	})
 	for _, f := range []string{"log", "log.1"} {
-		if fi, err := os.Stat(filepath.Join(dir, f)); err != nil || fi.Size() > 4096 {
-			t.Fatalf("%s: %v %v", f, fi.Size(), err)
-		}
+		waitFor(t, f+" bounded", func() bool {
+			fi, err := os.Stat(filepath.Join(dir, f))
+			return err == nil && fi.Size() <= 4096
+		})
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	w := &lineCounter{}
@@ -271,6 +272,7 @@ func TestServiceMissingWorkdirFails(t *testing.T) {
 }
 
 func TestExec(t *testing.T) {
+	t.Parallel()
 	s, home := setup(t)
 	r, err := s.Exec(t.Context(), []string{"/bin/sh", "-c", "echo out; echo err >&2; pwd; exit 7"}, "", nil, 10, 0)
 	if err != nil {

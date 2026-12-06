@@ -12,7 +12,7 @@ itself, or on any Go and Bun project, the same way a developer does on a laptop:
 | --- | --- | --- |
 | Go | `1.26.11` in `/usr/local/go` | `GOTOOLCHAIN=auto` stays on, so a `go.mod` that asks for a newer toolchain downloads it through the egress proxy. `~/go/bin` is on `PATH` |
 | Bun | `1.4.5` | the version `web/package.json` asks for. `node` points to Bun |
-| C toolchain | `build-essential` | for `CGO_ENABLED=1` and the race detector used by `make test-go` |
+| C toolchain | `build-essential` | for `CGO_ENABLED=1` and the race detector used by `make test-go-race` |
 | `make`, `git`, `git-lfs`, `gh`, `sqlite3`, `jq`, `ripgrep` | Debian `trixie` snapshot | see [Git and GitHub](/git/) for how `git` and `gh` are authenticated |
 
 Nothing here is specific to agenthold. Pins are in `images/base/versions.env` and `images/base/packages.txt`; see
@@ -46,8 +46,8 @@ When the change is merged, **Remove worktree** deletes the checkout and keeps th
 
 ```sh
 cd ~/.worktrees/agenthold/fix-login
-make test-go          # Go tests with -race, plus the API suite against a remote edge node
-make test-web         # web tests (installs the web dependencies with Bun)
+make test-go          # Go tests (fast, CGO_ENABLED=0); use make test-go-race for -race
+make test-web         # web tests (parallel with Bun)
 make generate         # after changing SQL queries or api/openapi.yaml
 go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.12.2   # once; the version CI uses
 make lint

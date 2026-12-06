@@ -72,7 +72,7 @@ if [[ "$1" == is-active ]]; then exit 0; fi
 if [[ "$1" == show ]]; then echo "invocation-$(basename "$(readlink -f "$AGENTHOLD_DEPLOY_ROOT/current")")"; exit 0; fi
 if [[ "$1" == restart ]]; then
  echo "$(basename "$(readlink -f "$AGENTHOLD_DEPLOY_ROOT/current")")" >> "$MOCK_DIR/restarts"
- if [[ "${MOCK_MODE:-}" == signal && "$(basename "$(readlink -f "$AGENTHOLD_DEPLOY_ROOT/current")")" == "$MOCK_NEW" ]]; then touch "$MOCK_DIR/restart-started"; sleep 2; fi
+ if [[ "${MOCK_MODE:-}" == signal && "$(basename "$(readlink -f "$AGENTHOLD_DEPLOY_ROOT/current")")" == "$MOCK_NEW" ]]; then touch "$MOCK_DIR/restart-started"; sleep 0.5; fi
  if [[ "${MOCK_MODE:-}" == restartfail && "$(basename "$(readlink -f "$AGENTHOLD_DEPLOY_ROOT/current")")" == "$MOCK_NEW" ]]; then exit 1; fi
  exit 0
 fi
@@ -361,7 +361,7 @@ rm -f "$work/data/base"; mkdir "$work/data/base"
 reset
 env MOCK_MODE=signal bash "$script" >"$work/run.log" 2>&1 &
 pid=$!
-for _ in $(seq 1 100); do [[ -f "$work/restart-started" ]] && break; sleep 0.1; done
+for _ in $(seq 1 100); do [[ -f "$work/restart-started" ]] && break; sleep 0.02; done
 [[ -f "$work/restart-started" ]] || { kill "$pid" 2>/dev/null || true; fail 'restart did not start'; }
 kill -TERM "$pid"
 if wait "$pid"; then fail 'interrupted deployment unexpectedly succeeded'; fi

@@ -296,6 +296,7 @@ func newEnvOpts(t *testing.T, configure func(*config.Config), remote bool) *env 
 	e.clock = &clock{t: time.Now()}
 	memSvc := &memory.Service{Store: st, Now: e.clock.Now}
 	e.sessions = session.NewManager(st, nil, activityLog)
+	e.sessions.SetRetryBackoffs([]time.Duration{5 * time.Millisecond, 10 * time.Millisecond, 15 * time.Millisecond})
 	e.sessions.SetResolver(resolver)
 	e.sessions.SetLogins(e.logins)
 	e.sessions.SetCLIs(e.clis)

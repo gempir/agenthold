@@ -28,10 +28,11 @@ type protoClient interface {
 
 // backgroundReporter is implemented by drivers whose harness runs background
 // tasks (such as Claude Code's Monitors and background shells) that outlive
-// the turn that started them.
+// the turn that started them, or starts turns on its own when one finishes.
 type backgroundReporter interface {
 	backgroundTasks(nativeID string) int
 	backgroundTaskList(nativeID string) []BackgroundTask
+	selfTurnRunning(nativeID string) bool
 }
 
 // BackgroundTask is a harness task (a Monitor, a background shell, a

@@ -981,6 +981,11 @@ func (a *API) stream(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		case n := <-sub.Notice:
+			if n.Type == "status" {
+				if r, ok := n.Payload["running"].(bool); ok {
+					running = r
+				}
+			}
 			frame := map[string]any{"type": n.Type}
 			for k, v := range n.Payload {
 				frame[k] = v

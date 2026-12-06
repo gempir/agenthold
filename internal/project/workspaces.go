@@ -3,11 +3,11 @@ package project
 import (
 	"context"
 	"fmt"
-	"github.com/gempir/agenthold/internal/memory"
 	"path"
 	"sort"
 	"strings"
 
+	"github.com/gempir/agenthold/internal/memory"
 	"github.com/gempir/agenthold/internal/tunnel"
 )
 

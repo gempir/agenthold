@@ -435,13 +435,14 @@ func (p *claudeProtoClient) ResumeSession(ctx context.Context, sessionID, cwd st
 		return nil, err
 	}
 	p.mu.Lock()
-	if old := p.procs[sessionID]; old != nil {
-		old.close()
-	}
+	old := p.procs[sessionID]
 	p.procs[sessionID] = cp
 	p.cfg[sessionID] = &claudeSessionCfg{cwd: cwd, mcp: mcp}
 	cmds := slices.Clone(p.commands)
 	p.mu.Unlock()
+	if old != nil {
+		old.close()
+	}
 	if p.conn != nil && len(cmds) > 0 {
 		p.conn.setCommands(sessionID, cmds)
 	}
@@ -531,6 +532,7 @@ func (p *claudeProtoClient) Prompt(ctx context.Context, sessionID, text string, 
 	turnCh := make(chan claudeTurnOutcome, 1)
 	cp.mu.Lock()
 	cp.turnCh = turnCh
+	cp.selfTurn = time.Time{}
 	cp.mu.Unlock()
 	defer func() {
 		cp.mu.Lock()
@@ -600,7 +602,9 @@ func (cp *claudeProc) close() {
 		cp.mu.Lock()
 		cp.tasks = nil
 		cp.taskDescs = nil
+		wasSelf := !cp.selfTurn.IsZero()
 		cp.selfTurn = time.Time{}
+		sid := cp.sessionID
 		for id, ch := range cp.pending {
 			ch <- claudeControlResponse{Subtype: "error", Error: "claude code process closed"}
 			delete(cp.pending, id)
@@ -612,6 +616,9 @@ func (cp *claudeProc) close() {
 			}
 		}
 		cp.mu.Unlock()
+		if wasSelf && cp.parent.conn != nil {
+			cp.parent.conn.onSelfTurnChange(sid, false)
+		}
 	})
 }
 
@@ -731,7 +738,9 @@ func (cp *claudeProc) handleLine(line []byte) {
 			cp.parent.cfg[env.SessionID] = cfg
 		}
 		cp.parent.mu.Unlock()
+		cp.mu.Lock()
 		cp.sessionID = env.SessionID
+		cp.mu.Unlock()
 	}
 
 	switch env.Type {
@@ -761,7 +770,9 @@ func (cp *claudeProc) handleLine(line []byte) {
 		cp.handleToolResultMessage(env.Message)
 	case "result":
 		cp.mu.Lock()
+		wasSelf := !cp.selfTurn.IsZero()
 		cp.selfTurn = time.Time{}
+		sid := cp.sessionID
 		cp.mu.Unlock()
 		// Emit context window update before ending the turn.
 		if env.Usage != nil {
@@ -812,6 +823,8 @@ func (cp *claudeProc) handleLine(line []byte) {
 			case ch <- out:
 			default:
 			}
+		} else if wasSelf && cp.parent.conn != nil {
+			cp.parent.conn.onSelfTurnChange(sid, false)
 		}
 	}
 }
@@ -936,9 +949,14 @@ func (cp *claudeProc) handleTask(subtype, taskID string, patch *claudeTaskPatch,
 // Code woke itself, so the agent is at work until that turn's result.
 func (cp *claudeProc) noteSelfTurn() {
 	cp.mu.Lock()
-	defer cp.mu.Unlock()
-	if cp.turnCh == nil && cp.selfTurn.IsZero() && !cp.closed() {
+	started := cp.turnCh == nil && cp.selfTurn.IsZero() && !cp.closed()
+	if started {
 		cp.selfTurn = time.Now()
+	}
+	sid := cp.sessionID
+	cp.mu.Unlock()
+	if started && cp.parent.conn != nil {
+		cp.parent.conn.onSelfTurnChange(sid, true)
 	}
 }
 
@@ -974,11 +992,22 @@ func (p *claudeProtoClient) backgroundTaskList(sessionID string) []BackgroundTas
 			out = append(out, BackgroundTask{Description: cp.taskDescs[id], StartedAt: started})
 		}
 	}
-	if !cp.selfTurn.IsZero() && time.Since(cp.selfTurn) < maxBackgroundTask {
-		out = append(out, BackgroundTask{Description: "Continuing on its own", StartedAt: cp.selfTurn})
-	}
 	slices.SortFunc(out, func(a, b BackgroundTask) int { return a.StartedAt.Compare(b.StartedAt) })
 	return out
+}
+
+// selfTurnRunning reports whether Claude Code is currently running a turn it
+// started on its own (without a prompt from the manager).
+func (p *claudeProtoClient) selfTurnRunning(sessionID string) bool {
+	p.mu.Lock()
+	cp := p.procs[sessionID]
+	p.mu.Unlock()
+	if cp == nil {
+		return false
+	}
+	cp.mu.Lock()
+	defer cp.mu.Unlock()
+	return !cp.selfTurn.IsZero() && time.Since(cp.selfTurn) < maxBackgroundTask
 }
 
 // claudeCompactMeta is a compact_boundary's compact_metadata.

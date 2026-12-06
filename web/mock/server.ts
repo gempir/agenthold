@@ -26,15 +26,17 @@ function logOf(sessionId: string) {
     logs.set(sessionId, log);
     const s = fx.sessions.find((x) => x.id === sessionId);
     const events =
-      sessionId === 's1'
-        ? fx.conversation
-        : sessionId === 's2'
-          ? fx.longConversation
-          : sessionId === 's-retry'
-            ? fx.retryConversation
-            : s
-              ? fx.conversation.slice(0, 6)
-              : [];
+      sessionId === 's1c'
+        ? fx.claudeSubagentConversation
+        : sessionId === 's1'
+          ? fx.conversation
+          : sessionId === 's2'
+            ? fx.longConversation
+            : sessionId === 's-retry'
+              ? fx.retryConversation
+              : s
+                ? fx.conversation.slice(0, 6)
+                : [];
     for (const e of events) append(sessionId, e);
   }
   return log;

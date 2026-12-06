@@ -5,6 +5,7 @@ import {
   ArrowLeft,
   ArrowUpRight,
   Bot,
+  CircleAlert,
   Check,
   Loader2,
   PanelRight,
@@ -140,8 +141,9 @@ export function AgentPage({
   const a = q.data;
   const baseAccess = accessOf(a);
   const selected = active;
+  const nativeSubagent = selected?.parentKind === 'claude_subagent';
   const access =
-    selected?.shareRole === 'viewer'
+    nativeSubagent || selected?.shareRole === 'viewer'
       ? { canUse: false, isOwner: false }
       : selected?.shareRole === 'collaborator'
         ? { canUse: true, isOwner: false }
@@ -298,7 +300,8 @@ export function AgentPage({
                 className="size-3.5"
               />
               <span>
-                {harnessNameOf(selected.harness || a.harness)} sub-thread
+                {harnessNameOf(selected.harness || a.harness)}{' '}
+                {nativeSubagent ? 'subagent' : 'sub-thread'}
               </span>
               {(selected.cwd || selected.git?.branch) && (
                 <>
@@ -329,7 +332,7 @@ export function AgentPage({
             </Link>
           </p>
         )}
-        {!isSubthread && childSessions.length > 0 && (
+        {childSessions.length > 0 && (
           <div
             data-testid="subthreads-bar"
             data-subbar=""
@@ -364,6 +367,11 @@ export function AgentPage({
                       <Loader2
                         aria-label="running"
                         className="size-3 shrink-0 animate-spin text-info"
+                      />
+                    ) : sub.lastTurnFailed ? (
+                      <CircleAlert
+                        aria-label="failed"
+                        className="size-3 shrink-0 text-destructive"
                       />
                     ) : (
                       <Check

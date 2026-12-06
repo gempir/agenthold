@@ -359,7 +359,7 @@ function SubthreadCard({
   const isRunning = live ? live.running : item.status === 'running';
   const status: SubthreadItem['status'] = isRunning
     ? 'running'
-    : item.status === 'failed'
+    : live?.lastTurnFailed || item.status === 'failed'
       ? 'failed'
       : item.status === 'idle' && !live
         ? 'idle'
@@ -422,7 +422,12 @@ function SubthreadCard({
         </Link>
       </div>
       <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-muted-foreground">
-        {harnessName && <span>{harnessName} sub-thread</span>}
+        {harnessName && (
+          <span>
+            {harnessName}{' '}
+            {live?.parentKind === 'claude_subagent' ? 'subagent' : 'sub-thread'}
+          </span>
+        )}
         {item.model && <span className="font-mono">{item.model}</span>}
         {branch ? (
           <span className="flex items-center gap-1 font-mono">
@@ -1340,15 +1345,19 @@ export default function ChatView({
     liveQueue?.sessionId === sessionId
       ? liveQueue.messages
       : (queueQ.data ?? []);
-  const subthreadCount = useMemo(
-    () => state.items.filter((i) => i.kind === 'subthread').length,
+  const subthreadStates = useMemo(
+    () =>
+      state.items
+        .filter((i) => i.kind === 'subthread')
+        .map((i) => `${i.sessionId}:${i.status}`)
+        .join(','),
     [state.items],
   );
   useEffect(() => {
-    if (agentId && subthreadCount > 0) {
+    if (agentId && subthreadStates) {
       void qc.invalidateQueries({ queryKey: ['agents', agentId, 'sessions'] });
     }
-  }, [agentId, subthreadCount, qc]);
+  }, [agentId, subthreadStates, qc]);
 
   const groups = useMemo(() => groupItems(state.items), [state.items]);
   const [visibleCount, setVisibleCount] = useState(INITIAL_VISIBLE_GROUPS);
@@ -1689,7 +1698,9 @@ export default function ChatView({
           />
         ) : (
           <p className="rounded-xl border border-dashed border-border px-4 py-3 text-center text-sm text-muted-foreground">
-            You have read-only access to this session.
+            {session?.parentKind === 'claude_subagent'
+              ? 'Read-only transcript'
+              : 'You have read-only access to this session.'}
           </p>
         )}
         {composerFooter && (

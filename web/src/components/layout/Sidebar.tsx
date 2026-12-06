@@ -90,7 +90,8 @@ const SEARCH_KEYS = /mac|iphone|ipad/i.test(
 
 /** Who may settle: whoever may send prompts to the agent. */
 const canUse = (c: ChatEntry) =>
-  c.agent.role === 'owner' || c.agent.role === 'shared';
+  c.session.parentKind !== 'claude_subagent' &&
+  (c.agent.role === 'owner' || c.agent.role === 'shared');
 
 const SNOOZE_OPTIONS = [
   { label: '1 hour', hours: 1 },
@@ -253,20 +254,54 @@ export function Sidebar() {
       session.git?.branch ?? '',
       session.project?.name ?? '',
     );
+  const nativeChildren = new Map<string, ChatEntry[]>();
+  const entries = [...index.active, ...index.settled];
+  const byId = new Map(entries.map((c) => [c.session.id, c]));
+  const nativeParents = new Map<string, ChatEntry>();
+  for (const entry of entries) {
+    const { session } = entry;
+    if (session.parentKind !== 'claude_subagent' || !session.origin) continue;
+    const parent = byId.get(session.origin.sessionId);
+    if (!parent) continue;
+    nativeParents.set(session.id, parent);
+    const children = nativeChildren.get(parent.session.id) ?? [];
+    children.push(entry);
+    nativeChildren.set(parent.session.id, children);
+  }
+  for (const children of nativeChildren.values()) {
+    children.sort((a, b) =>
+      a.session.createdAt.localeCompare(b.session.createdAt),
+    );
+  }
+  const visibleAncestors = new Set<string>();
+  for (const entry of entries) {
+    if (!threadMatches(entry)) continue;
+    let parent = nativeParents.get(entry.session.id);
+    while (parent && !visibleAncestors.has(parent.session.id)) {
+      visibleAncestors.add(parent.session.id);
+      parent = nativeParents.get(parent.session.id);
+    }
+  }
+  const rootMatches = (entry: ChatEntry) =>
+    !nativeParents.has(entry.session.id) &&
+    (visibleAncestors.has(entry.session.id) || threadMatches(entry));
   const allSnoozed = index.active.filter((c) => c.session.snoozed);
-  const snoozed = allSnoozed.filter(threadMatches);
+  const snoozed = allSnoozed.filter(rootMatches);
   // Threads whose agent scheduled a wake-up wait in their own section,
   // soonest first.
   const allScheduled = index.active
     .filter((c) => scheduledWake(c.session) !== undefined)
     .sort((a, b) => scheduledWake(a.session)! - scheduledWake(b.session)!);
-  const scheduled = allScheduled.filter(threadMatches);
+  const scheduled = allScheduled.filter(rootMatches);
   const scheduledIds = new Set(allScheduled.map((c) => c.session.id));
   const active = index.active.filter(
     (c) =>
-      !c.session.snoozed && !scheduledIds.has(c.session.id) && threadMatches(c),
+      !c.session.snoozed && !scheduledIds.has(c.session.id) && rootMatches(c),
   );
-  const settled = index.settled.filter(threadMatches);
+  const allSettled = index.settled.filter(
+    (entry) => !nativeParents.has(entry.session.id),
+  );
+  const settled = allSettled.filter(rootMatches);
   // The compact sub-thread rows show one level. Keep deeper threads and
   // pinned threads at the top level so every thread remains visible.
   const activeById = new Map(active.map((c) => [c.session.id, c]));
@@ -317,7 +352,11 @@ export function Sidebar() {
     <li key={c.session.id}>
       <ThreadCard
         chat={c}
-        subthreads={childrenByParent.get(c.session.id)}
+        subthreads={[
+          ...(childrenByParent.get(c.session.id) ?? []),
+          ...(nativeChildren.get(c.session.id) ?? []),
+        ]}
+        nativeChildren={nativeChildren}
         activeSessionId={search.s}
         now={now}
         active={search.s === c.session.id}
@@ -457,10 +496,10 @@ export function Sidebar() {
                   {scheduled.map(renderThread)}
                 </ThreadSection>
               )}
-              {index.settled.length > 0 && (
+              {allSettled.length > 0 && (
                 <ThreadSection
                   label="Settled"
-                  count={q ? settled.length : index.settled.length}
+                  count={q ? settled.length : allSettled.length}
                   open={showSettled}
                   onToggle={() => setSettledOpen(!showSettled)}
                 >
@@ -470,15 +509,24 @@ export function Sidebar() {
                     </li>
                   )}
                   {settled.slice(0, settledLimit).map((c) => (
-                    <SettledRow
-                      key={c.session.id}
-                      chat={c}
-                      now={now}
-                      active={search.s === c.session.id}
-                      onUnsettle={
-                        canUse(c) ? () => settleThread(c, false) : undefined
-                      }
-                    />
+                    <li key={c.session.id}>
+                      <SettledRow
+                        chat={c}
+                        now={now}
+                        active={search.s === c.session.id}
+                        onUnsettle={
+                          canUse(c) ? () => settleThread(c, false) : undefined
+                        }
+                      />
+                      <SubthreadRows
+                        subthreads={nativeChildren.get(c.session.id)}
+                        activeSessionId={search.s}
+                        doneIds={done}
+                        now={now}
+                        title={c.session.title}
+                        nativeChildren={nativeChildren}
+                      />
+                    </li>
                   ))}
                   {settled.length > settledLimit && (
                     <li>
@@ -758,6 +806,7 @@ export function agentMeta(a: Agent): string {
 function ThreadCard({
   chat: { session, agent },
   subthreads,
+  nativeChildren,
   activeSessionId,
   now,
   active,
@@ -773,6 +822,7 @@ function ThreadCard({
 }: {
   chat: ChatEntry;
   subthreads?: ChatEntry[];
+  nativeChildren?: Map<string, ChatEntry[]>;
   activeSessionId?: string;
   now: number;
   active: boolean;
@@ -1159,89 +1209,120 @@ function ThreadCard({
         )}
       </div>
 
-      {subthreads && subthreads.length > 0 && (
-        <ul
-          aria-label={`Sub-threads of ${title}`}
-          className="relative mb-1 ml-4 grid grid-cols-1 pl-2.5 before:absolute before:inset-y-1 before:left-0 before:w-px before:bg-border"
-        >
-          {subthreads.map(({ session: sub, agent: subAgent }) => {
-            const subActive = activeSessionId === sub.id;
-            const subDone = doneIds.has(sub.id);
-            const subTitle = sub.title || 'Sub-thread';
-            return (
-              <li key={sub.id}>
-                <Link
-                  to="/a/$agentId"
-                  params={{ agentId: subAgent.id }}
-                  search={{ s: sub.id }}
-                  aria-current={subActive ? 'page' : undefined}
-                  title={subTitle}
-                  onPointerEnter={() =>
-                    void prefetchSessionHistory(sub.id, {
-                      updatedAt: sub.updatedAt,
-                    })
-                  }
-                  onFocus={() =>
-                    void prefetchSessionHistory(sub.id, {
-                      updatedAt: sub.updatedAt,
-                    })
-                  }
-                  onPointerDown={() =>
-                    void prefetchSessionHistory(sub.id, {
-                      updatedAt: sub.updatedAt,
-                    })
-                  }
-                  className={cn(
-                    'flex h-6.5 items-center gap-1.5 rounded-lg pr-2.5 pl-2 text-xs text-muted-foreground transition-colors hover:bg-hover hover:text-foreground',
-                    subActive && 'bg-selected text-foreground',
-                  )}
-                >
-                  <HarnessIcon
-                    harness={sub.harness || subAgent.harness}
-                    className="size-3 shrink-0"
-                  />
-                  <span className="min-w-0 flex-1 truncate">{subTitle}</span>
-                  {sub.running && sub.retry ? (
-                    <span
-                      className="flex shrink-0 items-center gap-0.5 text-2xs font-medium text-warning tabular-nums"
-                      title={
-                        sub.retry.reason
-                          ? `Retrying (${sub.retry.attempt}/${sub.retry.maxAttempts}): ${sub.retry.reason}`
-                          : `Retrying (${sub.retry.attempt}/${sub.retry.maxAttempts})`
-                      }
-                    >
-                      <RotateCw className="size-3 animate-spin" aria-hidden />
-                      {sub.retry.attempt}/{sub.retry.maxAttempts}
-                    </span>
-                  ) : sub.running ? (
-                    <Loader2
-                      role="img"
-                      aria-label="running"
-                      className="size-3 shrink-0 animate-spin text-info"
-                    />
-                  ) : sub.lastTurnFailed ? (
-                    <AlertCircle
-                      role="img"
-                      aria-label="failed"
-                      className="size-3 shrink-0 text-destructive"
-                    />
-                  ) : subDone ? (
-                    <Check
-                      className="size-3 shrink-0 text-success"
-                      aria-hidden
-                    />
-                  ) : (
-                    <span className="shrink-0 text-2xs text-subtle-foreground tabular-nums">
-                      {relTime(sub.updatedAt, now)}
-                    </span>
-                  )}
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
-      )}
+      <SubthreadRows
+        subthreads={subthreads}
+        activeSessionId={activeSessionId}
+        doneIds={doneIds}
+        now={now}
+        title={title}
+        nativeChildren={nativeChildren}
+      />
     </div>
+  );
+}
+
+function SubthreadRows({
+  subthreads,
+  activeSessionId,
+  doneIds,
+  now,
+  title,
+  nativeChildren,
+}: {
+  subthreads?: ChatEntry[];
+  activeSessionId?: string;
+  doneIds: Set<string>;
+  now: number;
+  title: string;
+  nativeChildren?: Map<string, ChatEntry[]>;
+}) {
+  if (!subthreads?.length) return null;
+  return (
+    <ul
+      aria-label={`Sub-threads of ${title}`}
+      className="relative mb-1 ml-4 grid grid-cols-1 pl-2.5 before:absolute before:inset-y-1 before:left-0 before:w-px before:bg-border"
+    >
+      {subthreads.map(({ session: sub, agent: subAgent }) => {
+        const subActive = activeSessionId === sub.id;
+        const subDone = doneIds.has(sub.id);
+        const subTitle = sub.title || 'Sub-thread';
+        return (
+          <li key={sub.id}>
+            <Link
+              to="/a/$agentId"
+              params={{ agentId: subAgent.id }}
+              search={{ s: sub.id }}
+              aria-current={subActive ? 'page' : undefined}
+              title={subTitle}
+              onPointerEnter={() =>
+                void prefetchSessionHistory(sub.id, {
+                  updatedAt: sub.updatedAt,
+                })
+              }
+              onFocus={() =>
+                void prefetchSessionHistory(sub.id, {
+                  updatedAt: sub.updatedAt,
+                })
+              }
+              onPointerDown={() =>
+                void prefetchSessionHistory(sub.id, {
+                  updatedAt: sub.updatedAt,
+                })
+              }
+              className={cn(
+                'flex h-6.5 items-center gap-1.5 rounded-lg pr-2.5 pl-2 text-xs text-muted-foreground transition-colors hover:bg-hover hover:text-foreground',
+                subActive && 'bg-selected text-foreground',
+              )}
+            >
+              <HarnessIcon
+                harness={sub.harness || subAgent.harness}
+                className="size-3 shrink-0"
+              />
+              <span className="min-w-0 flex-1 truncate">{subTitle}</span>
+              {sub.running && sub.retry ? (
+                <span
+                  className="flex shrink-0 items-center gap-0.5 text-2xs font-medium text-warning tabular-nums"
+                  title={
+                    sub.retry.reason
+                      ? `Retrying (${sub.retry.attempt}/${sub.retry.maxAttempts}): ${sub.retry.reason}`
+                      : `Retrying (${sub.retry.attempt}/${sub.retry.maxAttempts})`
+                  }
+                >
+                  <RotateCw className="size-3 animate-spin" aria-hidden />
+                  {sub.retry.attempt}/{sub.retry.maxAttempts}
+                </span>
+              ) : sub.running ? (
+                <Loader2
+                  role="img"
+                  aria-label="running"
+                  className="size-3 shrink-0 animate-spin text-info"
+                />
+              ) : sub.lastTurnFailed ? (
+                <AlertCircle
+                  role="img"
+                  aria-label="failed"
+                  className="size-3 shrink-0 text-destructive"
+                />
+              ) : subDone ? (
+                <Check className="size-3 shrink-0 text-success" aria-hidden />
+              ) : (
+                <span className="shrink-0 text-2xs text-subtle-foreground tabular-nums">
+                  {relTime(sub.updatedAt, now)}
+                </span>
+              )}
+            </Link>
+            <SubthreadRows
+              subthreads={nativeChildren?.get(sub.id)}
+              activeSessionId={activeSessionId}
+              doneIds={doneIds}
+              now={now}
+              title={subTitle}
+              nativeChildren={nativeChildren}
+            />
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 
@@ -1260,7 +1341,7 @@ function SettledRow({
   const title = session.title || 'New thread';
   const hasDraft = useHasDraft(session.id);
   return (
-    <li className="group relative">
+    <div className="group relative">
       <Link
         to="/a/$agentId"
         params={{ agentId: agent.id }}
@@ -1306,7 +1387,7 @@ function SettledRow({
           <Undo2 className="size-3.5" />
         </button>
       )}
-    </li>
+    </div>
   );
 }
 

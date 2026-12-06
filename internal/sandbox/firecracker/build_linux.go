@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/netip"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -29,16 +30,17 @@ import (
 // BuildLayerOptions configures an ephemeral Firecracker microVM used to build
 // a custom image delta layer on top of the node's base image.
 type BuildLayerOptions struct {
-	BuildID     string
-	BootFiles   map[string][]byte
-	Env         map[string]string
-	CPUs        float64
-	MemoryMB    int64
-	DiskGB      int64
-	TunnelPort  int
-	SetToken    func(ctx context.Context, agentID, hash string) error
-	WaitSession func(ctx context.Context, agentID string) (*tunnel.Session, error)
-	OnLog       func(line string)
+	BuildID        string
+	BootFiles      map[string][]byte
+	Env            map[string]string
+	CPUs           float64
+	MemoryMB       int64
+	DiskGB         int64
+	TunnelPort     int
+	SetToken       func(ctx context.Context, agentID, hash string) error
+	WaitSession    func(ctx context.Context, agentID string) (*tunnel.Session, error)
+	RegisterEgress func(agentID string, ip netip.Addr) (unregister func())
+	OnLog          func(line string)
 }
 
 // BuildLayerOutput holds the sealed, shrunk, and zstd-compressed ext4 layer
@@ -83,8 +85,8 @@ func (d *Driver) BuildLayer(ctx context.Context, opts BuildLayerOptions) (BuildL
 	if !validID(opts.BuildID) {
 		return BuildLayerOutput{}, fmt.Errorf("invalid build id %q", opts.BuildID)
 	}
-	if opts.SetToken == nil || opts.WaitSession == nil {
-		return BuildLayerOutput{}, errors.New("build layer requires tunnel callbacks")
+	if opts.SetToken == nil || opts.WaitSession == nil || opts.RegisterEgress == nil {
+		return BuildLayerOutput{}, errors.New("build layer requires tunnel and egress callbacks")
 	}
 	cpus := opts.CPUs
 	if cpus < 1 {
@@ -132,6 +134,13 @@ func (d *Driver) BuildLayer(ctx context.Context, opts BuildLayerOptions) (BuildL
 		defer cancel()
 		_ = opts.SetToken(c, buildAgentID, "")
 	}()
+
+	m, err := d.load(id)
+	if err != nil {
+		return BuildLayerOutput{}, fmt.Errorf("load builder subnet: %w", err)
+	}
+	unregister := opts.RegisterEgress(buildAgentID, m.Subnet.Addr().Next().Next())
+	defer unregister()
 
 	logLine := func(line string) {
 		if opts.OnLog != nil {

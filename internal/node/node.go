@@ -9,6 +9,7 @@ import (
 	"errors"
 	"io"
 	"net"
+	"net/netip"
 	"runtime"
 	"sync"
 
@@ -88,7 +89,11 @@ var (
 
 // NewLocal constructs a node around a driver and its tunnel endpoint.
 func NewLocal(driver sandbox.Driver, hub *tunnel.Hub) *Local {
-	n := &Local{driver: driver, hub: hub, incoming: make(chan incomingStream), proxy: &proxyDirectory{requests: make(chan interceptEvent)}, tokens: make(map[string]string)}
+	proxy := &proxyDirectory{
+		builders: make(map[netip.Addr]*egress.Agent),
+		requests: make(chan interceptEvent),
+	}
+	n := &Local{driver: driver, hub: hub, incoming: make(chan incomingStream), proxy: proxy, tokens: make(map[string]string)}
 	if hub != nil {
 		hub.HandleIncoming(func(ctx context.Context, s *tunnel.Session, stream net.Conn, o tunnel.Open) {
 			done := make(chan struct{})

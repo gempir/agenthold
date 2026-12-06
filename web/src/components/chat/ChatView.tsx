@@ -1367,11 +1367,16 @@ export default function ChatView({
   const scroller = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
+  const lastScrollTop = useRef(0);
   const prependAnchorRef = useRef<{
     scrollHeight: number;
     scrollTop: number;
   } | null>(null);
   const [atBottom, setAtBottom] = useState(true);
+  const pinToBottom = useCallback((el: HTMLDivElement) => {
+    el.scrollTop = Math.max(0, el.scrollHeight - el.clientHeight);
+    lastScrollTop.current = el.scrollTop;
+  }, []);
 
   // Position at the bottom synchronously before paint on initial load / new
   // messages, or preserve exact scroll position when prepending older history.
@@ -1387,8 +1392,8 @@ export default function ChatView({
       }
       return;
     }
-    if (stick.current) el.scrollTop = el.scrollHeight;
-  }, [visibleGroups, state.plan, running]);
+    if (stick.current) pinToBottom(el);
+  }, [visibleGroups, state.plan, running, pinToBottom]);
 
   // Keep the latest message pinned above the composer when the viewport
   // shrinks (e.g. mobile keyboard opening) or content grows (images/cards).
@@ -1398,13 +1403,13 @@ export default function ChatView({
     if (!el || typeof ResizeObserver === 'undefined') return;
     const ro = new ResizeObserver(() => {
       if (stick.current && !prependAnchorRef.current) {
-        el.scrollTop = el.scrollHeight;
+        pinToBottom(el);
       }
     });
     ro.observe(el);
     if (content) ro.observe(content);
     return () => ro.disconnect();
-  }, []);
+  }, [pinToBottom]);
 
   const revealOlder = useCallback(() => {
     const el = scroller.current;
@@ -1437,7 +1442,7 @@ export default function ChatView({
     const el = scroller.current;
     stick.current = true;
     setAtBottom(true);
-    el?.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
+    if (el) pinToBottom(el);
   };
 
   const hasWorktree =
@@ -1532,6 +1537,17 @@ export default function ChatView({
         onScroll={(e) => {
           const el = e.currentTarget;
           const bottom = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+          // A queued scroll event can arrive after the viewport or content
+          // resizes. Keep following the tail unless the scroll actually moved up.
+          if (
+            stick.current &&
+            !bottom &&
+            el.scrollTop >= lastScrollTop.current
+          ) {
+            pinToBottom(el);
+            return;
+          }
+          lastScrollTop.current = el.scrollTop;
           stick.current = bottom;
           if (bottom !== atBottom) setAtBottom(bottom);
           const scrollable = el.scrollHeight > el.clientHeight + 20;

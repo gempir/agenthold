@@ -70,6 +70,7 @@ const agent = (
 export const agents: S['Agent'][] = [
   agent('a1', 'creator', {
     nodeName: 'edge',
+    diskGb: 18,
     diskUsage: {
       homeUsedBytes: 9.3 * GIB,
       homeTotalBytes: 10 * GIB,

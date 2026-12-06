@@ -4370,6 +4370,11 @@ export interface components {
             cpus: number;
             /** Format: int64 */
             memoryMb: number;
+            /**
+             * Format: int64
+             * @description Configured combined writable disk size in GiB. Omitted for agents using node defaults.
+             */
+            diskGb?: number;
             idleMinutes: number;
             state: components["schemas"]["SandboxState"];
             stateError: string;
@@ -4413,6 +4418,11 @@ export interface components {
             cpus?: number;
             /** Format: int64 */
             memoryMb?: number;
+            /**
+             * Format: int64
+             * @description Combined writable disk size in GiB. Defaults to 10.
+             */
+            diskGb?: number;
             idleMinutes?: number;
             /** @description Default harness of new threads (see /harnesses); the first of `harnesses` when omitted. */
             harness?: string;

@@ -255,6 +255,12 @@ func TestPlacementSkipsNodesWithoutDisk(t *testing.T) {
 	if _, err := f.c.PlaceOn(t.Context(), sandbox.PlaceRequest{NodeID: big.id}); !errors.As(err, &unavailable) || !strings.Contains(err.Error(), "1 GiB of free disk, a new machine needs 18 GiB") {
 		t.Fatalf("pinned to a full node: %v", err)
 	}
+	if _, err := f.c.PlaceOn(t.Context(), sandbox.PlaceRequest{NodeID: big.id, DiskGB: 2}); !errors.As(err, &unavailable) || !strings.Contains(err.Error(), "a new machine needs 2 GiB") {
+		t.Fatalf("pinned with custom disk size: %v", err)
+	}
+	if p, err := f.c.PlaceOn(t.Context(), sandbox.PlaceRequest{DiskGB: 1}); err != nil || p.NodeID != big.id {
+		t.Fatalf("placement with a smaller disk %+v %v", p, err)
+	}
 	small.backend.diskFull = true
 	if _, err := f.c.Place(t.Context()); !errors.Is(err, sandbox.ErrNoCapacity) || !strings.Contains(err.Error(), "18 GiB of free disk") {
 		t.Fatalf("all nodes full: %v", err)

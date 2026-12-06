@@ -429,6 +429,13 @@ func noDiskMsg(c Capacity) string {
 // (or the best node matching req.AllowedArches when NodeID is empty), or the
 // request fails with a reason a user can act on.
 func (c *Cluster) PlaceOn(ctx context.Context, req sandbox.PlaceRequest) (sandbox.Placement, error) {
+	forRequest := func(capacity Capacity) Capacity {
+		// Only drivers that report disk sizes provision disks of a specified size.
+		if req.DiskGB > 0 && capacity.NewSandboxDiskBytes > 0 {
+			capacity.NewSandboxDiskBytes = uint64(req.DiskGB) << 30
+		}
+		return capacity
+	}
 	if req.NodeID == "" {
 		type candidate struct {
 			id  string
@@ -456,6 +463,7 @@ func (c *Cluster) PlaceOn(ctx context.Context, req sandbox.PlaceRequest) (sandbo
 				if len(req.AllowedArches) > 0 && !slices.Contains(req.AllowedArches, r.cap.Arch) {
 					continue
 				}
+				r.cap = forRequest(r.cap)
 				all = append(all, *r)
 			}
 		}
@@ -467,6 +475,9 @@ func (c *Cluster) PlaceOn(ctx context.Context, req sandbox.PlaceRequest) (sandbo
 		}
 		fit := slices.DeleteFunc(slices.Clone(all), func(c candidate) bool { return !c.cap.FitsDisk() })
 		if len(fit) == 0 {
+			if len(req.AllowedArches) == 0 {
+				return sandbox.Placement{}, fmt.Errorf("%w: %s", sandbox.ErrNoCapacity, noDiskMsg(all[0].cap))
+			}
 			return sandbox.Placement{}, &sandbox.NodeUnavailableError{Msg: noDiskMsg(all[0].cap)}
 		}
 		best := slices.MaxFunc(fit, func(a, b candidate) int {
@@ -499,6 +510,7 @@ func (c *Cluster) PlaceOn(ctx context.Context, req sandbox.PlaceRequest) (sandbo
 			"node %s (%s) has no ready build for this image (available: %s)",
 			row.Name, capacity.Arch, strings.Join(req.AllowedArches, ", "))}
 	}
+	capacity = forRequest(capacity)
 	if !capacity.FitsDisk() {
 		return sandbox.Placement{}, &sandbox.NodeUnavailableError{Msg: fmt.Sprintf(
 			"node %s has %d GiB of free disk, a new machine needs %d GiB; choose another node or free disk on it",

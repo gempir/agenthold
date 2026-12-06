@@ -89,7 +89,7 @@ func (a *API) MoveAgent(ctx context.Context, req gen.MoveAgentRequestObject) (ge
 		}
 	}
 	place, err := a.Sandboxes.PlaceNew(ctx, sandbox.PlaceRequest{
-		NodeID: strings.TrimSpace(req.Body.NodeId), MemoryMB: ag.MemoryMb, AllowedArches: arches,
+		NodeID: strings.TrimSpace(req.Body.NodeId), MemoryMB: ag.MemoryMb, DiskGB: ag.DiskGb, AllowedArches: arches,
 	})
 	if err != nil {
 		return nil, err

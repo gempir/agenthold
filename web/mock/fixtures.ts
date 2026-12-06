@@ -26,6 +26,15 @@ export const me: S['Me'] = {
   agents: { used: 5, max: 10 },
 };
 
+export const sandboxLimits: S['SandboxLimits'] = {
+  driver: 'mock',
+  defaultCpus: 2,
+  defaultMemoryMb: 4096,
+  maxCpus: 8,
+  maxMemoryMb: 16384,
+  minMemoryMb: 1024,
+};
+
 const agent = (
   id: string,
   name: string,
@@ -62,13 +71,25 @@ const agent = (
 export const agents: S['Agent'][] = [
   agent('a1', 'creator', { nodeName: 'edge' }),
   agent('a2', 'web-dev', { state: 'sleeping' }),
-  agent('a3', 'reviewer', { harness: 'codex' }),
+  agent('a3', 'reviewer', {
+    harness: 'codex',
+    instructions:
+      '# Code review\n\nLead with findings and include file references.',
+  }),
   agent('a4', 'infra', { state: 'starting' }),
   agent('a5', 'home-bot', { state: 'error', stateError: 'boot failed' }),
   agent('a6', 'lab-runner', {
     state: 'unreachable',
     nodeId: 'n3',
     nodeName: 'lab',
+  }),
+];
+
+export const templates: S['Agent'][] = [
+  agent('t1', 'review template', {
+    isTemplate: true,
+    state: 'sleeping',
+    instructions: '# Code review\n\nFocus on regressions and missing coverage.',
   }),
 ];
 
@@ -237,6 +258,30 @@ export const harnesses: S['HarnessType'][] = [
     default: false,
     source: 'builtin',
     protocol: 'codex',
+  },
+  {
+    id: 'antigravity',
+    name: 'Antigravity',
+    accountLogins: true,
+    default: false,
+    source: 'builtin',
+    protocol: 'acp',
+  },
+  {
+    id: 'opencode',
+    name: 'OpenCode',
+    accountLogins: true,
+    default: false,
+    source: 'builtin',
+    protocol: 'acp',
+  },
+  {
+    id: 'cursor',
+    name: 'Cursor',
+    accountLogins: false,
+    default: false,
+    source: 'registry',
+    protocol: 'acp',
   },
 ];
 

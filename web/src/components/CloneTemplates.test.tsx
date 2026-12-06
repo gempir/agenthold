@@ -71,7 +71,9 @@ it('offers templates in the new-agent dialog and clones the chosen one', async (
   const { calls } = mockApi({
     'GET /sandbox/limits': limits,
     'GET /harnesses': [],
-    'GET /agents?template=true': [template()],
+    'GET /agents?template=true': [
+      template({ instructions: 'Review changes.' }),
+    ],
     'POST /agents/t1/clone': { status: 500, body: { error: 'stop' } },
   });
   renderDialog();
@@ -82,6 +84,9 @@ it('offers templates in the new-agent dialog and clones the chosen one', async (
   // Only templates are offered, not the owner's ordinary agents.
   expect(within(from).queryByRole('option', { name: /builder/ })).toBeNull();
   await userEvent.selectOptions(from, 't1');
+  const instructions = screen.getByRole('textbox', { name: 'AGENTS.md' });
+  expect(instructions).toHaveValue('Review changes.');
+  await userEvent.clear(instructions);
   // The copy brings its own resources: no fields to fill in.
   expect(screen.queryByLabelText('Memory (MB)')).toBeNull();
   expect(screen.getByText(/A copy of toolchain/)).toBeVisible();
@@ -94,8 +99,39 @@ it('offers templates in the new-agent dialog and clones the chosen one', async (
   );
   expect(calls.find((c) => c.key === 'POST /agents/t1/clone')?.body).toEqual({
     name: 'fresh',
+    instructions: '',
   });
   expect(calls.some((c) => c.key === 'POST /agents')).toBe(false);
+});
+
+it('creates an agent with its own instructions and the chosen default harness', async () => {
+  const { calls } = mockApi({
+    'GET /sandbox/limits': limits,
+    'GET /harnesses': [
+      { id: 'claude-code', name: 'Claude Code', default: true },
+      { id: 'codex', name: 'Codex', default: false },
+    ],
+    'GET /agents?template=true': [],
+    'POST /agents': { status: 500, body: { error: 'stop' } },
+  });
+  renderDialog();
+  await userEvent.type(
+    screen.getByRole('textbox', { name: 'AGENTS.md' }),
+    'Review changes.',
+  );
+  await userEvent.click(await screen.findByRole('checkbox', { name: 'Codex' }));
+  await userEvent.selectOptions(
+    screen.getByLabelText('Default harness'),
+    'codex',
+  );
+  await userEvent.click(screen.getByRole('button', { name: 'Create' }));
+  await waitFor(() =>
+    expect(calls.find((c) => c.key === 'POST /agents')?.body).toMatchObject({
+      instructions: 'Review changes.',
+      harnesses: ['claude-code', 'codex'],
+      harness: 'codex',
+    }),
+  );
 });
 
 it('has no template choice without templates, or for templates shared by others', async () => {

@@ -318,6 +318,36 @@ func TestTurn(t *testing.T) {
 	}
 }
 
+func TestAgentInstructionsOnActiveThread(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.ok("hello")
+
+	for _, instructions := range []string{"# Role\nReview changes.", "# Role\nWrite release notes."} {
+		if err := e.st.SetAgentInstructions(t.Context(), db.SetAgentInstructionsParams{ID: agentID, Instructions: instructions}); err != nil {
+			t.Fatal(err)
+		}
+		r := e.ok("continue")
+		if !strings.Contains(r.text, instructions+"\n\nUser message:\ncontinue") {
+			t.Fatalf("harness did not receive current instructions: %q", r.text)
+		}
+		for _, ev := range r.events {
+			if ev.Type == EventPrompt && strings.Contains(string(ev.Data), "AGENTS.md") {
+				t.Fatalf("instructions leaked into the user message: %s", ev.Data)
+			}
+		}
+	}
+	if r := e.ok("/compact"); r.text != "echo: /compact" {
+		t.Fatalf("slash command changed: %q", r.text)
+	}
+	if err := e.st.SetAgentInstructions(t.Context(), db.SetAgentInstructionsParams{ID: agentID}); err != nil {
+		t.Fatal(err)
+	}
+	if r := e.ok("continue"); r.text != "echo: continue" {
+		t.Fatalf("cleared instructions still sent: %q", r.text)
+	}
+}
+
 func TestHarnessMissing(t *testing.T) {
 	e := newEnv(t)
 	fake.SetCommand(filepath.Join(t.TempDir(), "no-such-agent"))

@@ -72,6 +72,7 @@ const fixed: Record<string, () => unknown> = {
   '/agents': () => fx.agents,
   '/apps': () => fx.apps,
   '/harnesses': () => fx.harnesses,
+  '/sandbox/limits': () => fx.sandboxLimits,
   '/projects': () => fx.projects,
   '/nodes': () => fx.nodes,
   '/images': () => fx.images,
@@ -120,11 +121,13 @@ async function handle(req: Request): Promise<Response> {
   const url = new URL(req.url);
   const path = url.pathname.replace(/^\/api\/v1/, '');
   if (req.method === 'GET') {
-    if (path === '/agents' && url.searchParams.has('template')) return json([]);
+    if (path === '/agents' && url.searchParams.has('template'))
+      return json(fx.templates);
     if (path in fixed) return json(fixed[path]());
     const [, kind, id, sub] = path.split('/');
     if (kind === 'agents' || kind === 'apps') {
-      const list = kind === 'agents' ? fx.agents : fx.apps;
+      const list =
+        kind === 'agents' ? [...fx.agents, ...fx.templates] : fx.apps;
       const machine = list.find((x) => x.id === id);
       if (machine && !sub) return json(machine);
       if (sub === 'sessions')

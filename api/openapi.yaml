@@ -5157,6 +5157,7 @@ components:
       properties:
         id: { type: string }
         name: { type: string }
+        instructions: { type: string, maxLength: 16000, description: "The agent’s Markdown instructions (AGENTS.md). Shown to its owner." }
         owner: { $ref: "#/components/schemas/User" }
         nodeId: { type: string, description: Assigned node ID; absent before placement. }
         nodeName: { type: string, description: Assigned node name when known. }
@@ -5218,6 +5219,7 @@ components:
       required: [name]
       properties:
         name: { type: string, minLength: 1, maxLength: 100 }
+        instructions: { type: string, maxLength: 16000, description: "Markdown instructions (AGENTS.md) applied across the agent’s threads." }
         cpus: { type: number }
         memoryMb: { type: integer, format: int64 }
         idleMinutes: { type: integer, minimum: 1, maximum: 10080 }
@@ -5280,6 +5282,7 @@ components:
       required: [name]
       properties:
         name: { type: string, minLength: 1, maxLength: 100 }
+        instructions: { type: string, maxLength: 16000, description: "Override the cloned agent’s AGENTS.md. Omit to inherit, or pass an empty string to clear it." }
         asTemplate: { type: boolean, description: Create the clone as a template instead of a machine. }
 
     AgentPatch:
@@ -5292,6 +5295,7 @@ components:
             works on a prompt). Converting to a template disables its schedules and webhooks; they stay
             disabled when it is converted back, and cannot be enabled while it is a template.
         name: { type: string, minLength: 1, maxLength: 100 }
+        instructions: { type: string, maxLength: 16000, description: "Replace the agent’s AGENTS.md. An empty string clears it." }
         cpus: { type: number }
         memoryMb: { type: integer, format: int64 }
         idleMinutes: { type: integer, minimum: 1, maximum: 10080 }

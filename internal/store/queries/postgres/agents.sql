@@ -1,6 +1,6 @@
 -- name: CreateAgent :exec
-INSERT INTO agents (id, owner_id, name, image, harness, model, cpus, memory_mb, idle_minutes, permission_policy, login_user_id, created_at, updated_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13);
+INSERT INTO agents (id, owner_id, name, image, harness, model, cpus, memory_mb, idle_minutes, permission_policy, login_user_id, created_at, updated_at, instructions)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14);
 
 -- name: GetAgent :one
 SELECT * FROM agents WHERE id = $1;
@@ -36,6 +36,9 @@ SELECT agent_id, subnet FROM sandboxes WHERE subnet != '';
 UPDATE agents SET name = $1, image = $2, cpus = $3, memory_mb = $4, idle_minutes = $5, updated_at = $6
 WHERE id = $7;
 
+-- name: SetAgentInstructions :exec
+UPDATE agents SET instructions = $1, updated_at = $2 WHERE id = $3;
+
 -- name: DeleteAgent :exec
 DELETE FROM agents WHERE id = $1;
 
@@ -69,8 +72,8 @@ UPDATE sandboxes SET boot_token_hash = $1 WHERE agent_id = $2;
 
 -- name: CreateClonedAgent :exec
 -- A clone keeps the settings of its source, including whether its disks hold harness credentials.
-INSERT INTO agents (id, owner_id, name, image, harness, model, cpus, memory_mb, idle_minutes, permission_policy, credentials_in_sandbox, login_user_id, is_template, cloned_from, created_at, updated_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16);
+INSERT INTO agents (id, owner_id, name, image, harness, model, cpus, memory_mb, idle_minutes, permission_policy, credentials_in_sandbox, login_user_id, is_template, cloned_from, created_at, updated_at, instructions)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17);
 
 -- name: SetAgentTemplate :exec
 UPDATE agents SET is_template = $1, updated_at = $2 WHERE id = $3;

@@ -52,7 +52,8 @@ func TestCloneAgent(t *testing.T) {
 
 	// What a clone copies: settings, disks. What it does not:
 	// shares, sessions, schedules, webhooks.
-	expect(t, "patch", alice.do("PATCH", "/agents/"+ag, gen.AgentPatch{IdleMinutes: ptr(42), MemoryMb: ptr(int64(2048))}, nil), 200)
+	const instructions = "Review changes carefully."
+	expect(t, "patch", alice.do("PATCH", "/agents/"+ag, gen.AgentPatch{IdleMinutes: ptr(42), MemoryMb: ptr(int64(2048)), Instructions: ptr(instructions)}, nil), 200)
 	expect(t, "session", alice.do("POST", "/agents/"+ag+"/sessions", map[string]string{}, nil), 201)
 	expect(t, "schedule", alice.do("POST", "/agents/"+ag+"/schedules", gen.ScheduleInput{Name: "nightly", Cron: "@daily", Prompt: "go"}, nil), 201)
 	expect(t, "webhook", alice.do("POST", "/agents/"+ag+"/webhooks", gen.WebhookInput{Name: "hook", PromptTemplate: "{{payload}}"}, nil), 201)
@@ -92,6 +93,12 @@ func TestCloneAgent(t *testing.T) {
 	}
 	if got.Harness != src.Harness || got.IdleMinutes != 42 || got.MemoryMb != 2048 || got.Cpus != src.Cpus || got.PermissionPolicy != src.PermissionPolicy {
 		t.Fatalf("settings differ: %+v", got)
+	}
+	if got.Instructions == nil || *got.Instructions != instructions {
+		t.Fatalf("clone instructions = %v", got.Instructions)
+	}
+	if got := tm.bob.agent(ag); got.Instructions != nil {
+		t.Fatal("shared user received the owner's instructions setting")
 	}
 	// The home disk holds whatever login happened inside the sandbox: the flag goes with it.
 	if !got.CredentialsInSandbox {

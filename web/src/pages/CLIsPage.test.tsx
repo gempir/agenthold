@@ -155,13 +155,11 @@ it('lets a non-admin create a personal MCP tool from a preset', async () => {
 
   renderApp('/settings/clis');
 
-  await userEvent.click(
-    await screen.findByRole('button', { name: /Add tool/ }),
-  );
+  await userEvent.click(await screen.findByRole('button', { name: 'Add MCP' }));
   await userEvent.click(
     await screen.findByText('Remote MCP Server (HTTP) — Token / API Key'),
   );
-  await userEvent.click(screen.getByRole('button', { name: 'Create tool' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Add MCP server' }));
 
   await waitFor(() =>
     expect(api.calls.some((c) => c.key === 'POST /me/clis')).toBe(true),

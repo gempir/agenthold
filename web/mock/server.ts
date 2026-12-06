@@ -194,6 +194,8 @@ async function handle(req: Request): Promise<Response> {
       authorizationUrl:
         'https://accounts.google.com/o/oauth2/auth?redirect_uri=https%3A%2F%2Fantigravity.google%2Foauth-callback&response_type=code&state=mock',
     });
+  if (/^\/me\/clis\/[^/]+\/cli-login\/start$/.test(path))
+    return json(fx.failedCLILogin);
   if (path === '/admin/harness-versions/check') return json(fx.harnessVersions);
   const hv =
     /^\/admin\/harness-versions\/([^/]+)(?:\/(update|use-image))?$/.exec(path);

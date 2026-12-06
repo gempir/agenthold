@@ -437,8 +437,9 @@ func TestAlternativeSignInMethods(t *testing.T) {
 		t.Fatalf("create tool: %v", err)
 	}
 
-	// Unconnected: default (browser sign-in) method applies, so no GH_TOKEN and no egress.
-	if env := svc.Env(ctx, ag); env["GH_TOKEN"] != "" || env["GH_PROMPT_DISABLED"] != "1" {
+	// Unconnected: default (browser sign-in) method applies, so no egress, and GH_TOKEN
+	// is cleared: a stale one from elsewhere would shadow hosts.yml and block gh auth login.
+	if env := svc.Env(ctx, ag); !clearedVar(env, "GH_TOKEN") || env["GH_PROMPT_DISABLED"] != "1" {
 		t.Fatalf("unexpected env before connecting: %v", env)
 	}
 	if injs, resps, err := svc.Egress(ctx, ag); err != nil || len(injs) != 0 || len(resps) != 0 {
@@ -476,8 +477,8 @@ func TestAlternativeSignInMethods(t *testing.T) {
 	if st.Mode != clis.AuthModeFile || !st.InSandbox || !st.Connected {
 		t.Fatalf("unexpected file status: %+v", st)
 	}
-	if env := svc.Env(ctx, ag); env["GH_TOKEN"] != "" {
-		t.Fatalf("GH_TOKEN must not be set for the file method, got %v", env)
+	if env := svc.Env(ctx, ag); !clearedVar(env, "GH_TOKEN") {
+		t.Fatalf("GH_TOKEN must be cleared for the file method, got %v", env)
 	}
 	if injs, _, err := svc.Egress(ctx, ag); err != nil || len(injs) != 0 {
 		t.Fatalf("expected no injection for the file method, got %d err=%v", len(injs), err)
@@ -649,5 +650,33 @@ func TestPersonalScopePromoteAndMCPServers(t *testing.T) {
 	mcps, err = svc.MCPServers(ctx, ag)
 	if err != nil || len(mcps) != 0 {
 		t.Fatalf("disabled MCP should not attach: %+v err=%v", mcps, err)
+	}
+}
+
+// clearedVar reports whether env sets k to the empty string (clears it).
+func clearedVar(env map[string]string, k string) bool {
+	v, ok := env[k]
+	return ok && v == ""
+}
+
+func TestForModeClearsOtherMethodsEnv(t *testing.T) {
+	var gh clis.ToolConfig
+	for _, p := range clis.Presets() {
+		if p.ID == "gh" {
+			gh = p.Config
+		}
+	}
+	login := gh.ForMode(clis.AuthModeCLILogin)
+	if v, ok := login.Env["GH_TOKEN"]; !ok || v != "" {
+		t.Fatalf("browser sign-in must clear GH_TOKEN, got env %v", login.Env)
+	}
+	if login.Env["GH_PROMPT_DISABLED"] != "1" {
+		t.Fatalf("tool env lost: %v", login.Env)
+	}
+	if tok := gh.ForMode(clis.AuthModeToken); tok.Env["GH_TOKEN"] != "{{placeholder}}" {
+		t.Fatalf("token method must keep its GH_TOKEN, got %v", tok.Env)
+	}
+	if _, ok := gh.Env["GH_TOKEN"]; ok {
+		t.Fatal("ForMode must not modify the tool's own env")
 	}
 }

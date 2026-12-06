@@ -227,6 +227,10 @@ func (a *API) StartCLILogin(ctx context.Context, req gen.StartCLILoginRequestObj
 	if err != nil {
 		return nil, err
 	}
+	agentName := agentID
+	if ag, err := a.Store.GetAgent(ctx, agentID); err == nil && ag.Name != "" {
+		agentName = ag.Name
+	}
 
 	flowID := id.New("cliflow")
 	home := cliLoginHomes + "/" + flowID
@@ -319,7 +323,7 @@ func (a *API) StartCLILogin(ctx context.Context, req gen.StartCLILoginRequestObj
 		<-proc.Done()
 		code, procErr := proc.ExitCode()
 		if procErr != nil || code != 0 {
-			msg := fmt.Sprintf("CLI login exited with code %d", code)
+			msg := cliLoginExitMessage(code, cl.Command, agentName)
 			if procErr != nil {
 				msg = procErr.Error()
 			}
@@ -457,6 +461,20 @@ func (a *API) captureCLILoginFiles(ctx context.Context, flow *activeCLILogin) (s
 		return "", err
 	}
 	return st.Label, nil
+}
+
+// cliLoginExitMessage explains a login command that exited with code. 127 is
+// the shell's "command not found": org tools are installed by the sandbox's
+// tools layer, which a sandbox started before the tool was added lacks.
+func cliLoginExitMessage(code int, command, agentName string) string {
+	if code == 127 {
+		bin := command
+		if f := strings.Fields(command); len(f) > 0 {
+			bin = f[0]
+		}
+		return fmt.Sprintf("%s is not installed in the sandbox of agent %q yet: tools are installed when a sandbox starts. Restart that agent, then start sign-in again.", bin, agentName)
+	}
+	return fmt.Sprintf("CLI login exited with code %d", code)
 }
 
 func isLocalhostCallbackURL(raw string) bool {

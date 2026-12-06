@@ -99,7 +99,10 @@ organization), then sign in under **Settings → Tools** with one of three metho
 
 Other tools can offer several sign-in methods the same way: `auth` is the default method and
 `auth.alternatives` lists the others (one per mode: `token`, `oauth2`, `cli_login`, or `file`). Each method can
-set its own `env`, applied only while it is in use.
+set its own `env`, applied only while it is in use. While another method is in use, those variables are set
+empty, so a stale `GH_TOKEN` (from the token method, an image or an older sandbox boot) cannot shadow the
+`hosts.yml` a browser sign-in wrote or make `gh auth login` refuse to run. If a sign-in fails, the page shows
+what the login command printed.
 
 ## Who can use your credentials
 

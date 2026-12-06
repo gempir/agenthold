@@ -1143,6 +1143,16 @@ export const cliToolsList: components['schemas']['CLIToolsList'] = {
   ],
 };
 
+// A browser sign-in whose command failed right away: the UI shows its output.
+export const failedCLILogin: components['schemas']['CLILoginFlow'] = {
+  flowId: 'cliflow_mock',
+  status: 'failed',
+  callbackMode: 'poll',
+  message: 'CLI login exited with code 1',
+  output:
+    'The value of the GH_TOKEN environment variable is being used for authentication.\nTo have GitHub CLI store credentials instead, first clear the value from the environment.',
+};
+
 export const myCLIs: components['schemas']['UserCLIStatus'][] = [
   {
     id: 'cli_linear_personal',

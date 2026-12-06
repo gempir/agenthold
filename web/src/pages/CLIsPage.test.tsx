@@ -229,3 +229,41 @@ it('runs an interactive CLI login flow with URL and code submission', async () =
     ).toBe(true),
   );
 });
+
+it('shows what the login command printed when it fails', async () => {
+  mockApi({
+    'GET /me': user,
+    'GET /me/clis': [cliLoginCLI],
+    'POST /me/clis/cli_ops/cli-login/start': () => ({
+      status: 200,
+      body: {
+        flowId: 'flow_1',
+        status: 'failed',
+        message: 'CLI login exited with code 1',
+        output:
+          'The value of the GH_TOKEN environment variable is being used for authentication.',
+        callbackMode: 'auto',
+      },
+    }),
+  });
+
+  renderApp('/settings/clis');
+
+  const section = await screen.findByRole('region', { name: 'Ops CLI' });
+  await userEvent.click(
+    within(section).getByRole('button', { name: 'Sign in' }),
+  );
+  await userEvent.click(
+    within(section).getByRole('button', { name: 'Start sign-in' }),
+  );
+
+  expect(
+    await within(section).findByText('CLI login exited with code 1'),
+  ).toBeVisible();
+  expect(
+    within(section).getByText(/GH_TOKEN environment variable is being used/),
+  ).toBeVisible();
+  expect(
+    within(section).getByRole('button', { name: 'Start sign-in' }),
+  ).toBeVisible();
+});

@@ -78,7 +78,7 @@ func toHTTP(err error) (int, string) {
 	case errors.Is(err, sandbox.ErrMoving), errors.Is(err, sandbox.ErrBusyMove), errors.Is(err, sandbox.ErrSameNode),
 		errors.Is(err, sandbox.ErrMoveUnsupported), errors.Is(err, node.ErrMoveUnsupported):
 		return http.StatusConflict, err.Error()
-	case errors.Is(err, sandbox.ErrTemplate), errors.Is(err, sandbox.ErrCloneFailed), errors.Is(err, sandbox.ErrNeedsReset), errors.Is(err, sandbox.ErrBaseStale):
+	case errors.Is(err, sandbox.ErrTemplate), errors.Is(err, sandbox.ErrCloneFailed), errors.Is(err, sandbox.ErrNeedsReset):
 		return http.StatusConflict, err.Error()
 	case errors.Is(err, sandbox.ErrConflict):
 		return http.StatusConflict, err.Error()

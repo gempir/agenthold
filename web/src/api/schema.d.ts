@@ -3682,7 +3682,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Built-in starter CLI tool templates. Admins only. */
+        /** @description Built-in starter CLI & MCP tool templates. */
         get: operations["listCLIPresets"];
         put?: never;
         post?: never;
@@ -3726,6 +3726,25 @@ export interface paths {
         post?: never;
         /** @description Deletes a CLI tool and all user credentials attached to it. Admins only. */
         delete: operations["deleteCLITool"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cli-tools/{toolId}/promote": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                toolId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Promotes a user's personal tool to an organization-wide tool. Admins only. */
+        post: operations["promoteCLITool"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -3794,10 +3813,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Lists CLI tools enabled for the current user along with their connection status. */
+        /** @description Lists org and personal CLI & MCP tools available to the current user along with connection status. */
         get: operations["listMyCLIs"];
         put?: never;
-        post?: never;
+        /** @description Creates a personal CLI or MCP tool owned by the current user (applies only to their agents). */
+        post: operations["createMyCLITool"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3818,6 +3838,45 @@ export interface paths {
         post?: never;
         /** @description Disconnects the current user's personal credential for toolId. */
         delete: operations["disconnectCLI"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/clis/{toolId}/config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                toolId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** @description Updates a personal CLI or MCP tool owned by the current user. */
+        put: operations["updateMyCLITool"];
+        post?: never;
+        /** @description Deletes a personal CLI or MCP tool owned by the current user. */
+        delete: operations["deleteMyCLITool"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/clis/{toolId}/enabled": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                toolId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** @description Enables or disables a tool for the current user's agents. */
+        put: operations["setMyCLIToolEnabled"];
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -6106,6 +6165,19 @@ export interface components {
             oauth?: components["schemas"]["CLIOAuth2Config"];
             cliLogin?: components["schemas"]["CLILoginConfig"];
         };
+        CLIMCPConfig: {
+            /** @enum {string} */
+            transport: "http" | "stdio";
+            url?: string;
+            headers?: {
+                [key: string]: string;
+            };
+            command?: string;
+            args?: string[];
+            env?: {
+                [key: string]: string;
+            };
+        };
         CLIToolConfig: {
             install?: components["schemas"]["CLIInstallConfig"];
             instructions?: string;
@@ -6115,6 +6187,7 @@ export interface components {
             files?: {
                 [key: string]: string;
             };
+            mcp?: components["schemas"]["CLIMCPConfig"];
             auth: components["schemas"]["CLIAuthConfig"];
         };
         CLIToolInput: {
@@ -6126,14 +6199,27 @@ export interface components {
             allowedRoles?: string[];
             enabled?: boolean;
         };
+        CLIToolPromoteInput: {
+            slug?: string;
+            allowedRoles?: string[];
+        };
+        CLIToolEnabledInput: {
+            enabled: boolean;
+        };
         CLITool: {
             id: string;
+            /** @enum {string} */
+            scope: "org" | "personal";
+            ownerId?: string;
+            ownerEmail?: string;
+            ownerName?: string;
             slug: string;
             name: string;
             description: string;
             config: components["schemas"]["CLIToolConfig"];
             allowedRoles: string[];
             enabled: boolean;
+            hasMcp: boolean;
             hasClientSecret: boolean;
             hasOrgCredential: boolean;
             orgCredentialLabel: string;
@@ -6176,10 +6262,19 @@ export interface components {
         };
         UserCLIStatus: {
             id: string;
+            /** @enum {string} */
+            scope: "org" | "personal";
+            ownerId?: string;
             slug: string;
             name: string;
             description: string;
             instructions?: string;
+            enabled: boolean;
+            hasMcp: boolean;
+            /** @enum {string} */
+            mcpTransport?: "http" | "stdio";
+            config?: components["schemas"]["CLIToolConfig"];
+            hasClientSecret?: boolean;
             /** @enum {string} */
             authMode: "none" | "token" | "oauth2" | "cli_login";
             /** @enum {string} */
@@ -12564,7 +12659,6 @@ export interface operations {
                 };
             };
             401: components["responses"]["Error"];
-            403: components["responses"]["Error"];
         };
     };
     listCLITools: {
@@ -12696,6 +12790,37 @@ export interface operations {
             404: components["responses"]["Error"];
         };
     };
+    promoteCLITool: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                toolId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["CLIToolPromoteInput"];
+            };
+        };
+        responses: {
+            /** @description Promoted organization tool. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CLITool"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
     setCLIToolOrgCredential: {
         parameters: {
             query?: never;
@@ -12806,7 +12931,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description User's CLI tools and connection status. */
+            /** @description User's tools and connection status. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -12816,6 +12941,33 @@ export interface operations {
                 };
             };
             401: components["responses"]["Error"];
+        };
+    };
+    createMyCLITool: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CLIToolInput"];
+            };
+        };
+        responses: {
+            /** @description Created personal tool. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CLITool"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            409: components["responses"]["Error"];
         };
     };
     disconnectCLI: {
@@ -12837,6 +12989,88 @@ export interface operations {
                 content?: never;
             };
             401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    updateMyCLITool: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                toolId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CLIToolInput"];
+            };
+        };
+        responses: {
+            /** @description Updated personal tool. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CLITool"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    deleteMyCLITool: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                toolId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    setMyCLIToolEnabled: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                toolId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CLIToolEnabledInput"];
+            };
+        };
+        responses: {
+            /** @description Updated tool status. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserCLIStatus"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
             404: components["responses"]["Error"];
         };
     };

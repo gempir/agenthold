@@ -268,7 +268,7 @@ func newEnvOpts(t *testing.T, configure func(*config.Config), remote bool) *env 
 	e.directory = &egress.Directory{Store: st}
 	e.git = &git.Service{Store: st, Box: box, Audit: &audit.Log{Store: st}, Invalidate: e.directory.Invalidate}
 	e.directory.Git = e.git
-	e.clis = &clis.Service{Store: st, Box: box, Audit: &audit.Log{Store: st}, Invalidate: e.directory.Invalidate}
+	e.clis = &clis.Service{Store: st, Box: box, Audit: &audit.Log{Store: st}, HTTP: &http.Client{Timeout: 5 * time.Second}, Invalidate: e.directory.Invalidate}
 	e.directory.CLIs = e.clis
 	e.activity = activity.New()
 	activityLog := slog.New(activity.Tap(slog.DiscardHandler, e.activity))
@@ -306,12 +306,12 @@ func newEnvOpts(t *testing.T, configure func(*config.Config), remote bool) *env 
 	e.projects = &project.Service{Store: st, Machine: project.NodeMachine(n), Sessions: e.sessions, Scripts: &scripts.Runner{Apps: e.apps}, CLIGuide: e.clis.GuideSection, Memories: memSvc}
 	e.sessions.SetWorkspaces(e.projects)
 	e.logins.Restart = e.sessions.Restart
-	e.sessions.SetTools(tools.Provider{PlatformCommand: sandboxdBin})
+	e.sessions.SetTools(tools.Provider{PlatformCommand: sandboxdBin, Store: st, CLIs: e.clis})
 	e.preview = &preview.Service{Store: st, Hosts: preview.NewHosts(".apps.test", srv.URL)}
 	e.identity = sharedSigner
 	e.apps.Preview = e.preview
 	platformSvc := &platform.Service{
-		Store: st, Sessions: e.sessions, Audit: &audit.Log{Store: st}, Preview: e.preview, Apps: e.apps, Projects: e.projects, Memories: memSvc,
+		Store: st, Sessions: e.sessions, Audit: &audit.Log{Store: st}, Preview: e.preview, Apps: e.apps, Projects: e.projects, Memories: memSvc, CLIs: e.clis, Images: e.images,
 		Now: e.clock.Now,
 	}
 	e.platform = platformSvc

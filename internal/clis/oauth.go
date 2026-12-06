@@ -91,7 +91,7 @@ type oauthTokenResponse struct {
 	ErrorDescription string `json:"error_description"`
 }
 
-func (s *Service) resolveOAuthEndpoints(ctx context.Context, cfg OAuth2Config) (OAuthEndpoints, error) {
+func (s *Service) resolveOAuthEndpoints(ctx context.Context, ownerID string, cfg OAuth2Config) (OAuthEndpoints, error) {
 	ep := OAuthEndpoints{
 		AuthorizeURL:  cfg.AuthorizeURL,
 		TokenURL:      cfg.TokenURL,
@@ -101,7 +101,7 @@ func (s *Service) resolveOAuthEndpoints(ctx context.Context, cfg OAuth2Config) (
 	if cfg.Issuer == "" {
 		return ep, nil
 	}
-	doc, err := s.discoverOIDC(ctx, cfg.Issuer)
+	doc, err := s.discoverOIDC(ctx, ownerID, cfg.Issuer)
 	if err != nil {
 		// If explicit URLs are present, fall back to them; otherwise fail.
 		if ep.TokenURL == "" || (cfg.Flow != OAuthFlowDevice && ep.AuthorizeURL == "") || (cfg.Flow == OAuthFlowDevice && ep.DeviceAuthURL == "") {
@@ -124,7 +124,7 @@ func (s *Service) resolveOAuthEndpoints(ctx context.Context, cfg OAuth2Config) (
 	return ep, nil
 }
 
-func (s *Service) discoverOIDC(ctx context.Context, issuer string) (oidcDiscoveryDoc, error) {
+func (s *Service) discoverOIDC(ctx context.Context, ownerID, issuer string) (oidcDiscoveryDoc, error) {
 	base := strings.TrimRight(issuer, "/")
 	s.mu.Lock()
 	if s.oidcCache == nil {
@@ -142,7 +142,7 @@ func (s *Service) discoverOIDC(ctx context.Context, issuer string) (oidcDiscover
 		return oidcDiscoveryDoc{}, err
 	}
 	req.Header.Set("Accept", "application/json")
-	resp, err := s.client().Do(req)
+	resp, err := s.clientForOwner(ownerID).Do(req)
 	if err != nil {
 		return oidcDiscoveryDoc{}, err
 	}
@@ -188,7 +188,7 @@ func (s *Service) oauthClientSecret(row db.CliTool) (string, error) {
 
 // StartOAuthAuthCode starts an OAuth2 Authorization Code + PKCE (S256) flow.
 func (s *Service) StartOAuthAuthCode(ctx context.Context, userID, userRole, toolID, redirectURI string) (string, error) {
-	row, cfg, err := s.loadAllowedTool(ctx, toolID, userRole)
+	row, cfg, err := s.loadAllowedTool(ctx, userID, userRole, toolID)
 	if err != nil {
 		return "", err
 	}
@@ -198,7 +198,7 @@ func (s *Service) StartOAuthAuthCode(ctx context.Context, userID, userRole, tool
 	if cfg.Auth.OAuth.Flow == OAuthFlowDevice {
 		return "", fmt.Errorf("%w: tool uses OAuth2 device flow, not browser redirect", ErrValidation)
 	}
-	ep, err := s.resolveOAuthEndpoints(ctx, *cfg.Auth.OAuth)
+	ep, err := s.resolveOAuthEndpoints(ctx, row.OwnerID, *cfg.Auth.OAuth)
 	if err != nil {
 		return "", err
 	}
@@ -269,7 +269,7 @@ func (s *Service) FinishOAuthAuthCode(ctx context.Context, userID, state, code s
 	if err != nil || cfg.Auth.OAuth == nil {
 		return "", "", fmt.Errorf("%w: tool OAuth2 config unavailable", ErrValidation)
 	}
-	ep, err := s.resolveOAuthEndpoints(ctx, *cfg.Auth.OAuth)
+	ep, err := s.resolveOAuthEndpoints(ctx, row.OwnerID, *cfg.Auth.OAuth)
 	if err != nil {
 		return "", "", err
 	}
@@ -288,11 +288,11 @@ func (s *Service) FinishOAuthAuthCode(ctx context.Context, userID, state, code s
 	if secret != "" {
 		form.Set("client_secret", secret)
 	}
-	tok, err := s.postOAuthToken(ctx, ep.TokenURL, form)
+	tok, err := s.postOAuthToken(ctx, row.OwnerID, ep.TokenURL, form)
 	if err != nil {
 		return "", "", err
 	}
-	label = s.resolveOAuthLabel(ctx, ep.UserinfoURL, cfg.Auth.OAuth.LabelJSONPath, tok.AccessToken)
+	label = s.resolveOAuthLabel(ctx, row.OwnerID, ep.UserinfoURL, cfg.Auth.OAuth.LabelJSONPath, tok.AccessToken)
 	if err := s.saveOAuthCredential(ctx, p.userID, row, tok, label); err != nil {
 		return "", "", err
 	}
@@ -301,14 +301,14 @@ func (s *Service) FinishOAuthAuthCode(ctx context.Context, userID, state, code s
 
 // StartOAuthDeviceFlow initiates an OAuth2 Device Authorization flow (RFC 8628).
 func (s *Service) StartOAuthDeviceFlow(ctx context.Context, userID, userRole, toolID string) (DeviceFlowStart, error) {
-	row, cfg, err := s.loadAllowedTool(ctx, toolID, userRole)
+	row, cfg, err := s.loadAllowedTool(ctx, userID, userRole, toolID)
 	if err != nil {
 		return DeviceFlowStart{}, err
 	}
 	if cfg.Auth.Mode != AuthModeOAuth2 || cfg.Auth.OAuth == nil {
 		return DeviceFlowStart{}, fmt.Errorf("%w: tool does not use OAuth2 authentication", ErrValidation)
 	}
-	ep, err := s.resolveOAuthEndpoints(ctx, *cfg.Auth.OAuth)
+	ep, err := s.resolveOAuthEndpoints(ctx, row.OwnerID, *cfg.Auth.OAuth)
 	if err != nil {
 		return DeviceFlowStart{}, err
 	}
@@ -334,7 +334,7 @@ func (s *Service) StartOAuthDeviceFlow(ctx context.Context, userID, userRole, to
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("Accept", "application/json")
-	resp, err := s.client().Do(req)
+	resp, err := s.clientForOwner(row.OwnerID).Do(req)
 	if err != nil {
 		return DeviceFlowStart{}, err
 	}
@@ -419,7 +419,7 @@ func (s *Service) PollOAuthDeviceFlow(ctx context.Context, userID, toolID, flowI
 	if err != nil || cfg.Auth.OAuth == nil {
 		return DeviceFlowPoll{}, fmt.Errorf("%w: tool OAuth2 config unavailable", ErrValidation)
 	}
-	ep, err := s.resolveOAuthEndpoints(ctx, *cfg.Auth.OAuth)
+	ep, err := s.resolveOAuthEndpoints(ctx, row.OwnerID, *cfg.Auth.OAuth)
 	if err != nil {
 		return DeviceFlowPoll{}, err
 	}
@@ -436,7 +436,7 @@ func (s *Service) PollOAuthDeviceFlow(ctx context.Context, userID, toolID, flowI
 	if secret != "" {
 		form.Set("client_secret", secret)
 	}
-	tok, err := s.postOAuthTokenRaw(ctx, ep.TokenURL, form)
+	tok, err := s.postOAuthTokenRaw(ctx, row.OwnerID, ep.TokenURL, form)
 	if err != nil {
 		return DeviceFlowPoll{}, err
 	}
@@ -469,7 +469,7 @@ func (s *Service) PollOAuthDeviceFlow(ctx context.Context, userID, toolID, flowI
 		s.mu.Lock()
 		delete(s.deviceFlows, flowID)
 		s.mu.Unlock()
-		label := s.resolveOAuthLabel(ctx, ep.UserinfoURL, cfg.Auth.OAuth.LabelJSONPath, tok.AccessToken)
+		label := s.resolveOAuthLabel(ctx, row.OwnerID, ep.UserinfoURL, cfg.Auth.OAuth.LabelJSONPath, tok.AccessToken)
 		if err := s.saveOAuthCredential(ctx, userID, row, tok, label); err != nil {
 			return DeviceFlowPoll{}, err
 		}
@@ -483,8 +483,8 @@ func (s *Service) PollOAuthDeviceFlow(ctx context.Context, userID, toolID, flowI
 	}
 }
 
-func (s *Service) postOAuthToken(ctx context.Context, tokenURL string, form url.Values) (oauthTokenResponse, error) {
-	tok, err := s.postOAuthTokenRaw(ctx, tokenURL, form)
+func (s *Service) postOAuthToken(ctx context.Context, ownerID, tokenURL string, form url.Values) (oauthTokenResponse, error) {
+	tok, err := s.postOAuthTokenRaw(ctx, ownerID, tokenURL, form)
 	if err != nil {
 		return oauthTokenResponse{}, err
 	}
@@ -501,14 +501,14 @@ func (s *Service) postOAuthToken(ctx context.Context, tokenURL string, form url.
 	return tok, nil
 }
 
-func (s *Service) postOAuthTokenRaw(ctx context.Context, tokenURL string, form url.Values) (oauthTokenResponse, error) {
+func (s *Service) postOAuthTokenRaw(ctx context.Context, ownerID, tokenURL string, form url.Values) (oauthTokenResponse, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, tokenURL, strings.NewReader(form.Encode()))
 	if err != nil {
 		return oauthTokenResponse{}, err
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("Accept", "application/json")
-	resp, err := s.client().Do(req)
+	resp, err := s.clientForOwner(ownerID).Do(req)
 	if err != nil {
 		return oauthTokenResponse{}, err
 	}
@@ -531,7 +531,7 @@ func (s *Service) postOAuthTokenRaw(ctx context.Context, tokenURL string, form u
 	return tok, nil
 }
 
-func (s *Service) resolveOAuthLabel(ctx context.Context, userinfoURL, labelPath, accessToken string) string {
+func (s *Service) resolveOAuthLabel(ctx context.Context, ownerID, userinfoURL, labelPath, accessToken string) string {
 	if userinfoURL == "" || accessToken == "" {
 		return "OAuth2 connected"
 	}
@@ -541,7 +541,7 @@ func (s *Service) resolveOAuthLabel(ctx context.Context, userinfoURL, labelPath,
 	}
 	req.Header.Set("Authorization", "Bearer "+accessToken)
 	req.Header.Set("Accept", "application/json")
-	resp, err := s.client().Do(req)
+	resp, err := s.clientForOwner(ownerID).Do(req)
 	if err != nil {
 		return "OAuth2 connected"
 	}
@@ -627,7 +627,7 @@ func (s *Service) refreshOAuthCredential(ctx context.Context, cred db.UserCliCre
 	if err != nil || cfg.Auth.OAuth == nil {
 		return payload, nil
 	}
-	ep, err := s.resolveOAuthEndpoints(ctx, *cfg.Auth.OAuth)
+	ep, err := s.resolveOAuthEndpoints(ctx, tool.OwnerID, *cfg.Auth.OAuth)
 	if err != nil || ep.TokenURL == "" {
 		return payload, err
 	}
@@ -643,7 +643,7 @@ func (s *Service) refreshOAuthCredential(ctx context.Context, cred db.UserCliCre
 	if secret != "" {
 		form.Set("client_secret", secret)
 	}
-	tok, err := s.postOAuthTokenRaw(ctx, ep.TokenURL, form)
+	tok, err := s.postOAuthTokenRaw(ctx, tool.OwnerID, ep.TokenURL, form)
 	if err != nil {
 		return payload, err
 	}

@@ -51,6 +51,7 @@ import (
 	"github.com/gempir/agenthold/internal/runtimeassets"
 	"github.com/gempir/agenthold/internal/sandbox"
 	"github.com/gempir/agenthold/internal/sandbox/firecracker"
+	"github.com/gempir/agenthold/internal/sandboxd"
 	"github.com/gempir/agenthold/internal/scripts"
 	"github.com/gempir/agenthold/internal/secrets"
 	"github.com/gempir/agenthold/internal/server"
@@ -90,6 +91,8 @@ func main() {
 			err = runHashPassword(os.Args[2:])
 		case "install":
 			err = runInstall(os.Args[2:])
+		case "tools":
+			err = sandboxd.RunToolsCLI(os.Args[2:], os.Stdin, os.Stdout, os.Stderr)
 		case "node":
 			err = runNode(os.Args[2:])
 		default:
@@ -372,7 +375,11 @@ func run() error {
 	go cliSvc.Run(ctx)
 	runner := &trigger.Runner{Store: st, Sessions: sessions, Audit: auditLog}
 	go (&trigger.Scheduler{Runner: runner, Log: logger.With("component", "trigger")}).Run(ctx)
-	platformTools := tools.Provider{PlatformCommand: sandbox.SandboxdDir + "/sandboxd"}
+	platformTools := tools.Provider{
+		PlatformCommand: sandbox.SandboxdDir + "/sandboxd",
+		Store:           st,
+		CLIs:            cliSvc,
+	}
 	if driverName == "fake" {
 		// Runs on this machine: the server's own binary needs the explicit subcommand.
 		platformTools.PlatformCommand = cfg.Sandbox.SandboxdPath
@@ -398,7 +405,7 @@ func run() error {
 	}
 	appsMgr.Preview = previewSvc
 	platformSvc := &platform.Service{
-		Store: st, Sessions: sessions, Audit: auditLog, Log: logger, Preview: previewSvc, Apps: appsMgr, Projects: projects, Memories: memorySvc,
+		Store: st, Sessions: sessions, Audit: auditLog, Log: logger, Preview: previewSvc, Apps: appsMgr, Projects: projects, Memories: memorySvc, CLIs: cliSvc, Images: imageMgr,
 	}
 	go func() {
 		for {

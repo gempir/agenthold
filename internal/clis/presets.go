@@ -255,5 +255,178 @@ chmod +x /usr/local/bin/gcx`,
 				},
 			},
 		},
+		{
+			ID:              "mcp-http-token",
+			Name:            "Remote MCP Server (HTTP) — Token / API Key",
+			Description:     "Connects a Streamable HTTP MCP server with proxy-injected bearer token so credentials never enter sandboxes.",
+			Category:        "MCP",
+			Slug:            "my-mcp",
+			ToolName:        "My MCP Server",
+			ToolDescription: "Remote HTTP MCP server authenticated via proxy-protected API token.",
+			Config: ToolConfig{
+				MCP: &MCPConfig{
+					Transport: MCPTransportHTTP,
+					URL:       "https://mcp.example.com/mcp",
+					Headers: map[string]string{
+						"Authorization": "Bearer {{placeholder}}",
+					},
+				},
+				Auth: AuthConfig{
+					Mode:             AuthModeToken,
+					AllowOrgFallback: false,
+					HelpText:         "Paste your API token below. It stays in the egress proxy and never enters sandboxes.",
+					Fields: []FieldSpec{
+						{Name: "token", Label: "API Token", Secret: true, Required: true},
+					},
+					Egress: &EgressAuthConfig{
+						Hosts:           []string{"mcp.example.com"},
+						Header:          "Authorization",
+						PlaceholderOnly: true,
+					},
+				},
+			},
+		},
+		{
+			ID:              "mcp-http-oauth2",
+			Name:            "Remote MCP Server (HTTP) — OAuth2 / OIDC",
+			Description:     "Connects a Streamable HTTP MCP server using OAuth2 browser sign-in with automatic token refresh in the egress proxy.",
+			Category:        "MCP",
+			Slug:            "oauth-mcp",
+			ToolName:        "OAuth MCP Server",
+			ToolDescription: "Remote HTTP MCP server authenticated via OAuth2/OIDC.",
+			Config: ToolConfig{
+				MCP: &MCPConfig{
+					Transport: MCPTransportHTTP,
+					URL:       "https://mcp.example.com/mcp",
+					Headers: map[string]string{
+						"Authorization": "Bearer {{placeholder}}",
+					},
+				},
+				Auth: AuthConfig{
+					Mode:     AuthModeOAuth2,
+					HelpText: "Click Connect to sign in with your account. Tokens refresh automatically in the egress proxy.",
+					OAuth: &OAuth2Config{
+						Flow:          OAuthFlowAuthCode,
+						Issuer:        "https://auth.example.com",
+						ClientID:      "your-client-id",
+						Scopes:        []string{"openid", "profile", "email", "offline_access"},
+						LabelJSONPath: "email",
+					},
+					Egress: &EgressAuthConfig{
+						Hosts:           []string{"mcp.example.com"},
+						Header:          "Authorization",
+						PlaceholderOnly: true,
+					},
+				},
+			},
+		},
+		{
+			ID:              "mcp-stdio",
+			Name:            "Local MCP Server (stdio) — Token / No Auth",
+			Description:     "Runs a local stdio MCP server inside each sandbox (via npx, uvx, or an installed binary) with optional proxy-injected API token.",
+			Category:        "MCP",
+			Slug:            "local-mcp",
+			ToolName:        "Local MCP Server",
+			ToolDescription: "Local stdio MCP server launched automatically for agent sessions.",
+			Config: ToolConfig{
+				MCP: &MCPConfig{
+					Transport: MCPTransportStdio,
+					Command:   "npx",
+					Args:      []string{"-y", "@modelcontextprotocol/server-everything"},
+					Env: map[string]string{
+						"API_TOKEN": "{{placeholder}}",
+					},
+				},
+				Auth: AuthConfig{
+					Mode:     AuthModeToken,
+					HelpText: "Paste your API token below. The egress proxy swaps the placeholder on requests to api.example.com.",
+					Fields: []FieldSpec{
+						{Name: "token", Label: "API Token", Secret: true, Required: true},
+					},
+					Egress: &EgressAuthConfig{
+						Hosts:           []string{"api.example.com"},
+						Header:          "Authorization",
+						PlaceholderOnly: true,
+					},
+				},
+			},
+		},
 	}
+}
+
+// ToolSchemaHelp returns concise JSON schema & examples for the `agenthold tools schema` CLI command.
+func ToolSchemaHelp() string {
+	return `{
+  "slug": "lowercase-slug (1-40 chars, unique per scope, cannot be 'agenthold')",
+  "name": "Display Name (1-80 chars)",
+  "description": "Short description shown in Settings -> Tools (optional, max 500 chars)",
+  "enabled": true,
+  "allowedRoles": ["admin", "user"],
+  "config": {
+    "install": {
+      "aptPackages": ["only allowed for org tools (--org), installed as root into shared layer"],
+      "script": "bash script; for personal tools install into ~/.local/bin (no sudo); for org tools installs into /usr/local/bin"
+    },
+    "instructions": "Short usage hint appended to AGENTS.md (optional, max 2000 chars)",
+    "env": {
+      "MY_TOKEN": "{{placeholder}}"
+    },
+    "files": {
+      ".config/my-cli/config.yaml": "relative to $HOME; supports {{placeholder}}, {{user.email}}, {{user.name}}, {{field.<name>}}"
+    },
+    "mcp": {
+      "transport": "http | stdio (optional; omit for CLI-only tools)",
+      "url": "https://mcp.example.com/mcp (http transport)",
+      "headers": { "Authorization": "Bearer {{placeholder}}" },
+      "command": "npx (stdio transport)",
+      "args": ["-y", "my-mcp-server"],
+      "env": { "API_TOKEN": "{{placeholder}}" }
+    },
+    "auth": {
+      "mode": "none | token | oauth2 | cli_login",
+      "allowOrgFallback": false,
+      "inSandbox": false,
+      "helpText": "Instructions shown to users in Settings -> Tools",
+      "helpUrl": "https://example.com/settings/tokens",
+      "fields": [
+        { "name": "token", "label": "API Token", "placeholder": "tok_...", "secret": true, "required": true }
+      ],
+      "egress": {
+        "hosts": ["api.example.com"],
+        "header": "Authorization",
+        "template": "optional Go template e.g. 'Bearer {{.token}}' or 'Basic {{base64 (printf \"%s:%s\" .email .token)}}'",
+        "placeholderOnly": true,
+        "placeholderPrefix": "optional prefix e.g. glpat-",
+        "pathPrefixes": ["/api/"]
+      },
+      "verify": {
+        "url": "https://api.example.com/me",
+        "method": "GET",
+        "labelJsonPath": "email"
+      },
+      "oauth": {
+        "flow": "authorization_code | device",
+        "issuer": "https://auth.example.com",
+        "authorizeUrl": "optional if issuer supports OIDC discovery",
+        "tokenUrl": "optional if issuer supports OIDC discovery",
+        "deviceAuthUrl": "for device flow",
+        "userinfoUrl": "optional",
+        "clientId": "oauth-client-id",
+        "scopes": ["openid", "profile", "email", "offline_access"],
+        "labelJsonPath": "email"
+      },
+      "cliLogin": {
+        "command": "my-cli login",
+        "credentialPaths": [".config/my-cli/credentials.json"],
+        "callbackMode": "auto | stdin | localhost_replay | poll",
+        "env": {}
+      }
+    }
+  }
+}
+
+Notes:
+- Secrets (tokens, OAuth client secrets) are never configured via the agent CLI; users connect their credentials in Settings -> Tools.
+- Auth-required MCP servers are automatically attached to sessions once the user connects their credential.
+- Personal tools only affect your owner's agents. Admins can promote any personal tool to org-wide in Settings -> Admin -> Tools.`
 }

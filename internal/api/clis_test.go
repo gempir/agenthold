@@ -22,9 +22,9 @@ func TestCLIToolsAdminAndTokenFlow(t *testing.T) {
 	admin := e.login("admin", "Admin", "admin@example.com")
 	alice := e.login("alice", "Alice", "alice@example.com")
 
-	// Presets: admin only.
+	// Presets: available to all authenticated users (for personal & org tools).
 	var presets []gen.CLIPreset
-	expect(t, "alice presets forbidden", alice.do("GET", "/cli-presets", nil, nil), 403)
+	expect(t, "alice presets allowed", alice.do("GET", "/cli-presets", nil, &presets), 200)
 	expect(t, "admin presets", admin.do("GET", "/cli-presets", nil, &presets), 200)
 	if len(presets) < 3 {
 		t.Fatalf("expected built-in presets, got %d", len(presets))
@@ -297,5 +297,86 @@ echo "Signed in!"
 	}
 	if got, err := e.readHome(ag.Id, ".config/workcli/creds.json"); err == nil && got != "" {
 		t.Fatalf("expected captured cred file removed on disconnect, still has %q", got)
+	}
+}
+
+func TestPersonalCLIToolsMCPAndPromote(t *testing.T) {
+	e := newEnvWith(t, func(c *config.Config) { c.Auth.Admins = []string{"admin@example.com"} })
+	admin := e.login("admin", "Admin", "admin@example.com")
+	alice := e.login("alice", "Alice", "alice@example.com")
+	bob := e.login("bob", "Bob", "bob@example.com")
+
+	// Alice creates a personal HTTP MCP tool with token auth.
+	var created gen.CLITool
+	expect(t, "alice create personal mcp", alice.do("POST", "/me/clis", map[string]any{
+		"slug":        "linear-mcp",
+		"name":        "Linear MCP",
+		"description": "Manage Linear issues",
+		"config": map[string]any{
+			"mcp": map[string]any{
+				"transport": "http",
+				"url":       "https://mcp.linear.app/mcp",
+				"headers":   map[string]string{"Authorization": "Bearer {{placeholder}}"},
+			},
+			"auth": map[string]any{
+				"mode":   "token",
+				"fields": []map[string]any{{"name": "token", "label": "API Token", "secret": true, "required": true}},
+				"egress": map[string]any{"hosts": []string{"mcp.linear.app"}, "header": "Authorization", "placeholderOnly": true},
+			},
+		},
+	}, &created), 201)
+	if created.Scope != gen.CLIToolScopePersonal || !created.HasMcp {
+		t.Fatalf("expected personal mcp tool, got %+v", created)
+	}
+
+	// Bob cannot see, edit, or delete Alice's personal tool.
+	var bobList []gen.UserCLIStatus
+	expect(t, "bob list", bob.do("GET", "/me/clis", nil, &bobList), 200)
+	if len(bobList) != 0 {
+		t.Fatalf("bob should not see alice's personal tool: %+v", bobList)
+	}
+	expect(t, "bob delete alice personal 404", bob.do("DELETE", "/me/clis/"+created.Id+"/config", nil, nil), 404)
+
+	// Alice connects her token and can toggle enable/disable.
+	var st gen.UserCLIStatus
+	expect(t, "alice connect personal mcp", alice.do("PUT", "/me/clis/"+created.Id+"/token", map[string]any{
+		"fields": map[string]string{"token": "lin_secret_123"},
+	}, &st), 200)
+	if !st.Connected || !st.HasMcp || st.Scope != gen.UserCLIStatusScopePersonal || !st.Enabled {
+		t.Fatalf("unexpected alice status: %+v", st)
+	}
+
+	// Non-admin cannot promote.
+	expect(t, "alice promote forbidden", alice.do("POST", "/cli-tools/"+created.Id+"/promote", map[string]any{}, nil), 403)
+
+	// Admin sees Alice's personal tool in /cli-tools and promotes it to org-wide.
+	var adminList gen.CLIToolsList
+	expect(t, "admin list includes personal", admin.do("GET", "/cli-tools", nil, &adminList), 200)
+	if len(adminList.Tools) != 1 || adminList.Tools[0].Scope != gen.CLIToolScopePersonal || adminList.Tools[0].OwnerEmail == nil || *adminList.Tools[0].OwnerEmail != "alice@example.com" {
+		t.Fatalf("expected admin to see alice's personal tool with ownerEmail: %+v", adminList.Tools)
+	}
+
+	var promoted gen.CLITool
+	expect(t, "admin promote", admin.do("POST", "/cli-tools/"+created.Id+"/promote", map[string]any{
+		"allowedRoles": []string{"admin", "user"},
+	}, &promoted), 200)
+	if promoted.Scope != gen.CLIToolScopeOrg {
+		t.Fatalf("expected org scope after promote: %+v", promoted)
+	}
+
+	// Now Bob sees the promoted tool, Alice's credential stayed connected, and Bob can toggle it off for himself.
+	expect(t, "bob sees promoted tool", bob.do("GET", "/me/clis", nil, &bobList), 200)
+	if len(bobList) != 1 || bobList[0].Scope != gen.UserCLIStatusScopeOrg || !bobList[0].Enabled {
+		t.Fatalf("unexpected bob list after promote: %+v", bobList)
+	}
+	var disabled gen.UserCLIStatus
+	expect(t, "bob disables org tool for self", bob.do("PUT", "/me/clis/"+promoted.Id+"/enabled", map[string]any{"enabled": false}, &disabled), 200)
+	if disabled.Enabled {
+		t.Fatalf("expected disabled for bob: %+v", disabled)
+	}
+	var aliceList []gen.UserCLIStatus
+	expect(t, "alice stays enabled & connected", alice.do("GET", "/me/clis", nil, &aliceList), 200)
+	if len(aliceList) != 1 || !aliceList[0].Enabled || !aliceList[0].Connected {
+		t.Fatalf("unexpected alice list after bob disabled: %+v", aliceList)
 	}
 }

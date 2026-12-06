@@ -120,7 +120,7 @@ type Querier interface {
 	GetAgentSession(ctx context.Context, id string) (AgentSession, error)
 	GetAgentWithSandbox(ctx context.Context, id string) (GetAgentWithSandboxRow, error)
 	GetCLITool(ctx context.Context, id string) (CliTool, error)
-	GetCLIToolBySlug(ctx context.Context, slug string) (CliTool, error)
+	GetCLIToolByOwnerSlug(ctx context.Context, arg GetCLIToolByOwnerSlugParams) (CliTool, error)
 	GetCustomHarness(ctx context.Context, id string) (CustomHarness, error)
 	GetDefaultImage(ctx context.Context) (Image, error)
 	GetExposure(ctx context.Context, arg GetExposureParams) (Exposure, error)
@@ -199,7 +199,8 @@ type Querier interface {
 	ListCLITools(ctx context.Context) ([]CliTool, error)
 	ListChildSessions(ctx context.Context, originSessionID string) ([]AgentSession, error)
 	ListCustomHarnessesByOwner(ctx context.Context, ownerID string) ([]CustomHarness, error)
-	ListEnabledCLITools(ctx context.Context) ([]CliTool, error)
+	ListEnabledCLIToolsForUser(ctx context.Context, ownerID string) ([]CliTool, error)
+	ListEnabledOrgCLITools(ctx context.Context) ([]CliTool, error)
 	ListEnabledWorkflows(ctx context.Context) ([]Workflow, error)
 	ListExposures(ctx context.Context, agentID string) ([]Exposure, error)
 	ListGitCredentials(ctx context.Context, userID string) ([]GitCredential, error)
@@ -213,8 +214,10 @@ type Querier interface {
 	ListMemoryRepos(ctx context.Context, memoryID string) ([]string, error)
 	ListNodeSandboxes(ctx context.Context, nodeID string) ([]Sandbox, error)
 	ListNodes(ctx context.Context) ([]Node, error)
+	ListOrgCLITools(ctx context.Context) ([]CliTool, error)
 	ListOrgProviderLogins(ctx context.Context) ([]OrgProviderLogin, error)
 	ListPendingSessionGuestRequests(ctx context.Context, sessionID string) ([]SessionGuestRequest, error)
+	ListPersonalCLITools(ctx context.Context, ownerID string) ([]CliTool, error)
 	ListProjectSessions(ctx context.Context, projectID string) ([]AgentSession, error)
 	ListProjectSources(ctx context.Context, projectID string) ([]ProjectSource, error)
 	ListProjects(ctx context.Context, ownerID string) ([]Project, error)
@@ -241,6 +244,7 @@ type Querier interface {
 	ListUserAgents(ctx context.Context, userID string) ([]ListUserAgentsRow, error)
 	ListUserAudit(ctx context.Context, userID string) ([]AuditLog, error)
 	ListUserCLICredentials(ctx context.Context, userID string) ([]UserCliCredential, error)
+	ListUserCLIPreferences(ctx context.Context, userID string) ([]UserCliPreference, error)
 	ListUserProviderLogins(ctx context.Context, userID string) ([]ProviderLogin, error)
 	ListUserSharedSessions(ctx context.Context, userID string) ([]ListUserSharedSessionsRow, error)
 	ListUserSharedSessionsForAgent(ctx context.Context, arg ListUserSharedSessionsForAgentParams) ([]ListUserSharedSessionsForAgentRow, error)
@@ -260,6 +264,7 @@ type Querier interface {
 	MaxImageRevision(ctx context.Context, imageID string) (int64, error)
 	MaxSessionSeq(ctx context.Context, sessionID string) (int64, error)
 	PinSession(ctx context.Context, arg PinSessionParams) (int64, error)
+	PromoteCLIToolToOrg(ctx context.Context, arg PromoteCLIToolToOrgParams) error
 	PutSlackChannelAgent(ctx context.Context, arg PutSlackChannelAgentParams) error
 	PutSlackInstallation(ctx context.Context, arg PutSlackInstallationParams) error
 	PutSlackUser(ctx context.Context, arg PutSlackUserParams) error
@@ -368,5 +373,6 @@ type Querier interface {
 	UpsertService(ctx context.Context, arg UpsertServiceParams) error
 	UpsertSessionShare(ctx context.Context, arg UpsertSessionShareParams) error
 	UpsertUserCLICredential(ctx context.Context, arg UpsertUserCLICredentialParams) error
+	UpsertUserCLIPreference(ctx context.Context, arg UpsertUserCLIPreferenceParams) error
 	UpsertUserGitConfig(ctx context.Context, arg UpsertUserGitConfigParams) error
 }

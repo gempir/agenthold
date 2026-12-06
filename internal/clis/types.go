@@ -46,6 +46,12 @@ const (
 	CredSourceOrgFallback = "org_fallback"
 	CredSourceNone        = "none"
 
+	MCPTransportHTTP  = "http"
+	MCPTransportStdio = "stdio"
+
+	ScopeOrg      = "org"
+	ScopePersonal = "personal"
+
 	// PlaceholderPrefix marks deterministic non-secret placeholders placed in
 	// sandbox env/files and swapped by the egress proxy on allowed hosts.
 	PlaceholderPrefix = "agenthold-cli-"
@@ -54,10 +60,16 @@ const (
 	// disabled or disconnected CLIs can clean up only files we wrote.
 	managedManifestPath = ".cache/agenthold-cli-files.json"
 
+	// personalInstallsPath tracks hashes of personal tool install scripts already
+	// executed inside a sandbox so they only re-run when changed.
+	personalInstallsPath = ".cache/agenthold-personal-cli-installs.json"
+
 	MaxInstallScriptBytes = 64 << 10
 	MaxFileContentBytes   = 256 << 10
 	MaxFilesPerTool       = 20
 	MaxEnvPerTool         = 50
+	MaxMCPHeadersPerTool  = 30
+	MaxMCPArgsPerTool     = 64
 	MaxCapturedFileBytes  = 512 << 10
 	MaxCapturedTotalBytes = 2 << 20
 )
@@ -85,7 +97,36 @@ type ToolConfig struct {
 	Instructions string            `json:"instructions,omitempty"`
 	Env          map[string]string `json:"env,omitempty"`
 	Files        map[string]string `json:"files,omitempty"`
+	MCP          *MCPConfig        `json:"mcp,omitempty"`
 	Auth         AuthConfig        `json:"auth"`
+}
+
+// HasMCP reports whether this tool defines an MCP server.
+func (c ToolConfig) HasMCP() bool {
+	return c.MCP != nil && strings.TrimSpace(c.MCP.Transport) != ""
+}
+
+// MCPConfig configures an MCP server (Streamable HTTP or local stdio) delivered
+// to agent sessions alongside (or instead of) a CLI binary.
+type MCPConfig struct {
+	Transport string            `json:"transport"` // "http" | "stdio"
+	URL       string            `json:"url,omitempty"`
+	Headers   map[string]string `json:"headers,omitempty"`
+	Command   string            `json:"command,omitempty"`
+	Args      []string          `json:"args,omitempty"`
+	Env       map[string]string `json:"env,omitempty"`
+}
+
+// ResolvedMCPServer is a ready-to-attach MCP server definition for one agent session.
+type ResolvedMCPServer struct {
+	Slug      string
+	Name      string
+	Transport string
+	URL       string
+	Headers   map[string]string
+	Command   string
+	Args      []string
+	Env       map[string]string
 }
 
 // InstallConfig defines how the CLI binary is installed into the shared
@@ -191,15 +232,26 @@ type ToolSummary struct {
 	HasClientSecret  bool
 	HasOrgCredential bool
 	ConnectedUsers   int64
+	OwnerEmail       string
+	OwnerName        string
 }
 
-// UserToolStatus describes a CLI tool from a specific user's point of view.
+// Scope returns ScopePersonal when the tool is user-owned, else ScopeOrg.
+func (s ToolSummary) Scope() string {
+	if s.Row.OwnerID != "" {
+		return ScopePersonal
+	}
+	return ScopeOrg
+}
+
+// UserToolStatus describes a tool from a specific user's point of view.
 type UserToolStatus struct {
 	Tool             ToolSummary
 	Connected        bool
 	Source           string // user | org_fallback | none
 	Label            string
 	InSandbox        bool
+	UserEnabled      bool
 	ExpiresAt        int64
 	LastUsedAt       int64
 	RefreshError     string
@@ -261,11 +313,21 @@ func RoleAllowed(role string, allowedRoles []string) bool {
 	return slices.Contains(allowedRoles, r)
 }
 
-// ValidateTool validates and normalizes a CLI tool's fields and configuration.
+// ValidateTool validates and normalizes an org-scoped tool's fields and configuration.
 func ValidateTool(slug, name, description *string, cfg *ToolConfig, allowedRoles *[]string) error {
+	return ValidateToolForScope("", slug, name, description, cfg, allowedRoles)
+}
+
+// ValidateToolForScope validates and normalizes a tool's fields and configuration.
+// Personal tools (ownerID != "") disallow aptPackages (which require root in the shared
+// org layer) and org-fallback credentials.
+func ValidateToolForScope(ownerID string, slug, name, description *string, cfg *ToolConfig, allowedRoles *[]string) error {
 	*slug = strings.ToLower(strings.TrimSpace(*slug))
 	if !slugRe.MatchString(*slug) {
 		return fmt.Errorf("%w: slug must be lowercase letters, digits and hyphens (1-40 chars)", ErrValidation)
+	}
+	if *slug == "agenthold" {
+		return fmt.Errorf("%w: slug %q is reserved", ErrValidation, *slug)
 	}
 	*name = strings.TrimSpace(*name)
 	if *name == "" || len(*name) > 80 {
@@ -288,7 +350,7 @@ func ValidateTool(slug, name, description *string, cfg *ToolConfig, allowedRoles
 		return fmt.Errorf("%w: install script contains NUL byte", ErrValidation)
 	}
 	if len(cfg.Install.AptPackages) > 50 {
-		return fmt.Errorf("%w: at most 50 apt packages per CLI", ErrValidation)
+		return fmt.Errorf("%w: at most 50 apt packages per tool", ErrValidation)
 	}
 	seenPkg := map[string]bool{}
 	var cleanPkgs []string
@@ -304,6 +366,9 @@ func ValidateTool(slug, name, description *string, cfg *ToolConfig, allowedRoles
 			seenPkg[p] = true
 			cleanPkgs = append(cleanPkgs, p)
 		}
+	}
+	if ownerID != "" && len(cleanPkgs) > 0 {
+		return fmt.Errorf("%w: personal tools cannot specify aptPackages (use install.script into ~/.local/bin, or ask an admin to promote the tool)", ErrValidation)
 	}
 	cfg.Install.AptPackages = cleanPkgs
 
@@ -341,6 +406,16 @@ func ValidateTool(slug, name, description *string, cfg *ToolConfig, allowedRoles
 	}
 	cfg.Files = cleanFiles
 
+	// MCP server config (optional)
+	if cfg.MCP != nil {
+		if err := validateMCPConfig(cfg.MCP); err != nil {
+			return err
+		}
+		if cfg.MCP.Transport == "" {
+			cfg.MCP = nil
+		}
+	}
+
 	// Allowed roles
 	var cleanRoles []string
 	for _, r := range *allowedRoles {
@@ -352,16 +427,93 @@ func ValidateTool(slug, name, description *string, cfg *ToolConfig, allowedRoles
 			cleanRoles = append(cleanRoles, r)
 		}
 	}
-	if len(cleanRoles) == 0 {
+	if len(cleanRoles) == 0 || ownerID != "" {
 		cleanRoles = []string{"admin", "user"}
 	}
 	*allowedRoles = cleanRoles
 
 	// Auth config
+	if ownerID != "" {
+		cfg.Auth.AllowOrgFallback = false
+	}
 	if err := validateAuthConfig(&cfg.Auth); err != nil {
 		return err
 	}
 	return nil
+}
+
+func validateMCPConfig(m *MCPConfig) error {
+	m.Transport = strings.ToLower(strings.TrimSpace(m.Transport))
+	if m.Transport == "" {
+		return nil
+	}
+	switch m.Transport {
+	case MCPTransportHTTP:
+		m.URL = strings.TrimSpace(m.URL)
+		if m.URL == "" {
+			return fmt.Errorf("%w: mcp.url is required for http transport", ErrValidation)
+		}
+		if err := validateHTTPURL(m.URL); err != nil {
+			return fmt.Errorf("%w: mcp.url: %w", ErrValidation, err)
+		}
+		if len(m.Headers) > MaxMCPHeadersPerTool {
+			return fmt.Errorf("%w: at most %d mcp headers", ErrValidation, MaxMCPHeadersPerTool)
+		}
+		cleanHeaders := make(map[string]string, len(m.Headers))
+		for k, v := range m.Headers {
+			k = strings.TrimSpace(k)
+			if k == "" || strings.ContainsAny(k, " :\r\n\x00") {
+				return fmt.Errorf("%w: invalid mcp header %q", ErrValidation, k)
+			}
+			if strings.ContainsAny(v, "\x00\r\n") {
+				return fmt.Errorf("%w: mcp header %q value must be single-line", ErrValidation, k)
+			}
+			cleanHeaders[k] = v
+		}
+		m.Headers = cleanHeaders
+		m.Command = ""
+		m.Args = nil
+		m.Env = nil
+		return nil
+
+	case MCPTransportStdio:
+		m.Command = strings.TrimSpace(m.Command)
+		if m.Command == "" {
+			return fmt.Errorf("%w: mcp.command is required for stdio transport", ErrValidation)
+		}
+		if strings.ContainsAny(m.Command, "\x00\r\n") {
+			return fmt.Errorf("%w: mcp.command must be single-line", ErrValidation)
+		}
+		if len(m.Args) > MaxMCPArgsPerTool {
+			return fmt.Errorf("%w: at most %d mcp args", ErrValidation, MaxMCPArgsPerTool)
+		}
+		for _, a := range m.Args {
+			if strings.ContainsRune(a, '\x00') {
+				return fmt.Errorf("%w: mcp.args contains NUL byte", ErrValidation)
+			}
+		}
+		if len(m.Env) > MaxEnvPerTool {
+			return fmt.Errorf("%w: at most %d mcp env variables", ErrValidation, MaxEnvPerTool)
+		}
+		cleanEnv := make(map[string]string, len(m.Env))
+		for k, v := range m.Env {
+			k = strings.TrimSpace(k)
+			if !envKeyRe.MatchString(k) {
+				return fmt.Errorf("%w: invalid mcp env key %q", ErrValidation, k)
+			}
+			if strings.ContainsAny(v, "\x00\r\n") {
+				return fmt.Errorf("%w: mcp env %q must be single-line", ErrValidation, k)
+			}
+			cleanEnv[k] = v
+		}
+		m.Env = cleanEnv
+		m.URL = ""
+		m.Headers = nil
+		return nil
+
+	default:
+		return fmt.Errorf("%w: mcp.transport must be %q or %q", ErrValidation, MCPTransportHTTP, MCPTransportStdio)
+	}
 }
 
 func validateAuthConfig(a *AuthConfig) error {

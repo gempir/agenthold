@@ -4494,7 +4494,7 @@ paths:
     get:
       operationId: listCLIPresets
       tags: [clis]
-      description: Built-in starter CLI tool templates. Admins only.
+      description: Built-in starter CLI & MCP tool templates.
       responses:
         "200":
           description: Starter presets.
@@ -4504,7 +4504,6 @@ paths:
                 type: array
                 items: { $ref: "#/components/schemas/CLIPreset" }
         "401": { $ref: "#/components/responses/Error" }
-        "403": { $ref: "#/components/responses/Error" }
 
   /cli-tools:
     get:
@@ -4585,6 +4584,30 @@ paths:
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
 
+  /cli-tools/{toolId}/promote:
+    parameters:
+      - { name: toolId, in: path, required: true, schema: { type: string } }
+    post:
+      operationId: promoteCLITool
+      tags: [clis]
+      description: Promotes a user's personal tool to an organization-wide tool. Admins only.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CLIToolPromoteInput" }
+      responses:
+        "200":
+          description: Promoted organization tool.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CLITool" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+
   /cli-tools/{toolId}/org-credential:
     parameters:
       - { name: toolId, in: path, required: true, schema: { type: string } }
@@ -4655,16 +4678,34 @@ paths:
     get:
       operationId: listMyCLIs
       tags: [clis]
-      description: Lists CLI tools enabled for the current user along with their connection status.
+      description: Lists org and personal CLI & MCP tools available to the current user along with connection status.
       responses:
         "200":
-          description: User's CLI tools and connection status.
+          description: User's tools and connection status.
           content:
             application/json:
               schema:
                 type: array
                 items: { $ref: "#/components/schemas/UserCLIStatus" }
         "401": { $ref: "#/components/responses/Error" }
+    post:
+      operationId: createMyCLITool
+      tags: [clis]
+      description: Creates a personal CLI or MCP tool owned by the current user (applies only to their agents).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CLIToolInput" }
+      responses:
+        "201":
+          description: Created personal tool.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CLITool" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
 
   /me/clis/{toolId}:
     parameters:
@@ -4676,6 +4717,60 @@ paths:
       responses:
         "204": { description: Disconnected. }
         "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /me/clis/{toolId}/config:
+    parameters:
+      - { name: toolId, in: path, required: true, schema: { type: string } }
+    put:
+      operationId: updateMyCLITool
+      tags: [clis]
+      description: Updates a personal CLI or MCP tool owned by the current user.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CLIToolInput" }
+      responses:
+        "200":
+          description: Updated personal tool.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CLITool" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+    delete:
+      operationId: deleteMyCLITool
+      tags: [clis]
+      description: Deletes a personal CLI or MCP tool owned by the current user.
+      responses:
+        "204": { description: Deleted. }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /me/clis/{toolId}/enabled:
+    parameters:
+      - { name: toolId, in: path, required: true, schema: { type: string } }
+    put:
+      operationId: setMyCLIToolEnabled
+      tags: [clis]
+      description: Enables or disables a tool for the current user's agents.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CLIToolEnabledInput" }
+      responses:
+        "200":
+          description: Updated tool status.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UserCLIStatus" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
 
   /me/clis/{toolId}/token:
@@ -7364,6 +7459,25 @@ components:
         oauth: { $ref: "#/components/schemas/CLIOAuth2Config" }
         cliLogin: { $ref: "#/components/schemas/CLILoginConfig" }
 
+    CLIMCPConfig:
+      type: object
+      required: [transport]
+      properties:
+        transport:
+          type: string
+          enum: [http, stdio]
+        url: { type: string }
+        headers:
+          type: object
+          additionalProperties: { type: string }
+        command: { type: string }
+        args:
+          type: array
+          items: { type: string }
+        env:
+          type: object
+          additionalProperties: { type: string }
+
     CLIToolConfig:
       type: object
       required: [auth]
@@ -7376,6 +7490,7 @@ components:
         files:
           type: object
           additionalProperties: { type: string }
+        mcp: { $ref: "#/components/schemas/CLIMCPConfig" }
         auth: { $ref: "#/components/schemas/CLIAuthConfig" }
 
     CLIToolInput:
@@ -7392,11 +7507,31 @@ components:
           items: { type: string }
         enabled: { type: boolean }
 
+    CLIToolPromoteInput:
+      type: object
+      properties:
+        slug: { type: string }
+        allowedRoles:
+          type: array
+          items: { type: string }
+
+    CLIToolEnabledInput:
+      type: object
+      required: [enabled]
+      properties:
+        enabled: { type: boolean }
+
     CLITool:
       type: object
-      required: [id, slug, name, description, config, allowedRoles, enabled, hasClientSecret, hasOrgCredential, orgCredentialLabel, connectedUsers, inSandbox, createdAt, updatedAt]
+      required: [id, scope, slug, name, description, config, allowedRoles, enabled, hasMcp, hasClientSecret, hasOrgCredential, orgCredentialLabel, connectedUsers, inSandbox, createdAt, updatedAt]
       properties:
         id: { type: string }
+        scope:
+          type: string
+          enum: [org, personal]
+        ownerId: { type: string }
+        ownerEmail: { type: string }
+        ownerName: { type: string }
         slug: { type: string }
         name: { type: string }
         description: { type: string }
@@ -7405,6 +7540,7 @@ components:
           type: array
           items: { type: string }
         enabled: { type: boolean }
+        hasMcp: { type: boolean }
         hasClientSecret: { type: boolean }
         hasOrgCredential: { type: boolean }
         orgCredentialLabel: { type: string }
@@ -7462,13 +7598,24 @@ components:
 
     UserCLIStatus:
       type: object
-      required: [id, slug, name, description, authMode, connected, source, label, inSandbox, hasOrgFallback, orgFallbackLabel, allowOrgFallback]
+      required: [id, scope, slug, name, description, authMode, connected, source, label, inSandbox, enabled, hasMcp, hasOrgFallback, orgFallbackLabel, allowOrgFallback]
       properties:
         id: { type: string }
+        scope:
+          type: string
+          enum: [org, personal]
+        ownerId: { type: string }
         slug: { type: string }
         name: { type: string }
         description: { type: string }
         instructions: { type: string }
+        enabled: { type: boolean }
+        hasMcp: { type: boolean }
+        mcpTransport:
+          type: string
+          enum: [http, stdio]
+        config: { $ref: "#/components/schemas/CLIToolConfig" }
+        hasClientSecret: { type: boolean }
         authMode:
           type: string
           enum: [none, token, oauth2, cli_login]

@@ -197,11 +197,17 @@ func (a *API) StartCLILogin(ctx context.Context, req gen.StartCLILoginRequestObj
 	if err != nil {
 		return nil, mapCLIErr(err)
 	}
-	if tool.Row.Enabled == 0 {
-		return nil, errNotFound
-	}
-	if !clis.RoleAllowed(role, tool.AllowedRoles) {
-		return nil, errStatus(http.StatusForbidden, clis.ErrNotAllowed.Error())
+	if tool.Row.OwnerID != "" {
+		if tool.Row.OwnerID != u.ID {
+			return nil, errNotFound
+		}
+	} else {
+		if tool.Row.Enabled == 0 {
+			return nil, errNotFound
+		}
+		if !clis.RoleAllowed(role, tool.AllowedRoles) {
+			return nil, errStatus(http.StatusForbidden, clis.ErrNotAllowed.Error())
+		}
 	}
 	if tool.Config.Auth.Mode != clis.AuthModeCLILogin || tool.Config.Auth.CLILogin == nil {
 		return nil, badRequest("this CLI tool does not use interactive CLI login")

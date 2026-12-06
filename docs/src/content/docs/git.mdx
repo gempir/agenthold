@@ -9,9 +9,9 @@ credential for a git host. Your account holds the author identity and the tokens
 the tokens to requests as they leave the sandbox. An agent can push to a repository
 without ever seeing the token.
 
-## Git and the GitHub CLI in the base image
+## Git in the base image
 
-The base image ships `git`, `git-lfs`, `openssh-client` and the GitHub CLI `gh` (Debian's package). The git
+The base image ships `git`, `git-lfs` and `openssh-client`. The git
 defaults are in `/etc/gitconfig`, which is written when the image is built:
 
 - `init.defaultBranch main`, `push.autoSetupRemote true`, `advice.detachedHead false`, `core.autocrlf input`
@@ -88,7 +88,10 @@ Remove a credential with `DELETE /api/v1/me/git/credentials/{credentialId}`.
 
 ## GitHub CLI
 
-`gh` works in every agent without `gh auth login`:
+Install `gh` from the **GitHub CLI (gh)** starter template in **Settings → Tools** (for your own agents)
+or **Settings → Admin → Tools** (to ship it in the shared CLI layer for everyone).
+
+Once installed, `gh` works without `gh auth login`:
 
 ```sh
 gh auth status                       # shows the connected account

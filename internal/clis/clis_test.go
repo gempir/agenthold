@@ -71,6 +71,9 @@ func TestPresetsValid(t *testing.T) {
 	if len(presets) == 0 {
 		t.Fatal("expected presets")
 	}
+	if presets[0].ID != "gh" || presets[0].Slug != "gh" {
+		t.Fatalf("expected first preset to be gh, got id=%q slug=%q", presets[0].ID, presets[0].Slug)
+	}
 	for _, p := range presets {
 		slug := p.Slug
 		name := p.ToolName
@@ -80,6 +83,13 @@ func TestPresetsValid(t *testing.T) {
 		if err := clis.ValidateTool(&slug, &name, &desc, &cfg, &roles); err != nil {
 			t.Errorf("preset %s failed validation: %v", p.ID, err)
 		}
+	}
+	// The gh preset must also validate cleanly as a personal tool without edits.
+	gh := presets[0]
+	slug, name, desc, cfg := gh.Slug, gh.ToolName, gh.ToolDescription, gh.Config
+	roles := []string{"admin", "user"}
+	if err := clis.ValidateToolForScope("usr_alice", &slug, &name, &desc, &cfg, &roles); err != nil {
+		t.Errorf("gh preset failed personal-scope validation: %v", err)
 	}
 }
 

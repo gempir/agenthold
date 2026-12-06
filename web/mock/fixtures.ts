@@ -757,6 +757,33 @@ export const longConversation: Event[] = Array.from({ length: 50 }, (_, i) => {
 
 export const cliPresets: components['schemas']['CLIPreset'][] = [
   {
+    id: 'gh',
+    name: 'GitHub CLI (gh)',
+    description:
+      'Installs the official GitHub CLI (gh). Uses your connected GitHub account from Settings → Git automatically via the egress proxy.',
+    category: 'Developer Tools',
+    slug: 'gh',
+    toolName: 'GitHub CLI (gh)',
+    toolDescription:
+      'Work with GitHub repositories, pull requests, issues, releases, and Actions from the terminal.',
+    config: {
+      install: {
+        script:
+          'arch=$(dpkg --print-architecture)\nversion=$(curl -fsSI -o /dev/null -w \'%{redirect_url}\' https://github.com/cli/cli/releases/latest | sed \'s#.*/tag/v##\')\ndest=$([ "$(id -u)" -eq 0 ] && echo /usr/local/bin || echo "$HOME/.local/bin")\nmkdir -p "$dest"\ncurl -fsSL "https://github.com/cli/cli/releases/download/v${version}/gh_${version}_linux_${arch}.tar.gz" | tar -xz --strip-components=2 -C "$dest" "gh_${version}_linux_${arch}/bin/gh"\nchmod +x "$dest/gh"',
+      },
+      instructions:
+        '`gh` is installed and authenticated automatically through the egress proxy using your GitHub account from Settings → Git. Run `gh auth status` to verify, or `gh --help` for commands.',
+      env: {
+        GH_PROMPT_DISABLED: '1',
+        GH_NO_UPDATE_NOTIFIER: '1',
+        GH_NO_EXTENSION_UPDATE_NOTIFIER: '1',
+      },
+      auth: {
+        mode: 'none',
+      },
+    },
+  },
+  {
     id: 'gcx',
     name: 'Grafana CLI (gcx) — Service Account Token',
     description:
@@ -861,7 +888,7 @@ export const cliToolsList: components['schemas']['CLIToolsList'] = {
       name: 'Grafana CLI (gcx)',
       description:
         'Query Grafana dashboards, alerts, logs, and manage resources as code.',
-      config: cliPresets[0].config,
+      config: cliPresets[1].config,
       allowedRoles: ['admin', 'user'],
       enabled: true,
       hasMcp: false,
@@ -879,7 +906,7 @@ export const cliToolsList: components['schemas']['CLIToolsList'] = {
       slug: 'work-cli',
       name: 'Work CLI',
       description: 'Internal deployment and service inspection CLI.',
-      config: cliPresets[1].config,
+      config: cliPresets[2].config,
       allowedRoles: ['admin', 'user'],
       enabled: true,
       hasMcp: false,

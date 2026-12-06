@@ -1631,6 +1631,7 @@ export default function ChatView({
           )}
           {running && (
             <WorkingStatus
+              since={state.turnStartedAt}
               tone={activeRetry ? 'warning' : 'info'}
               label={
                 activeRetry

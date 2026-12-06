@@ -284,6 +284,16 @@ func (l *log) historyPage(ctx context.Context, sessionID string, before int64, l
 				}
 			}
 		}
+		// A page that starts mid-turn (no prompt or turn_end in it) carries the
+		// turn's prompt so the client knows when the turn began.
+		if !hasTurnBoundary(ascRows) {
+			if r, err := l.store.LatestSessionPromptBefore(ctx, db.LatestSessionPromptBeforeParams{
+				SessionID: sessionID,
+				Seq:       oldestSeq,
+			}); err == nil {
+				metaEvents = append(metaEvents, eventFromRow(r))
+			}
+		}
 	}
 
 	return HistoryPage{
@@ -293,6 +303,15 @@ func (l *log) historyPage(ctx context.Context, sessionID string, before int64, l
 		HasMore:    hasMore,
 		MetaEvents: metaEvents,
 	}, nil
+}
+
+func hasTurnBoundary(evs []Event) bool {
+	for _, ev := range evs {
+		if ev.Type == EventPrompt || ev.Type == EventTurnEnd {
+			return true
+		}
+	}
+	return false
 }
 
 func countCompacted(asc []Event) int {

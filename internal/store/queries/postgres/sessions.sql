@@ -51,6 +51,10 @@ SELECT * FROM agent_session_events WHERE session_id = $1 AND seq > $2 ORDER BY s
 -- name: ListSessionEventsBefore :many
 SELECT * FROM agent_session_events WHERE session_id = $1 AND seq < $2 ORDER BY seq DESC LIMIT CAST(sqlc.arg('limit') AS BIGINT);
 
+-- name: LatestSessionPromptBefore :one
+-- The latest prompt before seq: the start of the turn a history page begins in.
+SELECT * FROM agent_session_events WHERE session_id = $1 AND type = 'prompt' AND seq < $2 ORDER BY seq DESC LIMIT 1;
+
 -- name: SetPermissionPolicy :exec
 UPDATE agents SET permission_policy = $1, updated_at = $2 WHERE id = $3;
 

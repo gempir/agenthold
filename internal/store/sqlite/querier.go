@@ -191,6 +191,8 @@ type Querier interface {
 	InsertAudit(ctx context.Context, arg InsertAuditParams) error
 	InsertSessionEvent(ctx context.Context, arg InsertSessionEventParams) error
 	IsSharedWith(ctx context.Context, arg IsSharedWithParams) (int64, error)
+	// The latest prompt before seq: the start of the turn a history page begins in.
+	LatestSessionPromptBefore(ctx context.Context, arg LatestSessionPromptBeforeParams) (AgentSessionEvent, error)
 	// Sessions of an agent that another agent started, newest first.
 	LinkedSessions(ctx context.Context, arg LinkedSessionsParams) ([]AgentSession, error)
 	ListAPITokens(ctx context.Context, userID string) ([]ApiToken, error)

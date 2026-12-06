@@ -51,6 +51,10 @@ SELECT * FROM agent_session_events WHERE session_id = ? AND seq > ? ORDER BY seq
 -- name: ListSessionEventsBefore :many
 SELECT * FROM agent_session_events WHERE session_id = ? AND seq < ? ORDER BY seq DESC LIMIT ?;
 
+-- name: LatestSessionPromptBefore :one
+-- The latest prompt before seq: the start of the turn a history page begins in.
+SELECT * FROM agent_session_events WHERE session_id = ? AND type = 'prompt' AND seq < ? ORDER BY seq DESC LIMIT 1;
+
 -- name: SetPermissionPolicy :exec
 UPDATE agents SET permission_policy = ?, updated_at = ? WHERE id = ?;
 

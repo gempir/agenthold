@@ -174,6 +174,9 @@ export interface ChatState {
   usage: ContextUsage | null;
   commands: HarnessCommands | null;
   lastSeq: number;
+  /** When the current turn began (server time of its prompt); null between
+   * turns or when the prompt is not loaded. */
+  turnStartedAt: string | null;
 }
 
 export const initialChatState: ChatState = {
@@ -182,6 +185,7 @@ export const initialChatState: ChatState = {
   usage: null,
   commands: null,
   lastSeq: 0,
+  turnStartedAt: null,
 };
 
 type Obj = Record<string, unknown>;
@@ -815,7 +819,15 @@ export function applyEvent(s: ChatState, ev: SessionEvent): ChatState {
       break;
     }
   }
-  return { ...next, lastSeq: ev.seq };
+  return { ...next, lastSeq: ev.seq, turnStartedAt: turnStart(s, ev) };
+}
+
+/** Every turn begins with a prompt (resumed turns continue theirs) and ends
+ * with turn_end: the prompt's time is when the turn started. */
+function turnStart(s: ChatState, ev: SessionEvent): string | null {
+  if (ev.type === 'turn_end') return null;
+  if (ev.type === 'prompt') return ev.at || s.turnStartedAt;
+  return s.turnStartedAt;
 }
 
 /**
@@ -836,8 +848,23 @@ export function applyMetaEvents(
   const commands = s.commands ?? metaState.commands;
   const usage = s.usage ?? metaState.usage;
   const plan = s.plan ?? metaState.plan;
-  if (commands === s.commands && usage === s.usage && plan === s.plan) return s;
-  return { ...s, commands, usage, plan };
+  // A page starting mid-turn comes with the turn's prompt; a turn boundary
+  // inside the page (prompt or turn_end) takes precedence.
+  const turnStartedAt =
+    s.turnStartedAt ??
+    (s.items.some(
+      (i) => i.kind === 'turn_end' || (i.kind === 'user' && !i.chunked),
+    )
+      ? null
+      : metaState.turnStartedAt);
+  if (
+    commands === s.commands &&
+    usage === s.usage &&
+    plan === s.plan &&
+    turnStartedAt === s.turnStartedAt
+  )
+    return s;
+  return { ...s, commands, usage, plan, turnStartedAt };
 }
 
 export function applyEvents(

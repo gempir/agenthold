@@ -233,7 +233,11 @@ it('shared user chats but sees no activity, owner settings or share form', async
     await screen.findByRole('textbox', { name: 'Message' }),
   ).toBeInTheDocument();
 
-  await userEvent.click(screen.getByRole('link', { name: 'Agent settings' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Agent panel' }));
+  const panel = await screen.findByRole('complementary', {
+    name: 'Agent panel',
+  });
+  await userEvent.click(within(panel).getByRole('link', { name: 'Settings' }));
   const nav = await screen.findByRole('navigation', { name: 'Agent settings' });
   expect(within(nav).queryByRole('link', { name: 'Terminal' })).toBeNull();
   expect(within(nav).queryByRole('link', { name: 'Audit log' })).toBeNull();
@@ -367,7 +371,7 @@ it('starts a thread from the draft composer', async () => {
   );
 });
 
-it('toggles the agent panel with its threads and manage links', async () => {
+it('toggles the agent panel with its settings links', async () => {
   stubGlobal('WebSocket', FakeSocket);
   mockApi({
     'GET /me': me,
@@ -383,8 +387,6 @@ it('toggles the agent panel with its threads and manage links', async () => {
     name: 'Agent panel',
   });
   expect(router.state.location.search).toEqual({ s: 's1', panel: 'overview' });
-  const list = within(panel).getByRole('list', { name: 'Threads' });
-  expect(within(list).getByText('Fix the build')).toBeVisible();
   expect(within(panel).getByRole('link', { name: /Triggers/ })).toHaveAttribute(
     'href',
     '/a/a1/settings?tab=triggers',
@@ -467,82 +469,33 @@ it('a new thread starts with the model picked in the composer', async () => {
   });
 });
 
-const logLines = [
-  {
-    seq: 1,
-    at: '2030-01-01T00:00:00Z',
-    level: 'info',
-    source: 'machine',
-    message: 'wake: machine started, waiting for sandboxd took=420ms',
-  },
-  {
-    seq: 2,
-    at: '2030-01-01T00:00:01Z',
-    level: 'warn',
-    source: 'tunnel',
-    message: 'tunnel: rejected err="invalid boot token"',
-  },
-];
-
-it('streams the activity log in its own panel tab', async () => {
-  stubGlobal('WebSocket', FakeSocket);
-  const { calls } = mockApi({
-    'GET /me': me,
-    'GET /harnesses': [],
-    'GET /agents/a1': agent({ role: 'owner', state: 'running' }),
-    'GET /agents/a1/sessions': [session()],
-    'GET /agents/a1/activity': logLines,
-  });
-  const { router } = renderApp('/a/a1?s=s1&panel=activity');
-  const panel = await screen.findByRole('complementary', {
-    name: 'Agent panel',
-  });
-  const tab = within(panel).getByRole('tab', { name: 'Activity' });
-  expect(tab).toHaveAttribute('aria-selected', 'true');
-  expect(await within(panel).findByText(/invalid boot token/)).toBeVisible();
-  expect(within(panel).getByTestId('live-log')).toHaveTextContent(
-    'waiting for sandboxd',
-  );
-  expect(calls.some((c) => c.key === 'GET /agents/a1/activity')).toBe(true);
-  // The workspace tabs: Overview, Diff, Files, Git, Preview, Terminal, Activity.
-  expect(
-    within(panel)
-      .getAllByRole('tab')
-      .map((t) => t.textContent),
-  ).toEqual([
-    'Overview',
-    'Diff',
-    'Files',
-    'Git',
-    'Preview',
-    'Terminal',
-    'Activity',
-  ]);
-  await userEvent.click(within(panel).getByRole('tab', { name: 'Overview' }));
-  expect(router.state.location.search).toEqual({ s: 's1', panel: 'overview' });
-  expect(screen.queryByTestId('live-log')).toBeNull();
-});
-
-it('shows the Activity tab of the panel while the chat waits', async () => {
+it('shows the workspace tabs in the panel', async () => {
   stubGlobal('WebSocket', FakeSocket);
   mockApi({
     'GET /me': me,
     'GET /harnesses': [],
-    'GET /agents/a1': agent({ role: 'owner', state: 'sleeping' }),
-    'GET /agents/a1/sessions': [session({ running: true })],
-    'GET /agents/a1/activity': logLines,
+    'GET /agents/a1': agent({ role: 'owner', state: 'running' }),
+    'GET /agents/a1/sessions': [session()],
   });
-  const { router } = renderApp('/a/a1?s=s1');
-  await userEvent.click(
-    await screen.findByRole('button', { name: 'Agent panel' }),
-  );
-  expect(screen.queryByRole('button', { name: /happening/ })).toBeNull();
-  await userEvent.click(await screen.findByRole('tab', { name: 'Activity' }));
-  expect(router.state.location.search).toEqual({ s: 's1', panel: 'activity' });
+  const { router } = renderApp('/a/a1?s=s1&panel=diff');
   const panel = await screen.findByRole('complementary', {
     name: 'Agent panel',
   });
-  expect(await within(panel).findByText(/invalid boot token/)).toBeVisible();
+  expect(
+    within(panel)
+      .getAllByRole('tab')
+      .map((t) => t.textContent),
+  ).toEqual(['Overview', 'Diff', 'Files', 'Git', 'Preview', 'Terminal']);
+  await userEvent.click(within(panel).getByRole('tab', { name: 'Overview' }));
+  expect(router.state.location.search).toEqual({ s: 's1', panel: 'overview' });
+  // Settings live in the panel; the thread's top bar has no link to them.
+  expect(within(panel).getByRole('link', { name: 'Settings' })).toHaveAttribute(
+    'href',
+    '/a/a1/settings',
+  );
+  expect(within(panel).queryByRole('list', { name: 'Threads' })).toBeNull();
+  expect(screen.queryByRole('link', { name: 'Agent settings' })).toBeNull();
+  expect(screen.queryByRole('button', { name: /settle/i })).toBeNull();
 });
 
 const harnessTypes = [

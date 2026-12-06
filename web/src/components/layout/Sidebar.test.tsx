@@ -238,23 +238,6 @@ it('the search looks into settled threads too', async () => {
   expect(within(list).getAllByRole('link')).toHaveLength(1);
 });
 
-it('settles and unsettles from the thread view header', async () => {
-  const { calls } = setup([session()]);
-  renderApp('/a/a1?s=s1');
-  await userEvent.click(await screen.findByRole('button', { name: 'Settle' }));
-  await waitFor(() =>
-    expect(calls.some((c) => c.key === 'POST /sessions/s1/settle')).toBe(true),
-  );
-  expect(
-    await screen.findByRole('button', { name: 'Unsettle' }),
-  ).toHaveAttribute('title', 'Unsettle thread');
-  // The title in the header says it is settled.
-  const crumb = screen.getByText('Fix the build', { ignore: 'nav *' });
-  expect(crumb.closest('button')?.parentElement).toHaveTextContent(
-    'Fix the buildSettled',
-  );
-});
-
 it('shows threads of a single project without a project header', async () => {
   setup([session({ git: { project: 'web', branch: 'feat/login' } })]);
   renderApp('/settings/threads');

@@ -48,6 +48,9 @@ SELECT CAST(COALESCE(MAX(seq), 0) AS INTEGER) FROM agent_session_events WHERE se
 -- name: ListSessionEvents :many
 SELECT * FROM agent_session_events WHERE session_id = ? AND seq > ? ORDER BY seq LIMIT ?;
 
+-- name: ListSessionEventsBefore :many
+SELECT * FROM agent_session_events WHERE session_id = ? AND seq < ? ORDER BY seq DESC LIMIT ?;
+
 -- name: SetPermissionPolicy :exec
 UPDATE agents SET permission_policy = ?, updated_at = ? WHERE id = ?;
 

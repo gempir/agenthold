@@ -230,6 +230,7 @@ type Querier interface {
 	ListSandboxes(ctx context.Context) ([]Sandbox, error)
 	ListServices(ctx context.Context, agentID string) ([]Service, error)
 	ListSessionEvents(ctx context.Context, arg ListSessionEventsParams) ([]AgentSessionEvent, error)
+	ListSessionEventsBefore(ctx context.Context, arg ListSessionEventsBeforeParams) ([]AgentSessionEvent, error)
 	ListSessionGuestLinks(ctx context.Context, sessionID string) ([]SessionGuestLink, error)
 	ListSessionGuestRequests(ctx context.Context, sessionID string) ([]SessionGuestRequest, error)
 	ListSessionQueuedMessages(ctx context.Context, sessionID string) ([]SessionQueuedMessage, error)

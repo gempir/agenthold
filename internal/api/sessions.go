@@ -725,6 +725,32 @@ func apiEvent(e session.Event) gen.SessionEvent {
 	return g
 }
 
+// wireEvent marshals identically to gen.SessionEvent without unmarshaling and
+// re-marshaling the JSON data payload.
+type wireEvent struct {
+	Seq    int64           `json:"seq"`
+	At     time.Time       `json:"at"`
+	Type   string          `json:"type"`
+	UserID string          `json:"userId,omitempty"`
+	Data   json.RawMessage `json:"data"`
+}
+
+func toWireEvent(e session.Event) wireEvent {
+	data := e.Data
+	if len(data) == 0 {
+		data = json.RawMessage("{}")
+	}
+	return wireEvent{Seq: e.Seq, At: e.At, Type: e.Type, UserID: e.UserID, Data: data}
+}
+
+func toWireEvents(evs []session.Event) []wireEvent {
+	out := make([]wireEvent, len(evs))
+	for i, e := range evs {
+		out[i] = toWireEvent(e)
+	}
+	return out
+}
+
 // ListSessionEvents implements gen.StrictServerInterface.
 func (a *API) ListSessionEvents(ctx context.Context, req gen.ListSessionEventsRequestObject) (gen.ListSessionEventsResponseObject, error) {
 	s, err := a.sessionAccess(ctx, req.SessionId, authz.AgentRead)
@@ -750,6 +776,45 @@ func (a *API) ListSessionEvents(ctx context.Context, req gen.ListSessionEventsRe
 	return out, nil
 }
 
+// GetSessionHistory implements gen.StrictServerInterface.
+func (a *API) GetSessionHistory(ctx context.Context, req gen.GetSessionHistoryRequestObject) (gen.GetSessionHistoryResponseObject, error) {
+	s, err := a.sessionAccess(ctx, req.SessionId, authz.AgentRead)
+	if err != nil {
+		return nil, err
+	}
+	before := int64(0)
+	if req.Params.Before != nil {
+		before = *req.Params.Before
+	}
+	limit := 0
+	if req.Params.Limit != nil {
+		limit = *req.Params.Limit
+	}
+	page, err := a.Sessions.HistoryPage(ctx, s.ID, before, limit)
+	if err != nil {
+		return nil, err
+	}
+	events := make([]gen.SessionEvent, len(page.Events))
+	for i, e := range page.Events {
+		events[i] = apiEvent(e)
+	}
+	res := gen.SessionHistoryPage{
+		Events:    events,
+		OldestSeq: page.OldestSeq,
+		LastSeq:   page.LastSeq,
+		HasMore:   page.HasMore,
+		Running:   a.Sessions.Running(s.ID),
+	}
+	if len(page.MetaEvents) > 0 {
+		meta := make([]gen.SessionEvent, len(page.MetaEvents))
+		for i, e := range page.MetaEvents {
+			meta[i] = apiEvent(e)
+		}
+		res.MetaEvents = &meta
+	}
+	return gen.GetSessionHistory200JSONResponse(res), nil
+}
+
 // stream sends a session's events over a WebSocket, from a cursor on, and
 // accepts lightweight client presence_update frames ("idle" | "typing" | "viewing_diff").
 func (a *API) stream(w http.ResponseWriter, r *http.Request) {
@@ -766,7 +831,11 @@ func (a *API) stream(w http.ResponseWriter, r *http.Request) {
 	}
 	s := acc.Session
 	agent := acc.AgentRow.Agent
-	after, _ := strconv.ParseInt(r.URL.Query().Get("after"), 10, 64)
+	q := r.URL.Query()
+	after, _ := strconv.ParseInt(q.Get("after"), 10, 64)
+	tail, _ := strconv.Atoi(q.Get("tail"))
+	batch := q.Get("batch") == "1" || q.Get("batch") == "true"
+
 	ws, err := websocket.Accept(w, r, nil)
 	if err != nil {
 		return
@@ -777,7 +846,17 @@ func (a *API) stream(w http.ResponseWriter, r *http.Request) {
 	defer cancelStream()
 
 	viewer := &session.Viewer{ID: u.ID, Name: u.Name, AvatarURL: u.AvatarUrl, Role: string(acc.Role), Activity: "idle"}
-	backlog, sub, err := a.Sessions.Subscribe(streamCtx, s.ID, after, viewer)
+	var (
+		backlog  []session.Event
+		tailPage session.HistoryPage
+		useTail  = after == 0 && tail > 0
+		sub      *session.Subscription
+	)
+	if useTail {
+		tailPage, sub, err = a.Sessions.SubscribeTail(streamCtx, s.ID, tail, viewer)
+	} else {
+		backlog, sub, err = a.Sessions.Subscribe(streamCtx, s.ID, after, viewer)
+	}
 	if err != nil {
 		return
 	}
@@ -805,9 +884,57 @@ func (a *API) stream(w http.ResponseWriter, r *http.Request) {
 	if wsjson.Write(streamCtx, ws, map[string]any{"type": "status", "running": running}) != nil {
 		return
 	}
-	for _, e := range backlog {
-		if wsjson.Write(streamCtx, ws, apiEvent(e)) != nil {
+	switch {
+	case useTail:
+		frame := map[string]any{
+			"type":      "backlog",
+			"events":    toWireEvents(tailPage.Events),
+			"oldestSeq": tailPage.OldestSeq,
+			"lastSeq":   tailPage.LastSeq,
+			"hasMore":   tailPage.HasMore,
+		}
+		if len(tailPage.MetaEvents) > 0 {
+			frame["metaEvents"] = toWireEvents(tailPage.MetaEvents)
+		}
+		if wsjson.Write(streamCtx, ws, frame) != nil {
 			return
+		}
+	case batch:
+		compacted := session.CompactEvents(backlog)
+		lastSeq := after
+		if len(backlog) > 0 {
+			lastSeq = backlog[len(backlog)-1].Seq
+		}
+		const chunkSize = 500
+		if len(compacted) == 0 {
+			if wsjson.Write(streamCtx, ws, map[string]any{
+				"type":    "backlog",
+				"events":  []wireEvent{},
+				"lastSeq": lastSeq,
+			}) != nil {
+				return
+			}
+		} else {
+			for start := 0; start < len(compacted); start += chunkSize {
+				end := min(start+chunkSize, len(compacted))
+				chunkLast := compacted[end-1].Seq
+				if end == len(compacted) {
+					chunkLast = lastSeq
+				}
+				if wsjson.Write(streamCtx, ws, map[string]any{
+					"type":    "backlog",
+					"events":  toWireEvents(compacted[start:end]),
+					"lastSeq": chunkLast,
+				}) != nil {
+					return
+				}
+			}
+		}
+	default:
+		for _, e := range backlog {
+			if wsjson.Write(streamCtx, ws, toWireEvent(e)) != nil {
+				return
+			}
 		}
 	}
 	tick := time.NewTicker(roleRecheck)
@@ -815,7 +942,7 @@ func (a *API) stream(w http.ResponseWriter, r *http.Request) {
 	for {
 		select {
 		case e := <-sub.C:
-			if wsjson.Write(streamCtx, ws, apiEvent(e)) != nil {
+			if wsjson.Write(streamCtx, ws, toWireEvent(e)) != nil {
 				return
 			}
 			if e.Type == session.EventPrompt || e.Type == session.EventTurnEnd || (e.Type == session.EventRetry && !running) {

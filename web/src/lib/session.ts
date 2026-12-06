@@ -818,13 +818,65 @@ export function applyEvent(s: ChatState, ev: SessionEvent): ChatState {
   return { ...next, lastSeq: ev.seq };
 }
 
-export function chatReducer(
+/**
+ * Applies metadata-only events (such as `available_commands_update`,
+ * `usage_update`, `plan`) from earlier in a truncated log without adding items
+ * or changing `lastSeq`. Only fills fields not already populated by newer
+ * events.
+ */
+export function applyMetaEvents(
   s: ChatState,
-  action: { type: 'event'; event: SessionEvent } | { type: 'reset' },
+  metaEvents: readonly SessionEvent[] | undefined,
 ): ChatState {
-  return action.type === 'reset'
-    ? initialChatState
-    : applyEvent(s, action.event);
+  if (!metaEvents || metaEvents.length === 0) return s;
+  let metaState = initialChatState;
+  for (const ev of metaEvents) {
+    metaState = applyEvent(metaState, ev);
+  }
+  const commands = s.commands ?? metaState.commands;
+  const usage = s.usage ?? metaState.usage;
+  const plan = s.plan ?? metaState.plan;
+  if (commands === s.commands && usage === s.usage && plan === s.plan) return s;
+  return { ...s, commands, usage, plan };
+}
+
+export function applyEvents(
+  state: ChatState,
+  events: readonly SessionEvent[],
+): ChatState {
+  return events.reduce(applyEvent, state);
+}
+
+export type ChatAction =
+  | { type: 'event'; event: SessionEvent }
+  | {
+      type: 'events';
+      events: SessionEvent[];
+      metaEvents?: SessionEvent[];
+      lastSeq?: number;
+    }
+  | { type: 'replace'; state: ChatState }
+  | { type: 'reset' };
+
+export function chatReducer(s: ChatState, action: ChatAction): ChatState {
+  switch (action.type) {
+    case 'reset':
+      return initialChatState;
+    case 'replace':
+      return action.state;
+    case 'events': {
+      let next = applyEvents(s, action.events);
+      if (action.metaEvents?.length) {
+        next = applyMetaEvents(next, action.metaEvents);
+      }
+      if (action.lastSeq !== undefined && action.lastSeq > next.lastSeq) {
+        next = { ...next, lastSeq: action.lastSeq };
+      }
+      return next;
+    }
+    case 'event':
+      return applyEvent(s, action.event);
+  }
 }
 
 export type ViewerActivity = 'idle' | 'typing' | 'viewing_diff';
@@ -856,6 +908,14 @@ export type StreamMessage =
       sessionId: string;
       comments: components['schemas']['SessionReviewComment'][];
     }
+  | {
+      type: 'backlog';
+      events: SessionEvent[];
+      oldestSeq?: number;
+      lastSeq?: number;
+      hasMore?: boolean;
+      metaEvents?: SessionEvent[];
+    }
   | { type: 'event'; event: SessionEvent };
 
 /** Parses a stream text frame; null for anything unrecognised. */
@@ -865,6 +925,28 @@ export function parseStreamMessage(text: string): StreamMessage | null {
     if (!isObj(m)) return null;
     if (m.type === 'status' && typeof m.running === 'boolean')
       return { type: 'status', running: m.running };
+    if (m.type === 'backlog' && Array.isArray(m.events)) {
+      const events = m.events.filter(
+        (e): e is SessionEvent =>
+          isObj(e) && typeof e.seq === 'number' && typeof e.type === 'string',
+      );
+      const metaEvents = Array.isArray(m.metaEvents)
+        ? m.metaEvents.filter(
+            (e): e is SessionEvent =>
+              isObj(e) &&
+              typeof e.seq === 'number' &&
+              typeof e.type === 'string',
+          )
+        : undefined;
+      return {
+        type: 'backlog',
+        events,
+        ...(typeof m.oldestSeq === 'number' ? { oldestSeq: m.oldestSeq } : {}),
+        ...(typeof m.lastSeq === 'number' ? { lastSeq: m.lastSeq } : {}),
+        ...(typeof m.hasMore === 'boolean' ? { hasMore: m.hasMore } : {}),
+        ...(metaEvents && metaEvents.length > 0 ? { metaEvents } : {}),
+      };
+    }
     if (m.type === 'presence' && Array.isArray(m.viewers)) {
       const viewers = m.viewers.filter(isObj).map((v) => {
         const rawAct = str(v.activity);
@@ -936,9 +1018,14 @@ export function sessionStreamUrl(
   loc: { protocol: string; host: string },
   sessionId: string,
   after: number,
+  opts?: { tail?: number; batch?: boolean },
 ): string {
   const scheme = loc.protocol === 'https:' ? 'wss' : 'ws';
-  return `${scheme}://${loc.host}/api/v1/sessions/${encodeURIComponent(sessionId)}/stream?after=${after}`;
+  const params = new URLSearchParams();
+  if (opts?.batch) params.set('batch', '1');
+  if (opts?.tail && after === 0) params.set('tail', String(opts.tail));
+  params.set('after', String(after));
+  return `${scheme}://${loc.host}/api/v1/sessions/${encodeURIComponent(sessionId)}/stream?${params.toString()}`;
 }
 
 export function guestStreamUrl(

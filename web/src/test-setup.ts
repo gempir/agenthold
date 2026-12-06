@@ -2,6 +2,7 @@ import * as matchers from '@testing-library/jest-dom/matchers';
 import type { QueryClient } from '@tanstack/react-query';
 import { cleanup, configure } from '@testing-library/react';
 import { afterEach, expect } from 'bun:test';
+import { clearSessionCache } from '@/lib/sessionCache';
 
 expect.extend(matchers);
 configure({ asyncUtilTimeout: 3000 });
@@ -38,6 +39,7 @@ export function stubGlobal(name: string, value: unknown) {
 
 afterEach(() => {
   cleanup();
+  clearSessionCache();
   for (const qc of queryClients) {
     void qc.cancelQueries();
     qc.clear();

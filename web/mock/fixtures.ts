@@ -673,6 +673,20 @@ export const retryConversation: Event[] = [
   },
 ];
 
+/** A thread with a long multi-turn history for verifying instant tail loading. */
+export const longConversation: Event[] = Array.from({ length: 50 }, (_, i) => {
+  const n = i + 1;
+  return [
+    prompt(`Turn ${n}: check build step ${n} and summarize the changes`),
+    think(`Reviewing step ${n} logs and diff output.`),
+    bash(`go test ./internal/pkg${n}`, 'completed', `ok pkg${n} 0.12s`),
+    say(
+      `Completed turn **${n}**.\n\n\`\`\`ts\nexport const step${n} = ${n};\n\`\`\`\n\nAll assertions passed for step ${n}.`,
+    ),
+    turnEnd,
+  ];
+}).flat();
+
 export const cliPresets: components['schemas']['CLIPreset'][] = [
   {
     id: 'gcx',

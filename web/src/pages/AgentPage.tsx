@@ -1,5 +1,5 @@
-import { lazy, Suspense, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
 import {
   ArrowLeft,
@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import {
   agentQuery,
+  agentsQuery,
   harnessesQuery,
   sessionsQuery,
   type Agent,
@@ -65,7 +66,7 @@ import { useDraftModel } from '@/hooks/useDraftModel';
 import { cn } from '@/lib/utils';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 
-const ChatView = lazy(() => import('@/components/chat/ChatView'));
+import ChatView from '@/components/chat/ChatView';
 
 /** Owners and shared users use an agent; only owners configure it. */
 export const accessOf = (a: Agent) => ({
@@ -89,7 +90,14 @@ export function AgentPage({
   cwd?: string;
   onPanel: (p: PanelTab | undefined) => void;
 }) {
-  const q = useQuery(agentQuery(agentId));
+  const qc = useQueryClient();
+  const q = useQuery({
+    ...agentQuery(agentId),
+    initialData: () =>
+      qc.getQueryData<Agent[]>(agentsQuery.queryKey)?.find((a) => a.id === agentId),
+    initialDataUpdatedAt: () =>
+      qc.getQueryState(agentsQuery.queryKey)?.dataUpdatedAt,
+  });
   const sessions = useQuery(sessionsQuery(agentId));
   const harnesses = useQuery(harnessesQuery);
   const [wide, setWideState] = useState(
@@ -440,46 +448,44 @@ export function AgentPage({
         )}
 
         {sessionId ? (
-          <Suspense fallback={<Loading />}>
-            <ChatView
-              key={sessionId}
-              sessionId={sessionId}
-              agentId={agentId}
-              session={selected}
-              subthreads={childSessions}
-              onOpenActivity={
-                access.canUse ? () => onPanel('activity') : undefined
-              }
-              canUse={access.canUse}
-              agentState={a.state}
-              initialRunning={selected?.running}
-              // Links in replies are relative to the thread's directory.
-              onOpenFile={(path, line) =>
-                actions.onOpenFile(resolveFileRef(path, selected?.cwd), line)
-              }
-              onOpenSubthread={actions.onOpenThread}
-              onOpenSubthreadInMain={actions.onOpenInMain}
-              composerMeta={
-                <>
-                  <HarnessMeta
-                    agent={a}
-                    session={selected}
-                    canUse={access.canUse}
-                  />
-                </>
-              }
-              composerFooter={
-                selected && (
-                  <SessionGitLine
-                    agent={a}
-                    session={selected}
-                    canUse={access.canUse}
-                  />
-                )
-              }
-              notice={notice}
-            />
-          </Suspense>
+          <ChatView
+            key={sessionId}
+            sessionId={sessionId}
+            agentId={agentId}
+            session={selected}
+            subthreads={childSessions}
+            onOpenActivity={
+              access.canUse ? () => onPanel('activity') : undefined
+            }
+            canUse={access.canUse}
+            agentState={a.state}
+            initialRunning={selected?.running}
+            // Links in replies are relative to the thread's directory.
+            onOpenFile={(path, line) =>
+              actions.onOpenFile(resolveFileRef(path, selected?.cwd), line)
+            }
+            onOpenSubthread={actions.onOpenThread}
+            onOpenSubthreadInMain={actions.onOpenInMain}
+            composerMeta={
+              <>
+                <HarnessMeta
+                  agent={a}
+                  session={selected}
+                  canUse={access.canUse}
+                />
+              </>
+            }
+            composerFooter={
+              selected && (
+                <SessionGitLine
+                  agent={a}
+                  session={selected}
+                  canUse={access.canUse}
+                />
+              )
+            }
+            notice={notice}
+          />
         ) : (
           <DraftChat
             draftKey={agentDraftKey(a.id)}

@@ -39,6 +39,7 @@ import { FileViewer } from '@/components/workspace/FileViewer';
 import { composerKey } from '@/lib/composerContext';
 import { baseName, resolveFileRef } from '@/lib/files';
 import { useAgentActions } from '@/hooks/useAgentActions';
+import { prefetchSessionHistory } from '@/lib/sessionCache';
 import { relTime, useNow } from '@/lib/time';
 import { cn } from '@/lib/utils';
 
@@ -571,6 +572,15 @@ function Overview({
                 params={{ agentId: a.id }}
                 search={(p) => ({ s: s.id, panel: p.panel })}
                 aria-current={s.id === sessionId ? 'page' : undefined}
+                onPointerEnter={() =>
+                  void prefetchSessionHistory(s.id, { updatedAt: s.updatedAt })
+                }
+                onFocus={() =>
+                  void prefetchSessionHistory(s.id, { updatedAt: s.updatedAt })
+                }
+                onPointerDown={() =>
+                  void prefetchSessionHistory(s.id, { updatedAt: s.updatedAt })
+                }
                 className={cn(
                   'flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm hover:bg-accent/60',
                   s.id === sessionId && 'bg-accent',

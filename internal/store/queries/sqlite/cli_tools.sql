@@ -1,26 +1,42 @@
 -- name: ListCLITools :many
-SELECT * FROM cli_tools ORDER BY name ASC, slug ASC;
+SELECT * FROM cli_tools ORDER BY CASE WHEN owner_id = '' THEN 0 ELSE 1 END, name ASC, slug ASC;
 
--- name: ListEnabledCLITools :many
-SELECT * FROM cli_tools WHERE enabled = 1 ORDER BY name ASC, slug ASC;
+-- name: ListOrgCLITools :many
+SELECT * FROM cli_tools WHERE owner_id = '' ORDER BY name ASC, slug ASC;
+
+-- name: ListEnabledOrgCLITools :many
+SELECT * FROM cli_tools WHERE owner_id = '' AND enabled = 1 ORDER BY name ASC, slug ASC;
+
+-- name: ListPersonalCLITools :many
+SELECT * FROM cli_tools WHERE owner_id = ? ORDER BY name ASC, slug ASC;
+
+-- name: ListEnabledCLIToolsForUser :many
+SELECT * FROM cli_tools
+WHERE enabled = 1 AND (owner_id = '' OR owner_id = ?)
+ORDER BY CASE WHEN owner_id = '' THEN 0 ELSE 1 END, name ASC, slug ASC;
 
 -- name: GetCLITool :one
 SELECT * FROM cli_tools WHERE id = ?;
 
--- name: GetCLIToolBySlug :one
-SELECT * FROM cli_tools WHERE slug = ?;
+-- name: GetCLIToolByOwnerSlug :one
+SELECT * FROM cli_tools WHERE owner_id = ? AND slug = ?;
 
 -- name: CreateCLITool :exec
 INSERT INTO cli_tools (
-    id, slug, name, description, config_json,
+    id, owner_id, slug, name, description, config_json,
     oauth_client_secret_ciphertext, org_credential_ciphertext, org_credential_label,
     allowed_roles_json, enabled, created_by, created_at, updated_at
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: UpdateCLITool :exec
 UPDATE cli_tools SET
     slug = ?, name = ?, description = ?, config_json = ?,
     oauth_client_secret_ciphertext = ?, allowed_roles_json = ?, enabled = ?, updated_at = ?
+WHERE id = ?;
+
+-- name: PromoteCLIToolToOrg :exec
+UPDATE cli_tools SET
+    owner_id = '', slug = ?, allowed_roles_json = ?, enabled = 1, updated_at = ?
 WHERE id = ?;
 
 -- name: SetCLIToolOrgCredential :exec
@@ -78,3 +94,13 @@ DELETE FROM user_cli_credentials WHERE user_id = ? AND cli_tool_id = ?;
 
 -- name: CountUserCLICredentialsByTool :one
 SELECT COUNT(*) FROM user_cli_credentials WHERE cli_tool_id = ?;
+
+-- name: ListUserCLIPreferences :many
+SELECT * FROM user_cli_preferences WHERE user_id = ?;
+
+-- name: UpsertUserCLIPreference :exec
+INSERT INTO user_cli_preferences (user_id, cli_tool_id, enabled, updated_at)
+VALUES (?, ?, ?, ?)
+ON CONFLICT (user_id, cli_tool_id) DO UPDATE SET
+    enabled = excluded.enabled,
+    updated_at = excluded.updated_at;

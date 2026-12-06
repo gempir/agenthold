@@ -379,7 +379,7 @@ func (a *API) signInSandbox(ctx context.Context, userID string, agentID *string)
 		if err != nil {
 			return "", err
 		}
-		if !authz.Can(role, authz.AgentAuthLogin) || r.Agent.Kind == "app" {
+		if !authz.Can(role, authz.AgentAuthLogin) {
 			continue
 		}
 		if ok, err := a.Node.Connected(ctx, r.Agent.ID); err == nil && ok {

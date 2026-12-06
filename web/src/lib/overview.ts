@@ -34,15 +34,7 @@ export function percent(part: number, whole: number | undefined) {
 }
 
 export type SortKey =
-  | 'name'
-  | 'kind'
-  | 'owner'
-  | 'node'
-  | 'state'
-  | 'size'
-  | 'cpu'
-  | 'memory'
-  | 'active';
+  'name' | 'owner' | 'node' | 'state' | 'size' | 'cpu' | 'memory' | 'active';
 export type SortDir = 'asc' | 'desc';
 
 /** The value a column sorts by; undefined sorts last in either direction. */
@@ -53,8 +45,6 @@ function sortValue(
   switch (key) {
     case 'name':
       return m.name.toLowerCase();
-    case 'kind':
-      return m.kind;
     case 'owner':
       return (m.owner.name || m.owner.email).toLowerCase();
     case 'node':
@@ -97,14 +87,12 @@ export interface MachineFilter {
   text: string;
   node: string;
   state: string;
-  kind: string;
 }
 
 export const noFilter: MachineFilter = {
   text: '',
   node: '',
   state: '',
-  kind: '',
 };
 
 /** Text matches the machine name, owner name or owner e-mail. */
@@ -117,7 +105,6 @@ export function filterMachines(
     (m) =>
       (!f.node || m.nodeId === f.node) &&
       (!f.state || m.state === f.state) &&
-      (!f.kind || m.kind === f.kind) &&
       (!q ||
         m.name.toLowerCase().includes(q) ||
         m.owner.name.toLowerCase().includes(q) ||

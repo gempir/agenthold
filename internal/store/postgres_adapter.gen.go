@@ -61,11 +61,6 @@ func (p postgresQueries) CountActiveRunsForWorkflow(ctx context.Context, workflo
 	return value, err
 }
 
-func (p postgresQueries) CountAgentApps(ctx context.Context, createdByAgentID string) (int64, error) {
-	value, err := p.q.CountAgentApps(ctx, createdByAgentID)
-	return value, err
-}
-
 func (p postgresQueries) CountAgentQueuedMessages(ctx context.Context, agentID string) ([]db.CountAgentQueuedMessagesRow, error) {
 	value, err := p.q.CountAgentQueuedMessages(ctx, agentID)
 	if err != nil {
@@ -108,11 +103,6 @@ func (p postgresQueries) CountOwnedAgents(ctx context.Context, ownerID string) (
 	return value, err
 }
 
-func (p postgresQueries) CountOwnerApps(ctx context.Context, ownerID string) (int64, error) {
-	value, err := p.q.CountOwnerApps(ctx, ownerID)
-	return value, err
-}
-
 func (p postgresQueries) CountSessionQueuedMessages(ctx context.Context, sessionID string) (int64, error) {
 	value, err := p.q.CountSessionQueuedMessages(ctx, sessionID)
 	return value, err
@@ -138,10 +128,6 @@ func (p postgresQueries) CreateAgent(ctx context.Context, arg db.CreateAgentPara
 
 func (p postgresQueries) CreateAgentSession(ctx context.Context, arg db.CreateAgentSessionParams) error {
 	return p.q.CreateAgentSession(ctx, postgres.CreateAgentSessionParams(arg))
-}
-
-func (p postgresQueries) CreateApp(ctx context.Context, arg db.CreateAppParams) error {
-	return p.q.CreateApp(ctx, postgres.CreateAppParams(arg))
 }
 
 func (p postgresQueries) CreateCLITool(ctx context.Context, arg db.CreateCLIToolParams) error {
@@ -383,6 +369,10 @@ func (p postgresQueries) DeleteRemainingProjectMemories(ctx context.Context, pro
 	return p.q.DeleteRemainingProjectMemories(ctx, projectID)
 }
 
+func (p postgresQueries) DeleteRetiredSandbox(ctx context.Context, arg db.DeleteRetiredSandboxParams) error {
+	return p.q.DeleteRetiredSandbox(ctx, postgres.DeleteRetiredSandboxParams(arg))
+}
+
 func (p postgresQueries) DeleteSchedule(ctx context.Context, id string) error {
 	return p.q.DeleteSchedule(ctx, id)
 }
@@ -532,8 +522,8 @@ func (p postgresQueries) GetCLITool(ctx context.Context, id string) (db.CliTool,
 	return db.CliTool(value), err
 }
 
-func (p postgresQueries) GetCLIToolBySlug(ctx context.Context, slug string) (db.CliTool, error) {
-	value, err := p.q.GetCLIToolBySlug(ctx, slug)
+func (p postgresQueries) GetCLIToolByOwnerSlug(ctx context.Context, arg db.GetCLIToolByOwnerSlugParams) (db.CliTool, error) {
+	value, err := p.q.GetCLIToolByOwnerSlug(ctx, postgres.GetCLIToolByOwnerSlugParams(arg))
 	return db.CliTool(value), err
 }
 
@@ -835,6 +825,11 @@ func (p postgresQueries) IsSharedWith(ctx context.Context, arg db.IsSharedWithPa
 	return value, err
 }
 
+func (p postgresQueries) LatestSessionPromptBefore(ctx context.Context, arg db.LatestSessionPromptBeforeParams) (db.AgentSessionEvent, error) {
+	value, err := p.q.LatestSessionPromptBefore(ctx, postgres.LatestSessionPromptBeforeParams(arg))
+	return db.AgentSessionEvent(value), err
+}
+
 func (p postgresQueries) LinkedSessions(ctx context.Context, arg db.LinkedSessionsParams) ([]db.AgentSession, error) {
 	value, err := p.q.LinkedSessions(ctx, postgres.LinkedSessionsParams(arg))
 	if err != nil {
@@ -867,18 +862,6 @@ func (p postgresQueries) ListActiveWorkflowRuns(ctx context.Context) ([]db.Workf
 	result := make([]db.WorkflowRun, 0, len(value))
 	for _, row := range value {
 		result = append(result, db.WorkflowRun(row))
-	}
-	return result, nil
-}
-
-func (p postgresQueries) ListAgentApps(ctx context.Context, createdByAgentID string) ([]db.Agent, error) {
-	value, err := p.q.ListAgentApps(ctx, createdByAgentID)
-	if err != nil {
-		return nil, err
-	}
-	result := make([]db.Agent, 0, len(value))
-	for _, row := range value {
-		result = append(result, db.Agent(row))
 	}
 	return result, nil
 }
@@ -1051,8 +1034,20 @@ func (p postgresQueries) ListCustomHarnessesByOwner(ctx context.Context, ownerID
 	return result, nil
 }
 
-func (p postgresQueries) ListEnabledCLITools(ctx context.Context) ([]db.CliTool, error) {
-	value, err := p.q.ListEnabledCLITools(ctx)
+func (p postgresQueries) ListEnabledCLIToolsForUser(ctx context.Context, ownerID string) ([]db.CliTool, error) {
+	value, err := p.q.ListEnabledCLIToolsForUser(ctx, ownerID)
+	if err != nil {
+		return nil, err
+	}
+	result := make([]db.CliTool, 0, len(value))
+	for _, row := range value {
+		result = append(result, db.CliTool(row))
+	}
+	return result, nil
+}
+
+func (p postgresQueries) ListEnabledOrgCLITools(ctx context.Context) ([]db.CliTool, error) {
+	value, err := p.q.ListEnabledOrgCLITools(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -1219,6 +1214,18 @@ func (p postgresQueries) ListNodes(ctx context.Context) ([]db.Node, error) {
 	return result, nil
 }
 
+func (p postgresQueries) ListOrgCLITools(ctx context.Context) ([]db.CliTool, error) {
+	value, err := p.q.ListOrgCLITools(ctx)
+	if err != nil {
+		return nil, err
+	}
+	result := make([]db.CliTool, 0, len(value))
+	for _, row := range value {
+		result = append(result, db.CliTool(row))
+	}
+	return result, nil
+}
+
 func (p postgresQueries) ListOrgProviderLogins(ctx context.Context) ([]db.OrgProviderLogin, error) {
 	value, err := p.q.ListOrgProviderLogins(ctx)
 	if err != nil {
@@ -1239,6 +1246,18 @@ func (p postgresQueries) ListPendingSessionGuestRequests(ctx context.Context, se
 	result := make([]db.SessionGuestRequest, 0, len(value))
 	for _, row := range value {
 		result = append(result, db.SessionGuestRequest(row))
+	}
+	return result, nil
+}
+
+func (p postgresQueries) ListPersonalCLITools(ctx context.Context, ownerID string) ([]db.CliTool, error) {
+	value, err := p.q.ListPersonalCLITools(ctx, ownerID)
+	if err != nil {
+		return nil, err
+	}
+	result := make([]db.CliTool, 0, len(value))
+	for _, row := range value {
+		result = append(result, db.CliTool(row))
 	}
 	return result, nil
 }
@@ -1339,6 +1358,18 @@ func (p postgresQueries) ListRefreshableUserCLICredentials(ctx context.Context, 
 	return result, nil
 }
 
+func (p postgresQueries) ListRetiredSandboxes(ctx context.Context, nodeID string) ([]string, error) {
+	value, err := p.q.ListRetiredSandboxes(ctx, nodeID)
+	if err != nil {
+		return nil, err
+	}
+	result := make([]string, 0, len(value))
+	for _, row := range value {
+		result = append(result, row)
+	}
+	return result, nil
+}
+
 func (p postgresQueries) ListSandboxSubnets(ctx context.Context) ([]db.ListSandboxSubnetsRow, error) {
 	value, err := p.q.ListSandboxSubnets(ctx)
 	if err != nil {
@@ -1377,6 +1408,18 @@ func (p postgresQueries) ListServices(ctx context.Context, agentID string) ([]db
 
 func (p postgresQueries) ListSessionEvents(ctx context.Context, arg db.ListSessionEventsParams) ([]db.AgentSessionEvent, error) {
 	value, err := p.q.ListSessionEvents(ctx, postgres.ListSessionEventsParams(arg))
+	if err != nil {
+		return nil, err
+	}
+	result := make([]db.AgentSessionEvent, 0, len(value))
+	for _, row := range value {
+		result = append(result, db.AgentSessionEvent(row))
+	}
+	return result, nil
+}
+
+func (p postgresQueries) ListSessionEventsBefore(ctx context.Context, arg db.ListSessionEventsBeforeParams) ([]db.AgentSessionEvent, error) {
+	value, err := p.q.ListSessionEventsBefore(ctx, postgres.ListSessionEventsBeforeParams(arg))
 	if err != nil {
 		return nil, err
 	}
@@ -1443,6 +1486,18 @@ func (p postgresQueries) ListSessionShares(ctx context.Context, sessionID string
 	result := make([]db.ListSessionSharesRow, 0, len(value))
 	for _, row := range value {
 		result = append(result, db.ListSessionSharesRow{User: db.User(row.User), Role: row.Role, CreatedBy: row.CreatedBy, SharedAt: row.SharedAt})
+	}
+	return result, nil
+}
+
+func (p postgresQueries) ListSettledWorkspaceSessions(ctx context.Context, cutoff int64) ([]db.AgentSession, error) {
+	value, err := p.q.ListSettledWorkspaceSessions(ctx, cutoff)
+	if err != nil {
+		return nil, err
+	}
+	result := make([]db.AgentSession, 0, len(value))
+	for _, row := range value {
+		result = append(result, db.AgentSession(row))
 	}
 	return result, nil
 }
@@ -1551,6 +1606,18 @@ func (p postgresQueries) ListUserCLICredentials(ctx context.Context, userID stri
 	result := make([]db.UserCliCredential, 0, len(value))
 	for _, row := range value {
 		result = append(result, db.UserCliCredential(row))
+	}
+	return result, nil
+}
+
+func (p postgresQueries) ListUserCLIPreferences(ctx context.Context, userID string) ([]db.UserCliPreference, error) {
+	value, err := p.q.ListUserCLIPreferences(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	result := make([]db.UserCliPreference, 0, len(value))
+	for _, row := range value {
+		result = append(result, db.UserCliPreference(row))
 	}
 	return result, nil
 }
@@ -1691,10 +1758,6 @@ func (p postgresQueries) LockUser(ctx context.Context, id string) error {
 	return p.q.LockUser(ctx, id)
 }
 
-func (p postgresQueries) MakeAppClone(ctx context.Context, id string) error {
-	return p.q.MakeAppClone(ctx, id)
-}
-
 func (p postgresQueries) MarkCredentialsInSandbox(ctx context.Context, id string) error {
 	return p.q.MarkCredentialsInSandbox(ctx, id)
 }
@@ -1720,6 +1783,10 @@ func (p postgresQueries) MaxSessionSeq(ctx context.Context, sessionID string) (i
 func (p postgresQueries) PinSession(ctx context.Context, arg db.PinSessionParams) (int64, error) {
 	value, err := p.q.PinSession(ctx, postgres.PinSessionParams(arg))
 	return value, err
+}
+
+func (p postgresQueries) PromoteCLIToolToOrg(ctx context.Context, arg db.PromoteCLIToolToOrgParams) error {
+	return p.q.PromoteCLIToolToOrg(ctx, postgres.PromoteCLIToolToOrgParams(arg))
 }
 
 func (p postgresQueries) PutSlackChannelAgent(ctx context.Context, arg db.PutSlackChannelAgentParams) error {
@@ -1837,10 +1904,6 @@ func (p postgresQueries) SetBootToken(ctx context.Context, arg db.SetBootTokenPa
 
 func (p postgresQueries) SetCLIToolOrgCredential(ctx context.Context, arg db.SetCLIToolOrgCredentialParams) error {
 	return p.q.SetCLIToolOrgCredential(ctx, postgres.SetCLIToolOrgCredentialParams(arg))
-}
-
-func (p postgresQueries) SetExposurePort(ctx context.Context, arg db.SetExposurePortParams) error {
-	return p.q.SetExposurePort(ctx, postgres.SetExposurePortParams(arg))
 }
 
 func (p postgresQueries) SetIdentityProviderRole(ctx context.Context, arg db.SetIdentityProviderRoleParams) error {
@@ -2024,11 +2087,6 @@ func (p postgresQueries) TakeLoginState(ctx context.Context, arg db.TakeLoginSta
 	return db.LoginState(value), err
 }
 
-func (p postgresQueries) TakeOverApp(ctx context.Context, arg db.TakeOverAppParams) (int64, error) {
-	value, err := p.q.TakeOverApp(ctx, postgres.TakeOverAppParams(arg))
-	return value, err
-}
-
 func (p postgresQueries) TakePreviewCode(ctx context.Context, arg db.TakePreviewCodeParams) (db.PreviewCode, error) {
 	value, err := p.q.TakePreviewCode(ctx, postgres.TakePreviewCodeParams(arg))
 	return db.PreviewCode(value), err
@@ -2193,6 +2251,10 @@ func (p postgresQueries) UpsertSessionShare(ctx context.Context, arg db.UpsertSe
 
 func (p postgresQueries) UpsertUserCLICredential(ctx context.Context, arg db.UpsertUserCLICredentialParams) error {
 	return p.q.UpsertUserCLICredential(ctx, postgres.UpsertUserCLICredentialParams(arg))
+}
+
+func (p postgresQueries) UpsertUserCLIPreference(ctx context.Context, arg db.UpsertUserCLIPreferenceParams) error {
+	return p.q.UpsertUserCLIPreference(ctx, postgres.UpsertUserCLIPreferenceParams(arg))
 }
 
 func (p postgresQueries) UpsertUserGitConfig(ctx context.Context, arg db.UpsertUserGitConfigParams) error {

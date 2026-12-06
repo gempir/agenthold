@@ -37,6 +37,14 @@ const agent = (
   nodeId: 'local',
   nodeName: 'main',
   diskBytes: 3.1 * GIB,
+  diskUsage: {
+    homeUsedBytes: 3.4 * GIB,
+    homeTotalBytes: 10 * GIB,
+    rootUsedBytes: 1.2 * GIB,
+    rootTotalBytes: 8 * GIB,
+    sampledAt: ago(1),
+    low: false,
+  },
   harness: 'claude-code',
   harnesses: ['claude-code', 'codex'],
   cpus: 4,
@@ -60,7 +68,18 @@ const agent = (
 });
 
 export const agents: S['Agent'][] = [
-  agent('a1', 'creator', { nodeName: 'edge' }),
+  agent('a1', 'creator', {
+    nodeName: 'edge',
+    diskGb: 18,
+    diskUsage: {
+      homeUsedBytes: 9.3 * GIB,
+      homeTotalBytes: 10 * GIB,
+      rootUsedBytes: 2.1 * GIB,
+      rootTotalBytes: 8 * GIB,
+      sampledAt: ago(1),
+      low: true,
+    },
+  }),
   agent('a2', 'web-dev', { state: 'sleeping' }),
   agent('a3', 'reviewer', { harness: 'codex' }),
   agent('a4', 'infra', { state: 'starting' }),
@@ -114,6 +133,11 @@ export const sessions: S['Session'][] = [
     harness: 'codex',
   }),
   session('s1b', 'a1', 'Check mobile layout', 2, childOf('s1')),
+  session('s1c', 'a1', 'Trace project sorting', 1, {
+    ...childOf('s1'),
+    parentKind: 'claude_subagent',
+    shareRole: 'viewer',
+  }),
   session('s2', 'a1', 'Improve pasting of big text blobs', 5, {
     project: project('agenthold', 'agenthold/rj9m1605bf'),
   }),
@@ -309,37 +333,6 @@ export const projects: S['Project'][] = [
   updatedAt: ago(99),
 }));
 
-const app = (id: string, name: string, state: S['SandboxState']): S['App'] => ({
-  id,
-  name,
-  owner: user,
-  cpus: 1,
-  memoryMb: 1024,
-  idleMinutes: 15,
-  state,
-  stateError: '',
-  stateChangedAt: ago(60),
-  needsRebuild: false,
-  isTemplate: false,
-  role: 'owner',
-  url: `https://${name}.example.dev/`,
-  links: {
-    services: '',
-    exposures: '',
-    files: '',
-    terminal: '',
-    shares: '',
-    audit: '',
-  },
-  createdAt: ago(9000),
-  updatedAt: ago(9),
-});
-
-export const apps = [
-  app('x1', 'status-page', 'running'),
-  app('x2', 'notes', 'sleeping'),
-];
-
 export const nodes: S['NodeInfo'][] = [
   {
     id: 'local',
@@ -389,9 +382,91 @@ export const usage = (): S['OverviewUsage'] => ({
   cpuPercent: 10 + Math.random() * 75,
   memUsedBytes: 3.2 * GIB,
   memTotalBytes: 8 * GIB,
-  homeUsedBytes: 2 * GIB,
-  homeTotalBytes: 20 * GIB,
+  homeUsedBytes: 3.4 * GIB,
+  homeTotalBytes: 10 * GIB,
+  rootUsedBytes: 1.2 * GIB,
+  rootTotalBytes: 8 * GIB,
 });
+
+/** What takes space in a machine: the storage settings section. */
+export const storage = (agentId: string): S['AgentStorage'] => {
+  const a = agents.find((x) => x.id === agentId);
+  const running = a?.state === 'running';
+  return {
+    running,
+    disks: a?.diskUsage,
+    nodeBytes: a?.diskBytes,
+    workspaces: running
+      ? [
+          {
+            path: 'projects/web-shop/.threads/k3j9x0aa2b',
+            kind: 'thread',
+            branch: 'agenthold/k3j9x0aa2b',
+            sizeBytes: 2.4 * GIB,
+            projectId: 'p1',
+            projectName: 'Web Shop',
+            threads: [{ id: 's1', title: 'Fix the checkout', settled: true }],
+            problems: [],
+            removable: true,
+          },
+          {
+            path: 'projects/web-shop/.threads/q81mmc02zz',
+            kind: 'thread',
+            branch: 'agenthold/q81mmc02zz',
+            sizeBytes: 1.1 * GIB,
+            projectId: 'p1',
+            projectName: 'Web Shop',
+            threads: [],
+            problems: ['demo has 2 commits that are not merged or pushed'],
+            removable: false,
+          },
+          {
+            path: 'projects/web-shop/.threads/zz02ab77cd',
+            kind: 'thread',
+            branch: 'agenthold/zz02ab77cd',
+            sizeBytes: 640 * 1024 * 1024,
+            projectId: 'p1',
+            projectName: 'Web Shop',
+            threads: [{ id: 's2', title: 'Add dark mode', settled: false }],
+            inUse: 'its thread is active',
+            problems: ['demo has uncommitted changes'],
+            removable: false,
+          },
+          {
+            path: '.worktrees/demo/agenthold-sub-7hx2k',
+            kind: 'subthread',
+            branch: 'agenthold/sub-7hx2k',
+            sizeBytes: 210 * 1024 * 1024,
+            threads: [{ id: 's3', title: 'Write tests', settled: true }],
+            problems: [],
+            removable: true,
+          },
+        ]
+      : [],
+    caches: running
+      ? [
+          {
+            id: 'go-build',
+            name: 'Go build cache',
+            path: '.cache/go-build',
+            sizeBytes: 1.8 * GIB,
+          },
+          {
+            id: 'go-mod',
+            name: 'Go modules',
+            path: 'go/pkg/mod',
+            sizeBytes: 740 * 1024 * 1024,
+          },
+          {
+            id: 'bun',
+            name: 'Bun',
+            path: '.bun/install/cache',
+            sizeBytes: 320 * 1024 * 1024,
+          },
+        ]
+      : [],
+  };
+};
 
 const size = (machines: number, cpus: number, gib: number) => ({
   machines,
@@ -432,7 +507,6 @@ export const overview = (): S['AdminOverview'] => ({
   machines: agents.map((a) => ({
     id: a.id,
     name: a.name,
-    kind: 'agent',
     isTemplate: false,
     owner: user,
     nodeId: a.nodeId,
@@ -525,6 +599,16 @@ const bash = (command: string, status = 'completed', output = ''): Event =>
       ? [{ type: 'content', content: { type: 'text', text: output } }]
       : [],
   );
+
+export const claudeSubagentConversation: Event[] = [
+  update({
+    sessionUpdate: 'user_message_chunk',
+    content: { type: 'text', text: 'Trace how the sidebar orders projects.' },
+  }),
+  tool('Grep', 'search', 'completed', { pattern: 'sortProjects' }),
+  say('Project order is recomputed when the active draft changes.'),
+  turnEnd,
+];
 
 const codexGitStatus =
   "/bin/bash -lc 'cd /home/agent/projects/agenthold && git status --short && git diff'";
@@ -630,6 +714,17 @@ export const conversation: Event[] = [
     'git commit -qm "Remember projects when a thread starts"',
     'in_progress',
   ),
+  {
+    type: 'subthread',
+    data: {
+      sessionId: 's1c',
+      agentId: 'a1',
+      title: 'Trace project sorting',
+      harness: 'claude-code',
+      status: 'completed',
+      parentKind: 'claude_subagent',
+    },
+  },
 ];
 
 export const retryConversation: Event[] = [
@@ -676,7 +771,146 @@ export const retryConversation: Event[] = [
   },
 ];
 
+/** A thread with a long multi-turn history for verifying instant tail loading. */
+export const longConversation: Event[] = Array.from({ length: 50 }, (_, i) => {
+  const n = i + 1;
+  return [
+    prompt(`Turn ${n}: check build step ${n} and summarize the changes`),
+    think(`Reviewing step ${n} logs and diff output.`),
+    bash(`go test ./internal/pkg${n}`, 'completed', `ok pkg${n} 0.12s`),
+    say(
+      `Completed turn **${n}**.\n\n\`\`\`ts\nexport const step${n} = ${n};\n\`\`\`\n\nAll assertions passed for step ${n}.`,
+    ),
+    turnEnd,
+  ];
+}).flat();
+
 export const cliPresets: components['schemas']['CLIPreset'][] = [
+  {
+    id: 'gh',
+    name: 'GitHub CLI (gh)',
+    description:
+      "Installs the official GitHub CLI (gh) and injects users' GitHub tokens via the egress proxy.",
+    category: 'Developer Tools',
+    slug: 'gh',
+    toolName: 'GitHub CLI (gh)',
+    toolDescription:
+      'Work with GitHub repositories, pull requests, issues, releases, and Actions from the terminal.',
+    config: {
+      install: {
+        script:
+          'arch=$(dpkg --print-architecture)\nversion=$(curl -fsSI -o /dev/null -w \'%{redirect_url}\' https://github.com/cli/cli/releases/latest | sed \'s#.*/tag/v##\')\ndest=$([ "$(id -u)" -eq 0 ] && echo /usr/local/bin || echo "$HOME/.local/bin")\nmkdir -p "$dest"\ncurl -fsSL "https://github.com/cli/cli/releases/download/v${version}/gh_${version}_linux_${arch}.tar.gz" | tar -xz --strip-components=2 -C "$dest" "gh_${version}_linux_${arch}/bin/gh"\nchmod +x "$dest/gh"',
+      },
+      instructions:
+        '`gh` is installed and authenticated for GitHub. Use `gh pr`, `gh issue`, `gh repo`, and `gh run`. Run `gh auth status` to check the sign-in.',
+      env: {
+        GH_NO_EXTENSION_UPDATE_NOTIFIER: '1',
+        GH_NO_UPDATE_NOTIFIER: '1',
+        GH_PROMPT_DISABLED: '1',
+      },
+      auth: {
+        mode: 'cli_login',
+        label: 'Sign in with browser',
+        allowOrgFallback: true,
+        helpText:
+          'Runs `gh auth login` for GitHub.com over HTTPS. Copy the one-time code shown below, open github.com/login/device, and paste the code to authorize GitHub CLI.',
+        helpUrl: 'https://github.com/login/device',
+        cliLogin: {
+          command:
+            'gh auth login --hostname github.com --git-protocol https --web --insecure-storage',
+          credentialPaths: ['.config/gh/hosts.yml'],
+          urlPattern: 'https://github\\.com/login/device\\S*',
+          callbackMode: 'poll',
+        },
+        alternatives: [
+          {
+            mode: 'token',
+            label: 'Personal access token',
+            helpText:
+              'Create a token (the link pre-fills the name "agenthold" and the repo, read:org, workflow, and gist scopes) and paste it below. The token stays in the egress proxy and never enters sandboxes.',
+            helpUrl:
+              'https://github.com/settings/tokens/new?description=agenthold&scopes=repo,read:org,workflow,gist',
+            env: {
+              GH_TOKEN: '{{placeholder}}',
+            },
+            fields: [
+              {
+                name: 'token',
+                label: 'Personal Access Token',
+                placeholder: 'ghp_... or github_pat_...',
+                secret: true,
+                required: true,
+              },
+            ],
+            egress: {
+              hosts: ['api.github.com', 'uploads.github.com'],
+              header: 'Authorization',
+              placeholderOnly: true,
+            },
+            verify: {
+              url: 'https://api.github.com/user',
+              method: 'GET',
+              labelJsonPath: 'login',
+            },
+          },
+          {
+            mode: 'file',
+            label: 'Credentials file',
+            helpText:
+              'Paste ~/.config/gh/hosts.yml from a machine where you are signed in to gh. It only holds the token if you signed in with `gh auth login --insecure-storage` (otherwise the token lives in your OS keychain).',
+            file: {
+              paths: ['.config/gh/hosts.yml'],
+            },
+          },
+        ],
+      },
+    },
+  },
+  {
+    id: 'twg',
+    name: 'Atlassian CLI (twg) — Jira & Bitbucket Cloud',
+    description:
+      'Installs the Atlassian Teamwork Graph CLI (twg) for Jira, Bitbucket Cloud, Confluence, and Atlassian Cloud with interactive browser sign-in.',
+    category: 'Developer Tools',
+    slug: 'twg',
+    toolName: 'Atlassian CLI (twg)',
+    toolDescription:
+      'Work with Jira issues, sprints, boards, Bitbucket Cloud repos, PRs, pipelines, and Confluence from the terminal.',
+    config: {
+      install: {
+        script:
+          'dest=$([ "$(id -u)" -eq 0 ] && echo /usr/local/bin || echo "$HOME/.local/bin")\nmkdir -p "$dest"\ncurl -fsSL --retry 2 https://teamwork-graph.atlassian.com/cli/install | bash -s -- --install-dir "$dest" --skip-login --skip-skills --yes',
+      },
+      instructions:
+        '`twg` (Atlassian Teamwork Graph CLI) is installed for Jira and Bitbucket Cloud. Use `twg jira ...` for work items, sprints, and boards, and `twg bb ...` for Bitbucket Cloud repos, pull requests, and pipelines. Prefer `-o json` for structured output and run `twg help <terms>` or `twg help describe <command>` to inspect flags. Run `twg doctor` to check auth status.',
+      env: {
+        TWG_AGENT_DEFAULTS: '1',
+        TWG_SECRET_STORE: 'file',
+        TWG_BACKGROUND_UPDATE_CHECK: '0',
+      },
+      auth: {
+        mode: 'cli_login',
+        inSandbox: true,
+        helpText:
+          'Click Start sign-in to run `twg setup` for Atlassian OAuth (Jira & Cloud) and optional Bitbucket Cloud token setup. Open the sign-in link in your browser and answer prompts below (send `n` to skip launching a local browser).',
+        helpUrl: 'https://developer.atlassian.com/cloud/twg-cli/',
+        cliLogin: {
+          command: 'twg setup --force-auth',
+          credentialPaths: [
+            '.config/twg/auth.conf',
+            '.config/twg/consent.json',
+          ],
+          env: {
+            TWG_SECRET_STORE: 'file',
+            TWG_PLAIN_TUI: '1',
+            TWG_BACKGROUND_UPDATE_CHECK: '0',
+          },
+          urlPattern: 'https://auth\\.atlassian\\.com/\\S+',
+          callbackMode: 'auto',
+        },
+      },
+    },
+  },
   {
     id: 'gcx',
     name: 'Grafana CLI (gcx) — Service Account Token',
@@ -748,6 +982,56 @@ export const cliPresets: components['schemas']['CLIPreset'][] = [
       },
     },
   },
+  {
+    id: 'mcp-http-token',
+    name: 'Remote MCP Server (HTTP) — Token / API Key',
+    description:
+      'Connects a Streamable HTTP MCP server with a proxy-injected bearer token so credentials never enter sandboxes.',
+    category: 'MCP',
+    slug: 'my-mcp',
+    toolName: 'My MCP Server',
+    toolDescription:
+      'Remote HTTP MCP server authenticated via proxy-protected API token.',
+    config: {
+      mcp: {
+        transport: 'http',
+        url: 'https://mcp.example.com/mcp',
+        headers: { Authorization: 'Bearer {{placeholder}}' },
+      },
+      auth: {
+        mode: 'token',
+        fields: [
+          { name: 'token', label: 'API Token', secret: true, required: true },
+        ],
+        egress: {
+          hosts: ['mcp.example.com'],
+          header: 'Authorization',
+          placeholderOnly: true,
+        },
+      },
+    },
+  },
+  {
+    id: 'mcp-stdio',
+    name: 'Local MCP Server (stdio) — Token / No Auth',
+    description:
+      'Runs a local stdio MCP server inside each sandbox (via npx, uvx, or an installed binary).',
+    category: 'MCP',
+    slug: 'local-mcp',
+    toolName: 'Local MCP Server',
+    toolDescription:
+      'Local stdio MCP server launched automatically for agent sessions.',
+    config: {
+      mcp: {
+        transport: 'stdio',
+        command: 'npx',
+        args: ['-y', '@modelcontextprotocol/server-everything'],
+      },
+      auth: {
+        mode: 'none',
+      },
+    },
+  },
 ];
 
 export const cliToolsList: components['schemas']['CLIToolsList'] = {
@@ -777,13 +1061,15 @@ export const cliToolsList: components['schemas']['CLIToolsList'] = {
   tools: [
     {
       id: 'cli_gcx',
+      scope: 'org',
       slug: 'gcx',
       name: 'Grafana CLI (gcx)',
       description:
         'Query Grafana dashboards, alerts, logs, and manage resources as code.',
-      config: cliPresets[0].config,
+      config: cliPresets[2].config,
       allowedRoles: ['admin', 'user'],
       enabled: true,
+      hasMcp: false,
       hasClientSecret: false,
       hasOrgCredential: true,
       orgCredentialLabel: 'readonly-bot@myorg.grafana.net',
@@ -794,12 +1080,14 @@ export const cliToolsList: components['schemas']['CLIToolsList'] = {
     },
     {
       id: 'cli_work',
+      scope: 'org',
       slug: 'work-cli',
       name: 'Work CLI',
       description: 'Internal deployment and service inspection CLI.',
-      config: cliPresets[1].config,
+      config: cliPresets[3].config,
       allowedRoles: ['admin', 'user'],
       enabled: true,
+      hasMcp: false,
       hasClientSecret: true,
       hasOrgCredential: false,
       orgCredentialLabel: '',
@@ -810,6 +1098,7 @@ export const cliToolsList: components['schemas']['CLIToolsList'] = {
     },
     {
       id: 'cli_ops',
+      scope: 'org',
       slug: 'ops-login',
       name: 'Grafana Cloud (gcx login)',
       description: 'Interactive browser login for Grafana Cloud.',
@@ -828,6 +1117,7 @@ export const cliToolsList: components['schemas']['CLIToolsList'] = {
       },
       allowedRoles: ['admin'],
       enabled: true,
+      hasMcp: false,
       hasClientSecret: false,
       hasOrgCredential: false,
       orgCredentialLabel: '',
@@ -836,16 +1126,183 @@ export const cliToolsList: components['schemas']['CLIToolsList'] = {
       createdAt: '2026-05-25T10:00:00Z',
       updatedAt: '2026-05-25T10:00:00Z',
     },
+    {
+      id: 'cli_linear_personal',
+      scope: 'personal',
+      ownerId: 'u-ada',
+      ownerName: 'Ada Lovelace',
+      ownerEmail: 'ada@example.com',
+      slug: 'linear-mcp',
+      name: 'Linear MCP',
+      description: 'Query and update Linear issues via remote HTTP MCP.',
+      config: {
+        mcp: {
+          transport: 'http',
+          url: 'https://mcp.linear.app/mcp',
+          headers: { Authorization: 'Bearer {{placeholder}}' },
+        },
+        auth: {
+          mode: 'token',
+          fields: [
+            {
+              name: 'token',
+              label: 'Linear API Key',
+              placeholder: 'lin_api_...',
+              secret: true,
+              required: true,
+            },
+          ],
+          egress: {
+            hosts: ['mcp.linear.app'],
+            header: 'Authorization',
+            placeholderOnly: true,
+          },
+        },
+      },
+      allowedRoles: ['admin', 'user'],
+      enabled: true,
+      hasMcp: true,
+      hasClientSecret: false,
+      hasOrgCredential: false,
+      orgCredentialLabel: '',
+      connectedUsers: 1,
+      inSandbox: false,
+      createdAt: '2026-06-02T11:00:00Z',
+      updatedAt: '2026-06-02T11:00:00Z',
+    },
   ],
+};
+
+// A browser sign-in whose command failed right away: the UI shows its output.
+export const failedCLILogin: components['schemas']['CLILoginFlow'] = {
+  flowId: 'cliflow_mock',
+  status: 'failed',
+  callbackMode: 'poll',
+  message: 'CLI login exited with code 1',
+  output:
+    'The value of the GH_TOKEN environment variable is being used for authentication.\nTo have GitHub CLI store credentials instead, first clear the value from the environment.',
 };
 
 export const myCLIs: components['schemas']['UserCLIStatus'][] = [
   {
+    id: 'cli_linear_personal',
+    scope: 'personal',
+    ownerId: 'u-ada',
+    slug: 'linear-mcp',
+    name: 'Linear MCP',
+    description: 'Query and update Linear issues via remote HTTP MCP.',
+    enabled: true,
+    hasMcp: true,
+    mcpTransport: 'http',
+    config: {
+      mcp: {
+        transport: 'http',
+        url: 'https://mcp.linear.app/mcp',
+        headers: { Authorization: 'Bearer {{placeholder}}' },
+      },
+      auth: {
+        mode: 'token',
+        fields: [
+          {
+            name: 'token',
+            label: 'Linear API Key',
+            placeholder: 'lin_api_...',
+            secret: true,
+            required: true,
+          },
+        ],
+        egress: {
+          hosts: ['mcp.linear.app'],
+          header: 'Authorization',
+          placeholderOnly: true,
+        },
+      },
+    },
+    authMode: 'token',
+    helpText:
+      'Paste your Linear API key. It stays in the egress proxy and never enters sandboxes.',
+    fields: [
+      {
+        name: 'token',
+        label: 'Linear API Key',
+        placeholder: 'lin_api_...',
+        secret: true,
+        required: true,
+      },
+    ],
+    connected: true,
+    source: 'user',
+    label: 'lin_…9f2a',
+    inSandbox: false,
+    hasOrgFallback: false,
+    orgFallbackLabel: '',
+    allowOrgFallback: false,
+  },
+  {
+    id: 'cli_gh',
+    scope: 'org',
+    slug: 'gh',
+    name: 'GitHub CLI (gh)',
+    description:
+      'Work with GitHub repositories, pull requests, issues, releases, and Actions from the terminal.',
+    enabled: true,
+    hasMcp: false,
+    authMode: 'cli_login',
+    callbackMode: 'poll',
+    helpText:
+      'Runs `gh auth login` for GitHub.com over HTTPS. Copy the one-time code shown below, open github.com/login/device, and paste the code to authorize GitHub CLI.',
+    helpUrl: 'https://github.com/login/device',
+    methods: [
+      {
+        mode: 'cli_login',
+        label: 'Sign in with browser',
+        helpText:
+          'Runs `gh auth login` for GitHub.com over HTTPS. Copy the one-time code shown below, open github.com/login/device, and paste the code to authorize GitHub CLI.',
+        helpUrl: 'https://github.com/login/device',
+        callbackMode: 'poll',
+      },
+      {
+        mode: 'token',
+        label: 'Personal access token',
+        helpText:
+          'Create a token (the link pre-fills the name "agenthold" and the repo, read:org, workflow, and gist scopes) and paste it below. The token stays in the egress proxy and never enters sandboxes.',
+        helpUrl:
+          'https://github.com/settings/tokens/new?description=agenthold&scopes=repo,read:org,workflow,gist',
+        fields: [
+          {
+            name: 'token',
+            label: 'Personal Access Token',
+            placeholder: 'ghp_... or github_pat_...',
+            secret: true,
+            required: true,
+          },
+        ],
+      },
+      {
+        mode: 'file',
+        label: 'Credentials file',
+        helpText:
+          'Paste ~/.config/gh/hosts.yml from a machine where you are signed in to gh. It only holds the token if you signed in with `gh auth login --insecure-storage` (otherwise the token lives in your OS keychain).',
+        filePaths: ['.config/gh/hosts.yml'],
+      },
+    ],
+    connected: false,
+    source: 'none',
+    label: '',
+    inSandbox: true,
+    hasOrgFallback: false,
+    orgFallbackLabel: '',
+    allowOrgFallback: true,
+  },
+  {
     id: 'cli_gcx',
+    scope: 'org',
     slug: 'gcx',
     name: 'Grafana CLI (gcx)',
     description:
       'Query Grafana dashboards, alerts, logs, and manage resources as code.',
+    enabled: true,
+    hasMcp: false,
     authMode: 'token',
     helpText:
       'Create a Grafana Service Account token and paste it below. The token stays in the egress proxy.',
@@ -869,9 +1326,12 @@ export const myCLIs: components['schemas']['UserCLIStatus'][] = [
   },
   {
     id: 'cli_work',
+    scope: 'org',
     slug: 'work-cli',
     name: 'Work CLI',
     description: 'Internal deployment and service inspection CLI.',
+    enabled: true,
+    hasMcp: false,
     authMode: 'oauth2',
     oauthFlow: 'authorization_code',
     helpText: 'Sign in with your corporate OIDC account.',
@@ -886,9 +1346,12 @@ export const myCLIs: components['schemas']['UserCLIStatus'][] = [
   },
   {
     id: 'cli_ops',
+    scope: 'org',
     slug: 'ops-login',
     name: 'Grafana Cloud (gcx login)',
     description: 'Interactive browser login for Grafana Cloud.',
+    enabled: true,
+    hasMcp: false,
     authMode: 'cli_login',
     callbackMode: 'auto',
     helpText:

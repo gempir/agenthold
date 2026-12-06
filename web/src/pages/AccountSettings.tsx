@@ -74,7 +74,7 @@ export const ACCOUNT_SETTINGS_NAV: {
   },
   {
     to: '/settings/clis',
-    label: 'CLIs',
+    label: 'Tools',
     icon: Terminal,
     group: 'Workspace',
   },
@@ -113,7 +113,7 @@ export const ACCOUNT_SETTINGS_NAV: {
   },
   {
     to: '/settings/cli-tools',
-    label: 'CLI tools',
+    label: 'Tools',
     icon: Terminal,
     group: 'Administration',
     admin: true,

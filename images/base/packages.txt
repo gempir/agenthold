@@ -5,8 +5,6 @@ curl
 wget
 git
 git-lfs
-# GitHub CLI; authenticated by the egress proxy with the owner's GitHub credential.
-gh
 openssh-client
 gnupg
 less

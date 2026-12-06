@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/gempir/agenthold/internal/api/gen"
-	"github.com/gempir/agenthold/internal/apps"
 	"github.com/gempir/agenthold/internal/audit"
 	"github.com/gempir/agenthold/internal/authz"
 	"github.com/gempir/agenthold/internal/config"
@@ -20,7 +19,6 @@ import (
 	"github.com/gempir/agenthold/internal/node"
 	"github.com/gempir/agenthold/internal/sandbox"
 	"github.com/gempir/agenthold/internal/session"
-	"github.com/gempir/agenthold/internal/store"
 	"github.com/gempir/agenthold/internal/store/db"
 )
 
@@ -80,6 +78,10 @@ func (a *API) apiAgent(ctx context.Context, ag db.Agent, sb db.Sandbox, role aut
 		b := int64(min(n, math.MaxInt64))
 		result.DiskBytes = &b
 	}
+	if ag.DiskGb > 0 {
+		result.DiskGb = &ag.DiskGb
+	}
+	result.DiskUsage = a.diskUsage(ag.ID)
 	if mv, ok := a.Sandboxes.GetMove(ag.ID); ok && mv.State.Active() {
 		m := apiMove(mv, infos)
 		result.Move = &m
@@ -164,9 +166,6 @@ func (a *API) ListAgents(ctx context.Context, req gen.ListAgentsRequestObject) (
 	}
 	out := gen.ListAgents200JSONResponse{}
 	for _, r := range rows {
-		if r.Agent.Kind == apps.KindApp {
-			continue // listed at /apps
-		}
 		// Machines that are not templates, unless templates were asked for.
 		switch t := r.Agent.IsTemplate == 1; {
 		case want == gen.All:
@@ -230,6 +229,13 @@ func (a *API) CreateAgent(ctx context.Context, req gen.CreateAgentRequestObject)
 			return nil, badRequest("unknown harness " + h)
 		}
 	}
+	diskGB := int64(10)
+	if b.DiskGb != nil {
+		diskGB = *b.DiskGb
+	}
+	if diskGB < 1 || diskGB > sandbox.MaxDiskGB {
+		return nil, badRequest(fmt.Sprintf("diskGb must be between 1 and %d", sandbox.MaxDiskGB))
+	}
 	var imageID string
 	var imageRev int64
 	var allowedArches []string
@@ -247,7 +253,7 @@ func (a *API) CreateAgent(ctx context.Context, req gen.CreateAgentRequestObject)
 		return nil, badRequest("custom images are not configured on this server")
 	}
 	// Choosing the node is for admins, like seeing nodes at all.
-	placeReq := sandbox.PlaceRequest{AllowedArches: allowedArches}
+	placeReq := sandbox.PlaceRequest{AllowedArches: allowedArches, DiskGB: diskGB}
 	if b.NodeId != nil && strings.TrimSpace(*b.NodeId) != "" {
 		if err := a.requireAdmin(ctx); err != nil {
 			return nil, err
@@ -271,7 +277,7 @@ func (a *API) CreateAgent(ctx context.Context, req gen.CreateAgentRequestObject)
 		// New agents use their owner's account logins (shown on the agent).
 		if err := q.CreateAgent(ctx, db.CreateAgentParams{
 			ID: agentID, OwnerID: u.ID, Name: s.name, Image: "base",
-			Harness: s.harness, Model: s.model, Cpus: s.cpus, MemoryMb: s.memoryMB, IdleMinutes: s.idleMinutes,
+			Harness: s.harness, Model: s.model, Cpus: s.cpus, MemoryMb: s.memoryMB, DiskGb: diskGB, IdleMinutes: s.idleMinutes,
 			PermissionPolicy: s.policy, LoginUserID: u.ID, CreatedAt: now, UpdatedAt: now,
 		}); err != nil {
 			return err
@@ -507,7 +513,10 @@ func (a *API) DeleteAgent(ctx context.Context, req gen.DeleteAgentRequestObject)
 	if err != nil {
 		return nil, err
 	}
-	if err := a.deleteMachine(ctx, acc.Row.Agent); err != nil {
+	if err := a.Sandboxes.Destroy(ctx, acc.Row.Agent.ID); err != nil {
+		return nil, err
+	}
+	if err := a.Preview.DeleteAgent(ctx, acc.Row.Agent); err != nil {
 		return nil, err
 	}
 	_ = a.memSvc().OnAgentDeleted(ctx, acc.Row.Agent.ID)
@@ -620,19 +629,9 @@ func (a *API) CloneAgent(ctx context.Context, req gen.CloneAgentRequestObject) (
 	if err != nil {
 		return nil, err
 	}
-	// Cloning is machine-level: an app's clone is an app (see the spec).
-	isApp := src.Kind == apps.KindApp
-	if isApp {
-		if !apps.ValidAppName(name) {
-			return nil, badRequest("an app name is 1 to 40 lowercase letters, digits and hyphens, starting and ending with a letter or digit")
-		}
-		defer a.Apps.OwnerLock(u.ID)()
-	} else {
-		defer a.agentLock(u.ID)()
-		// Said before the checks that need the machine; checked again with the insert.
-		if err := a.checkAgentQuota(ctx, a.Store.Queries, *u); err != nil {
-			return nil, err
-		}
+	defer a.agentLock(u.ID)()
+	if err := a.checkAgentQuota(ctx, a.Store.Queries, *u); err != nil {
+		return nil, err
 	}
 	if err := a.Sandboxes.Reachable(ctx, src.ID); err != nil {
 		return nil, err
@@ -660,16 +659,12 @@ func (a *API) CloneAgent(ctx context.Context, req gen.CloneAgentRequestObject) (
 	dstID := id.New("ag")
 	var provision func()
 	err = a.Store.Tx(ctx, func(q *db.Queries) error {
-		if isApp {
-			if err := a.Apps.CheckOwnerLimit(ctx, q, u.ID); err != nil {
-				return err
-			}
-		} else if err := a.checkAgentQuota(ctx, q, *u); err != nil {
+		if err := a.checkAgentQuota(ctx, q, *u); err != nil {
 			return err
 		}
 		if err := q.CreateClonedAgent(ctx, db.CreateClonedAgentParams{
 			ID: dstID, OwnerID: u.ID, Name: name, Image: src.Image, Harness: src.Harness, Model: src.Model,
-			Cpus: src.Cpus, MemoryMb: src.MemoryMb, IdleMinutes: src.IdleMinutes, PermissionPolicy: src.PermissionPolicy,
+			Cpus: src.Cpus, MemoryMb: src.MemoryMb, DiskGb: src.DiskGb, IdleMinutes: src.IdleMinutes, PermissionPolicy: src.PermissionPolicy,
 			// The home disk is copied, so a login completed inside the sandbox goes with it.
 			CredentialsInSandbox: src.CredentialsInSandbox, LoginUserID: loginUser,
 			IsTemplate: b2i(asTemplate), ClonedFrom: src.ID, CreatedAt: now, UpdatedAt: now,
@@ -693,14 +688,6 @@ func (a *API) CloneAgent(ctx context.Context, req gen.CloneAgentRequestObject) (
 				return err
 			}
 		}
-		if isApp {
-			if err := q.MakeAppClone(ctx, dstID); err != nil {
-				if store.IsUniqueViolation(err) {
-					return apps.ErrNameTaken
-				}
-				return err
-			}
-		}
 		// Its services come along (they act on the copied disks); its
 		// exposures do not: URLs are not cloned.
 		if err := q.CopyServices(ctx, db.CopyServicesParams{DstID: dstID, Now: now, SrcID: src.ID}); err != nil {
@@ -713,9 +700,7 @@ func (a *API) CloneAgent(ctx context.Context, req gen.CloneAgentRequestObject) (
 	if err != nil {
 		return nil, err
 	}
-	if !isApp {
-		_ = a.memSvc().CloneAgent(ctx, dstID, src.ID)
-	}
+	_ = a.memSvc().CloneAgent(ctx, dstID, src.ID)
 	a.Egress.Invalidate() // the proxy picks up the clone
 	provision()
 	row, err := a.Store.GetAgentWithSandbox(ctx, dstID)

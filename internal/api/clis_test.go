@@ -18,16 +18,20 @@ import (
 )
 
 func TestCLIToolsAdminAndTokenFlow(t *testing.T) {
+	t.Parallel()
 	e := newEnvWith(t, func(c *config.Config) { c.Auth.Admins = []string{"admin@example.com"} })
 	admin := e.login("admin", "Admin", "admin@example.com")
 	alice := e.login("alice", "Alice", "alice@example.com")
 
-	// Presets: admin only.
+	// Presets: available to all authenticated users (for personal & org tools).
 	var presets []gen.CLIPreset
-	expect(t, "alice presets forbidden", alice.do("GET", "/cli-presets", nil, nil), 403)
+	expect(t, "alice presets allowed", alice.do("GET", "/cli-presets", nil, &presets), 200)
 	expect(t, "admin presets", admin.do("GET", "/cli-presets", nil, &presets), 200)
 	if len(presets) < 3 {
 		t.Fatalf("expected built-in presets, got %d", len(presets))
+	}
+	if presets[0].Id != "gh" || presets[0].Slug != "gh" {
+		t.Fatalf("expected gh to be the first preset, got id=%q slug=%q", presets[0].Id, presets[0].Slug)
 	}
 
 	// Mock Grafana API for token verification.
@@ -132,6 +136,7 @@ func TestCLIToolsAdminAndTokenFlow(t *testing.T) {
 }
 
 func TestCLIOAuth2BrowserFlow(t *testing.T) {
+	t.Parallel()
 	e := newEnvWith(t, func(c *config.Config) { c.Auth.Admins = []string{"admin@example.com"} })
 	admin := e.login("admin", "Admin", "admin@example.com")
 	alice := e.login("alice", "Alice", "alice@example.com")
@@ -213,6 +218,7 @@ func TestCLIOAuth2BrowserFlow(t *testing.T) {
 }
 
 func TestCLILoginInteractiveFlowAndDelivery(t *testing.T) {
+	t.Parallel()
 	e := newEnvWith(t, func(c *config.Config) { c.Auth.Admins = []string{"admin@example.com"} })
 	admin := e.login("admin", "Admin", "admin@example.com")
 	alice := e.login("alice", "Alice", "alice@example.com")
@@ -297,5 +303,151 @@ echo "Signed in!"
 	}
 	if got, err := e.readHome(ag.Id, ".config/workcli/creds.json"); err == nil && got != "" {
 		t.Fatalf("expected captured cred file removed on disconnect, still has %q", got)
+	}
+}
+
+func TestPersonalCLIToolsMCPAndPromote(t *testing.T) {
+	t.Parallel()
+	e := newEnvWith(t, func(c *config.Config) { c.Auth.Admins = []string{"admin@example.com"} })
+	admin := e.login("admin", "Admin", "admin@example.com")
+	alice := e.login("alice", "Alice", "alice@example.com")
+	bob := e.login("bob", "Bob", "bob@example.com")
+
+	// Alice creates a personal HTTP MCP tool with token auth.
+	var created gen.CLITool
+	expect(t, "alice create personal mcp", alice.do("POST", "/me/clis", map[string]any{
+		"slug":        "linear-mcp",
+		"name":        "Linear MCP",
+		"description": "Manage Linear issues",
+		"config": map[string]any{
+			"mcp": map[string]any{
+				"transport": "http",
+				"url":       "https://mcp.linear.app/mcp",
+				"headers":   map[string]string{"Authorization": "Bearer {{placeholder}}"},
+			},
+			"auth": map[string]any{
+				"mode":   "token",
+				"fields": []map[string]any{{"name": "token", "label": "API Token", "secret": true, "required": true}},
+				"egress": map[string]any{"hosts": []string{"mcp.linear.app"}, "header": "Authorization", "placeholderOnly": true},
+			},
+		},
+	}, &created), 201)
+	if created.Scope != gen.CLIToolScopePersonal || !created.HasMcp {
+		t.Fatalf("expected personal mcp tool, got %+v", created)
+	}
+
+	// Bob cannot see, edit, or delete Alice's personal tool.
+	var bobList []gen.UserCLIStatus
+	expect(t, "bob list", bob.do("GET", "/me/clis", nil, &bobList), 200)
+	if len(bobList) != 0 {
+		t.Fatalf("bob should not see alice's personal tool: %+v", bobList)
+	}
+	expect(t, "bob delete alice personal 404", bob.do("DELETE", "/me/clis/"+created.Id+"/config", nil, nil), 404)
+
+	// Alice connects her token and can toggle enable/disable.
+	var st gen.UserCLIStatus
+	expect(t, "alice connect personal mcp", alice.do("PUT", "/me/clis/"+created.Id+"/token", map[string]any{
+		"fields": map[string]string{"token": "lin_secret_123"},
+	}, &st), 200)
+	if !st.Connected || !st.HasMcp || st.Scope != gen.UserCLIStatusScopePersonal || !st.Enabled {
+		t.Fatalf("unexpected alice status: %+v", st)
+	}
+
+	// Non-admin cannot promote.
+	expect(t, "alice promote forbidden", alice.do("POST", "/cli-tools/"+created.Id+"/promote", map[string]any{}, nil), 403)
+
+	// Admin sees Alice's personal tool in /cli-tools and promotes it to org-wide.
+	var adminList gen.CLIToolsList
+	expect(t, "admin list includes personal", admin.do("GET", "/cli-tools", nil, &adminList), 200)
+	if len(adminList.Tools) != 1 || adminList.Tools[0].Scope != gen.CLIToolScopePersonal || adminList.Tools[0].OwnerEmail == nil || *adminList.Tools[0].OwnerEmail != "alice@example.com" {
+		t.Fatalf("expected admin to see alice's personal tool with ownerEmail: %+v", adminList.Tools)
+	}
+
+	var promoted gen.CLITool
+	expect(t, "admin promote", admin.do("POST", "/cli-tools/"+created.Id+"/promote", map[string]any{
+		"allowedRoles": []string{"admin", "user"},
+	}, &promoted), 200)
+	if promoted.Scope != gen.CLIToolScopeOrg {
+		t.Fatalf("expected org scope after promote: %+v", promoted)
+	}
+
+	// Now Bob sees the promoted tool, Alice's credential stayed connected, and Bob can toggle it off for himself.
+	expect(t, "bob sees promoted tool", bob.do("GET", "/me/clis", nil, &bobList), 200)
+	if len(bobList) != 1 || bobList[0].Scope != gen.UserCLIStatusScopeOrg || !bobList[0].Enabled {
+		t.Fatalf("unexpected bob list after promote: %+v", bobList)
+	}
+	var disabled gen.UserCLIStatus
+	expect(t, "bob disables org tool for self", bob.do("PUT", "/me/clis/"+promoted.Id+"/enabled", map[string]any{"enabled": false}, &disabled), 200)
+	if disabled.Enabled {
+		t.Fatalf("expected disabled for bob: %+v", disabled)
+	}
+	var aliceList []gen.UserCLIStatus
+	expect(t, "alice stays enabled & connected", alice.do("GET", "/me/clis", nil, &aliceList), 200)
+	if len(aliceList) != 1 || !aliceList[0].Enabled || !aliceList[0].Connected {
+		t.Fatalf("unexpected alice list after bob disabled: %+v", aliceList)
+	}
+}
+
+func TestCLIAlternativeMethodsFileConnect(t *testing.T) {
+	t.Parallel()
+	e := newEnvWith(t, func(c *config.Config) { c.Auth.Admins = []string{"admin@example.com"} })
+	admin := e.login("admin", "Admin", "admin@example.com")
+	alice := e.login("alice", "Alice", "alice@example.com")
+
+	var ag gen.Agent
+	expect(t, "create agent", alice.do("POST", "/agents", map[string]any{"name": "workstation", "harness": "fake"}, &ag), 201)
+
+	var tool gen.CLITool
+	expect(t, "create multi-method tool", admin.do("POST", "/cli-tools", map[string]any{
+		"slug": "gh",
+		"name": "GitHub CLI",
+		"config": map[string]any{
+			"auth": map[string]any{
+				"mode":  "cli_login",
+				"label": "Sign in with browser",
+				"cliLogin": map[string]any{
+					"command":         "gh auth login --web",
+					"credentialPaths": []string{".config/gh/hosts.yml"},
+				},
+				"alternatives": []map[string]any{
+					{"mode": "file", "label": "Credentials file", "file": map[string]any{"paths": []string{".config/gh/hosts.yml"}}},
+				},
+			},
+		},
+	}, &tool), 201)
+	if tool.Config.Auth.Alternatives == nil || len(*tool.Config.Auth.Alternatives) != 1 {
+		t.Fatalf("expected alternatives to round-trip, got %+v", tool.Config.Auth)
+	}
+
+	var list []gen.UserCLIStatus
+	expect(t, "list my clis", alice.do("GET", "/me/clis", nil, &list), 200)
+	if len(list) != 1 || list[0].Methods == nil || len(*list[0].Methods) != 2 {
+		t.Fatalf("expected two sign-in methods, got %+v", list)
+	}
+	if m := (*list[0].Methods)[1]; m.Mode != gen.UserCLIAuthMethodModeFile || m.FilePaths == nil || (*m.FilePaths)[0] != ".config/gh/hosts.yml" {
+		t.Fatalf("unexpected file method: %+v", m)
+	}
+
+	var st gen.UserCLIStatus
+	expect(t, "connect files", alice.do("PUT", "/me/clis/"+tool.Id+"/files", map[string]any{
+		"files": map[string]string{".config/gh/hosts.yml": "github.com:\n    oauth_token: gho_pasted"},
+	}, &st), 200)
+	if !st.Connected || st.ConnectedMode == nil || *st.ConnectedMode != "file" {
+		t.Fatalf("unexpected status after file connect: %+v", st)
+	}
+
+	agRow, err := e.store.GetAgent(t.Context(), ag.Id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sess, err := e.api.Wake(t.Context(), ag.Id, func(string) {})
+	if err != nil {
+		t.Fatalf("wake agent: %v", err)
+	}
+	if err := e.clis.Prepare(t.Context(), agRow, sess); err != nil {
+		t.Fatalf("prepare cli files: %v", err)
+	}
+	if got, _ := e.readHome(ag.Id, ".config/gh/hosts.yml"); !strings.Contains(got, "gho_pasted") {
+		t.Fatalf("expected pasted hosts.yml in agent home, got %q", got)
 	}
 }

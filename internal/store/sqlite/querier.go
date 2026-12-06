@@ -23,24 +23,20 @@ type Querier interface {
 	ConsumeNodeJoinToken(ctx context.Context, arg ConsumeNodeJoinTokenParams) (string, error)
 	CopyServices(ctx context.Context, arg CopyServicesParams) error
 	CountActiveRunsForWorkflow(ctx context.Context, workflowID string) (int64, error)
-	CountAgentApps(ctx context.Context, createdByAgentID string) (int64, error)
 	CountAgentQueuedMessages(ctx context.Context, agentID string) ([]CountAgentQueuedMessagesRow, error)
 	CountAgentsByHarness(ctx context.Context, harness string) (int64, error)
 	CountExposures(ctx context.Context, agentID string) (int64, error)
 	CountImageAgents(ctx context.Context, imageID string) (int64, error)
 	CountLayerSHAInBuilds(ctx context.Context, layerSha256 string) (int64, error)
 	CountNodeSandboxes(ctx context.Context, nodeID string) (int64, error)
-	// Machines of kind agent (templates and clones included) a user owns, for auth.user_max_agents.
+	// Agents (templates and clones included) a user owns, for auth.user_max_agents.
 	CountOwnedAgents(ctx context.Context, ownerID string) (int64, error)
-	CountOwnerApps(ctx context.Context, ownerID string) (int64, error)
 	CountSessionQueuedMessages(ctx context.Context, sessionID string) (int64, error)
 	CountUserCLICredentialsByTool(ctx context.Context, cliToolID string) (int64, error)
 	CountUserIdentities(ctx context.Context, arg CountUserIdentitiesParams) (int64, error)
 	CreateAPIToken(ctx context.Context, arg CreateAPITokenParams) error
 	CreateAgent(ctx context.Context, arg CreateAgentParams) error
 	CreateAgentSession(ctx context.Context, arg CreateAgentSessionParams) error
-	// An app is a machine without a harness.
-	CreateApp(ctx context.Context, arg CreateAppParams) error
 	CreateCLITool(ctx context.Context, arg CreateCLIToolParams) error
 	// A clone keeps the settings of its source, including whether its disks hold harness credentials.
 	CreateClonedAgent(ctx context.Context, arg CreateClonedAgentParams) error
@@ -100,6 +96,7 @@ type Querier interface {
 	DeleteProviderLogin(ctx context.Context, arg DeleteProviderLoginParams) (int64, error)
 	DeletePushSubscription(ctx context.Context, arg DeletePushSubscriptionParams) error
 	DeleteRemainingProjectMemories(ctx context.Context, projectID string) error
+	DeleteRetiredSandbox(ctx context.Context, arg DeleteRetiredSandboxParams) error
 	DeleteSchedule(ctx context.Context, id string) error
 	DeleteService(ctx context.Context, arg DeleteServiceParams) (int64, error)
 	DeleteSession(ctx context.Context, tokenHash string) error
@@ -130,7 +127,7 @@ type Querier interface {
 	GetAgentSession(ctx context.Context, id string) (AgentSession, error)
 	GetAgentWithSandbox(ctx context.Context, id string) (GetAgentWithSandboxRow, error)
 	GetCLITool(ctx context.Context, id string) (CliTool, error)
-	GetCLIToolBySlug(ctx context.Context, slug string) (CliTool, error)
+	GetCLIToolByOwnerSlug(ctx context.Context, arg GetCLIToolByOwnerSlugParams) (CliTool, error)
 	GetCustomHarness(ctx context.Context, id string) (CustomHarness, error)
 	GetDefaultImage(ctx context.Context) (Image, error)
 	GetExposure(ctx context.Context, arg GetExposureParams) (Exposure, error)
@@ -191,12 +188,12 @@ type Querier interface {
 	InsertAudit(ctx context.Context, arg InsertAuditParams) error
 	InsertSessionEvent(ctx context.Context, arg InsertSessionEventParams) error
 	IsSharedWith(ctx context.Context, arg IsSharedWithParams) (int64, error)
+	// The latest prompt before seq: the start of the turn a history page begins in.
+	LatestSessionPromptBefore(ctx context.Context, arg LatestSessionPromptBeforeParams) (AgentSessionEvent, error)
 	// Sessions of an agent that another agent started, newest first.
 	LinkedSessions(ctx context.Context, arg LinkedSessionsParams) ([]AgentSession, error)
 	ListAPITokens(ctx context.Context, userID string) ([]ApiToken, error)
 	ListActiveWorkflowRuns(ctx context.Context) ([]WorkflowRun, error)
-	// Apps created by an agent.
-	ListAgentApps(ctx context.Context, createdByAgentID string) ([]Agent, error)
 	ListAgentAudit(ctx context.Context, arg ListAgentAuditParams) ([]AuditLog, error)
 	ListAgentHarnesses(ctx context.Context, agentID string) ([]string, error)
 	ListAgentSchedules(ctx context.Context, agentID string) ([]Schedule, error)
@@ -215,7 +212,8 @@ type Querier interface {
 	// Sub-threads started from a parent session, oldest first.
 	ListChildSessions(ctx context.Context, originSessionID string) ([]AgentSession, error)
 	ListCustomHarnessesByOwner(ctx context.Context, ownerID string) ([]CustomHarness, error)
-	ListEnabledCLITools(ctx context.Context) ([]CliTool, error)
+	ListEnabledCLIToolsForUser(ctx context.Context, ownerID string) ([]CliTool, error)
+	ListEnabledOrgCLITools(ctx context.Context) ([]CliTool, error)
 	ListEnabledWorkflows(ctx context.Context) ([]Workflow, error)
 	ListExposures(ctx context.Context, agentID string) ([]Exposure, error)
 	ListGitCredentials(ctx context.Context, userID string) ([]GitCredential, error)
@@ -230,8 +228,10 @@ type Querier interface {
 	ListMemoryRepos(ctx context.Context, memoryID string) ([]string, error)
 	ListNodeSandboxes(ctx context.Context, nodeID string) ([]Sandbox, error)
 	ListNodes(ctx context.Context) ([]Node, error)
+	ListOrgCLITools(ctx context.Context) ([]CliTool, error)
 	ListOrgProviderLogins(ctx context.Context) ([]OrgProviderLogin, error)
 	ListPendingSessionGuestRequests(ctx context.Context, sessionID string) ([]SessionGuestRequest, error)
+	ListPersonalCLITools(ctx context.Context, ownerID string) ([]CliTool, error)
 	ListProjectSessions(ctx context.Context, projectID string) ([]AgentSession, error)
 	ListProjectSources(ctx context.Context, projectID string) ([]ProjectSource, error)
 	ListProjects(ctx context.Context, ownerID string) ([]Project, error)
@@ -240,15 +240,20 @@ type Querier interface {
 	ListQueuedRunsForWorkflow(ctx context.Context, workflowID string) ([]WorkflowRun, error)
 	ListRefreshableGitCredentials(ctx context.Context, expiresAt int64) ([]GitCredential, error)
 	ListRefreshableUserCLICredentials(ctx context.Context, expiresAt int64) ([]UserCliCredential, error)
+	ListRetiredSandboxes(ctx context.Context, nodeID string) ([]string, error)
 	ListSandboxSubnets(ctx context.Context) ([]ListSandboxSubnetsRow, error)
 	ListSandboxes(ctx context.Context) ([]Sandbox, error)
 	ListServices(ctx context.Context, agentID string) ([]Service, error)
 	ListSessionEvents(ctx context.Context, arg ListSessionEventsParams) ([]AgentSessionEvent, error)
+	ListSessionEventsBefore(ctx context.Context, arg ListSessionEventsBeforeParams) ([]AgentSessionEvent, error)
 	ListSessionGuestLinks(ctx context.Context, sessionID string) ([]SessionGuestLink, error)
 	ListSessionGuestRequests(ctx context.Context, sessionID string) ([]SessionGuestRequest, error)
 	ListSessionQueuedMessages(ctx context.Context, sessionID string) ([]SessionQueuedMessage, error)
 	ListSessionReviewComments(ctx context.Context, sessionID string) ([]SessionReviewComment, error)
 	ListSessionShares(ctx context.Context, sessionID string) ([]ListSessionSharesRow, error)
+	// Settled threads settled before the cutoff: candidates for the workspace
+	// tidier (which filters to managed project workspaces and sub-thread worktrees).
+	ListSettledWorkspaceSessions(ctx context.Context, cutoff int64) ([]AgentSession, error)
 	ListSharedProjectMemoriesByRepoKey(ctx context.Context, repoKey string) ([]Memory, error)
 	ListSlackCodeChannels(ctx context.Context, teamID string) ([]SlackCodeChannel, error)
 	ListSlackThreadSessions(ctx context.Context) ([]string, error)
@@ -260,6 +265,7 @@ type Querier interface {
 	ListUserAgents(ctx context.Context, userID string) ([]ListUserAgentsRow, error)
 	ListUserAudit(ctx context.Context, userID string) ([]AuditLog, error)
 	ListUserCLICredentials(ctx context.Context, userID string) ([]UserCliCredential, error)
+	ListUserCLIPreferences(ctx context.Context, userID string) ([]UserCliPreference, error)
 	ListUserProviderLogins(ctx context.Context, userID string) ([]ProviderLogin, error)
 	ListUserSharedSessions(ctx context.Context, userID string) ([]ListUserSharedSessionsRow, error)
 	ListUserSharedSessionsForAgent(ctx context.Context, arg ListUserSharedSessionsForAgentParams) ([]ListUserSharedSessionsForAgentRow, error)
@@ -278,8 +284,6 @@ type Querier interface {
 	// row lock until the transaction ends; SQLite transactions are already
 	// serialized).
 	LockUser(ctx context.Context, id string) error
-	// A clone of an app is an app of its cloner, managed by no agent.
-	MakeAppClone(ctx context.Context, id string) error
 	MarkCredentialsInSandbox(ctx context.Context, id string) error
 	// A new turn is activity: it also unsettles and wakes a snoozed session.
 	MarkSessionRunning(ctx context.Context, arg MarkSessionRunningParams) error
@@ -287,6 +291,7 @@ type Querier interface {
 	MaxImageRevision(ctx context.Context, imageID string) (int64, error)
 	MaxSessionSeq(ctx context.Context, sessionID string) (int64, error)
 	PinSession(ctx context.Context, arg PinSessionParams) (int64, error)
+	PromoteCLIToolToOrg(ctx context.Context, arg PromoteCLIToolToOrgParams) error
 	PutSlackChannelAgent(ctx context.Context, arg PutSlackChannelAgentParams) error
 	PutSlackInstallation(ctx context.Context, arg PutSlackInstallationParams) error
 	PutSlackUser(ctx context.Context, arg PutSlackUserParams) error
@@ -315,7 +320,6 @@ type Querier interface {
 	SetAgentTemplate(ctx context.Context, arg SetAgentTemplateParams) error
 	SetBootToken(ctx context.Context, arg SetBootTokenParams) error
 	SetCLIToolOrgCredential(ctx context.Context, arg SetCLIToolOrgCredentialParams) error
-	SetExposurePort(ctx context.Context, arg SetExposurePortParams) error
 	SetIdentityProviderRole(ctx context.Context, arg SetIdentityProviderRoleParams) error
 	SetImageDefault(ctx context.Context, arg SetImageDefaultParams) error
 	SetImageLatestRev(ctx context.Context, arg SetImageLatestRevParams) error
@@ -366,8 +370,6 @@ type Querier interface {
 	// Only if nobody replaced the credential meanwhile.
 	StoreRefreshedLogin(ctx context.Context, arg StoreRefreshedLoginParams) (int64, error)
 	TakeLoginState(ctx context.Context, arg TakeLoginStateParams) (LoginState, error)
-	// The owner takes an app away from the agent that created it.
-	TakeOverApp(ctx context.Context, arg TakeOverAppParams) (int64, error)
 	TakePreviewCode(ctx context.Context, arg TakePreviewCodeParams) (PreviewCode, error)
 	TouchAPIToken(ctx context.Context, arg TouchAPITokenParams) error
 	TouchIdentity(ctx context.Context, arg TouchIdentityParams) error
@@ -408,6 +410,7 @@ type Querier interface {
 	UpsertService(ctx context.Context, arg UpsertServiceParams) error
 	UpsertSessionShare(ctx context.Context, arg UpsertSessionShareParams) error
 	UpsertUserCLICredential(ctx context.Context, arg UpsertUserCLICredentialParams) error
+	UpsertUserCLIPreference(ctx context.Context, arg UpsertUserCLIPreferenceParams) error
 	UpsertUserGitConfig(ctx context.Context, arg UpsertUserGitConfigParams) error
 }
 

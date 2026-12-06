@@ -71,7 +71,30 @@ func TestPresetsValid(t *testing.T) {
 	if len(presets) == 0 {
 		t.Fatal("expected presets")
 	}
+	if presets[0].ID != "gh" || presets[0].Slug != "gh" {
+		t.Fatalf("expected first preset to be gh, got id=%q slug=%q", presets[0].ID, presets[0].Slug)
+	}
+	gh := presets[0].Config
+	if gh.Auth.Mode != clis.AuthModeCLILogin || gh.Auth.CLILogin == nil || !strings.Contains(gh.Auth.CLILogin.Command, "gh auth login") || !strings.Contains(gh.Auth.CLILogin.Command, "--web") {
+		t.Fatalf("expected gh preset to default to browser sign-in via gh auth login --web, got %+v", gh.Auth)
+	}
+	if _, ok := gh.Env["GH_TOKEN"]; ok {
+		t.Fatalf("GH_TOKEN must only be set by the token method, got tool env %v", gh.Env)
+	}
+	tok, ok := gh.Auth.Method(clis.AuthModeToken)
+	if !ok || tok.Env["GH_TOKEN"] != "{{placeholder}}" || !strings.Contains(tok.HelpURL, "description=agenthold") {
+		t.Fatalf("expected gh token method with GH_TOKEN placeholder and a prefilled token name, got %+v", tok)
+	}
+	if f, ok := gh.Auth.Method(clis.AuthModeFile); !ok || f.File == nil || f.File.Paths[0] != ".config/gh/hosts.yml" {
+		t.Fatalf("expected gh file method for hosts.yml, got %+v", f)
+	}
+	seen := map[string]bool{}
 	for _, p := range presets {
+		// IDs key the preset picker's rows; duplicates leave stale rows behind.
+		if seen[p.ID] {
+			t.Errorf("duplicate preset id %q", p.ID)
+		}
+		seen[p.ID] = true
 		slug := p.Slug
 		name := p.ToolName
 		desc := p.ToolDescription
@@ -79,6 +102,24 @@ func TestPresetsValid(t *testing.T) {
 		roles := []string{"admin", "user"}
 		if err := clis.ValidateTool(&slug, &name, &desc, &cfg, &roles); err != nil {
 			t.Errorf("preset %s failed validation: %v", p.ID, err)
+		}
+	}
+	// The gh and twg presets must also validate cleanly as personal tools without edits.
+	for _, wantID := range []string{"gh", "twg"} {
+		found := false
+		for _, p := range presets {
+			if p.ID != wantID {
+				continue
+			}
+			found = true
+			slug, name, desc, cfg := p.Slug, p.ToolName, p.ToolDescription, p.Config
+			roles := []string{"admin", "user"}
+			if err := clis.ValidateToolForScope("usr_alice", &slug, &name, &desc, &cfg, &roles); err != nil {
+				t.Errorf("%s preset failed personal-scope validation: %v", wantID, err)
+			}
+		}
+		if !found {
+			t.Errorf("expected preset %q to exist", wantID)
 		}
 	}
 }
@@ -352,6 +393,112 @@ func TestOAuth2AuthCodeDeviceAndRefresh(t *testing.T) {
 	}
 }
 
+func TestAlternativeSignInMethods(t *testing.T) {
+	svc, _, user, ag := newTestService(t)
+	ctx := context.Background()
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer ghp_alice" {
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]string{"login": "alice"})
+	}))
+	defer srv.Close()
+
+	tool, err := svc.CreateTool(ctx, "usr_admin", clis.ToolInput{
+		Slug: "gh",
+		Name: "GitHub CLI",
+		Config: clis.ToolConfig{
+			Env: map[string]string{"GH_PROMPT_DISABLED": "1"},
+			Auth: clis.AuthConfig{
+				Mode: clis.AuthModeCLILogin,
+				CLILogin: &clis.CLILoginConfig{
+					Command:         "gh auth login --web",
+					CredentialPaths: []string{".config/gh/hosts.yml"},
+				},
+				Alternatives: []clis.AuthConfig{
+					{
+						Mode:   clis.AuthModeToken,
+						Env:    map[string]string{"GH_TOKEN": "{{placeholder}}"},
+						Fields: []clis.FieldSpec{{Name: "token", Label: "Token", Secret: true, Required: true}},
+						Egress: &clis.EgressAuthConfig{Hosts: []string{"127.0.0.1"}, Header: "Authorization", PlaceholderOnly: true},
+						Verify: &clis.VerifyConfig{URL: srv.URL + "/user", LabelJSONPath: "login"},
+					},
+					{
+						Mode: clis.AuthModeFile,
+						File: &clis.FileAuthConfig{Paths: []string{".config/gh/hosts.yml"}},
+					},
+				},
+			},
+		},
+	})
+	if err != nil {
+		t.Fatalf("create tool: %v", err)
+	}
+
+	// Unconnected: default (browser sign-in) method applies, so no egress, and GH_TOKEN
+	// is cleared: a stale one from elsewhere would shadow hosts.yml and block gh auth login.
+	if env := svc.Env(ctx, ag); !clearedVar(env, "GH_TOKEN") || env["GH_PROMPT_DISABLED"] != "1" {
+		t.Fatalf("unexpected env before connecting: %v", env)
+	}
+	if injs, resps, err := svc.Egress(ctx, ag); err != nil || len(injs) != 0 || len(resps) != 0 {
+		t.Fatalf("expected no egress before connecting, got %d/%d err=%v", len(injs), len(resps), err)
+	}
+
+	// Token method: GH_TOKEN placeholder in env, token injected by egress, not in sandbox.
+	st, err := svc.ConnectToken(ctx, user.ID, user.Role, tool.Row.ID, map[string]string{"token": "ghp_alice"})
+	if err != nil {
+		t.Fatalf("connect token: %v", err)
+	}
+	if st.Mode != clis.AuthModeToken || st.Label != "alice" || st.InSandbox {
+		t.Fatalf("unexpected token status: %+v", st)
+	}
+	ph := clis.Placeholder("gh", &clis.EgressAuthConfig{})
+	if env := svc.Env(ctx, ag); env["GH_TOKEN"] != ph {
+		t.Fatalf("expected GH_TOKEN placeholder %q, got %v", ph, env)
+	}
+	injs, _, err := svc.Egress(ctx, ag)
+	if err != nil || len(injs) != 1 {
+		t.Fatalf("expected token injection, got %d err=%v", len(injs), err)
+	}
+
+	// File method replaces the token: files go into the sandbox, GH_TOKEN disappears.
+	if _, err := svc.SaveCredentialFiles(ctx, user.ID, user.Role, tool.Row.ID, map[string]string{".config/other.yml": "x"}); err == nil {
+		t.Fatal("expected unknown credential path to be rejected")
+	}
+	if _, err := svc.SaveCredentialFiles(ctx, user.ID, user.Role, tool.Row.ID, map[string]string{".config/gh/hosts.yml": "  "}); err == nil {
+		t.Fatal("expected empty credential file to be rejected")
+	}
+	st, err = svc.SaveCredentialFiles(ctx, user.ID, user.Role, tool.Row.ID, map[string]string{".config/gh/hosts.yml": "github.com:\n    oauth_token: gho_x"})
+	if err != nil {
+		t.Fatalf("save credential files: %v", err)
+	}
+	if st.Mode != clis.AuthModeFile || !st.InSandbox || !st.Connected {
+		t.Fatalf("unexpected file status: %+v", st)
+	}
+	if env := svc.Env(ctx, ag); !clearedVar(env, "GH_TOKEN") {
+		t.Fatalf("GH_TOKEN must be cleared for the file method, got %v", env)
+	}
+	if injs, _, err := svc.Egress(ctx, ag); err != nil || len(injs) != 0 {
+		t.Fatalf("expected no injection for the file method, got %d err=%v", len(injs), err)
+	}
+
+	// Browser sign-in (default) also works.
+	st, err = svc.SaveCLILoginFiles(ctx, user.ID, user.Role, tool.Row.ID, map[string][]byte{".config/gh/hosts.yml": []byte("github.com: {}\n")}, "")
+	if err != nil || st.Mode != clis.AuthModeCLILogin {
+		t.Fatalf("save cli login files: %+v err=%v", st, err)
+	}
+
+	// Duplicate modes are rejected.
+	bad := tool.Config
+	bad.Auth.Alternatives = append(bad.Auth.Alternatives, clis.AuthConfig{Mode: clis.AuthModeFile, File: &clis.FileAuthConfig{Paths: []string{"a"}}})
+	slug, name, desc, roles := "gh2", "GitHub", "", []string{"admin", "user"}
+	if err := clis.ValidateTool(&slug, &name, &desc, &bad, &roles); err == nil {
+		t.Fatal("expected duplicate sign-in modes to be rejected")
+	}
+}
+
 func TestCLILoginSaveAndRoleFilter(t *testing.T) {
 	svc, _, user, _ := newTestService(t)
 	ctx := context.Background()
@@ -390,5 +537,146 @@ func TestCLILoginSaveAndRoleFilter(t *testing.T) {
 	}
 	if !st.Connected || !st.InSandbox || st.Label != "ops@example.com" {
 		t.Fatalf("unexpected status: %+v", st)
+	}
+}
+
+func TestPersonalScopePromoteAndMCPServers(t *testing.T) {
+	svc, st, alice, ag := newTestService(t)
+	ctx := context.Background()
+
+	now := time.Now().Unix()
+	if err := st.CreateUser(ctx, db.CreateUserParams{
+		ID: "usr_bob", Email: "bob@example.com", Name: "Bob",
+		CreatedAt: now, UpdatedAt: now,
+	}); err != nil {
+		t.Fatalf("create bob: %v", err)
+	}
+	_ = st.SetUserRole(ctx, db.SetUserRoleParams{Role: "User", ID: "usr_bob"})
+
+	// Personal tools cannot specify aptPackages.
+	if _, err := svc.CreatePersonalTool(ctx, alice.ID, clis.ToolInput{
+		Slug: "bad-apt",
+		Name: "Bad Apt",
+		Config: clis.ToolConfig{
+			Install: clis.InstallConfig{AptPackages: []string{"jq"}},
+			Auth:    clis.AuthConfig{Mode: clis.AuthModeNone},
+		},
+	}); err == nil {
+		t.Fatal("expected aptPackages validation error for personal tool")
+	}
+
+	// Alice creates a personal HTTP MCP server with token auth + install script.
+	personal, err := svc.CreatePersonalTool(ctx, alice.ID, clis.ToolInput{
+		Slug: "linear",
+		Name: "Linear MCP",
+		Config: clis.ToolConfig{
+			Install: clis.InstallConfig{Script: "echo install-linear"},
+			MCP: &clis.MCPConfig{
+				Transport: clis.MCPTransportHTTP,
+				URL:       "https://mcp.linear.app/mcp",
+				Headers:   map[string]string{"Authorization": "Bearer {{placeholder}}"},
+			},
+			Auth: clis.AuthConfig{
+				Mode:   clis.AuthModeToken,
+				Fields: []clis.FieldSpec{{Name: "token", Label: "API Key", Secret: true, Required: true}},
+				Egress: &clis.EgressAuthConfig{Hosts: []string{"mcp.linear.app"}, Header: "Authorization", PlaceholderOnly: true},
+			},
+		},
+	})
+	if err != nil {
+		t.Fatalf("create personal tool: %v", err)
+	}
+	if personal.Scope() != clis.ScopePersonal || personal.Row.OwnerID != alice.ID {
+		t.Fatalf("unexpected personal tool metadata: %+v", personal)
+	}
+
+	// Personal tools are NOT in the shared org LayerRecipe.
+	_, _, hasInstall, err := svc.LayerRecipe(ctx)
+	if err != nil || hasInstall {
+		t.Fatalf("personal install should not enter org LayerRecipe: hasInstall=%v err=%v", hasInstall, err)
+	}
+
+	// Bob does not see Alice's personal tool.
+	bobList, err := svc.ListForUser(ctx, "usr_bob", "user")
+	if err != nil || len(bobList) != 0 {
+		t.Fatalf("bob should not see alice's personal tool: len=%d err=%v", len(bobList), err)
+	}
+
+	// Unconnected auth-required MCP is NOT attached to Alice's sessions.
+	mcps, err := svc.MCPServers(ctx, ag)
+	if err != nil || len(mcps) != 0 {
+		t.Fatalf("unconnected MCP should not be attached: %+v err=%v", mcps, err)
+	}
+
+	// Connect Alice's token -> MCP is now attached with placeholder header.
+	if _, err := svc.ConnectToken(ctx, alice.ID, "user", personal.Row.ID, map[string]string{"token": "lin_api_secret"}); err != nil {
+		t.Fatalf("connect token: %v", err)
+	}
+	mcps, err = svc.MCPServers(ctx, ag)
+	if err != nil || len(mcps) != 1 {
+		t.Fatalf("expected 1 MCP after connect, got %+v err=%v", mcps, err)
+	}
+	if mcps[0].Slug != "linear" || mcps[0].Transport != clis.MCPTransportHTTP || !strings.Contains(mcps[0].Headers["Authorization"], "agenthold-cli-linear-token") {
+		t.Fatalf("unexpected resolved MCP: %+v", mcps[0])
+	}
+
+	// Admin promotes Alice's personal tool to org-wide.
+	promoted, err := svc.PromoteTool(ctx, "usr_admin", personal.Row.ID, "", []string{"admin", "user"})
+	if err != nil {
+		t.Fatalf("promote tool: %v", err)
+	}
+	if promoted.Scope() != clis.ScopeOrg || promoted.Row.OwnerID != "" {
+		t.Fatalf("expected org scope after promote: %+v", promoted)
+	}
+
+	// Now it IS in the shared org LayerRecipe, Bob sees it, and Alice's credential stayed connected!
+	_, script, hasInstall, err := svc.LayerRecipe(ctx)
+	if err != nil || !hasInstall || !strings.Contains(script, "install-linear") {
+		t.Fatalf("expected promoted tool in LayerRecipe: hasInstall=%v script=%q err=%v", hasInstall, script, err)
+	}
+	bobList, err = svc.ListForUser(ctx, "usr_bob", "user")
+	if err != nil || len(bobList) != 1 || bobList[0].Connected {
+		t.Fatalf("bob should see promoted tool unconnected: %+v err=%v", bobList, err)
+	}
+	aliceList, err := svc.ListForUser(ctx, alice.ID, "user")
+	if err != nil || len(aliceList) != 1 || !aliceList[0].Connected {
+		t.Fatalf("alice should keep her credential after promote: %+v err=%v", aliceList, err)
+	}
+
+	// Alice disables the org tool for herself -> MCP is detached without deleting her credential.
+	if _, err := svc.SetUserPreference(ctx, alice.ID, "user", promoted.Row.ID, false); err != nil {
+		t.Fatalf("disable org tool for alice: %v", err)
+	}
+	mcps, err = svc.MCPServers(ctx, ag)
+	if err != nil || len(mcps) != 0 {
+		t.Fatalf("disabled MCP should not attach: %+v err=%v", mcps, err)
+	}
+}
+
+// clearedVar reports whether env sets k to the empty string (clears it).
+func clearedVar(env map[string]string, k string) bool {
+	v, ok := env[k]
+	return ok && v == ""
+}
+
+func TestForModeClearsOtherMethodsEnv(t *testing.T) {
+	var gh clis.ToolConfig
+	for _, p := range clis.Presets() {
+		if p.ID == "gh" {
+			gh = p.Config
+		}
+	}
+	login := gh.ForMode(clis.AuthModeCLILogin)
+	if v, ok := login.Env["GH_TOKEN"]; !ok || v != "" {
+		t.Fatalf("browser sign-in must clear GH_TOKEN, got env %v", login.Env)
+	}
+	if login.Env["GH_PROMPT_DISABLED"] != "1" {
+		t.Fatalf("tool env lost: %v", login.Env)
+	}
+	if tok := gh.ForMode(clis.AuthModeToken); tok.Env["GH_TOKEN"] != "{{placeholder}}" {
+		t.Fatalf("token method must keep its GH_TOKEN, got %v", tok.Env)
+	}
+	if _, ok := gh.Env["GH_TOKEN"]; ok {
+		t.Fatal("ForMode must not modify the tool's own env")
 	}
 }

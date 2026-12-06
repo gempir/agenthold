@@ -93,6 +93,9 @@ func TestCloneAgent(t *testing.T) {
 	if got.Harness != src.Harness || got.IdleMinutes != 42 || got.MemoryMb != 2048 || got.Cpus != src.Cpus || got.PermissionPolicy != src.PermissionPolicy {
 		t.Fatalf("settings differ: %+v", got)
 	}
+	if got.DiskGb == nil || src.DiskGb == nil || *got.DiskGb != *src.DiskGb {
+		t.Fatalf("clone disk size = %v, source = %v", got.DiskGb, src.DiskGb)
+	}
 	// The home disk holds whatever login happened inside the sandbox: the flag goes with it.
 	if !got.CredentialsInSandbox {
 		t.Fatal("the clone lost credentialsInSandbox although its disk carries the credentials")

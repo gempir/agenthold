@@ -142,26 +142,6 @@ func TestRemoteNodeTransport(t *testing.T) {
 		}
 	})
 
-	t.Run("AppDeployAndServices", func(t *testing.T) {
-		t.Parallel()
-		tm := newRemoteTeam(t)
-		e, alice := tm.e, tm.alice
-		ag := tm.agent.Id
-		writeSite(t, e.home(ag), "site", "<h1>edge-app</h1>")
-		var app gen.App
-		expect(t, "create app", alice.do("POST", "/apps", gen.AppInput{Name: "edgeapp"}, &app), 201)
-		e.sandboxes.Wait()
-		var res gen.DeployResult
-		in := gen.DeployInput{SourceAgentId: ag, SourceDir: "site", Command: pyServer, Port: freePort(t)}
-		expect(t, "deploy", alice.do("POST", "/apps/"+app.Id+"/deploy", in, &res), 200)
-		if !res.Ready || res.Url == nil {
-			t.Fatalf("deploy = %+v", res)
-		}
-		if r := get(t, e.browser(alice, true), *res.Url+"index.html", nil); r.status != http.StatusOK || r.body != "<h1>edge-app</h1>" {
-			t.Fatalf("served: %d %q", r.status, r.body)
-		}
-	})
-
 	t.Run("CustomImageBuild", func(t *testing.T) {
 		t.Parallel()
 		e := newRemoteEnvWith(t, func(c *config.Config) { c.Auth.Admins = []string{"ops@example.com"} })

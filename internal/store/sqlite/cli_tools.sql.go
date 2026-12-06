@@ -22,14 +22,15 @@ func (q *Queries) CountUserCLICredentialsByTool(ctx context.Context, cliToolID s
 
 const createCLITool = `-- name: CreateCLITool :exec
 INSERT INTO cli_tools (
-    id, slug, name, description, config_json,
+    id, owner_id, slug, name, description, config_json,
     oauth_client_secret_ciphertext, org_credential_ciphertext, org_credential_label,
     allowed_roles_json, enabled, created_by, created_at, updated_at
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 type CreateCLIToolParams struct {
 	ID                          string
+	OwnerID                     string
 	Slug                        string
 	Name                        string
 	Description                 string
@@ -47,6 +48,7 @@ type CreateCLIToolParams struct {
 func (q *Queries) CreateCLITool(ctx context.Context, arg CreateCLIToolParams) error {
 	_, err := q.db.ExecContext(ctx, createCLITool,
 		arg.ID,
+		arg.OwnerID,
 		arg.Slug,
 		arg.Name,
 		arg.Description,
@@ -93,7 +95,7 @@ func (q *Queries) DeleteUserCLICredential(ctx context.Context, arg DeleteUserCLI
 }
 
 const getCLITool = `-- name: GetCLITool :one
-SELECT id, slug, name, description, config_json, oauth_client_secret_ciphertext, org_credential_ciphertext, org_credential_label, allowed_roles_json, enabled, created_by, created_at, updated_at FROM cli_tools WHERE id = ?
+SELECT id, slug, name, description, config_json, oauth_client_secret_ciphertext, org_credential_ciphertext, org_credential_label, allowed_roles_json, enabled, created_by, created_at, updated_at, owner_id FROM cli_tools WHERE id = ?
 `
 
 func (q *Queries) GetCLITool(ctx context.Context, id string) (CliTool, error) {
@@ -113,16 +115,22 @@ func (q *Queries) GetCLITool(ctx context.Context, id string) (CliTool, error) {
 		&i.CreatedBy,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.OwnerID,
 	)
 	return i, err
 }
 
-const getCLIToolBySlug = `-- name: GetCLIToolBySlug :one
-SELECT id, slug, name, description, config_json, oauth_client_secret_ciphertext, org_credential_ciphertext, org_credential_label, allowed_roles_json, enabled, created_by, created_at, updated_at FROM cli_tools WHERE slug = ?
+const getCLIToolByOwnerSlug = `-- name: GetCLIToolByOwnerSlug :one
+SELECT id, slug, name, description, config_json, oauth_client_secret_ciphertext, org_credential_ciphertext, org_credential_label, allowed_roles_json, enabled, created_by, created_at, updated_at, owner_id FROM cli_tools WHERE owner_id = ? AND slug = ?
 `
 
-func (q *Queries) GetCLIToolBySlug(ctx context.Context, slug string) (CliTool, error) {
-	row := q.db.QueryRowContext(ctx, getCLIToolBySlug, slug)
+type GetCLIToolByOwnerSlugParams struct {
+	OwnerID string
+	Slug    string
+}
+
+func (q *Queries) GetCLIToolByOwnerSlug(ctx context.Context, arg GetCLIToolByOwnerSlugParams) (CliTool, error) {
+	row := q.db.QueryRowContext(ctx, getCLIToolByOwnerSlug, arg.OwnerID, arg.Slug)
 	var i CliTool
 	err := row.Scan(
 		&i.ID,
@@ -138,6 +146,7 @@ func (q *Queries) GetCLIToolBySlug(ctx context.Context, slug string) (CliTool, e
 		&i.CreatedBy,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.OwnerID,
 	)
 	return i, err
 }
@@ -194,7 +203,7 @@ func (q *Queries) GetUserCLICredentialByID(ctx context.Context, id string) (User
 }
 
 const listCLITools = `-- name: ListCLITools :many
-SELECT id, slug, name, description, config_json, oauth_client_secret_ciphertext, org_credential_ciphertext, org_credential_label, allowed_roles_json, enabled, created_by, created_at, updated_at FROM cli_tools ORDER BY name ASC, slug ASC
+SELECT id, slug, name, description, config_json, oauth_client_secret_ciphertext, org_credential_ciphertext, org_credential_label, allowed_roles_json, enabled, created_by, created_at, updated_at, owner_id FROM cli_tools ORDER BY CASE WHEN owner_id = '' THEN 0 ELSE 1 END, name ASC, slug ASC
 `
 
 func (q *Queries) ListCLITools(ctx context.Context) ([]CliTool, error) {
@@ -220,6 +229,7 @@ func (q *Queries) ListCLITools(ctx context.Context) ([]CliTool, error) {
 			&i.CreatedBy,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.OwnerID,
 		); err != nil {
 			return nil, err
 		}
@@ -234,12 +244,14 @@ func (q *Queries) ListCLITools(ctx context.Context) ([]CliTool, error) {
 	return items, nil
 }
 
-const listEnabledCLITools = `-- name: ListEnabledCLITools :many
-SELECT id, slug, name, description, config_json, oauth_client_secret_ciphertext, org_credential_ciphertext, org_credential_label, allowed_roles_json, enabled, created_by, created_at, updated_at FROM cli_tools WHERE enabled = 1 ORDER BY name ASC, slug ASC
+const listEnabledCLIToolsForUser = `-- name: ListEnabledCLIToolsForUser :many
+SELECT id, slug, name, description, config_json, oauth_client_secret_ciphertext, org_credential_ciphertext, org_credential_label, allowed_roles_json, enabled, created_by, created_at, updated_at, owner_id FROM cli_tools
+WHERE enabled = 1 AND (owner_id = '' OR owner_id = ?)
+ORDER BY CASE WHEN owner_id = '' THEN 0 ELSE 1 END, name ASC, slug ASC
 `
 
-func (q *Queries) ListEnabledCLITools(ctx context.Context) ([]CliTool, error) {
-	rows, err := q.db.QueryContext(ctx, listEnabledCLITools)
+func (q *Queries) ListEnabledCLIToolsForUser(ctx context.Context, ownerID string) ([]CliTool, error) {
+	rows, err := q.db.QueryContext(ctx, listEnabledCLIToolsForUser, ownerID)
 	if err != nil {
 		return nil, err
 	}
@@ -261,6 +273,133 @@ func (q *Queries) ListEnabledCLITools(ctx context.Context) ([]CliTool, error) {
 			&i.CreatedBy,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.OwnerID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listEnabledOrgCLITools = `-- name: ListEnabledOrgCLITools :many
+SELECT id, slug, name, description, config_json, oauth_client_secret_ciphertext, org_credential_ciphertext, org_credential_label, allowed_roles_json, enabled, created_by, created_at, updated_at, owner_id FROM cli_tools WHERE owner_id = '' AND enabled = 1 ORDER BY name ASC, slug ASC
+`
+
+func (q *Queries) ListEnabledOrgCLITools(ctx context.Context) ([]CliTool, error) {
+	rows, err := q.db.QueryContext(ctx, listEnabledOrgCLITools)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CliTool{}
+	for rows.Next() {
+		var i CliTool
+		if err := rows.Scan(
+			&i.ID,
+			&i.Slug,
+			&i.Name,
+			&i.Description,
+			&i.ConfigJson,
+			&i.OauthClientSecretCiphertext,
+			&i.OrgCredentialCiphertext,
+			&i.OrgCredentialLabel,
+			&i.AllowedRolesJson,
+			&i.Enabled,
+			&i.CreatedBy,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.OwnerID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listOrgCLITools = `-- name: ListOrgCLITools :many
+SELECT id, slug, name, description, config_json, oauth_client_secret_ciphertext, org_credential_ciphertext, org_credential_label, allowed_roles_json, enabled, created_by, created_at, updated_at, owner_id FROM cli_tools WHERE owner_id = '' ORDER BY name ASC, slug ASC
+`
+
+func (q *Queries) ListOrgCLITools(ctx context.Context) ([]CliTool, error) {
+	rows, err := q.db.QueryContext(ctx, listOrgCLITools)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CliTool{}
+	for rows.Next() {
+		var i CliTool
+		if err := rows.Scan(
+			&i.ID,
+			&i.Slug,
+			&i.Name,
+			&i.Description,
+			&i.ConfigJson,
+			&i.OauthClientSecretCiphertext,
+			&i.OrgCredentialCiphertext,
+			&i.OrgCredentialLabel,
+			&i.AllowedRolesJson,
+			&i.Enabled,
+			&i.CreatedBy,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.OwnerID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPersonalCLITools = `-- name: ListPersonalCLITools :many
+SELECT id, slug, name, description, config_json, oauth_client_secret_ciphertext, org_credential_ciphertext, org_credential_label, allowed_roles_json, enabled, created_by, created_at, updated_at, owner_id FROM cli_tools WHERE owner_id = ? ORDER BY name ASC, slug ASC
+`
+
+func (q *Queries) ListPersonalCLITools(ctx context.Context, ownerID string) ([]CliTool, error) {
+	rows, err := q.db.QueryContext(ctx, listPersonalCLITools, ownerID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CliTool{}
+	for rows.Next() {
+		var i CliTool
+		if err := rows.Scan(
+			&i.ID,
+			&i.Slug,
+			&i.Name,
+			&i.Description,
+			&i.ConfigJson,
+			&i.OauthClientSecretCiphertext,
+			&i.OrgCredentialCiphertext,
+			&i.OrgCredentialLabel,
+			&i.AllowedRolesJson,
+			&i.Enabled,
+			&i.CreatedBy,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.OwnerID,
 		); err != nil {
 			return nil, err
 		}
@@ -353,6 +492,61 @@ func (q *Queries) ListUserCLICredentials(ctx context.Context, userID string) ([]
 		return nil, err
 	}
 	return items, nil
+}
+
+const listUserCLIPreferences = `-- name: ListUserCLIPreferences :many
+SELECT user_id, cli_tool_id, enabled, updated_at FROM user_cli_preferences WHERE user_id = ?
+`
+
+func (q *Queries) ListUserCLIPreferences(ctx context.Context, userID string) ([]UserCliPreference, error) {
+	rows, err := q.db.QueryContext(ctx, listUserCLIPreferences, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []UserCliPreference{}
+	for rows.Next() {
+		var i UserCliPreference
+		if err := rows.Scan(
+			&i.UserID,
+			&i.CliToolID,
+			&i.Enabled,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const promoteCLIToolToOrg = `-- name: PromoteCLIToolToOrg :exec
+UPDATE cli_tools SET
+    owner_id = '', slug = ?, allowed_roles_json = ?, enabled = 1, updated_at = ?
+WHERE id = ?
+`
+
+type PromoteCLIToolToOrgParams struct {
+	Slug             string
+	AllowedRolesJson string
+	UpdatedAt        int64
+	ID               string
+}
+
+func (q *Queries) PromoteCLIToolToOrg(ctx context.Context, arg PromoteCLIToolToOrgParams) error {
+	_, err := q.db.ExecContext(ctx, promoteCLIToolToOrg,
+		arg.Slug,
+		arg.AllowedRolesJson,
+		arg.UpdatedAt,
+		arg.ID,
+	)
+	return err
 }
 
 const refreshUserCLICredential = `-- name: RefreshUserCLICredential :execrows
@@ -516,6 +710,31 @@ func (q *Queries) UpsertUserCLICredential(ctx context.Context, arg UpsertUserCLI
 		arg.CreatedAt,
 		arg.UpdatedAt,
 		arg.LastUsedAt,
+	)
+	return err
+}
+
+const upsertUserCLIPreference = `-- name: UpsertUserCLIPreference :exec
+INSERT INTO user_cli_preferences (user_id, cli_tool_id, enabled, updated_at)
+VALUES (?, ?, ?, ?)
+ON CONFLICT (user_id, cli_tool_id) DO UPDATE SET
+    enabled = excluded.enabled,
+    updated_at = excluded.updated_at
+`
+
+type UpsertUserCLIPreferenceParams struct {
+	UserID    string
+	CliToolID string
+	Enabled   int64
+	UpdatedAt int64
+}
+
+func (q *Queries) UpsertUserCLIPreference(ctx context.Context, arg UpsertUserCLIPreferenceParams) error {
+	_, err := q.db.ExecContext(ctx, upsertUserCLIPreference,
+		arg.UserID,
+		arg.CliToolID,
+		arg.Enabled,
+		arg.UpdatedAt,
 	)
 	return err
 }

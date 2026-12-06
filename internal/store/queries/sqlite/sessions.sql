@@ -48,6 +48,13 @@ SELECT CAST(COALESCE(MAX(seq), 0) AS INTEGER) FROM agent_session_events WHERE se
 -- name: ListSessionEvents :many
 SELECT * FROM agent_session_events WHERE session_id = ? AND seq > ? ORDER BY seq LIMIT ?;
 
+-- name: ListSessionEventsBefore :many
+SELECT * FROM agent_session_events WHERE session_id = ? AND seq < ? ORDER BY seq DESC LIMIT ?;
+
+-- name: LatestSessionPromptBefore :one
+-- The latest prompt before seq: the start of the turn a history page begins in.
+SELECT * FROM agent_session_events WHERE session_id = ? AND type = 'prompt' AND seq < ? ORDER BY seq DESC LIMIT 1;
+
 -- name: SetPermissionPolicy :exec
 UPDATE agents SET permission_policy = ?, updated_at = ? WHERE id = ?;
 
@@ -223,3 +230,10 @@ SELECT * FROM agent_sessions WHERE wake_at IS NOT NULL AND wake_at <= CAST(sqlc.
 -- name: ClaimSessionWakeup :execrows
 -- Takes a due wake-up once: no row when it changed or was taken meanwhile.
 UPDATE agent_sessions SET wake_at = NULL WHERE id = ? AND wake_at = ?;
+
+-- name: ListSettledWorkspaceSessions :many
+-- Settled threads settled before the cutoff: candidates for the workspace
+-- tidier (which filters to managed project workspaces and sub-thread worktrees).
+SELECT * FROM agent_sessions
+WHERE settled_at IS NOT NULL AND settled_at <= CAST(sqlc.arg(cutoff) AS INTEGER)
+ORDER BY agent_id, settled_at;

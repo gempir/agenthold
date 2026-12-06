@@ -173,6 +173,8 @@ describe('HtmlRenderCard', () => {
     ) as Record<string, unknown> | undefined;
     expect(themeMsg).toBeDefined();
     expect(themeMsg?.theme).toBe('light');
-    expect((themeMsg?.vars as Record<string, string>)['--bg']).toBe('#ffffff');
+    expect(
+      (themeMsg?.vars as Record<string, string> | undefined)?.['--bg'],
+    ).toBe('#ffffff');
   });
 });

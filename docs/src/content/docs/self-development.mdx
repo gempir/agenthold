@@ -12,8 +12,8 @@ itself, or on any Go and Bun project, the same way a developer does on a laptop:
 | --- | --- | --- |
 | Go | `1.26.11` in `/usr/local/go` | `GOTOOLCHAIN=auto` stays on, so a `go.mod` that asks for a newer toolchain downloads it through the egress proxy. `~/go/bin` is on `PATH` |
 | Bun | `1.4.5` | the version `web/package.json` asks for. `node` points to Bun |
-| C toolchain | `build-essential` | for `CGO_ENABLED=1` and the race detector used by `make test-go` |
-| `make`, `git`, `git-lfs`, `gh`, `sqlite3`, `jq`, `ripgrep` | Debian `trixie` snapshot | see [Git and GitHub](/git/) for how `git` and `gh` are authenticated |
+| C toolchain | `build-essential` | for `CGO_ENABLED=1` and the race detector used by `make test-go-race` |
+| `make`, `git`, `git-lfs`, `sqlite3`, `jq`, `ripgrep` | Debian `trixie` snapshot | see [Git and GitHub](/git/) for how `git` is authenticated (`gh` can be installed from **Settings → Tools**) |
 
 Nothing here is specific to agenthold. Pins are in `images/base/versions.env` and `images/base/packages.txt`; see
 [guest artifacts](/guest-artifacts/#pinned-inputs).
@@ -21,13 +21,14 @@ Nothing here is specific to agenthold. Pins are in `images/base/versions.env` an
 ## Set up an agent
 
 1. **Connect GitHub** in **Settings → Git** ([Connect GitHub](/git/#connect-github)), or paste a token for
-   `github.com`. The agent can then clone private forks, push branches and use `gh`, and the token never enters
-   the sandbox.
+   `github.com`. The agent can then clone private forks and push branches, and the token never enters
+   the sandbox. If you also want the GitHub CLI (`gh`), install the **GitHub CLI (gh)** starter template in
+   **Settings → Tools** and sign in to it there.
 2. **Create an agent** with room for the Go race tests: 4 vCPUs and 8 GB of memory are comfortable, the 2 vCPU
    / 4 GB default works but is slow. The module and build caches live in the home directory
    (`~/go/pkg/mod`, `~/.cache/go-build`, `~/.bun`), so they survive sleep and later runs are fast.
 3. **Clone the repository** from the agent's **Git** tab (`https://github.com/<owner>/agenthold.git`, folder
-   `projects/agenthold`) or ask the agent to run `gh repo clone <owner>/agenthold ~/projects/agenthold`.
+   `projects/agenthold`) or ask the agent to run `git clone https://github.com/<owner>/agenthold.git ~/projects/agenthold`.
 
 Do not share an agent that holds your GitHub credential with people you would not give that access. Anyone
 who can prompt it can push as you ([who can use your credentials](/git/#who-can-use-your-credentials)).
@@ -46,8 +47,8 @@ When the change is merged, **Remove worktree** deletes the checkout and keeps th
 
 ```sh
 cd ~/.worktrees/agenthold/fix-login
-make test-go          # Go tests with -race, plus the API suite against a remote edge node
-make test-web         # web tests (installs the web dependencies with Bun)
+make test-go          # Go tests (fast, CGO_ENABLED=0); use make test-go-race for -race
+make test-web         # web tests (parallel with Bun)
 make generate         # after changing SQL queries or api/openapi.yaml
 go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.12.2   # once; the version CI uses
 make lint

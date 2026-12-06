@@ -21,7 +21,6 @@ import { AgentPage } from '@/pages/AgentPage';
 import { CLIsPage } from '@/pages/CLIsPage';
 import { GuestThreadPage } from '@/pages/GuestThreadPage';
 import { AgentSettingsPage } from '@/pages/AgentSettingsPage';
-import { AppPage, isAppSection, type AppSection } from '@/pages/AppPage';
 import { HomePage } from '@/pages/HomePage';
 import { GitSettingsPage } from '@/pages/GitSettingsPage';
 import { ImagesPage } from '@/pages/ImagesPage';
@@ -146,19 +145,6 @@ const overviewRedirectRoute = createRoute({
   path: '/overview',
   beforeLoad: () => {
     throw redirect({ to: '/settings/overview', replace: true });
-  },
-});
-
-const appPageRoute = createRoute({
-  getParentRoute: () => appRoute,
-  path: '/apps/$appId',
-  validateSearch: (s: Record<string, unknown>): { tab?: AppSection } => ({
-    ...(isAppSection(s.tab) && { tab: s.tab }),
-  }),
-  component: function AppRoute() {
-    const { appId } = appPageRoute.useParams();
-    const { tab } = appPageRoute.useSearch();
-    return <AppPage key={appId} appId={appId} tab={tab} />;
   },
 });
 
@@ -351,7 +337,6 @@ const routeTree = rootRoute.addChildren([
     newChatRoute,
     agentRoute,
     agentSettingsRoute,
-    appPageRoute,
     projectsRedirectRoute,
     projectRoute,
     pullsRedirectRoute,

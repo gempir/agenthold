@@ -11,7 +11,6 @@ it('shows the server version and commit hash next to Settings', async () => {
     'GET /me': me,
     'GET /version': { version: 'v0.4.2', commit: '9c481dea1234' },
     'GET /agents': [],
-    'GET /apps': [],
     'GET /me/settings': { threadAutoSettleDays: 0 },
   });
   renderApp('/settings/threads');
@@ -25,7 +24,6 @@ it('avoids duplicating the commit hash when the version already contains it', as
     'GET /me': me,
     'GET /version': { version: 'sha-9c481de', commit: '9c481dea1234' },
     'GET /agents': [],
-    'GET /apps': [],
     'GET /me/settings': { threadAutoSettleDays: 0 },
   });
   renderApp('/settings/threads');
@@ -39,7 +37,6 @@ it('shortens a full 40-char sha build version while preserving the full value in
     'GET /me': me,
     'GET /version': { version: full, commit: '' },
     'GET /agents': [],
-    'GET /apps': [],
     'GET /me/settings': { threadAutoSettleDays: 0 },
   });
   renderApp('/settings/threads');
@@ -53,7 +50,6 @@ it('lists git settings and no longer lists integrations or secrets', async () =>
     'GET /me': me,
     'GET /version': { version: 'v0.4.2', commit: '' },
     'GET /agents': [],
-    'GET /apps': [],
     'GET /me/settings': { threadAutoSettleDays: 0 },
   });
   renderApp('/settings/threads');
@@ -64,7 +60,11 @@ it('lists git settings and no longer lists integrations or secrets', async () =>
     'href',
     '/settings/git',
   );
-  for (const gone of ['Integrations', 'Accounts', 'Tools', 'Secrets'])
+  expect(within(nav).getByRole('link', { name: 'Tools' })).toHaveAttribute(
+    'href',
+    '/settings/clis',
+  );
+  for (const gone of ['Integrations', 'Accounts', 'Secrets'])
     expect(within(nav).queryByRole('link', { name: gone })).toBeNull();
   expect(
     within(nav).getByRole('link', { name: 'Provider logins' }),

@@ -9,6 +9,7 @@ import (
 	"errors"
 	"io"
 	"net"
+	"net/netip"
 	"runtime"
 	"sync"
 
@@ -88,7 +89,11 @@ var (
 
 // NewLocal constructs a node around a driver and its tunnel endpoint.
 func NewLocal(driver sandbox.Driver, hub *tunnel.Hub) *Local {
-	n := &Local{driver: driver, hub: hub, incoming: make(chan incomingStream), proxy: &proxyDirectory{requests: make(chan interceptEvent)}, tokens: make(map[string]string)}
+	proxy := &proxyDirectory{
+		builders: make(map[netip.Addr]*egress.Agent),
+		requests: make(chan interceptEvent),
+	}
+	n := &Local{driver: driver, hub: hub, incoming: make(chan incomingStream), proxy: proxy, tokens: make(map[string]string)}
 	if hub != nil {
 		hub.HandleIncoming(func(ctx context.Context, s *tunnel.Session, stream net.Conn, o tunnel.Open) {
 			done := make(chan struct{})
@@ -315,7 +320,28 @@ type Capacity struct {
 	// SandboxDiskBytes is the disk each sandbox's files occupy, by sandbox
 	// id (nil when the driver does not account for it).
 	SandboxDiskBytes map[string]uint64 `json:",omitempty"`
+	// NewSandboxDiskBytes is the size of a new machine's disks: the space it
+	// can grow to take (zero when the driver does not tell).
+	NewSandboxDiskBytes uint64 `json:",omitempty"`
 }
+
+// minFreeDisk is the free disk a node needs to take a new machine when it
+// does not tell how large one's disks are.
+const minFreeDisk = 1 << 30
+
+// DiskNeeded is the free disk the node needs to take a new machine: room for
+// one machine to fill its disks. Machines start nearly empty (their disks are
+// sparse), so a node takes more than this adds up to; it only keeps a nearly
+// full node from taking machines that would run out of disk at once.
+func (c Capacity) DiskNeeded() uint64 {
+	if c.NewSandboxDiskBytes > 0 {
+		return c.NewSandboxDiskBytes
+	}
+	return minFreeDisk
+}
+
+// FitsDisk reports whether the node has DiskNeeded free.
+func (c Capacity) FitsDisk() bool { return c.DiskBytes >= c.DiskNeeded() }
 
 // SetTunnelPort sets the port of this node's tunnel endpoint, used in every
 // boot configuration. Configure it before starting sandboxes.
@@ -394,6 +420,9 @@ func (n *Local) Capacity(ctx context.Context) (Capacity, error) {
 	}
 	if c.Arch == "" {
 		c.Arch = runtime.GOARCH
+	}
+	if z, ok := n.driver.(sandbox.DiskSizer); ok {
+		c.NewSandboxDiskBytes = z.NewSandboxDiskBytes()
 	}
 	if a, ok := n.driver.(sandbox.DiskAccounter); ok {
 		// Best effort: a failure leaves the figure unreported.

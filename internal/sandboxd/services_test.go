@@ -1,7 +1,6 @@
 package sandboxd_test
 
 import (
-	"archive/tar"
 	"bytes"
 	"context"
 	"os"
@@ -226,9 +225,10 @@ func TestServiceLogRotationAndFollow(t *testing.T) {
 		return err == nil
 	})
 	for _, f := range []string{"log", "log.1"} {
-		if fi, err := os.Stat(filepath.Join(dir, f)); err != nil || fi.Size() > 4096 {
-			t.Fatalf("%s: %v %v", f, fi.Size(), err)
-		}
+		waitFor(t, f+" bounded", func() bool {
+			fi, err := os.Stat(filepath.Join(dir, f))
+			return err == nil && fi.Size() <= 4096
+		})
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	w := &lineCounter{}
@@ -271,107 +271,8 @@ func TestServiceMissingWorkdirFails(t *testing.T) {
 	waitFor(t, "running", func() bool { return status(t, s)["app"].State == tunnel.ServiceRunning })
 }
 
-func TestTarUntarRoundTrip(t *testing.T) {
-	s, home := setup(t)
-	src := filepath.Join(home, "src")
-	for path, body := range map[string]string{"index.html": "<h1>hi</h1>", "lib/app.py": "print(1)", ".git/HEAD": "ref", "node_modules/x/i.js": "1"} {
-		p := filepath.Join(src, path)
-		_ = os.MkdirAll(filepath.Dir(p), 0o755)
-		if err := os.WriteFile(p, []byte(body), 0o640); err != nil {
-			t.Fatal(err)
-		}
-	}
-	_ = os.Chmod(filepath.Join(src, "lib/app.py"), 0o755)
-	if err := os.Symlink("lib/app.py", filepath.Join(src, "run")); err != nil {
-		t.Fatal(err)
-	}
-	var archive bytes.Buffer
-	if err := s.Tar(t.Context(), "src", []string{".git"}, 0, &archive); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.Untar(t.Context(), "dst/1", 0, bytes.NewReader(archive.Bytes())); err != nil {
-		t.Fatal(err)
-	}
-	dst := filepath.Join(home, "dst/1")
-	if b, _ := os.ReadFile(filepath.Join(dst, "index.html")); string(b) != "<h1>hi</h1>" {
-		t.Fatalf("index.html = %q", b)
-	}
-	if fi, err := os.Stat(filepath.Join(dst, "lib/app.py")); err != nil || fi.Mode().Perm() != 0o755 {
-		t.Fatalf("mode not kept: %v %v", fi, err)
-	}
-	if l, err := os.Readlink(filepath.Join(dst, "run")); err != nil || l != "lib/app.py" {
-		t.Fatalf("symlink = %q %v", l, err)
-	}
-	if _, err := os.Stat(filepath.Join(dst, ".git")); err == nil {
-		t.Fatal(".git was not excluded")
-	}
-	if _, err := os.Stat(filepath.Join(dst, "node_modules/x/i.js")); err != nil {
-		t.Fatal("node_modules must be kept by default")
-	}
-	// Into a directory that is not empty: refused.
-	if err := s.Untar(t.Context(), "dst/1", 0, bytes.NewReader(archive.Bytes())); err == nil {
-		t.Fatal("extracted over existing files")
-	}
-	// Over the limit: refused.
-	var small bytes.Buffer
-	if err := s.Tar(t.Context(), "src", nil, 4, &small); err == nil || !strings.Contains(err.Error(), "larger than") {
-		t.Fatalf("limit: %v", err)
-	}
-	// Symlink swap.
-	if err := s.Symlink(t.Context(), "current", "dst/1"); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.Symlink(t.Context(), "current", "dst/2"); err != nil {
-		t.Fatal(err)
-	}
-	if l, _ := os.Readlink(filepath.Join(home, "current")); l != "dst/2" {
-		t.Fatalf("current -> %q", l)
-	}
-}
-
-func TestExtractTarRefusesEscapes(t *testing.T) {
-	cases := map[string][]tar.Header{
-		"dotdot":   {{Name: "../evil", Typeflag: tar.TypeReg, Mode: 0o644}},
-		"absolute": {{Name: "/etc/evil", Typeflag: tar.TypeReg, Mode: 0o644}},
-		"through symlink": {
-			{Name: "link", Typeflag: tar.TypeSymlink, Linkname: "/tmp"},
-			{Name: "link/evil", Typeflag: tar.TypeReg, Mode: 0o644},
-		},
-		"hardlink": {{Name: "h", Typeflag: tar.TypeLink, Linkname: "/etc/passwd"}},
-		"device":   {{Name: "d", Typeflag: tar.TypeChar}},
-	}
-	for name, hdrs := range cases {
-		t.Run(name, func(t *testing.T) {
-			var buf bytes.Buffer
-			tw := tar.NewWriter(&buf)
-			for _, h := range hdrs {
-				if err := tw.WriteHeader(&h); err != nil {
-					t.Fatal(err)
-				}
-			}
-			_ = tw.Close()
-			dir := filepath.Join(t.TempDir(), "x")
-			if err := sandboxd.ExtractTar(&buf, dir, 0, func(*os.Root, string) {}); err == nil {
-				t.Fatal("extracted")
-			}
-		})
-	}
-	// setuid is dropped.
-	var buf bytes.Buffer
-	tw := tar.NewWriter(&buf)
-	_ = tw.WriteHeader(&tar.Header{Name: "s", Typeflag: tar.TypeReg, Mode: 0o4755, Size: 1})
-	_, _ = tw.Write([]byte("x"))
-	_ = tw.Close()
-	dir := filepath.Join(t.TempDir(), "x")
-	if err := sandboxd.ExtractTar(&buf, dir, 0, func(*os.Root, string) {}); err != nil {
-		t.Fatal(err)
-	}
-	if fi, _ := os.Stat(filepath.Join(dir, "s")); fi.Mode()&os.ModeSetuid != 0 {
-		t.Fatal("setuid kept")
-	}
-}
-
 func TestExec(t *testing.T) {
+	t.Parallel()
 	s, home := setup(t)
 	r, err := s.Exec(t.Context(), []string{"/bin/sh", "-c", "echo out; echo err >&2; pwd; exit 7"}, "", nil, 10, 0)
 	if err != nil {
@@ -425,28 +326,17 @@ func TestServiceConcurrentApplies(t *testing.T) {
 }
 
 // sandboxd writes as root: symlinks the agent places in its home must not
-// redirect untar, the symlink swap or service logs outside the home.
+// redirect a symlink swap or service logs outside the home.
 func TestRootWritesStayInHome(t *testing.T) {
 	fastServices(t)
 	outside := t.TempDir()
 	s, home := setupWith(t, func(c *sandboxd.Config) {
 		c.Services = nil
 	})
-	if err := os.Symlink(outside, filepath.Join(home, "app")); err != nil {
+	if err := os.Symlink(outside, filepath.Join(home, "project")); err != nil {
 		t.Fatal(err)
 	}
-	var archive bytes.Buffer
-	tw := tar.NewWriter(&archive)
-	_ = tw.WriteHeader(&tar.Header{Name: "f", Typeflag: tar.TypeReg, Mode: 0o644, Size: 1})
-	_, _ = tw.Write([]byte("x"))
-	_ = tw.Close()
-	if err := s.Untar(t.Context(), "app/releases/1", 0, bytes.NewReader(archive.Bytes())); err == nil {
-		t.Fatal("untar followed a symlink out of the home")
-	}
-	if err := s.Untar(t.Context(), "/tmp/elsewhere", 0, bytes.NewReader(archive.Bytes())); err == nil {
-		t.Fatal("untar outside the home")
-	}
-	if err := s.Symlink(t.Context(), "app/current", "releases/1"); err == nil {
+	if err := s.Symlink(t.Context(), "project/link", "target"); err == nil {
 		t.Fatal("symlink swap followed a symlink out of the home")
 	}
 	if entries, _ := os.ReadDir(outside); len(entries) != 0 {

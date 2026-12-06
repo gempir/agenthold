@@ -77,8 +77,16 @@ type claudeProc struct {
 	// taskDescs are the tasks' descriptions (what Claude Code calls them),
 	// by task id, when it gave one.
 	taskDescs map[string]string
-	done      chan struct{}
-	once      sync.Once
+	// subagentMu serializes transcript routing against process shutdown.
+	subagentMu    sync.Mutex
+	subagents     map[string]*claudeSubagent // Agent tool use ID
+	subagentTasks map[string]*claudeSubagent // Claude's background task ID
+	// selfTurn is when Claude Code started a turn nobody prompted (it wakes
+	// itself when a background task finishes); zero while none runs. Such a
+	// turn is not a prompt, so the manager does not see it as running.
+	selfTurn time.Time
+	done     chan struct{}
+	once     sync.Once
 }
 
 type claudeControlResponse struct {
@@ -431,13 +439,14 @@ func (p *claudeProtoClient) ResumeSession(ctx context.Context, sessionID, cwd st
 		return nil, err
 	}
 	p.mu.Lock()
-	if old := p.procs[sessionID]; old != nil {
-		old.close()
-	}
+	old := p.procs[sessionID]
 	p.procs[sessionID] = cp
 	p.cfg[sessionID] = &claudeSessionCfg{cwd: cwd, mcp: mcp}
 	cmds := slices.Clone(p.commands)
 	p.mu.Unlock()
+	if old != nil {
+		old.close()
+	}
 	if p.conn != nil && len(cmds) > 0 {
 		p.conn.setCommands(sessionID, cmds)
 	}
@@ -527,6 +536,7 @@ func (p *claudeProtoClient) Prompt(ctx context.Context, sessionID, text string, 
 	turnCh := make(chan claudeTurnOutcome, 1)
 	cp.mu.Lock()
 	cp.turnCh = turnCh
+	cp.selfTurn = time.Time{}
 	cp.mu.Unlock()
 	defer func() {
 		cp.mu.Lock()
@@ -596,6 +606,9 @@ func (cp *claudeProc) close() {
 		cp.mu.Lock()
 		cp.tasks = nil
 		cp.taskDescs = nil
+		wasSelf := !cp.selfTurn.IsZero()
+		cp.selfTurn = time.Time{}
+		sid := cp.sessionID
 		for id, ch := range cp.pending {
 			ch <- claudeControlResponse{Subtype: "error", Error: "claude code process closed"}
 			delete(cp.pending, id)
@@ -607,6 +620,14 @@ func (cp *claudeProc) close() {
 			}
 		}
 		cp.mu.Unlock()
+		cp.subagentMu.Lock()
+		for _, child := range cp.subagents {
+			cp.finishSubagent(child, "failed", "Claude Code closed before this subagent finished.")
+		}
+		cp.subagentMu.Unlock()
+		if wasSelf && cp.parent.conn != nil {
+			cp.parent.conn.onSelfTurnChange(sid, false)
+		}
 	})
 }
 
@@ -705,16 +726,22 @@ func (cp *claudeProc) handleLine(line []byte) {
 		CompactError    string             `json:"compact_error"`
 		CompactMetadata *claudeCompactMeta `json:"compact_metadata"`
 		// system task_started / task_updated / task_notification
-		TaskID      string           `json:"task_id"`
-		Patch       *claudeTaskPatch `json:"patch"`
-		Description string           `json:"description"`
+		ParentToolUseID string           `json:"parent_tool_use_id"`
+		ToolUseID       string           `json:"tool_use_id"`
+		TaskType        string           `json:"task_type"`
+		Background      *bool            `json:"is_backgrounded"`
+		Summary         string           `json:"summary"`
+		ToolUseResult   json.RawMessage  `json:"tool_use_result"`
+		TaskID          string           `json:"task_id"`
+		Patch           *claudeTaskPatch `json:"patch"`
+		Description     string           `json:"description"`
 	}
 	if json.Unmarshal(line, &env) != nil {
 		return
 	}
 
 	// Remember Claude's real session UUID when reported so DB stores it for --resume.
-	if env.SessionID != "" && cp.sessionID != "" && env.SessionID != cp.sessionID && cp.parent.conn != nil {
+	if env.ParentToolUseID == "" && env.SessionID != "" && cp.sessionID != "" && env.SessionID != cp.sessionID && cp.parent.conn != nil {
 		cp.parent.conn.rebindNativeID(cp.sessionID, env.SessionID)
 		cp.parent.mu.Lock()
 		if cp.parent.procs[cp.sessionID] == cp {
@@ -726,9 +753,17 @@ func (cp *claudeProc) handleLine(line []byte) {
 			cp.parent.cfg[env.SessionID] = cfg
 		}
 		cp.parent.mu.Unlock()
+		cp.mu.Lock()
 		cp.sessionID = env.SessionID
+		cp.mu.Unlock()
 	}
 
+	cp.subagentMu.Lock()
+	defer cp.subagentMu.Unlock()
+	if cp.closed() {
+		return
+	}
+	child := cp.subagents[env.ParentToolUseID]
 	switch env.Type {
 	case "control_response":
 		var resp claudeControlResponse
@@ -744,15 +779,57 @@ func (cp *claudeProc) handleLine(line []byte) {
 	case "control_request":
 		go cp.handleControlRequest(env.RequestID, env.Request)
 	case "stream_event":
-		cp.handleStreamEvent(env.Event)
+		// Subagent text is recorded from complete assistant messages, which
+		// also arrive for subagents that do not send partial deltas.
+		if env.ParentToolUseID == "" {
+			cp.noteSelfTurn()
+			cp.handleStreamEvent(env.Event)
+		}
 	case "system":
 		cp.handleTask(env.Subtype, env.TaskID, env.Patch, env.Description)
+		task := claudeTaskEvent{
+			Subtype: env.Subtype, TaskID: env.TaskID, ToolUseID: env.ToolUseID,
+			Summary: env.Summary, Background: env.Background,
+		}
+		if env.Subtype == "task_notification" && env.Status != nil {
+			task.Status = *env.Status
+		}
+		if env.Patch != nil {
+			task.Status = env.Patch.Status
+			if env.Patch.Background != nil {
+				task.Background = env.Patch.Background
+			}
+		}
+		if env.Subtype == "task_started" && env.TaskType == "local_agent" && env.ToolUseID != "" {
+			cp.startSubagent(child, env.ToolUseID, env.Description)
+		}
+		cp.handleSubagentTask(task)
 		cp.handleSystem(env.Subtype, env.Status, env.CompactResult, env.CompactError, env.CompactMetadata)
 	case "assistant":
-		cp.handleAssistantMessage(env.Message)
+		if env.ParentToolUseID == "" {
+			cp.noteSelfTurn()
+		}
+		if child != nil || env.ParentToolUseID == "" {
+			cp.handleAssistantMessage(child, env.Message)
+		}
 	case "user":
-		cp.handleToolResultMessage(env.Message)
+		if child != nil || env.ParentToolUseID == "" {
+			cp.handleToolResultMessage(child, env.Message, env.ToolUseResult)
+		}
 	case "result":
+		if env.ParentToolUseID != "" {
+			return
+		}
+		for _, child := range cp.subagents {
+			if !child.background {
+				cp.finishSubagent(child, "failed", "Claude Code ended the turn before this subagent returned a result.")
+			}
+		}
+		cp.mu.Lock()
+		wasSelf := !cp.selfTurn.IsZero()
+		cp.selfTurn = time.Time{}
+		sid := cp.sessionID
+		cp.mu.Unlock()
 		// Emit context window update before ending the turn.
 		if env.Usage != nil {
 			// The result's usage sums every model call of the turn; the
@@ -802,6 +879,8 @@ func (cp *claudeProc) handleLine(line []byte) {
 			case ch <- out:
 			default:
 			}
+		} else if wasSelf && cp.parent.conn != nil {
+			cp.parent.conn.onSelfTurnChange(sid, false)
 		}
 	}
 }
@@ -836,7 +915,7 @@ func (cp *claudeProc) handleStreamEvent(raw json.RawMessage) {
 	}
 }
 
-func (cp *claudeProc) handleAssistantMessage(raw json.RawMessage) {
+func (cp *claudeProc) handleAssistantMessage(child *claudeSubagent, raw json.RawMessage) {
 	var msg struct {
 		Model string `json:"model"`
 		Usage *struct {
@@ -847,6 +926,7 @@ func (cp *claudeProc) handleAssistantMessage(raw json.RawMessage) {
 		} `json:"usage"`
 		Content []struct {
 			Type  string          `json:"type"`
+			Text  string          `json:"text"`
 			ID    string          `json:"id"`
 			Name  string          `json:"name"`
 			Input json.RawMessage `json:"input"`
@@ -855,7 +935,7 @@ func (cp *claudeProc) handleAssistantMessage(raw json.RawMessage) {
 	if json.Unmarshal(raw, &msg) != nil {
 		return
 	}
-	if u := msg.Usage; u != nil && msg.Model != "<synthetic>" {
+	if u := msg.Usage; child == nil && u != nil && msg.Model != "<synthetic>" {
 		if used := u.InputTokens + u.CacheCreationInputTokens + u.CacheReadInputTokens + u.OutputTokens; used > 0 {
 			cp.mu.Lock()
 			cp.lastContext = used
@@ -863,8 +943,36 @@ func (cp *claudeProc) handleAssistantMessage(raw json.RawMessage) {
 		}
 	}
 	for _, block := range msg.Content {
+		if child != nil && block.Type == "text" && block.Text != "" {
+			child.hasText = true
+			cp.emitClaudeUpdate(child, map[string]any{
+				"sessionUpdate": "agent_message_chunk",
+				"content":       map[string]any{"type": "text", "text": block.Text},
+			})
+		}
 		if block.Type == "tool_use" && block.ID != "" {
-			cp.emitUpdate(map[string]any{
+			if block.Name == "Agent" || block.Name == "Task" {
+				var input struct {
+					Description string `json:"description"`
+					Prompt      string `json:"prompt"`
+					Background  bool   `json:"run_in_background"`
+				}
+				_ = json.Unmarshal(block.Input, &input)
+				if launched := cp.startSubagent(child, block.ID, input.Description); launched != nil {
+					if input.Background {
+						launched.background = true
+					}
+					if input.Prompt != "" && !launched.hasPrompt {
+						launched.hasPrompt = true
+						cp.emitClaudeUpdate(launched, map[string]any{
+							"sessionUpdate": "user_message_chunk",
+							"content":       map[string]any{"type": "text", "text": input.Prompt},
+						})
+					}
+					continue
+				}
+			}
+			cp.emitClaudeUpdate(child, map[string]any{
 				"sessionUpdate": "tool_call",
 				"toolCallId":    block.ID,
 				"title":         block.Name,
@@ -922,10 +1030,26 @@ func (cp *claudeProc) handleTask(subtype, taskID string, patch *claudeTaskPatch,
 	}
 }
 
+// noteSelfTurn records output arriving while no prompt is in flight: Claude
+// Code woke itself, so the agent is at work until that turn's result.
+func (cp *claudeProc) noteSelfTurn() {
+	cp.mu.Lock()
+	started := cp.turnCh == nil && cp.selfTurn.IsZero() && !cp.closed()
+	if started {
+		cp.selfTurn = time.Now()
+	}
+	sid := cp.sessionID
+	cp.mu.Unlock()
+	if started && cp.parent.conn != nil {
+		cp.parent.conn.onSelfTurnChange(sid, true)
+	}
+}
+
 // claudeTaskPatch is what a task_updated changes.
 type claudeTaskPatch struct {
 	Status      string `json:"status"`
 	Description string `json:"description"`
+	Background  *bool  `json:"is_backgrounded"`
 }
 
 // maxBackgroundTask bounds how long a background task counts as work: a
@@ -956,6 +1080,20 @@ func (p *claudeProtoClient) backgroundTaskList(sessionID string) []BackgroundTas
 	}
 	slices.SortFunc(out, func(a, b BackgroundTask) int { return a.StartedAt.Compare(b.StartedAt) })
 	return out
+}
+
+// selfTurnRunning reports whether Claude Code is currently running a turn it
+// started on its own (without a prompt from the manager).
+func (p *claudeProtoClient) selfTurnRunning(sessionID string) bool {
+	p.mu.Lock()
+	cp := p.procs[sessionID]
+	p.mu.Unlock()
+	if cp == nil {
+		return false
+	}
+	cp.mu.Lock()
+	defer cp.mu.Unlock()
+	return !cp.selfTurn.IsZero() && time.Since(cp.selfTurn) < maxBackgroundTask
 }
 
 // claudeCompactMeta is a compact_boundary's compact_metadata.
@@ -993,7 +1131,7 @@ func (cp *claudeProc) handleSystem(subtype string, status *string, result, errMs
 	}
 }
 
-func (cp *claudeProc) handleToolResultMessage(raw json.RawMessage) {
+func (cp *claudeProc) handleToolResultMessage(child *claudeSubagent, raw, toolUseResult json.RawMessage) {
 	var msg struct {
 		Content []struct {
 			Type      string          `json:"type"`
@@ -1005,13 +1143,33 @@ func (cp *claudeProc) handleToolResultMessage(raw json.RawMessage) {
 	if json.Unmarshal(raw, &msg) != nil {
 		return
 	}
+	var result struct {
+		Status  string `json:"status"`
+		AgentID string `json:"agentId"`
+	}
+	_ = json.Unmarshal(toolUseResult, &result)
 	for _, block := range msg.Content {
 		if block.Type == "tool_result" && block.ToolUseID != "" {
 			status := "completed"
 			if block.IsError {
 				status = "failed"
 			}
-			cp.emitUpdate(map[string]any{
+			if launched := cp.subagents[block.ToolUseID]; launched != nil {
+				text := claudeTextResult(block.Content)
+				if !block.IsError && (result.Status == "async_launched" || strings.HasPrefix(text, "Async agent launched successfully.")) {
+					launched.background = true
+					if result.AgentID != "" {
+						if cp.subagentTasks == nil {
+							cp.subagentTasks = make(map[string]*claudeSubagent)
+						}
+						cp.subagentTasks[result.AgentID] = launched
+					}
+				} else if block.IsError || !launched.background {
+					cp.finishSubagent(launched, status, text)
+				}
+				continue
+			}
+			cp.emitClaudeUpdate(child, map[string]any{
 				"sessionUpdate": "tool_call_update",
 				"toolCallId":    block.ToolUseID,
 				"status":        status,

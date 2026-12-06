@@ -1,19 +1,18 @@
-import { lazy, Suspense, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
 import {
   ArrowLeft,
   ArrowUpRight,
   Bot,
+  CircleAlert,
   Check,
   Loader2,
   PanelRight,
-  Settings2,
-  Share2,
-  Undo2,
 } from 'lucide-react';
 import {
   agentQuery,
+  agentsQuery,
   harnessesQuery,
   sessionsQuery,
   type Agent,
@@ -24,7 +23,7 @@ import type { DraftModelTarget } from '@/components/ModelPicker';
 import { DEFAULT_COMPOSER_PLACEHOLDER } from '@/components/chat/Composer';
 import { AgentAvatar } from '@/components/AgentAvatar';
 import { HarnessIcon } from '@/components/HarnessIcon';
-import { ErrorText, Loading } from '@/components/Spinner';
+import { Loading } from '@/components/Spinner';
 import { Button } from '@/components/ui/button';
 import { AgentLoadError } from '@/components/agent/AgentLoadError';
 import { AgentNotice } from '@/components/agent/AgentNotice';
@@ -44,7 +43,6 @@ import {
   type DynamicTab,
 } from '@/components/agent/panelTabs';
 import { EditableTitle } from '@/components/agent/EditableTitle';
-import { ThreadDetailsCard } from '@/components/agent/ThreadDetailsCard';
 import { resolveFileRef } from '@/lib/files';
 import {
   DraftProjectPicker,
@@ -59,13 +57,12 @@ import { ThreadShareDialog } from '@/components/chat/ThreadShareDialog';
 import { UsageMeter } from '@/components/agent/UsageMeter';
 import { Crumb, CrumbSep, TopBar } from '@/components/layout/TopBar';
 import { readPref, writePref } from '@/components/layout/shell';
-import { useSettle } from '@/hooks/useSettle';
 import { useStartChat } from '@/hooks/useStartChat';
 import { useDraftModel } from '@/hooks/useDraftModel';
 import { cn } from '@/lib/utils';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 
-const ChatView = lazy(() => import('@/components/chat/ChatView'));
+import ChatView from '@/components/chat/ChatView';
 
 /** Owners and shared users use an agent; only owners configure it. */
 export const accessOf = (a: Agent) => ({
@@ -89,7 +86,16 @@ export function AgentPage({
   cwd?: string;
   onPanel: (p: PanelTab | undefined) => void;
 }) {
-  const q = useQuery(agentQuery(agentId));
+  const qc = useQueryClient();
+  const q = useQuery({
+    ...agentQuery(agentId),
+    initialData: () =>
+      qc
+        .getQueryData<Agent[]>(agentsQuery.queryKey)
+        ?.find((a) => a.id === agentId),
+    initialDataUpdatedAt: () =>
+      qc.getQueryState(agentsQuery.queryKey)?.dataUpdatedAt,
+  });
   const sessions = useQuery(sessionsQuery(agentId));
   const harnesses = useQuery(harnessesQuery);
   const [wide, setWideState] = useState(
@@ -97,7 +103,6 @@ export function AgentPage({
   );
   const navigate = useNavigate();
   const start = useStartChat();
-  const settle = useSettle();
   const { draftHarness, draftModel, resolvingModel, pickDraftModel } =
     useDraftModel(q.data, !sessionId);
   const [gitDraft, setGitDraft, resolvingProject] = useGitDraft(cwd);
@@ -108,6 +113,9 @@ export function AgentPage({
     useState<PermissionMode>('full-access');
   const [backgroundSessions, setBackgroundSessions] = useState<Session[]>([]);
   const [shareOpen, setShareOpen] = useState(false);
+  const [showUsage, setShowUsage] = useState(
+    () => readPref('usageMeter', '') === '1',
+  );
   // The tab shows the open chat's title, then the agent.
   const active = sessions.data?.find((s) => s.id === sessionId);
   useDocumentTitle(
@@ -133,8 +141,9 @@ export function AgentPage({
   const a = q.data;
   const baseAccess = accessOf(a);
   const selected = active;
+  const nativeSubagent = selected?.parentKind === 'claude_subagent';
   const access =
-    selected?.shareRole === 'viewer'
+    nativeSubagent || selected?.shareRole === 'viewer'
       ? { canUse: false, isOwner: false }
       : selected?.shareRole === 'collaborator'
         ? { canUse: true, isOwner: false }
@@ -194,58 +203,13 @@ export function AgentPage({
         <TopBar
           actions={
             <>
-              <UsageMeter
-                key={String(a.state === 'running')}
-                agentId={a.id}
-                running={a.state === 'running'}
-              />
-              {access.canUse && selected && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="text-muted-foreground"
-                  disabled={settle.isPending}
-                  title={
-                    selected.settledAt ? 'Unsettle thread' : 'Settle thread'
-                  }
-                  onClick={() =>
-                    settle.mutate({
-                      session: selected,
-                      settle: !selected.settledAt,
-                    })
-                  }
-                >
-                  {selected.settledAt ? (
-                    <Undo2 className="size-3.5" aria-hidden />
-                  ) : (
-                    <Check className="size-3.5" aria-hidden />
-                  )}
-                  <span className="sr-only @lg/topbar:not-sr-only">
-                    {selected.settledAt ? 'Unsettle' : 'Settle'}
-                  </span>
-                </Button>
+              {showUsage && (
+                <UsageMeter
+                  key={String(a.state === 'running')}
+                  agentId={a.id}
+                  running={a.state === 'running'}
+                />
               )}
-              {selected && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="text-muted-foreground"
-                  title="Share thread"
-                  onClick={() => setShareOpen(true)}
-                >
-                  <Share2 className="size-3.5" aria-hidden />
-                  <span className="sr-only @lg/topbar:not-sr-only">Share</span>
-                </Button>
-              )}
-              {selected && (
-                <span aria-hidden className="mx-1 h-4 w-px bg-border" />
-              )}
-              <ThreadDetailsCard
-                agent={a}
-                session={selected}
-                canUse={access.canUse}
-                onOpenDiff={() => onPanel('diff')}
-              />
               <Button
                 variant="ghost"
                 size="icon-sm"
@@ -260,21 +224,6 @@ export function AgentPage({
                 onClick={() => onPanel(panel ? undefined : 'overview')}
               >
                 <PanelRight className="size-4" />
-              </Button>
-              <Button
-                asChild
-                variant="ghost"
-                size="icon-sm"
-                className="text-muted-foreground"
-              >
-                <Link
-                  to="/a/$agentId/settings"
-                  params={{ agentId }}
-                  aria-label="Agent settings"
-                  title="Agent settings"
-                >
-                  <Settings2 className="size-4" />
-                </Link>
               </Button>
             </>
           }
@@ -328,7 +277,6 @@ export function AgentPage({
           )}
         </TopBar>
 
-        <ErrorText error={settle.error} />
         {isSubthread && selected?.origin && (
           <div
             role="note"
@@ -352,7 +300,8 @@ export function AgentPage({
                 className="size-3.5"
               />
               <span>
-                {harnessNameOf(selected.harness || a.harness)} sub-thread
+                {harnessNameOf(selected.harness || a.harness)}{' '}
+                {nativeSubagent ? 'subagent' : 'sub-thread'}
               </span>
               {(selected.cwd || selected.git?.branch) && (
                 <>
@@ -383,7 +332,7 @@ export function AgentPage({
             </Link>
           </p>
         )}
-        {!isSubthread && childSessions.length > 0 && (
+        {childSessions.length > 0 && (
           <div
             data-testid="subthreads-bar"
             data-subbar=""
@@ -419,6 +368,11 @@ export function AgentPage({
                         aria-label="running"
                         className="size-3 shrink-0 animate-spin text-info"
                       />
+                    ) : sub.lastTurnFailed ? (
+                      <CircleAlert
+                        aria-label="failed"
+                        className="size-3 shrink-0 text-destructive"
+                      />
                     ) : (
                       <Check
                         className="size-3 shrink-0 text-success"
@@ -440,46 +394,41 @@ export function AgentPage({
         )}
 
         {sessionId ? (
-          <Suspense fallback={<Loading />}>
-            <ChatView
-              key={sessionId}
-              sessionId={sessionId}
-              agentId={agentId}
-              session={selected}
-              subthreads={childSessions}
-              onOpenActivity={
-                access.canUse ? () => onPanel('activity') : undefined
-              }
-              canUse={access.canUse}
-              agentState={a.state}
-              initialRunning={selected?.running}
-              // Links in replies are relative to the thread's directory.
-              onOpenFile={(path, line) =>
-                actions.onOpenFile(resolveFileRef(path, selected?.cwd), line)
-              }
-              onOpenSubthread={actions.onOpenThread}
-              onOpenSubthreadInMain={actions.onOpenInMain}
-              composerMeta={
-                <>
-                  <HarnessMeta
-                    agent={a}
-                    session={selected}
-                    canUse={access.canUse}
-                  />
-                </>
-              }
-              composerFooter={
-                selected && (
-                  <SessionGitLine
-                    agent={a}
-                    session={selected}
-                    canUse={access.canUse}
-                  />
-                )
-              }
-              notice={notice}
-            />
-          </Suspense>
+          <ChatView
+            key={sessionId}
+            sessionId={sessionId}
+            agentId={agentId}
+            session={selected}
+            subthreads={childSessions}
+            canUse={access.canUse}
+            agentState={a.state}
+            initialRunning={selected?.running}
+            // Links in replies are relative to the thread's directory.
+            onOpenFile={(path, line) =>
+              actions.onOpenFile(resolveFileRef(path, selected?.cwd), line)
+            }
+            onOpenSubthread={actions.onOpenThread}
+            onOpenSubthreadInMain={actions.onOpenInMain}
+            composerMeta={
+              <>
+                <HarnessMeta
+                  agent={a}
+                  session={selected}
+                  canUse={access.canUse}
+                />
+              </>
+            }
+            composerFooter={
+              selected && (
+                <SessionGitLine
+                  agent={a}
+                  session={selected}
+                  canUse={access.canUse}
+                />
+              )
+            }
+            notice={notice}
+          />
         ) : (
           <DraftChat
             draftKey={agentDraftKey(a.id)}
@@ -493,7 +442,7 @@ export function AgentPage({
             }
             sub={
               sessions.data && sessions.data.length > 0
-                ? `${sessions.data.length} earlier ${sessions.data.length === 1 ? 'thread' : 'threads'} in the sidebar and the agent panel.`
+                ? `${sessions.data.length} earlier ${sessions.data.length === 1 ? 'thread' : 'threads'} in the sidebar.`
                 : 'Each thread is its own conversation with the agent; files persist across them.'
             }
             meta={
@@ -569,6 +518,12 @@ export function AgentPage({
           }}
           onClose={() => onPanel(undefined)}
           actions={actions}
+          onShare={selected ? () => setShareOpen(true) : undefined}
+          showUsage={showUsage}
+          onShowUsage={(show) => {
+            setShowUsage(show);
+            writePref('usageMeter', show ? '1' : '');
+          }}
         />
       )}
       {selected && (

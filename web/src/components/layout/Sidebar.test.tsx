@@ -74,7 +74,6 @@ function setup(sessions: Session[]) {
   const { calls } = mockApi({
     'GET /me': me,
     'GET /harnesses': [],
-    'GET /apps': [],
     'GET /agents': [agent()],
     'GET /agents/a1': agent(),
     'GET /agents/a1/sessions': () => ({ body: list }),
@@ -159,15 +158,21 @@ it('lists an image-only draft and restores the image after switching chats', asy
 });
 
 it('shows active threads as cards and settles one from its hover button', async () => {
-  const { calls } = setup([session(), settled(0)]);
+  const updatedAt = new Date().toISOString();
+  const { calls } = setup([session({ updatedAt }), settled(0)]);
   renderApp('/settings/threads');
   const threads = await screen.findByRole('list', { name: 'Threads' });
   const card = (await within(threads).findByText('Fix the build')).closest(
     'li',
   )!;
   expect(within(card).queryByText('web-dev')).toBeNull();
-  // The agent shows as its blob instead of its name.
-  expect(card.querySelector('svg.agent-avatar')).toBeInTheDocument();
+  const link = within(card).getByRole('link');
+  const timestamp = within(link).getByText('now', { selector: 'time' });
+  expect(timestamp).toHaveAttribute('datetime', updatedAt);
+  expect(link.firstElementChild).toContainElement(timestamp);
+  const logo = within(link).getByRole('img', { name: 'Claude Code' });
+  expect(link.lastElementChild?.firstElementChild).toHaveClass('agent-avatar');
+  expect(link.lastElementChild?.lastElementChild).toBe(logo);
   const settle = within(card).getByRole('button', {
     name: 'Settle thread Fix the build',
   });
@@ -232,28 +237,11 @@ it('the search looks into settled threads too', async () => {
   renderApp('/settings/threads');
   await screen.findByRole('button', { name: /Settled/ });
   await userEvent.type(
-    screen.getByRole('searchbox', { name: 'Search threads, agents and apps' }),
+    screen.getByRole('searchbox', { name: 'Search threads and agents' }),
     'thread 1',
   );
   const list = screen.getByRole('list', { name: 'Settled threads' });
   expect(within(list).getAllByRole('link')).toHaveLength(1);
-});
-
-it('settles and unsettles from the thread view header', async () => {
-  const { calls } = setup([session()]);
-  renderApp('/a/a1?s=s1');
-  await userEvent.click(await screen.findByRole('button', { name: 'Settle' }));
-  await waitFor(() =>
-    expect(calls.some((c) => c.key === 'POST /sessions/s1/settle')).toBe(true),
-  );
-  expect(
-    await screen.findByRole('button', { name: 'Unsettle' }),
-  ).toHaveAttribute('title', 'Unsettle thread');
-  // The title in the header says it is settled.
-  const crumb = screen.getByText('Fix the build', { ignore: 'nav *' });
-  expect(crumb.closest('button')?.parentElement).toHaveTextContent(
-    'Fix the buildSettled',
-  );
 });
 
 it('shows threads of a single project without a project header', async () => {
@@ -287,7 +275,7 @@ it('groups active threads under their project, without project or branch in the 
   expect(header).toHaveAttribute('aria-expanded', 'false');
 });
 
-it('switches the sidebar between threads, agents and apps from the footer bar', async () => {
+it('switches the sidebar between threads and agents from the footer bar', async () => {
   mockApi({
     'GET /me': me,
     'GET /harnesses': [],
@@ -320,26 +308,6 @@ it('switches the sidebar between threads, agents and apps from the footer bar', 
     ],
     'GET /agents/a1/sessions': [session()],
     'GET /agents/a2/sessions': [],
-    'GET /apps': [
-      {
-        id: 'ap1',
-        name: 'demo-app',
-        owner: me.user,
-        cpus: 1,
-        memoryMb: 1024,
-        idleMinutes: 0,
-        state: 'running',
-        stateError: '',
-        stateChangedAt: '2030-01-01T00:00:00Z',
-        needsRebuild: false,
-        isTemplate: false,
-        role: 'owner',
-        url: 'https://demo.apps.example.com/',
-        links: {},
-        createdAt: '2030-01-01T00:00:00Z',
-        updatedAt: '2030-01-01T00:00:00Z',
-      },
-    ],
   });
   renderApp('/settings/threads');
   const nav = await screen.findByRole('navigation', { name: 'Sidebar' });
@@ -357,7 +325,6 @@ it('switches the sidebar between threads, agents and apps from the footer bar', 
   const agentsBtn = await within(nav).findByRole('button', {
     name: 'Agents (2)',
   });
-  const appsBtn = within(nav).getByRole('button', { name: 'Apps (1)' });
   expect(within(nav).getByRole('list', { name: 'Threads' })).toBeVisible();
 
   // Clicking Agents switches the sidebar to list all agents.
@@ -384,17 +351,8 @@ it('switches the sidebar between threads, agents and apps from the footer bar', 
     '25',
   );
 
-  // Clicking Apps switches the sidebar to list apps.
-  await userEvent.click(appsBtn);
-  expect(appsBtn).toHaveAttribute('aria-pressed', 'true');
+  await userEvent.click(agentsBtn);
   expect(agentsBtn).toHaveAttribute('aria-pressed', 'false');
-  const appsList = within(nav).getByRole('list', { name: 'Apps' });
-  expect(within(appsList).getByText('demo-app')).toBeVisible();
-  expect(within(appsList).getByText('demo.apps.example.com')).toBeVisible();
-
-  // Clicking Apps again toggles back to Threads.
-  await userEvent.click(appsBtn);
-  expect(appsBtn).toHaveAttribute('aria-pressed', 'false');
   expect(within(nav).getByRole('list', { name: 'Threads' })).toBeVisible();
 });
 
@@ -423,12 +381,35 @@ it('nests active sub-threads under their parent thread in the sidebar', async ()
   expect(within(link).getByRole('img', { name: 'running' })).toBeVisible();
 });
 
-it('shows a static waiting icon and animates the agent for an idle thread with queued messages', async () => {
+it('shows a static waiting icon for an idle thread with queued messages', async () => {
   setup([session({ queuedCount: 2 })]);
   renderApp('/settings/threads');
   const link = await screen.findByRole('link', { name: /Fix the build/ });
   expect(within(link).getByRole('img', { name: 'waiting' })).toBeVisible();
-  expect(link.querySelector('.agent-avatar[data-active]')).not.toBeNull();
+  expect(link.querySelector('time')).toBeNull();
+});
+
+it('shows the running thread’s model logo and hides its timestamp', async () => {
+  setup([
+    session({
+      running: true,
+      harness: 'opencode',
+      model: { model: 'openai/gpt-5.5', options: {} },
+    }),
+  ]);
+  renderApp('/settings/threads');
+  const link = await screen.findByRole('link', { name: /Fix the build/ });
+  expect(within(link).getByRole('img', { name: 'running' })).toBeVisible();
+  expect(link.querySelector('time')).toBeNull();
+  const logo = within(link).getByRole('img', { name: 'openai/gpt-5.5' });
+  expect(link.lastElementChild?.firstElementChild).toHaveAttribute(
+    'data-active',
+    'true',
+  );
+  expect(link.lastElementChild?.lastElementChild).toBe(logo);
+  expect(logo.querySelector('path')).toHaveAttribute('fill', 'currentColor');
+  expect(logo.querySelectorAll('path')).toHaveLength(1);
+  expect(logo.textContent).toBe('');
 });
 
 it('puts pinned threads first and shows Snoozed above Settled', async () => {
@@ -607,7 +588,7 @@ it('lists threads with a scheduled wake-up in an open Scheduled section above Se
   expect(localStorage.getItem('agenthold.sidebar.scheduledOpen')).toBe('0');
 });
 
-it('reflects offline and sleeping agent states on sidebar thread avatars', async () => {
+it('reflects offline and sleeping agent states on settled thread avatars', async () => {
   localStorage.setItem(`agenthold.${SETTLED_OPEN_PREF}`, '1');
   const sleeping = agent({ id: 'a1', name: 'web-dev', state: 'sleeping' });
   const offline = agent({
@@ -618,16 +599,11 @@ it('reflects offline and sleeping agent states on sidebar thread avatars', async
   mockApi({
     'GET /me': me,
     'GET /harnesses': [],
-    'GET /apps': [],
     'GET /agents': [sleeping, offline],
     'GET /agents/a1': sleeping,
     'GET /agents/a2': offline,
-    'GET /agents/a1/sessions': [
-      session({ id: 's1', agentId: 'a1', title: 'Asleep active thread' }),
-      settled(0),
-    ],
+    'GET /agents/a1/sessions': [settled(0)],
     'GET /agents/a2/sessions': [
-      session({ id: 's2', agentId: 'a2', title: 'Offline active thread' }),
       session({
         id: 'old1',
         agentId: 'a2',
@@ -639,23 +615,9 @@ it('reflects offline and sleeping agent states on sidebar thread avatars', async
     ],
   });
   renderApp('/settings/threads');
-  const threads = await screen.findByRole('list', { name: 'Threads' });
-  const asleepCard = (
-    await within(threads).findByText('Asleep active thread')
-  ).closest('li')!;
-  expect(asleepCard.querySelector('svg.agent-avatar')).toHaveAttribute(
-    'data-mood',
-    'asleep',
-  );
-  const offlineCard = within(threads)
-    .getByText('Offline active thread')
-    .closest('li')!;
-  expect(offlineCard.querySelector('svg.agent-avatar')).toHaveAttribute(
-    'data-mood',
-    'offline',
-  );
-
-  const settledList = screen.getByRole('list', { name: 'Settled threads' });
+  const settledList = await screen.findByRole('list', {
+    name: 'Settled threads',
+  });
   const asleepSettled = within(settledList)
     .getByText('Old thread 0')
     .closest('li')!;

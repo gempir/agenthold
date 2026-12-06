@@ -1,5 +1,6 @@
 import {
   isValidElement,
+  memo,
   useMemo,
   type ComponentProps,
   type ReactNode,
@@ -28,7 +29,13 @@ function textOf(n: ReactNode): string {
 }
 
 /** A fenced code block: highlighted, with its language and a copy button. */
-export function CodeBlock({ code, lang }: { code: string; lang?: string }) {
+export const CodeBlock = memo(function CodeBlock({
+  code,
+  lang,
+}: {
+  code: string;
+  lang?: string;
+}) {
   const text = code.replace(/\n$/, '');
   const lines = useMemo(() => highlightLines(text, langOf(lang)), [text, lang]);
   return (
@@ -53,9 +60,9 @@ export function CodeBlock({ code, lang }: { code: string; lang?: string }) {
       </pre>
     </div>
   );
-}
+});
 
-export default function Markdown({
+const Markdown = memo(function Markdown({
   text,
   onOpenFile,
 }: {
@@ -147,4 +154,6 @@ export default function Markdown({
       </ReactMarkdown>
     </div>
   );
-}
+});
+
+export default Markdown;

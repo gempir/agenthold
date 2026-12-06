@@ -83,6 +83,7 @@ export interface PlanEntry {
 
 export interface SubthreadItem {
   kind: 'subthread';
+  parentKind?: 'claude_subagent';
   seq: number;
   sessionId: string;
   agentId: string;
@@ -174,6 +175,9 @@ export interface ChatState {
   usage: ContextUsage | null;
   commands: HarnessCommands | null;
   lastSeq: number;
+  /** When the current turn began (server time of its prompt); null between
+   * turns or when the prompt is not loaded. */
+  turnStartedAt: string | null;
 }
 
 export const initialChatState: ChatState = {
@@ -182,6 +186,7 @@ export const initialChatState: ChatState = {
   usage: null,
   commands: null,
   lastSeq: 0,
+  turnStartedAt: null,
 };
 
 type Obj = Record<string, unknown>;
@@ -758,6 +763,9 @@ export function applyEvent(s: ChatState, ev: SessionEvent): ChatState {
       } else {
         const entry: SubthreadItem = {
           kind: 'subthread',
+          ...(d.parentKind === 'claude_subagent' && {
+            parentKind: d.parentKind,
+          }),
           seq: ev.seq,
           sessionId,
           agentId: str(d.agentId),
@@ -815,16 +823,91 @@ export function applyEvent(s: ChatState, ev: SessionEvent): ChatState {
       break;
     }
   }
-  return { ...next, lastSeq: ev.seq };
+  return { ...next, lastSeq: ev.seq, turnStartedAt: turnStart(s, ev) };
 }
 
-export function chatReducer(
+/** Every turn begins with a prompt (resumed turns continue theirs) and ends
+ * with turn_end: the prompt's time is when the turn started. */
+function turnStart(s: ChatState, ev: SessionEvent): string | null {
+  if (ev.type === 'turn_end') return null;
+  if (ev.type === 'prompt') return ev.at || s.turnStartedAt;
+  return s.turnStartedAt;
+}
+
+/**
+ * Applies metadata-only events (such as `available_commands_update`,
+ * `usage_update`, `plan`) from earlier in a truncated log without adding items
+ * or changing `lastSeq`. Only fills fields not already populated by newer
+ * events.
+ */
+export function applyMetaEvents(
   s: ChatState,
-  action: { type: 'event'; event: SessionEvent } | { type: 'reset' },
+  metaEvents: readonly SessionEvent[] | undefined,
 ): ChatState {
-  return action.type === 'reset'
-    ? initialChatState
-    : applyEvent(s, action.event);
+  if (!metaEvents || metaEvents.length === 0) return s;
+  let metaState = initialChatState;
+  for (const ev of metaEvents) {
+    metaState = applyEvent(metaState, ev);
+  }
+  const commands = s.commands ?? metaState.commands;
+  const usage = s.usage ?? metaState.usage;
+  const plan = s.plan ?? metaState.plan;
+  // A page starting mid-turn comes with the turn's prompt; a turn boundary
+  // inside the page (prompt or turn_end) takes precedence.
+  const turnStartedAt =
+    s.turnStartedAt ??
+    (s.items.some(
+      (i) => i.kind === 'turn_end' || (i.kind === 'user' && !i.chunked),
+    )
+      ? null
+      : metaState.turnStartedAt);
+  if (
+    commands === s.commands &&
+    usage === s.usage &&
+    plan === s.plan &&
+    turnStartedAt === s.turnStartedAt
+  )
+    return s;
+  return { ...s, commands, usage, plan, turnStartedAt };
+}
+
+export function applyEvents(
+  state: ChatState,
+  events: readonly SessionEvent[],
+): ChatState {
+  return events.reduce(applyEvent, state);
+}
+
+export type ChatAction =
+  | { type: 'event'; event: SessionEvent }
+  | {
+      type: 'events';
+      events: SessionEvent[];
+      metaEvents?: SessionEvent[];
+      lastSeq?: number;
+    }
+  | { type: 'replace'; state: ChatState }
+  | { type: 'reset' };
+
+export function chatReducer(s: ChatState, action: ChatAction): ChatState {
+  switch (action.type) {
+    case 'reset':
+      return initialChatState;
+    case 'replace':
+      return action.state;
+    case 'events': {
+      let next = applyEvents(s, action.events);
+      if (action.metaEvents?.length) {
+        next = applyMetaEvents(next, action.metaEvents);
+      }
+      if (action.lastSeq !== undefined && action.lastSeq > next.lastSeq) {
+        next = { ...next, lastSeq: action.lastSeq };
+      }
+      return next;
+    }
+    case 'event':
+      return applyEvent(s, action.event);
+  }
 }
 
 export type ViewerActivity = 'idle' | 'typing' | 'viewing_diff';
@@ -856,6 +939,14 @@ export type StreamMessage =
       sessionId: string;
       comments: components['schemas']['SessionReviewComment'][];
     }
+  | {
+      type: 'backlog';
+      events: SessionEvent[];
+      oldestSeq?: number;
+      lastSeq?: number;
+      hasMore?: boolean;
+      metaEvents?: SessionEvent[];
+    }
   | { type: 'event'; event: SessionEvent };
 
 /** Parses a stream text frame; null for anything unrecognised. */
@@ -865,6 +956,28 @@ export function parseStreamMessage(text: string): StreamMessage | null {
     if (!isObj(m)) return null;
     if (m.type === 'status' && typeof m.running === 'boolean')
       return { type: 'status', running: m.running };
+    if (m.type === 'backlog' && Array.isArray(m.events)) {
+      const events = m.events.filter(
+        (e): e is SessionEvent =>
+          isObj(e) && typeof e.seq === 'number' && typeof e.type === 'string',
+      );
+      const metaEvents = Array.isArray(m.metaEvents)
+        ? m.metaEvents.filter(
+            (e): e is SessionEvent =>
+              isObj(e) &&
+              typeof e.seq === 'number' &&
+              typeof e.type === 'string',
+          )
+        : undefined;
+      return {
+        type: 'backlog',
+        events,
+        ...(typeof m.oldestSeq === 'number' ? { oldestSeq: m.oldestSeq } : {}),
+        ...(typeof m.lastSeq === 'number' ? { lastSeq: m.lastSeq } : {}),
+        ...(typeof m.hasMore === 'boolean' ? { hasMore: m.hasMore } : {}),
+        ...(metaEvents && metaEvents.length > 0 ? { metaEvents } : {}),
+      };
+    }
     if (m.type === 'presence' && Array.isArray(m.viewers)) {
       const viewers = m.viewers.filter(isObj).map((v) => {
         const rawAct = str(v.activity);
@@ -936,9 +1049,14 @@ export function sessionStreamUrl(
   loc: { protocol: string; host: string },
   sessionId: string,
   after: number,
+  opts?: { tail?: number; batch?: boolean },
 ): string {
   const scheme = loc.protocol === 'https:' ? 'wss' : 'ws';
-  return `${scheme}://${loc.host}/api/v1/sessions/${encodeURIComponent(sessionId)}/stream?after=${after}`;
+  const params = new URLSearchParams();
+  if (opts?.batch) params.set('batch', '1');
+  if (opts?.tail && after === 0) params.set('tail', String(opts.tail));
+  params.set('after', String(after));
+  return `${scheme}://${loc.host}/api/v1/sessions/${encodeURIComponent(sessionId)}/stream?${params.toString()}`;
 }
 
 export function guestStreamUrl(

@@ -387,3 +387,63 @@ func TestPersonalCLIToolsMCPAndPromote(t *testing.T) {
 		t.Fatalf("unexpected alice list after bob disabled: %+v", aliceList)
 	}
 }
+
+func TestCLIAlternativeMethodsFileConnect(t *testing.T) {
+	t.Parallel()
+	e := newEnvWith(t, func(c *config.Config) { c.Auth.Admins = []string{"admin@example.com"} })
+	admin := e.login("admin", "Admin", "admin@example.com")
+	alice := e.login("alice", "Alice", "alice@example.com")
+
+	var ag gen.Agent
+	expect(t, "create agent", alice.do("POST", "/agents", map[string]any{"name": "workstation", "harness": "fake"}, &ag), 201)
+
+	var tool gen.CLITool
+	expect(t, "create multi-method tool", admin.do("POST", "/cli-tools", map[string]any{
+		"slug": "gh",
+		"name": "GitHub CLI",
+		"config": map[string]any{
+			"auth": map[string]any{
+				"mode":  "cli_login",
+				"label": "Sign in with browser",
+				"cliLogin": map[string]any{
+					"command":         "gh auth login --web",
+					"credentialPaths": []string{".config/gh/hosts.yml"},
+				},
+				"alternatives": []map[string]any{
+					{"mode": "file", "label": "Credentials file", "file": map[string]any{"paths": []string{".config/gh/hosts.yml"}}},
+				},
+			},
+		},
+	}, &tool), 201)
+	if tool.Config.Auth.Alternatives == nil || len(*tool.Config.Auth.Alternatives) != 1 {
+		t.Fatalf("expected alternatives to round-trip, got %+v", tool.Config.Auth)
+	}
+
+	var list []gen.UserCLIStatus
+	expect(t, "list my clis", alice.do("GET", "/me/clis", nil, &list), 200)
+	if len(list) != 1 || list[0].Methods == nil || len(*list[0].Methods) != 2 {
+		t.Fatalf("expected two sign-in methods, got %+v", list)
+	}
+	if m := (*list[0].Methods)[1]; m.Mode != gen.UserCLIAuthMethodModeFile || m.FilePaths == nil || (*m.FilePaths)[0] != ".config/gh/hosts.yml" {
+		t.Fatalf("unexpected file method: %+v", m)
+	}
+
+	var st gen.UserCLIStatus
+	expect(t, "connect files", alice.do("PUT", "/me/clis/"+tool.Id+"/files", map[string]any{
+		"files": map[string]string{".config/gh/hosts.yml": "github.com:\n    oauth_token: gho_pasted"},
+	}, &st), 200)
+	if !st.Connected || st.ConnectedMode == nil || *st.ConnectedMode != "file" {
+		t.Fatalf("unexpected status after file connect: %+v", st)
+	}
+
+	agRow, err := e.store.GetAgent(t.Context(), ag.Id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := e.clis.Prepare(t.Context(), agRow, node.Client(e.api.Node, ag.Id)); err != nil {
+		t.Fatalf("prepare cli files: %v", err)
+	}
+	if got, _ := e.readHome(ag.Id, ".config/gh/hosts.yml"); !strings.Contains(got, "gho_pasted") {
+		t.Fatalf("expected pasted hosts.yml in agent home, got %q", got)
+	}
+}

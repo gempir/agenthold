@@ -23,7 +23,7 @@ Nothing here is specific to agenthold. Pins are in `images/base/versions.env` an
 1. **Connect GitHub** in **Settings → Git** ([Connect GitHub](/git/#connect-github)), or paste a token for
    `github.com`. The agent can then clone private forks and push branches, and the token never enters
    the sandbox. If you also want the GitHub CLI (`gh`), install the **GitHub CLI (gh)** starter template in
-   **Settings → Tools** and connect a GitHub token for it there.
+   **Settings → Tools** and sign in to it there.
 2. **Create an agent** with room for the Go race tests: 4 vCPUs and 8 GB of memory are comfortable, the 2 vCPU
    / 4 GB default works but is slow. The module and build caches live in the home directory
    (`~/go/pkg/mod`, `~/.cache/go-build`, `~/.bun`), so they survive sleep and later runs are fast.

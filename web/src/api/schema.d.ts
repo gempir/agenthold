@@ -3832,6 +3832,25 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/me/clis/{toolId}/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                toolId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** @description Connects toolId by storing pasted credential files (the file sign-in method). */
+        put: operations["connectCLIFiles"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/me/clis/{toolId}/oauth/start": {
         parameters: {
             query?: never;
@@ -6036,18 +6055,29 @@ export interface components {
             /** @enum {string} */
             callbackMode?: "auto" | "stdin" | "localhost_replay" | "poll";
         };
+        CLIFileAuthConfig: {
+            paths: string[];
+        };
+        /** @description The tool's default sign-in method; alternatives lists further methods users can pick instead (each with a different mode). */
         CLIAuthConfig: {
             /** @enum {string} */
-            mode: "none" | "token" | "oauth2" | "cli_login";
+            mode: "none" | "token" | "oauth2" | "cli_login" | "file";
+            label?: string;
             allowOrgFallback?: boolean;
             helpText?: string;
             helpUrl?: string;
             inSandbox?: boolean;
+            /** @description Sandbox environment variables set only while this sign-in method is in use. */
+            env?: {
+                [key: string]: string;
+            };
             fields?: components["schemas"]["CLIFieldSpec"][];
             egress?: components["schemas"]["CLIEgressAuthConfig"];
             verify?: components["schemas"]["CLIVerifyConfig"];
             oauth?: components["schemas"]["CLIOAuth2Config"];
             cliLogin?: components["schemas"]["CLILoginConfig"];
+            file?: components["schemas"]["CLIFileAuthConfig"];
+            alternatives?: components["schemas"]["CLIAuthConfig"][];
         };
         CLIMCPConfig: {
             /** @enum {string} */
@@ -6144,6 +6174,25 @@ export interface components {
                 [key: string]: string;
             };
         };
+        CLIFilesConnectInput: {
+            /** @description Credential file contents keyed by home-relative path. */
+            files: {
+                [key: string]: string;
+            };
+        };
+        UserCLIAuthMethod: {
+            /** @enum {string} */
+            mode: "token" | "oauth2" | "cli_login" | "file";
+            label: string;
+            helpText?: string;
+            helpUrl?: string;
+            fields?: components["schemas"]["CLIFieldSpec"][];
+            /** @enum {string} */
+            oauthFlow?: "authorization_code" | "device";
+            /** @enum {string} */
+            callbackMode?: "auto" | "stdin" | "localhost_replay" | "poll";
+            filePaths?: string[];
+        };
         UserCLIStatus: {
             id: string;
             /** @enum {string} */
@@ -6160,7 +6209,11 @@ export interface components {
             config?: components["schemas"]["CLIToolConfig"];
             hasClientSecret?: boolean;
             /** @enum {string} */
-            authMode: "none" | "token" | "oauth2" | "cli_login";
+            authMode: "none" | "token" | "oauth2" | "cli_login" | "file";
+            /** @description Sign-in methods the user can pick from, default first. */
+            methods?: components["schemas"]["UserCLIAuthMethod"][];
+            /** @description Auth mode of the credential in use, when connected. */
+            connectedMode?: string;
             /** @enum {string} */
             oauthFlow?: "authorization_code" | "device";
             /** @enum {string} */
@@ -12839,6 +12892,36 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["CLITokenConnectInput"];
+            };
+        };
+        responses: {
+            /** @description Updated connection status. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserCLIStatus"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    connectCLIFiles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                toolId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CLIFilesConnectInput"];
             };
         };
         responses: {

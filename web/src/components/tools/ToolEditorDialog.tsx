@@ -94,9 +94,21 @@ export function authModeLabel(mode: string): string {
       return 'OAuth2 / OIDC';
     case 'cli_login':
       return 'Interactive login';
+    case 'file':
+      return 'Credential file';
     default:
       return 'No auth';
   }
+}
+
+function pickAuthExtras(a: CLIToolConfig['auth']) {
+  return {
+    mode: a.mode,
+    label: a.label,
+    env: a.env,
+    file: a.file,
+    alternatives: a.alternatives,
+  };
 }
 
 export function presetToToolInput(
@@ -522,6 +534,14 @@ export function ToolEditorDialog({
   const [inSandbox, setInSandbox] = useState(!!initial.config.auth.inSandbox);
   const [helpText, setHelpText] = useState(initial.config.auth.helpText ?? '');
   const [helpUrl, setHelpUrl] = useState(initial.config.auth.helpUrl ?? '');
+  // Settings the form has no fields for (method label, method env, credential
+  // file paths, alternative sign-in methods) are kept as-is; edit them as JSON.
+  const [authExtras, setAuthExtras] = useState(() =>
+    pickAuthExtras(initial.config.auth),
+  );
+  const alternatives = authExtras.alternatives ?? [];
+  const hasTokenMethod =
+    authMode === 'token' || alternatives.some((a) => a.mode === 'token');
 
   // Token fields
   const [fields, setFields] = useState<CLIFieldSpec[]>(
@@ -633,9 +653,19 @@ export function ToolEditorDialog({
   const buildPayload = (): CLIToolInput => {
     const auth: CLIToolConfig['auth'] = {
       mode: authMode,
+      ...(authMode === authExtras.mode && {
+        ...(authExtras.label && { label: authExtras.label }),
+        ...(authExtras.env && { env: authExtras.env }),
+        ...(authExtras.file && { file: authExtras.file }),
+      }),
+      ...(authMode !== 'none' &&
+        alternatives.length > 0 && {
+          alternatives: alternatives.filter((a) => a.mode !== authMode),
+        }),
       allowOrgFallback:
-        !isPersonal && authMode === 'token' ? allowOrgFallback : false,
-      inSandbox: authMode === 'cli_login' ? true : inSandbox,
+        !isPersonal && hasTokenMethod ? allowOrgFallback : false,
+      inSandbox:
+        authMode === 'cli_login' || authMode === 'file' ? true : inSandbox,
       ...(helpText.trim() && { helpText: helpText.trim() }),
       ...(helpUrl.trim() && { helpUrl: helpUrl.trim() }),
     };
@@ -797,6 +827,7 @@ export function ToolEditorDialog({
         const a = parsed.config?.auth;
         if (a) {
           setAuthMode(a.mode ?? 'none');
+          setAuthExtras(pickAuthExtras(a));
           setAllowOrgFallback(!isPersonal && !!a.allowOrgFallback);
           setInSandbox(!!a.inSandbox);
           setHelpText(a.helpText ?? '');
@@ -1213,6 +1244,9 @@ export function ToolEditorDialog({
                     {!isMCP && (
                       <option value="cli_login">Interactive CLI login</option>
                     )}
+                    {!isMCP && authExtras.file && (
+                      <option value="file">Credential file</option>
+                    )}
                     <option value="none">No authentication</option>
                   </Select>
                 </div>
@@ -1421,6 +1455,62 @@ export function ToolEditorDialog({
                         placeholder=".config/gcx/config.yaml"
                       />
                     </label>
+                  </div>
+                )}
+
+                {authMode === 'file' && (
+                  <p className="text-xs text-muted-foreground">
+                    Users paste the credential files{' '}
+                    {(authExtras.file?.paths ?? []).map((p, i) => (
+                      <span key={p}>
+                        {i > 0 && ', '}
+                        <code className="font-mono">~/{p}</code>
+                      </span>
+                    ))}{' '}
+                    from their own machine. Edit the paths as JSON.
+                  </p>
+                )}
+
+                {authMode !== 'none' && alternatives.length > 0 && (
+                  <div className="grid gap-2 rounded-md bg-muted/50 px-2.5 py-2 text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span>
+                        <span className="font-medium">
+                          Users can also sign in with:
+                        </span>{' '}
+                        {alternatives
+                          .filter((a) => a.mode !== authMode)
+                          .map((a) => a.label || authModeLabel(a.mode))
+                          .join(', ')}
+                      </span>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        onClick={() =>
+                          setAuthExtras((prev) => ({
+                            ...prev,
+                            alternatives: undefined,
+                          }))
+                        }
+                      >
+                        Remove
+                      </Button>
+                    </div>
+                    {!isPersonal && authMode !== 'token' && hasTokenMethod && (
+                      <label className="flex items-center gap-2">
+                        <Checkbox
+                          checked={allowOrgFallback}
+                          onChange={(e) =>
+                            setAllowOrgFallback(e.target.checked)
+                          }
+                        />
+                        <span>Allow shared organization fallback token</span>
+                      </label>
+                    )}
+                    <span className="text-muted-foreground">
+                      Edit alternative sign-in methods as JSON.
+                    </span>
                   </div>
                 )}
 

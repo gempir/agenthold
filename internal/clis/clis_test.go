@@ -74,8 +74,19 @@ func TestPresetsValid(t *testing.T) {
 	if presets[0].ID != "gh" || presets[0].Slug != "gh" {
 		t.Fatalf("expected first preset to be gh, got id=%q slug=%q", presets[0].ID, presets[0].Slug)
 	}
-	if presets[0].Config.Auth.Mode != clis.AuthModeToken || presets[0].Config.Env["GH_TOKEN"] != "{{placeholder}}" {
-		t.Fatalf("expected gh preset to use token auth with GH_TOKEN placeholder, got %+v", presets[0].Config)
+	gh := presets[0].Config
+	if gh.Auth.Mode != clis.AuthModeCLILogin || gh.Auth.CLILogin == nil || !strings.Contains(gh.Auth.CLILogin.Command, "gh auth login") || !strings.Contains(gh.Auth.CLILogin.Command, "--web") {
+		t.Fatalf("expected gh preset to default to browser sign-in via gh auth login --web, got %+v", gh.Auth)
+	}
+	if _, ok := gh.Env["GH_TOKEN"]; ok {
+		t.Fatalf("GH_TOKEN must only be set by the token method, got tool env %v", gh.Env)
+	}
+	tok, ok := gh.Auth.Method(clis.AuthModeToken)
+	if !ok || tok.Env["GH_TOKEN"] != "{{placeholder}}" || !strings.Contains(tok.HelpURL, "description=agenthold") {
+		t.Fatalf("expected gh token method with GH_TOKEN placeholder and a prefilled token name, got %+v", tok)
+	}
+	if f, ok := gh.Auth.Method(clis.AuthModeFile); !ok || f.File == nil || f.File.Paths[0] != ".config/gh/hosts.yml" {
+		t.Fatalf("expected gh file method for hosts.yml, got %+v", f)
 	}
 	for _, p := range presets {
 		slug := p.Slug
@@ -373,6 +384,111 @@ func TestOAuth2AuthCodeDeviceAndRefresh(t *testing.T) {
 	p2, err := svc.PollOAuthDeviceFlow(ctx, user.ID, devTool.Row.ID, df.FlowID)
 	if err != nil || p2.Status != "connected" || p2.Label != "alice@corp.example" {
 		t.Fatalf("expected connected on poll 2, got %+v err=%v", p2, err)
+	}
+}
+
+func TestAlternativeSignInMethods(t *testing.T) {
+	svc, _, user, ag := newTestService(t)
+	ctx := context.Background()
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer ghp_alice" {
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]string{"login": "alice"})
+	}))
+	defer srv.Close()
+
+	tool, err := svc.CreateTool(ctx, "usr_admin", clis.ToolInput{
+		Slug: "gh",
+		Name: "GitHub CLI",
+		Config: clis.ToolConfig{
+			Env: map[string]string{"GH_PROMPT_DISABLED": "1"},
+			Auth: clis.AuthConfig{
+				Mode: clis.AuthModeCLILogin,
+				CLILogin: &clis.CLILoginConfig{
+					Command:         "gh auth login --web",
+					CredentialPaths: []string{".config/gh/hosts.yml"},
+				},
+				Alternatives: []clis.AuthConfig{
+					{
+						Mode:   clis.AuthModeToken,
+						Env:    map[string]string{"GH_TOKEN": "{{placeholder}}"},
+						Fields: []clis.FieldSpec{{Name: "token", Label: "Token", Secret: true, Required: true}},
+						Egress: &clis.EgressAuthConfig{Hosts: []string{"127.0.0.1"}, Header: "Authorization", PlaceholderOnly: true},
+						Verify: &clis.VerifyConfig{URL: srv.URL + "/user", LabelJSONPath: "login"},
+					},
+					{
+						Mode: clis.AuthModeFile,
+						File: &clis.FileAuthConfig{Paths: []string{".config/gh/hosts.yml"}},
+					},
+				},
+			},
+		},
+	})
+	if err != nil {
+		t.Fatalf("create tool: %v", err)
+	}
+
+	// Unconnected: default (browser sign-in) method applies, so no GH_TOKEN and no egress.
+	if env := svc.Env(ctx, ag); env["GH_TOKEN"] != "" || env["GH_PROMPT_DISABLED"] != "1" {
+		t.Fatalf("unexpected env before connecting: %v", env)
+	}
+	if injs, resps, err := svc.Egress(ctx, ag); err != nil || len(injs) != 0 || len(resps) != 0 {
+		t.Fatalf("expected no egress before connecting, got %d/%d err=%v", len(injs), len(resps), err)
+	}
+
+	// Token method: GH_TOKEN placeholder in env, token injected by egress, not in sandbox.
+	st, err := svc.ConnectToken(ctx, user.ID, user.Role, tool.Row.ID, map[string]string{"token": "ghp_alice"})
+	if err != nil {
+		t.Fatalf("connect token: %v", err)
+	}
+	if st.Mode != clis.AuthModeToken || st.Label != "alice" || st.InSandbox {
+		t.Fatalf("unexpected token status: %+v", st)
+	}
+	ph := clis.Placeholder("gh", &clis.EgressAuthConfig{})
+	if env := svc.Env(ctx, ag); env["GH_TOKEN"] != ph {
+		t.Fatalf("expected GH_TOKEN placeholder %q, got %v", ph, env)
+	}
+	injs, _, err := svc.Egress(ctx, ag)
+	if err != nil || len(injs) != 1 {
+		t.Fatalf("expected token injection, got %d err=%v", len(injs), err)
+	}
+
+	// File method replaces the token: files go into the sandbox, GH_TOKEN disappears.
+	if _, err := svc.SaveCredentialFiles(ctx, user.ID, user.Role, tool.Row.ID, map[string]string{".config/other.yml": "x"}); err == nil {
+		t.Fatal("expected unknown credential path to be rejected")
+	}
+	if _, err := svc.SaveCredentialFiles(ctx, user.ID, user.Role, tool.Row.ID, map[string]string{".config/gh/hosts.yml": "  "}); err == nil {
+		t.Fatal("expected empty credential file to be rejected")
+	}
+	st, err = svc.SaveCredentialFiles(ctx, user.ID, user.Role, tool.Row.ID, map[string]string{".config/gh/hosts.yml": "github.com:\n    oauth_token: gho_x"})
+	if err != nil {
+		t.Fatalf("save credential files: %v", err)
+	}
+	if st.Mode != clis.AuthModeFile || !st.InSandbox || !st.Connected {
+		t.Fatalf("unexpected file status: %+v", st)
+	}
+	if env := svc.Env(ctx, ag); env["GH_TOKEN"] != "" {
+		t.Fatalf("GH_TOKEN must not be set for the file method, got %v", env)
+	}
+	if injs, _, err := svc.Egress(ctx, ag); err != nil || len(injs) != 0 {
+		t.Fatalf("expected no injection for the file method, got %d err=%v", len(injs), err)
+	}
+
+	// Browser sign-in (default) also works.
+	st, err = svc.SaveCLILoginFiles(ctx, user.ID, user.Role, tool.Row.ID, map[string][]byte{".config/gh/hosts.yml": []byte("github.com: {}\n")}, "")
+	if err != nil || st.Mode != clis.AuthModeCLILogin {
+		t.Fatalf("save cli login files: %+v err=%v", st, err)
+	}
+
+	// Duplicate modes are rejected.
+	bad := tool.Config
+	bad.Auth.Alternatives = append(bad.Auth.Alternatives, clis.AuthConfig{Mode: clis.AuthModeFile, File: &clis.FileAuthConfig{Paths: []string{"a"}}})
+	slug, name, desc, roles := "gh2", "GitHub", "", []string{"admin", "user"}
+	if err := clis.ValidateTool(&slug, &name, &desc, &bad, &roles); err == nil {
+		t.Fatal("expected duplicate sign-in modes to be rejected")
 	}
 }
 

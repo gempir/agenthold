@@ -29,6 +29,7 @@ type Agent struct {
 	ImageID              string
 	ImageRevision        int64
 	DiskGb               int64
+	Instructions         string
 }
 
 type AgentHarness struct {

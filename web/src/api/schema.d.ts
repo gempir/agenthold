@@ -4338,6 +4338,8 @@ export interface components {
         Agent: {
             id: string;
             name: string;
+            /** @description The agent’s Markdown instructions (AGENTS.md). Shown to its owner. */
+            instructions?: string;
             owner: components["schemas"]["User"];
             /** @description Assigned node ID; absent before placement. */
             nodeId?: string;
@@ -4415,6 +4417,8 @@ export interface components {
         };
         AgentInput: {
             name: string;
+            /** @description Markdown instructions (AGENTS.md) applied across the agent’s threads. */
+            instructions?: string;
             cpus?: number;
             /** Format: int64 */
             memoryMb?: number;
@@ -4477,6 +4481,8 @@ export interface components {
         };
         CloneInput: {
             name: string;
+            /** @description Override the cloned agent’s AGENTS.md. Omit to inherit, or pass an empty string to clear it. */
+            instructions?: string;
             /** @description Create the clone as a template instead of a machine. */
             asTemplate?: boolean;
         };
@@ -4488,6 +4494,8 @@ export interface components {
              */
             isTemplate?: boolean;
             name?: string;
+            /** @description Replace the agent’s AGENTS.md. An empty string clears it. */
+            instructions?: string;
             cpus?: number;
             /** Format: int64 */
             memoryMb?: number;

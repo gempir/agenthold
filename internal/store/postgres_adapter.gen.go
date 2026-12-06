@@ -1886,6 +1886,10 @@ func (p postgresQueries) SetAgentImage(ctx context.Context, arg db.SetAgentImage
 	return p.q.SetAgentImage(ctx, postgres.SetAgentImageParams(arg))
 }
 
+func (p postgresQueries) SetAgentInstructions(ctx context.Context, arg db.SetAgentInstructionsParams) error {
+	return p.q.SetAgentInstructions(ctx, postgres.SetAgentInstructionsParams(arg))
+}
+
 func (p postgresQueries) SetAgentLoginUser(ctx context.Context, arg db.SetAgentLoginUserParams) error {
 	return p.q.SetAgentLoginUser(ctx, postgres.SetAgentLoginUserParams(arg))
 }

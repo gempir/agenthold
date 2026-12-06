@@ -9,6 +9,7 @@ import {
   type Agent,
 } from '@/api/queries';
 import { AgentStateBadge } from '@/components/AgentStateBadge';
+import { AgentInstructionsInput } from '@/components/agent/AgentInstructionsInput';
 import { ErrorText } from '@/components/Spinner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -235,6 +236,7 @@ export function AgentSettingsForm({
   );
   const currentImageKey = agent.imageId || 'base';
   const [name, setName] = useState(agent.name);
+  const [instructions, setInstructions] = useState(agent.instructions ?? '');
   const [cpus, setCpus] = useState(String(agent.cpus));
   const [mem, setMem] = useState(String(agent.memoryMb));
   const [idleHours, setIdleHours] = useState(String(agent.idleMinutes / 60));
@@ -250,6 +252,9 @@ export function AgentSettingsForm({
             cpus: Number(cpus),
             memoryMb: Number(mem),
             idleMinutes: Math.round(Number(idleHours) * 60),
+            ...(instructions !== (agent.instructions ?? '') && {
+              instructions,
+            }),
             ...(imageId !== currentImageKey && { imageId }),
           },
         }),
@@ -277,6 +282,7 @@ export function AgentSettingsForm({
           onChange={(e) => setName(e.target.value)}
         />
       </label>
+      <AgentInstructionsInput value={instructions} onChange={setInstructions} />
       <div className="grid gap-3 sm:grid-cols-3">
         <label className="grid gap-1 text-sm">
           CPUs

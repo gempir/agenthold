@@ -186,6 +186,7 @@ type SessionReviewComment = sqlite.SessionReviewComment
 type SessionShare = sqlite.SessionShare
 type SetAgentHarnessParams = sqlite.SetAgentHarnessParams
 type SetAgentImageParams = sqlite.SetAgentImageParams
+type SetAgentInstructionsParams = sqlite.SetAgentInstructionsParams
 type SetAgentLoginUserParams = sqlite.SetAgentLoginUserParams
 type SetAgentModelParams = sqlite.SetAgentModelParams
 type SetAgentTemplateParams = sqlite.SetAgentTemplateParams

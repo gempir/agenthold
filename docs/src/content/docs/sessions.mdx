@@ -320,6 +320,17 @@ Users the agent is shared with can use the installed harnesses. `GET /agents/{id
 may configure the agent: it returns the stored catalog or the built-in list of that harness, with the login the agent
 would have there.
 
+## Agent instructions
+
+Set an agent’s **AGENTS.md** when creating it or under **Agent settings → General**. Use Markdown
+to describe its role, preferred workflows, or response style. Clones inherit the source agent’s
+instructions, and you can edit the copy during creation.
+
+Agenthold stores these instructions with the agent and includes the current version alongside
+each regular prompt, including prompts in project threads. Edits take effect on the next prompt
+in existing threads. The harness still discovers its workspace guidance as usual. Native slash
+commands are sent directly to the harness.
+
 ## Base image
 
 `images/base` (`make guest-base`) is Debian trixie with Node.js 24, git, Python 3, build tools, ripgrep, jq and

@@ -284,6 +284,7 @@ type Querier interface {
 	SearchUserSessionsByMetadata(ctx context.Context, arg SearchUserSessionsByMetadataParams) ([]SearchUserSessionsByMetadataRow, error)
 	SetAgentHarness(ctx context.Context, arg SetAgentHarnessParams) error
 	SetAgentImage(ctx context.Context, arg SetAgentImageParams) error
+	SetAgentInstructions(ctx context.Context, arg SetAgentInstructionsParams) error
 	SetAgentLoginUser(ctx context.Context, arg SetAgentLoginUserParams) error
 	SetAgentModel(ctx context.Context, arg SetAgentModelParams) error
 	SetAgentTemplate(ctx context.Context, arg SetAgentTemplateParams) error

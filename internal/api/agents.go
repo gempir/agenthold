@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/gempir/agenthold/internal/api/gen"
 	"github.com/gempir/agenthold/internal/audit"
@@ -68,6 +69,9 @@ func (a *API) apiAgent(ctx context.Context, ag db.Agent, sb db.Sandbox, role aut
 	}
 	if ag.ClonedFrom != "" && role == authz.Owner {
 		result.ClonedFrom = &ag.ClonedFrom
+	}
+	if ag.Instructions != "" && role == authz.Owner {
+		result.Instructions = &ag.Instructions
 	}
 	info := nodeByID(infos, sb.NodeID)
 	result.NodeId, result.NodeName = &info.ID, &info.Name
@@ -182,10 +186,28 @@ func (a *API) ListAgents(ctx context.Context, req gen.ListAgentsRequestObject) (
 	return out, nil
 }
 
+// agentInstructions keeps Markdown formatting, including indentation.
+func agentInstructions(value *string, fallback string) (string, error) {
+	if value == nil {
+		return fallback, nil
+	}
+	if utf8.RuneCountInString(*value) > 16000 || strings.ContainsRune(*value, 0) {
+		return "", badRequest("AGENTS.md must be at most 16000 characters and contain no NUL characters")
+	}
+	if strings.TrimSpace(*value) == "" {
+		return "", nil
+	}
+	return *value, nil
+}
+
 // CreateAgent implements gen.StrictServerInterface.
 func (a *API) CreateAgent(ctx context.Context, req gen.CreateAgentRequestObject) (gen.CreateAgentResponseObject, error) {
 	u := me(ctx)
 	b := req.Body
+	instructions, err := agentInstructions(b.Instructions, "")
+	if err != nil {
+		return nil, err
+	}
 	s := agentSettings{name: b.Name, cpus: a.Limits.DefaultCPUs, memoryMB: a.Limits.DefaultMemoryMB, idleMinutes: 1440}
 	if b.Cpus != nil && *b.Cpus != 0 {
 		s.cpus = float64(*b.Cpus)
@@ -279,6 +301,7 @@ func (a *API) CreateAgent(ctx context.Context, req gen.CreateAgentRequestObject)
 			ID: agentID, OwnerID: u.ID, Name: s.name, Image: "base",
 			Harness: s.harness, Model: s.model, Cpus: s.cpus, MemoryMb: s.memoryMB, DiskGb: diskGB, IdleMinutes: s.idleMinutes,
 			PermissionPolicy: s.policy, LoginUserID: u.ID, CreatedAt: now, UpdatedAt: now,
+			Instructions: instructions,
 		}); err != nil {
 			return err
 		}
@@ -349,6 +372,10 @@ func (a *API) UpdateAgent(ctx context.Context, req gen.UpdateAgentRequestObject)
 		harness: ag.Harness, model: ag.Model, policy: ag.PermissionPolicy,
 	}
 	b := req.Body
+	instructions, err := agentInstructions(b.Instructions, "")
+	if err != nil {
+		return nil, err
+	}
 	if b.Harness != nil {
 		s.harness = *b.Harness
 	}
@@ -428,6 +455,11 @@ func (a *API) UpdateAgent(ctx context.Context, req gen.UpdateAgentRequestObject)
 			UpdatedAt: now, ID: ag.ID,
 		}); err != nil {
 			return err
+		}
+		if b.Instructions != nil {
+			if err := q.SetAgentInstructions(ctx, db.SetAgentInstructionsParams{Instructions: instructions, UpdatedAt: now, ID: ag.ID}); err != nil {
+				return err
+			}
 		}
 		if imageChanged {
 			if err := q.SetAgentImage(ctx, db.SetAgentImageParams{ImageID: newImageID, ImageRevision: newImageRev, UpdatedAt: now, ID: ag.ID}); err != nil {
@@ -629,6 +661,10 @@ func (a *API) CloneAgent(ctx context.Context, req gen.CloneAgentRequestObject) (
 	if err != nil {
 		return nil, err
 	}
+	instructions, err := agentInstructions(req.Body.Instructions, src.Instructions)
+	if err != nil {
+		return nil, err
+	}
 	defer a.agentLock(u.ID)()
 	if err := a.checkAgentQuota(ctx, a.Store.Queries, *u); err != nil {
 		return nil, err
@@ -668,6 +704,7 @@ func (a *API) CloneAgent(ctx context.Context, req gen.CloneAgentRequestObject) (
 			// The home disk is copied, so a login completed inside the sandbox goes with it.
 			CredentialsInSandbox: src.CredentialsInSandbox, LoginUserID: loginUser,
 			IsTemplate: b2i(asTemplate), ClonedFrom: src.ID, CreatedAt: now, UpdatedAt: now,
+			Instructions: instructions,
 		}); err != nil {
 			return err
 		}

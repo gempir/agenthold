@@ -1149,6 +1149,27 @@ func (m *Manager) run(t *turn, sess db.AgentSession, text string, images []Promp
 		return nil, err
 	}
 
+	// Load the current guide for every regular turn, including active and
+	// restored sessions. Native slash commands need their original text.
+	slash := IsSlashCommand(text)
+	if !slash {
+		agent, err := m.store.GetAgent(ctx, sess.AgentID)
+		if err != nil {
+			return nil, err
+		}
+		if agent.Instructions != "" {
+			block := "Current agent AGENTS.md (owner-configured instructions for all threads):\n\n" + agent.Instructions
+			if inlineCtx != "" {
+				block += "\n\n" + inlineCtx
+			}
+			inlineCtx = block
+		}
+	}
+	promptText := WithInlineContext(inlineCtx, text)
+	if NormalizePermissionMode(sess.PermissionMode) == PermissionPlan && !slash && conn.adapter.EffectiveProtocol() != harness.ProtocolClaude {
+		promptText = planModeInstruction + promptText
+	}
+
 	m.mu.Lock()
 	if t.cancelled {
 		m.mu.Unlock()
@@ -1159,10 +1180,6 @@ func (m *Manager) run(t *turn, sess db.AgentSession, text string, images []Promp
 	m.lg.Info("harness: prompt sent", "agent", sess.AgentID, "session", sess.ID)
 	conn.promptAt.Store(time.Now().UnixNano())
 
-	promptText := WithInlineContext(inlineCtx, text)
-	if NormalizePermissionMode(sess.PermissionMode) == PermissionPlan && !IsSlashCommand(text) && conn.adapter.EffectiveProtocol() != harness.ProtocolClaude {
-		promptText = planModeInstruction + promptText
-	}
 	// Not the setup context: a cancel is session/cancel, answered by the
 	// harness with stopReason "cancelled".
 	res, err := conn.proto.Prompt(t.prompt, acpID, promptText, images)

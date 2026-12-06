@@ -8,7 +8,6 @@ import {
   Check,
   Loader2,
   PanelRight,
-  Share2,
 } from 'lucide-react';
 import {
   agentQuery,
@@ -43,7 +42,6 @@ import {
   type DynamicTab,
 } from '@/components/agent/panelTabs';
 import { EditableTitle } from '@/components/agent/EditableTitle';
-import { ThreadDetailsCard } from '@/components/agent/ThreadDetailsCard';
 import { resolveFileRef } from '@/lib/files';
 import {
   DraftProjectPicker,
@@ -114,6 +112,9 @@ export function AgentPage({
     useState<PermissionMode>('full-access');
   const [backgroundSessions, setBackgroundSessions] = useState<Session[]>([]);
   const [shareOpen, setShareOpen] = useState(false);
+  const [showUsage, setShowUsage] = useState(
+    () => readPref('usageMeter', '') === '1',
+  );
   // The tab shows the open chat's title, then the agent.
   const active = sessions.data?.find((s) => s.id === sessionId);
   useDocumentTitle(
@@ -200,32 +201,13 @@ export function AgentPage({
         <TopBar
           actions={
             <>
-              <UsageMeter
-                key={String(a.state === 'running')}
-                agentId={a.id}
-                running={a.state === 'running'}
-              />
-              {selected && (
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  className="text-muted-foreground"
-                  aria-label="Share thread"
-                  title="Share thread"
-                  onClick={() => setShareOpen(true)}
-                >
-                  <Share2 className="size-4" aria-hidden />
-                </Button>
+              {showUsage && (
+                <UsageMeter
+                  key={String(a.state === 'running')}
+                  agentId={a.id}
+                  running={a.state === 'running'}
+                />
               )}
-              {selected && (
-                <span aria-hidden className="mx-1 h-4 w-px bg-border" />
-              )}
-              <ThreadDetailsCard
-                agent={a}
-                session={selected}
-                canUse={access.canUse}
-                onOpenDiff={() => onPanel('diff')}
-              />
               <Button
                 variant="ghost"
                 size="icon-sm"
@@ -528,6 +510,12 @@ export function AgentPage({
           }}
           onClose={() => onPanel(undefined)}
           actions={actions}
+          onShare={selected ? () => setShareOpen(true) : undefined}
+          showUsage={showUsage}
+          onShowUsage={(show) => {
+            setShowUsage(show);
+            writePref('usageMeter', show ? '1' : '');
+          }}
         />
       )}
       {selected && (

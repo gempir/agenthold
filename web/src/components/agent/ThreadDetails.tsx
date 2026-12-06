@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Bug,
@@ -6,7 +6,6 @@ import {
   FolderGit2,
   GitBranch,
   Hammer,
-  Info,
   Loader2,
   Play,
   Radio,
@@ -26,12 +25,9 @@ import {
   type ProjectScriptRun,
   type Session,
 } from '@/api/queries';
-import { AgentAvatar } from '@/components/AgentAvatar';
-import { stateLabel } from '@/components/AgentStateBadge';
 import { ErrorText } from '@/components/Spinner';
 import { Button } from '@/components/ui/button';
 import { DiffStat } from '@/components/workspace/DiffPane';
-import { useAgentActions } from '@/hooks/useAgentActions';
 import { cn } from '@/lib/utils';
 
 const SCRIPT_ICON: Record<ProjectScript['icon'], LucideIcon> = {
@@ -45,84 +41,18 @@ const SCRIPT_ICON: Record<ProjectScript['icon'], LucideIcon> = {
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className="grid gap-1.5 border-t px-3 py-2.5 first:border-t-0">
-      <h3 className="text-2xs font-medium text-subtle-foreground">{title}</h3>
+    <section className="grid gap-2 border-t pt-4">
+      <h3 className="text-xs font-medium text-muted-foreground">{title}</h3>
       {children}
     </section>
   );
 }
 
 /**
- * The thread's environment at a glance, as a popover from the top bar: the
- * machine and its state, the project and branch with what changed, the
- * project's scripts and what the agent serves.
+ * The thread's environment, as blocks of the agent panel's overview: the
+ * project and branch with what changed, the project's scripts and what the
+ * agent serves.
  */
-export function ThreadDetailsCard({
-  agent,
-  session,
-  canUse,
-  onOpenDiff,
-  defaultOpen = false,
-}: {
-  agent: Agent;
-  session?: Session;
-  canUse: boolean;
-  /** Opens the diff pane (the stats badge is a link to it). */
-  onOpenDiff?: () => void;
-  defaultOpen?: boolean;
-}) {
-  const [open, setOpen] = useState(defaultOpen);
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const down = (e: MouseEvent) => {
-      if (!ref.current?.contains(e.target as Node)) setOpen(false);
-    };
-    const key = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
-    document.addEventListener('mousedown', down);
-    document.addEventListener('keydown', key);
-    return () => {
-      document.removeEventListener('mousedown', down);
-      document.removeEventListener('keydown', key);
-    };
-  }, [open]);
-  return (
-    <div ref={ref} className="relative">
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        className={open ? 'bg-accent text-foreground' : 'text-muted-foreground'}
-        aria-label="Thread details"
-        aria-expanded={open}
-        title="Thread details"
-        onClick={() => setOpen((o) => !o)}
-      >
-        <Info className="size-4" />
-      </Button>
-      {open && (
-        <div
-          role="dialog"
-          aria-label="Thread details"
-          className="material materialize absolute top-full right-0 z-40 mt-2 w-[min(22rem,calc(100vw-1.5rem))] origin-top-right overflow-hidden rounded-2xl border border-border text-sm text-popover-foreground"
-        >
-          <ThreadDetails
-            agent={agent}
-            session={session}
-            canUse={canUse}
-            onOpenDiff={
-              onOpenDiff &&
-              (() => {
-                setOpen(false);
-                onOpenDiff();
-              })
-            }
-          />
-        </div>
-      )}
-    </div>
-  );
-}
-
 export function ThreadDetails({
   agent: a,
   session,
@@ -134,7 +64,6 @@ export function ThreadDetails({
   canUse: boolean;
   onOpenDiff?: () => void;
 }) {
-  const { action, busy } = useAgentActions(a);
   const live = a.state === 'running';
   const dir = session?.git?.repoPath ?? session?.cwd ?? '';
   const git = session?.git;
@@ -154,40 +83,7 @@ export function ThreadDetails({
   const urls = exposures.data?.exposures ?? [];
 
   return (
-    <div data-testid="thread-details">
-      <Section title="Environment">
-        <div className="flex items-center gap-2">
-          <AgentAvatar name={a.name} state={a.state} className="size-4" />
-          <span className="min-w-0 flex-1 truncate font-medium">{a.name}</span>
-          <span className="shrink-0 text-xs text-muted-foreground">
-            {stateLabel(a.state)}
-          </span>
-          {canUse && (a.state === 'sleeping' || a.state === 'error') && (
-            <Button
-              size="sm"
-              variant="outline"
-              className="h-6 px-2 text-xs"
-              disabled={busy}
-              onClick={() => action.mutate('start')}
-            >
-              Wake
-            </Button>
-          )}
-          {canUse && a.state === 'running' && (
-            <Button
-              size="sm"
-              variant="outline"
-              className="h-6 px-2 text-xs"
-              disabled={busy}
-              onClick={() => action.mutate('stop')}
-            >
-              Sleep
-            </Button>
-          )}
-        </div>
-        <ErrorText error={action.error} />
-      </Section>
-
+    <div data-testid="thread-details" className="contents">
       {(git || session?.project) && (
         <Section title="Project">
           <div className="flex min-w-0 items-center gap-2 text-xs">
@@ -284,7 +180,7 @@ export function ThreadDetails({
       )}
 
       {!live && (
-        <p className="border-t px-3 py-2.5 text-xs text-muted-foreground">
+        <p className="border-t pt-4 text-xs text-muted-foreground">
           Wake the agent to see its scripts, changes and servers.
         </p>
       )}

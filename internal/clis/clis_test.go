@@ -88,7 +88,13 @@ func TestPresetsValid(t *testing.T) {
 	if f, ok := gh.Auth.Method(clis.AuthModeFile); !ok || f.File == nil || f.File.Paths[0] != ".config/gh/hosts.yml" {
 		t.Fatalf("expected gh file method for hosts.yml, got %+v", f)
 	}
+	seen := map[string]bool{}
 	for _, p := range presets {
+		// IDs key the preset picker's rows; duplicates leave stale rows behind.
+		if seen[p.ID] {
+			t.Errorf("duplicate preset id %q", p.ID)
+		}
+		seen[p.ID] = true
 		slug := p.Slug
 		name := p.ToolName
 		desc := p.ToolDescription

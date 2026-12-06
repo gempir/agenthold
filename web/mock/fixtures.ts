@@ -882,51 +882,6 @@ export const cliPresets: components['schemas']['CLIPreset'][] = [
     },
   },
   {
-    id: 'twg',
-    name: 'Atlassian CLI (twg) — Jira & Bitbucket Cloud',
-    description:
-      'Installs the Atlassian Teamwork Graph CLI (twg) for Jira, Bitbucket Cloud, Confluence, and Atlassian Cloud with interactive browser sign-in.',
-    category: 'Developer Tools',
-    slug: 'twg',
-    toolName: 'Atlassian CLI (twg)',
-    toolDescription:
-      'Work with Jira issues, sprints, boards, Bitbucket Cloud repos, PRs, pipelines, and Confluence from the terminal.',
-    config: {
-      install: {
-        script:
-          'dest=$([ "$(id -u)" -eq 0 ] && echo /usr/local/bin || echo "$HOME/.local/bin")\nmkdir -p "$dest"\ncurl -fsSL --retry 2 https://teamwork-graph.atlassian.com/cli/install | bash -s -- --install-dir "$dest" --skip-login --skip-skills --yes',
-      },
-      instructions:
-        '`twg` (Atlassian Teamwork Graph CLI) is installed for Jira and Bitbucket Cloud. Use `twg jira ...` for work items, sprints, and boards, and `twg bb ...` for Bitbucket Cloud repos, pull requests, and pipelines. Prefer `-o json` for structured output and run `twg help <terms>` or `twg help describe <command>` to inspect flags. Run `twg doctor` to check auth status.',
-      env: {
-        TWG_AGENT_DEFAULTS: '1',
-        TWG_SECRET_STORE: 'file',
-        TWG_BACKGROUND_UPDATE_CHECK: '0',
-      },
-      auth: {
-        mode: 'cli_login',
-        inSandbox: true,
-        helpText:
-          'Click Start sign-in to run `twg setup` for Atlassian OAuth (Jira & Cloud) and optional Bitbucket Cloud token setup. Open the sign-in link in your browser and answer prompts below (send `n` to skip launching a local browser).',
-        helpUrl: 'https://developer.atlassian.com/cloud/twg-cli/',
-        cliLogin: {
-          command: 'twg setup --force-auth',
-          credentialPaths: [
-            '.config/twg/auth.conf',
-            '.config/twg/consent.json',
-          ],
-          env: {
-            TWG_SECRET_STORE: 'file',
-            TWG_PLAIN_TUI: '1',
-            TWG_BACKGROUND_UPDATE_CHECK: '0',
-          },
-          urlPattern: 'https://auth\\.atlassian\\.com/\\S+',
-          callbackMode: 'auto',
-        },
-      },
-    },
-  },
-  {
     id: 'gcx',
     name: 'Grafana CLI (gcx) — Service Account Token',
     description:

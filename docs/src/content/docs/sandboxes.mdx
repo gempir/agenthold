@@ -102,14 +102,16 @@ sharing does not give anyone the right to clone them.
 
 Every machine has two disks, sparse files on its node that take only the space the guest has written:
 
-- the **home disk** (`/home/agent`, default 10 GiB, `sandbox.firecracker.home_gb`): projects, thread workspaces,
+- the **home disk** (`/home/agent`): projects, thread workspaces,
   caches and harness data. It survives sleep, **Reset system** and moves.
-- the **system disk** (`/`, default 8 GiB, `sandbox.firecracker.overlay_gb`): installed packages and
+- the **system disk** (`/`): installed packages and
   `/var/lib/docker`, `/var/lib/containerd` and `/var/lib/containers`. **Reset system** starts it over.
 
-The sizes are the node's settings and apply to machines created afterwards. A disk file grows as the guest writes
-and does not shrink when the guest deletes files, so the space a machine takes on its node (shown next to it in the
-sidebar) only goes up.
+Set **Disk (GiB)** when creating a blank agent. It defaults to 10 GiB across both disks. The system disk uses
+the node's `sandbox.firecracker.overlay_gb` setting up to half of the total, and the home disk gets the rest.
+Clones copy the source's disks. Machines created before this setting use their existing disk sizes.
+
+Sparse disk files grow as the guest writes. The sidebar shows the space the disk files occupy on the node.
 
 While a machine runs, agenthold reads how full both disks are every two minutes. The thread bar shows a **DISK**
 meter; at 90% the agent's threads show a warning and the sidebar marks the agent, and agenthold removes finished
@@ -119,7 +121,7 @@ show the disks, the workspaces with their size and whether their work is safe el
 `GET /agents/{id}/storage`, `POST /agents/{id}/storage/workspaces/remove`, `.../workspaces/cleanup` and
 `.../caches/clear`.
 
-A new machine only goes to a node with enough free disk for its disks to fill up (18 GiB with the defaults). Nodes
+A new machine only goes to a node with enough free disk for its disks to fill up. Nodes
 take more machines than that adds up to, as machines start nearly empty, but a nearly full node takes no more.
 
 ## Docker in a machine
@@ -145,7 +147,8 @@ does not matter: harnesses, terminals and services run in their own cgroup v2 le
 
 ## Sleep and wake
 
-Agents sleep when nobody uses them. An agent is idle when, for its idle timeout (`idleMinutes`, default 15):
+The **Sleep after (hours)** setting defaults to 24 hours for new agents. The API accepts the same duration in
+minutes through `idleMinutes`. An agent is idle when, for the full duration:
 
 - no turn is running in any of its sessions,
 - no terminal is open,

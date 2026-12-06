@@ -78,6 +78,9 @@ func (a *API) apiAgent(ctx context.Context, ag db.Agent, sb db.Sandbox, role aut
 		b := int64(min(n, math.MaxInt64))
 		result.DiskBytes = &b
 	}
+	if ag.DiskGb > 0 {
+		result.DiskGb = &ag.DiskGb
+	}
 	result.DiskUsage = a.diskUsage(ag.ID)
 	if mv, ok := a.Sandboxes.GetMove(ag.ID); ok && mv.State.Active() {
 		m := apiMove(mv, infos)
@@ -226,6 +229,13 @@ func (a *API) CreateAgent(ctx context.Context, req gen.CreateAgentRequestObject)
 			return nil, badRequest("unknown harness " + h)
 		}
 	}
+	diskGB := int64(10)
+	if b.DiskGb != nil {
+		diskGB = *b.DiskGb
+	}
+	if diskGB < 1 || diskGB > sandbox.MaxDiskGB {
+		return nil, badRequest(fmt.Sprintf("diskGb must be between 1 and %d", sandbox.MaxDiskGB))
+	}
 	var imageID string
 	var imageRev int64
 	var allowedArches []string
@@ -243,7 +253,7 @@ func (a *API) CreateAgent(ctx context.Context, req gen.CreateAgentRequestObject)
 		return nil, badRequest("custom images are not configured on this server")
 	}
 	// Choosing the node is for admins, like seeing nodes at all.
-	placeReq := sandbox.PlaceRequest{AllowedArches: allowedArches}
+	placeReq := sandbox.PlaceRequest{AllowedArches: allowedArches, DiskGB: diskGB}
 	if b.NodeId != nil && strings.TrimSpace(*b.NodeId) != "" {
 		if err := a.requireAdmin(ctx); err != nil {
 			return nil, err
@@ -267,7 +277,7 @@ func (a *API) CreateAgent(ctx context.Context, req gen.CreateAgentRequestObject)
 		// New agents use their owner's account logins (shown on the agent).
 		if err := q.CreateAgent(ctx, db.CreateAgentParams{
 			ID: agentID, OwnerID: u.ID, Name: s.name, Image: "base",
-			Harness: s.harness, Model: s.model, Cpus: s.cpus, MemoryMb: s.memoryMB, IdleMinutes: s.idleMinutes,
+			Harness: s.harness, Model: s.model, Cpus: s.cpus, MemoryMb: s.memoryMB, DiskGb: diskGB, IdleMinutes: s.idleMinutes,
 			PermissionPolicy: s.policy, LoginUserID: u.ID, CreatedAt: now, UpdatedAt: now,
 		}); err != nil {
 			return err
@@ -654,7 +664,7 @@ func (a *API) CloneAgent(ctx context.Context, req gen.CloneAgentRequestObject) (
 		}
 		if err := q.CreateClonedAgent(ctx, db.CreateClonedAgentParams{
 			ID: dstID, OwnerID: u.ID, Name: name, Image: src.Image, Harness: src.Harness, Model: src.Model,
-			Cpus: src.Cpus, MemoryMb: src.MemoryMb, IdleMinutes: src.IdleMinutes, PermissionPolicy: src.PermissionPolicy,
+			Cpus: src.Cpus, MemoryMb: src.MemoryMb, DiskGb: src.DiskGb, IdleMinutes: src.IdleMinutes, PermissionPolicy: src.PermissionPolicy,
 			// The home disk is copied, so a login completed inside the sandbox goes with it.
 			CredentialsInSandbox: src.CredentialsInSandbox, LoginUserID: loginUser,
 			IsTemplate: b2i(asTemplate), ClonedFrom: src.ID, CreatedAt: now, UpdatedAt: now,

@@ -5256,6 +5256,7 @@ components:
           description: Harness ids installed on the agent. A thread can use any of them, several at once.
         cpus: { type: number }
         memoryMb: { type: integer, format: int64 }
+        diskGb: { type: integer, format: int64, description: Configured combined writable disk size in GiB. Omitted for agents using node defaults. }
         idleMinutes: { type: integer }
         state: { $ref: "#/components/schemas/SandboxState" }
         stateError: { type: string }
@@ -5299,6 +5300,7 @@ components:
         name: { type: string, minLength: 1, maxLength: 100 }
         cpus: { type: number }
         memoryMb: { type: integer, format: int64 }
+        diskGb: { type: integer, format: int64, minimum: 1, maximum: 1048576, description: Combined writable disk size in GiB. Defaults to 10. }
         idleMinutes: { type: integer, minimum: 1, maximum: 10080 }
         harness: { type: string, description: "Default harness of new threads (see /harnesses); the first of `harnesses` when omitted." }
         harnesses:

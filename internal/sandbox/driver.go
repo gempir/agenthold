@@ -13,6 +13,9 @@ import (
 // sandbox, including rebuilds.
 type ID string
 
+// MaxDiskGB bounds the size of the writable disks in GiB.
+const MaxDiskGB = 1 << 20
+
 // Resources limits a sandbox. Zero means "driver default / unlimited".
 type Resources struct {
 	CPUs     float64 // fractional cores
@@ -208,6 +211,8 @@ type PlaceRequest struct {
 	// MemoryMB is the memory the agent is configured with. A requested node
 	// must have at least this much available.
 	MemoryMB int64
+	// DiskGB is the configured writable disk size in GiB. Zero uses the node default.
+	DiskGB int64
 	// AllowedArches restricts placement to nodes whose CPU architecture
 	// matches one of the listed values (empty allows any architecture).
 	AllowedArches []string

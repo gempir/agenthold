@@ -223,3 +223,10 @@ SELECT * FROM agent_sessions WHERE wake_at IS NOT NULL AND wake_at <= CAST(sqlc.
 -- name: ClaimSessionWakeup :execrows
 -- Takes a due wake-up once: no row when it changed or was taken meanwhile.
 UPDATE agent_sessions SET wake_at = NULL WHERE id = ? AND wake_at = ?;
+
+-- name: ListSettledWorkspaceSessions :many
+-- Settled threads settled before the cutoff: candidates for the workspace
+-- tidier (which filters to managed project workspaces and sub-thread worktrees).
+SELECT * FROM agent_sessions
+WHERE settled_at IS NOT NULL AND settled_at <= CAST(sqlc.arg(cutoff) AS INTEGER)
+ORDER BY agent_id, settled_at;

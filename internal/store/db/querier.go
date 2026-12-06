@@ -235,6 +235,7 @@ type Querier interface {
 	ListSessionQueuedMessages(ctx context.Context, sessionID string) ([]SessionQueuedMessage, error)
 	ListSessionReviewComments(ctx context.Context, sessionID string) ([]SessionReviewComment, error)
 	ListSessionShares(ctx context.Context, sessionID string) ([]ListSessionSharesRow, error)
+	ListSettledWorkspaceSessions(ctx context.Context, cutoff int64) ([]AgentSession, error)
 	ListSharedProjectMemoriesByRepoKey(ctx context.Context, repoKey string) ([]Memory, error)
 	ListSlackCodeChannels(ctx context.Context, teamID string) ([]SlackCodeChannel, error)
 	ListSlackThreadSessions(ctx context.Context) ([]string, error)

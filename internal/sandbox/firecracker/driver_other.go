@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"net/netip"
 
 	"github.com/gempir/agenthold/internal/sandbox"
 	"github.com/gempir/agenthold/internal/tunnel"
@@ -13,16 +14,17 @@ import (
 
 // BuildLayerOptions configures an ephemeral Firecracker microVM layer build.
 type BuildLayerOptions struct {
-	BuildID     string
-	BootFiles   map[string][]byte
-	Env         map[string]string
-	CPUs        float64
-	MemoryMB    int64
-	DiskGB      int64
-	TunnelPort  int
-	SetToken    func(ctx context.Context, agentID, hash string) error
-	WaitSession func(ctx context.Context, agentID string) (*tunnel.Session, error)
-	OnLog       func(line string)
+	BuildID        string
+	BootFiles      map[string][]byte
+	Env            map[string]string
+	CPUs           float64
+	MemoryMB       int64
+	DiskGB         int64
+	TunnelPort     int
+	SetToken       func(ctx context.Context, agentID, hash string) error
+	WaitSession    func(ctx context.Context, agentID string) (*tunnel.Session, error)
+	RegisterEgress func(agentID string, ip netip.Addr) (unregister func())
+	OnLog          func(line string)
 }
 
 // BuildLayerOutput holds the sealed layer produced by Driver.BuildLayer.

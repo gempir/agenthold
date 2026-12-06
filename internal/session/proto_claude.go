@@ -77,8 +77,12 @@ type claudeProc struct {
 	// taskDescs are the tasks' descriptions (what Claude Code calls them),
 	// by task id, when it gave one.
 	taskDescs map[string]string
-	done      chan struct{}
-	once      sync.Once
+	// selfTurn is when Claude Code started a turn nobody prompted (it wakes
+	// itself when a background task finishes); zero while none runs. Such a
+	// turn is not a prompt, so the manager does not see it as running.
+	selfTurn time.Time
+	done     chan struct{}
+	once     sync.Once
 }
 
 type claudeControlResponse struct {
@@ -596,6 +600,7 @@ func (cp *claudeProc) close() {
 		cp.mu.Lock()
 		cp.tasks = nil
 		cp.taskDescs = nil
+		cp.selfTurn = time.Time{}
 		for id, ch := range cp.pending {
 			ch <- claudeControlResponse{Subtype: "error", Error: "claude code process closed"}
 			delete(cp.pending, id)
@@ -744,15 +749,20 @@ func (cp *claudeProc) handleLine(line []byte) {
 	case "control_request":
 		go cp.handleControlRequest(env.RequestID, env.Request)
 	case "stream_event":
+		cp.noteSelfTurn()
 		cp.handleStreamEvent(env.Event)
 	case "system":
 		cp.handleTask(env.Subtype, env.TaskID, env.Patch, env.Description)
 		cp.handleSystem(env.Subtype, env.Status, env.CompactResult, env.CompactError, env.CompactMetadata)
 	case "assistant":
+		cp.noteSelfTurn()
 		cp.handleAssistantMessage(env.Message)
 	case "user":
 		cp.handleToolResultMessage(env.Message)
 	case "result":
+		cp.mu.Lock()
+		cp.selfTurn = time.Time{}
+		cp.mu.Unlock()
 		// Emit context window update before ending the turn.
 		if env.Usage != nil {
 			// The result's usage sums every model call of the turn; the
@@ -922,6 +932,16 @@ func (cp *claudeProc) handleTask(subtype, taskID string, patch *claudeTaskPatch,
 	}
 }
 
+// noteSelfTurn records output arriving while no prompt is in flight: Claude
+// Code woke itself, so the agent is at work until that turn's result.
+func (cp *claudeProc) noteSelfTurn() {
+	cp.mu.Lock()
+	defer cp.mu.Unlock()
+	if cp.turnCh == nil && cp.selfTurn.IsZero() && !cp.closed() {
+		cp.selfTurn = time.Now()
+	}
+}
+
 // claudeTaskPatch is what a task_updated changes.
 type claudeTaskPatch struct {
 	Status      string `json:"status"`
@@ -953,6 +973,9 @@ func (p *claudeProtoClient) backgroundTaskList(sessionID string) []BackgroundTas
 		if time.Since(started) < maxBackgroundTask {
 			out = append(out, BackgroundTask{Description: cp.taskDescs[id], StartedAt: started})
 		}
+	}
+	if !cp.selfTurn.IsZero() && time.Since(cp.selfTurn) < maxBackgroundTask {
+		out = append(out, BackgroundTask{Description: "Continuing on its own", StartedAt: cp.selfTurn})
 	}
 	slices.SortFunc(out, func(a, b BackgroundTask) int { return a.StartedAt.Compare(b.StartedAt) })
 	return out

@@ -26,7 +26,6 @@ import (
 
 	"github.com/gempir/agenthold/internal/api"
 	"github.com/gempir/agenthold/internal/api/gen"
-	"github.com/gempir/agenthold/internal/apps"
 	"github.com/gempir/agenthold/internal/audit"
 	"github.com/gempir/agenthold/internal/auth"
 	"github.com/gempir/agenthold/internal/auth/authtest"
@@ -56,6 +55,7 @@ import (
 	"github.com/gempir/agenthold/internal/scripts"
 	"github.com/gempir/agenthold/internal/secrets"
 	"github.com/gempir/agenthold/internal/server"
+	"github.com/gempir/agenthold/internal/services"
 	"github.com/gempir/agenthold/internal/session"
 	"github.com/gempir/agenthold/internal/store"
 	"github.com/gempir/agenthold/internal/tools"
@@ -90,7 +90,7 @@ type env struct {
 	preview   *preview.Service
 	identity  *preview.Signer
 	platform  *platform.Service
-	apps      *apps.Manager
+	services  *services.Manager
 	images    *images.Manager
 	acpStore  *acpstore.Catalog
 	workflows *workflows.Engine
@@ -176,7 +176,6 @@ func TestMain(m *testing.M) {
 	api.SetRoleRecheck(50 * time.Millisecond)
 	sandboxd.SetBrowserTiming(0, 0)
 	sandboxd.SetServiceTiming(50*time.Millisecond, 200*time.Millisecond, time.Second, 500*time.Millisecond)
-	apps.WaitPortPoll = 30 * time.Millisecond
 	goroutinesBefore := goroutines()
 	code := m.Run()
 	if code == 0 && !checkNoGoroutinesLeft(goroutinesBefore) {
@@ -264,7 +263,7 @@ func newEnvOpts(t *testing.T, configure func(*config.Config), remote bool) *env 
 	e.images = images.NewManager(images.Config{
 		Store: st, DataDir: t.TempDir(), Nodes: imgNodes, ExplicitProxyPort: 15002,
 	})
-	e.apps = &apps.Manager{Store: st, Node: n, Audit: &audit.Log{Store: st}, Limits: cfg.Apps}
+	e.services = &services.Manager{Store: st, Node: n}
 	e.directory = &egress.Directory{Store: st}
 	e.git = &git.Service{Store: st, Box: box, Audit: &audit.Log{Store: st}, Invalidate: e.directory.Invalidate}
 	e.directory.Git = e.git
@@ -273,10 +272,9 @@ func newEnvOpts(t *testing.T, configure func(*config.Config), remote bool) *env 
 	e.activity = activity.New()
 	activityLog := slog.New(activity.Tap(slog.DiscardHandler, e.activity))
 	e.sandboxes = sandbox.NewManagerWithNode(st, n, egress.SpecFunc(st, 15002), sandbox.Options{
-		TunnelPort: port, ConnectTimeout: 10 * time.Second, BootFiles: sandbox.MergeBootFiles(e.apps.BootFiles, e.git.BootFiles),
+		TunnelPort: port, ConnectTimeout: 10 * time.Second, BootFiles: sandbox.MergeBootFiles(e.services.BootFiles, e.git.BootFiles),
 		LastActivity: e.activity.Last, PrepareLayers: e.images.PrepareLayers,
 	}, activityLog)
-	e.apps.Sandboxes = e.sandboxes
 	t.Cleanup(func() {
 		// Finish the background operations first: one still starting a
 		// sandbox would otherwise start its in-process sandboxd after the
@@ -303,15 +301,14 @@ func newEnvOpts(t *testing.T, configure func(*config.Config), remote bool) *env 
 	e.sessions.SetCLIs(e.clis)
 	e.sessions.SetMemories(memSvc)
 	e.sessions.SetAudit(&audit.Log{Store: st})
-	e.projects = &project.Service{Store: st, Machine: project.NodeMachine(n), Sessions: e.sessions, Scripts: &scripts.Runner{Apps: e.apps}, CLIGuide: e.clis.GuideSection, Memories: memSvc}
+	e.projects = &project.Service{Store: st, Machine: project.NodeMachine(n), Sessions: e.sessions, Scripts: &scripts.Runner{Services: e.services}, CLIGuide: e.clis.GuideSection, Memories: memSvc}
 	e.sessions.SetWorkspaces(e.projects)
 	e.logins.Restart = e.sessions.Restart
 	e.sessions.SetTools(tools.Provider{PlatformCommand: sandboxdBin, Store: st, CLIs: e.clis})
 	e.preview = &preview.Service{Store: st, Hosts: preview.NewHosts(".apps.test", srv.URL)}
 	e.identity = sharedSigner
-	e.apps.Preview = e.preview
 	platformSvc := &platform.Service{
-		Store: st, Sessions: e.sessions, Audit: &audit.Log{Store: st}, Preview: e.preview, Apps: e.apps, Projects: e.projects, Memories: memSvc, CLIs: e.clis, Images: e.images,
+		Store: st, Sessions: e.sessions, Audit: &audit.Log{Store: st}, Preview: e.preview, Services: e.services, Projects: e.projects, Memories: memSvc, CLIs: e.clis, Images: e.images,
 		Now: e.clock.Now,
 	}
 	e.platform = platformSvc
@@ -347,12 +344,11 @@ func newEnvOpts(t *testing.T, configure func(*config.Config), remote bool) *env 
 		Store: st, Auth: authSvc, PublicURL: srv.URL, Sandboxes: e.sandboxes, Node: n, Nodes: nodes, Limits: cfg.Sandbox,
 		Box: box, Egress: e.directory, Sessions: e.sessions, Idle: e.sleeper, Audit: &audit.Log{Store: st}, ShowTestHarness: true,
 		Triggers: &trigger.Runner{Store: st, Sessions: e.sessions, Audit: &audit.Log{Store: st}}, Logins: e.logins, Git: e.git, CLIs: e.clis, Projects: e.projects, Memories: memSvc,
-		Preview: e.preview, Identity: e.identity, Apps: e.apps, Images: e.images, Activity: e.activity, UserMaxAgents: cfg.Auth.UserMaxAgents,
+		Preview: e.preview, Identity: e.identity, Services: e.services, Images: e.images, Activity: e.activity, UserMaxAgents: cfg.Auth.UserMaxAgents,
 		ACPStore: e.acpStore, Harnesses: resolver, Now: e.clock.Now,
 	})
 	e.api, e.auth, e.box = a, authSvc, box
 	e.sessions.SetWaker(a.Wake)
-	e.apps.Wake = a.Wake
 	e.workflows = workflows.NewEngine(workflows.Config{
 		Store:  st,
 		Agents: &workflows.SessionAgentRunner{Store: st, Sessions: e.sessions},

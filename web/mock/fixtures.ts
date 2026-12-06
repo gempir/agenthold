@@ -327,37 +327,6 @@ export const projects: S['Project'][] = [
   updatedAt: ago(99),
 }));
 
-const app = (id: string, name: string, state: S['SandboxState']): S['App'] => ({
-  id,
-  name,
-  owner: user,
-  cpus: 1,
-  memoryMb: 1024,
-  idleMinutes: 15,
-  state,
-  stateError: '',
-  stateChangedAt: ago(60),
-  needsRebuild: false,
-  isTemplate: false,
-  role: 'owner',
-  url: `https://${name}.example.dev/`,
-  links: {
-    services: '',
-    exposures: '',
-    files: '',
-    terminal: '',
-    shares: '',
-    audit: '',
-  },
-  createdAt: ago(9000),
-  updatedAt: ago(9),
-});
-
-export const apps = [
-  app('x1', 'status-page', 'running'),
-  app('x2', 'notes', 'sleeping'),
-];
-
 export const nodes: S['NodeInfo'][] = [
   {
     id: 'local',
@@ -532,7 +501,6 @@ export const overview = (): S['AdminOverview'] => ({
   machines: agents.map((a) => ({
     id: a.id,
     name: a.name,
-    kind: 'agent',
     isTemplate: false,
     owner: user,
     nodeId: a.nodeId,

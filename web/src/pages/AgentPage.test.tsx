@@ -299,7 +299,7 @@ it('lands in the most recent thread across agents', async () => {
   expect(rows[0].querySelector('.agent-avatar[data-active]')).not.toBeNull();
   // The sidebar search filters threads.
   await userEvent.type(
-    screen.getByRole('searchbox', { name: 'Search threads, agents and apps' }),
+    screen.getByRole('searchbox', { name: 'Search threads and agents' }),
     'old',
   );
   expect(within(chats).getAllByRole('link')).toHaveLength(1);
@@ -864,7 +864,6 @@ it('the sidebar groups threads under their project header', async () => {
   mockApi({
     'GET /me': me,
     'GET /harnesses': [],
-    'GET /apps': [],
     'GET /agents': [agent({ id: 'a1', state: 'running' })],
     'GET /agents/a1': agent({ id: 'a1', state: 'running' }),
     'GET /agents/a1/sessions': [
@@ -897,7 +896,6 @@ it('the sidebar search matches threads by project and branch', async () => {
   mockApi({
     'GET /me': me,
     'GET /harnesses': [],
-    'GET /apps': [],
     'GET /agents': [agent({ id: 'a1', state: 'running' })],
     'GET /agents/a1': agent({ id: 'a1', state: 'running' }),
     'GET /agents/a1/sessions': [
@@ -921,7 +919,7 @@ it('the sidebar search matches threads by project and branch', async () => {
     expect(within(chats).getAllByRole('link')).toHaveLength(2),
   );
   const search = screen.getByRole('searchbox', {
-    name: 'Search threads, agents and apps',
+    name: 'Search threads and agents',
   });
   await userEvent.type(search, 'storefr');
   expect(within(chats).getAllByRole('link')).toHaveLength(1);

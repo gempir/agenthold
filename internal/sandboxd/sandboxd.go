@@ -279,10 +279,6 @@ func (d *Daemon) handle(ctx context.Context, st net.Conn, o tunnel.Open) {
 		err = d.fsMkdir(st, o)
 	case tunnel.OpFSRemove:
 		err = d.fsRemove(st, o)
-	case tunnel.OpFSTar:
-		err = d.fsTar(st, o)
-	case tunnel.OpFSUntar:
-		err = d.fsUntar(st, o)
 	case tunnel.OpFSSymlink:
 		err = d.fsSymlink(st, o)
 	case tunnel.OpService:

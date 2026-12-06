@@ -109,17 +109,13 @@ func TestOverviewShowsEveryOwnersMachines(t *testing.T) {
 	e.sandboxes.Wait()
 	expect(t, "sleep", bob.do("POST", "/agents/"+asleep.Id+"/stop", nil, nil), 202)
 	e.sandboxes.Wait()
-	var app gen.App
-	expect(t, "app", alice.do("POST", "/apps", gen.AppInput{Name: "site"}, &app), 201)
-	e.sandboxes.Wait()
-
 	// Nobody but the admin owns anything here, and the admin sees it all.
 	o := ops.overview()
-	if len(o.Machines) != 4 || o.Totals.Machines != 4 {
+	if len(o.Machines) != 3 || o.Totals.Machines != 3 {
 		t.Fatalf("machines = %d, totals %+v", len(o.Machines), o.Totals)
 	}
 	m := machineOf(t, o, a1.Id)
-	if m.Owner.Email != "alice@example.com" || m.Kind != gen.OverviewMachineKindAgent || m.State != gen.SandboxStateRunning ||
+	if m.Owner.Email != "alice@example.com" || m.State != gen.SandboxStateRunning ||
 		m.Harness == nil || *m.Harness != "fake" || m.Cpus != a1.Cpus || m.MemoryMb != a1.MemoryMb || m.NodeName == nil {
 		t.Fatalf("agent row = %+v", m)
 	}
@@ -133,10 +129,6 @@ func TestOverviewShowsEveryOwnersMachines(t *testing.T) {
 	if b := machineOf(t, o, b1.Id); b.Owner.Email != "bob@example.com" {
 		t.Fatalf("owner = %+v", b.Owner)
 	}
-	ap := machineOf(t, o, app.Id)
-	if ap.Kind != gen.OverviewMachineKindApp || ap.Harness != nil || ap.Usage == nil {
-		t.Fatalf("app row = %+v", ap)
-	}
 	n := machineOf(t, o, asleep.Id)
 	if n.State != gen.SandboxStateSleeping || n.Usage != nil || n.UsageReason != nil || n.Cpus != 2 || n.MemoryMb != 2048 {
 		t.Fatalf("sleeping row = %+v", n)
@@ -148,13 +140,13 @@ func TestOverviewShowsEveryOwnersMachines(t *testing.T) {
 		t.Fatalf("state = %s", st)
 	}
 
-	if o.Totals.ByState["running"] != 3 || o.Totals.ByState["sleeping"] != 1 {
+	if o.Totals.ByState["running"] != 2 || o.Totals.ByState["sleeping"] != 1 {
 		t.Fatalf("byState = %v", o.Totals.ByState)
 	}
-	if o.Totals.Allocated.Machines != 4 || o.Totals.Running.Machines != 3 || o.Totals.Allocated.MemoryMb != o.Totals.Running.MemoryMb+2048 {
+	if o.Totals.Allocated.Machines != 3 || o.Totals.Running.Machines != 2 || o.Totals.Allocated.MemoryMb != o.Totals.Running.MemoryMb+2048 {
 		t.Fatalf("allocation = %+v running %+v", o.Totals.Allocated, o.Totals.Running)
 	}
-	if len(o.Nodes) != 1 || !o.Nodes[0].Online || o.Nodes[0].Allocated.Machines != 4 || o.Nodes[0].Running.Machines != 3 ||
+	if len(o.Nodes) != 1 || !o.Nodes[0].Online || o.Nodes[0].Allocated.Machines != 3 || o.Nodes[0].Running.Machines != 2 ||
 		o.Nodes[0].Version == nil || (e.edge != nil && o.Nodes[0].Cpus == nil) {
 		t.Fatalf("nodes = %+v", o.Nodes)
 	}
@@ -208,7 +200,7 @@ func TestOverviewHungMachineDoesNotSlowTheResponse(t *testing.T) {
 	if d := time.Since(start); d > timeout+time.Second {
 		t.Fatalf("overview took %s with a %s stats timeout", d, timeout)
 	}
-	if len(o.Machines) != 4 {
+	if len(o.Machines) != 3 {
 		t.Fatalf("machines = %d", len(o.Machines))
 	}
 	if m := machineOf(t, o, good.Id); m.Usage == nil {

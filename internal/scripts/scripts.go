@@ -23,7 +23,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/gempir/agenthold/internal/apps"
+	"github.com/gempir/agenthold/internal/services"
 	"github.com/gempir/agenthold/internal/tunnel"
 )
 
@@ -234,10 +234,10 @@ type Result struct {
 
 // Runner runs scripts in machines.
 type Runner struct {
-	// Apps runs long-running scripts as services; without it they run to
+	// Services runs long-running scripts as services; without it they run to
 	// completion like the others.
-	Apps *apps.Manager
-	Log  *slog.Logger
+	Services *services.Manager
+	Log      *slog.Logger
 }
 
 func (r *Runner) logger() *slog.Logger {
@@ -250,18 +250,18 @@ func (r *Runner) logger() *slog.Logger {
 // Run runs a script of the directory dir in the agent's machine.
 func (r *Runner) Run(ctx context.Context, ts *tunnel.Session, agentID, dir string, s Script) (Result, error) {
 	res := Result{Script: s}
-	if s.LongRunning() && r != nil && r.Apps != nil {
-		spec := apps.Spec{
+	if s.LongRunning() && r != nil && r.Services != nil {
+		spec := services.Spec{
 			Name: ServiceName(dir, s), Command: s.Command, Workdir: dir, Enabled: true,
 			Env: map[string]string{"AGENTHOLD_SCRIPT": s.Name},
 		}
-		changed, _, err := r.Apps.Put(ctx, agentID, spec)
+		changed, _, err := r.Services.Put(ctx, agentID, spec)
 		if err != nil {
 			return res, err
 		}
 		if !changed {
 			// Running already: start it afresh.
-			if _, err := r.Apps.Restart(ctx, agentID, spec.Name); err != nil {
+			if _, err := r.Services.Restart(ctx, agentID, spec.Name); err != nil {
 				return res, err
 			}
 		}
@@ -319,10 +319,10 @@ func (r *Runner) OnSettle(ctx context.Context, ts *tunnel.Session, agentID strin
 		}
 		worktree := -1
 		for _, s := range cfg.Scripts {
-			if s.StopOnSettle && r.Apps != nil {
+			if s.StopOnSettle && r.Services != nil {
 				name := ServiceName(dir, s)
-				if _, err := r.Apps.Get(ctx, agentID, name); err == nil {
-					if err := r.Apps.Delete(ctx, agentID, name); err != nil {
+				if _, err := r.Services.Get(ctx, agentID, name); err == nil {
+					if err := r.Services.Delete(ctx, agentID, name); err != nil {
 						r.logger().Warn("stop a script on settle", "agent", agentID, "service", name, "err", err)
 					}
 				}

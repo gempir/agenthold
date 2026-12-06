@@ -34,9 +34,7 @@ var (
 	ErrEventNotFound     = errors.New("event not found")
 	ErrNoTurn            = errors.New("no turn is running")
 	ErrUnknownPermission = errors.New("permission request not found or already answered")
-	// ErrNoHarness: the machine is an app, which runs no harness.
-	ErrNoHarness    = errors.New("this machine is an app: it has no harness to talk to")
-	errShuttingDown = errors.New("the server is shutting down")
+	errShuttingDown      = errors.New("the server is shutting down")
 )
 
 var errLoginNeeded = errors.New("the harness is not signed in: connect it under Settings → Provider logins and let the agent use your logins (Overview tab), or attach an API key secret and rebuild")
@@ -514,9 +512,6 @@ type CreateOpts struct {
 
 // CreateWith is Create with options.
 func (m *Manager) CreateWith(ctx context.Context, agentID, userID, title string, opts CreateOpts) (db.AgentSession, error) {
-	if ag, err := m.store.GetAgent(ctx, agentID); err == nil && ag.Kind == "app" {
-		return db.AgentSession{}, ErrNoHarness
-	}
 	now := time.Now().Unix()
 	permMode := NormalizePermissionMode(opts.PermissionMode)
 	s := db.AgentSession{
@@ -1821,7 +1816,7 @@ func (m *Manager) Warm(agentID string) {
 		ctx, cancel := context.WithTimeout(m.ctx, warmTimeout)
 		defer cancel()
 		ag, err := m.store.GetAgent(ctx, agentID)
-		if err != nil || ag.Kind == "app" {
+		if err != nil {
 			return
 		}
 		m.mu.Lock()
@@ -1846,9 +1841,6 @@ func (m *Manager) connectionFor(ctx context.Context, agentID, harnessID string, 
 	agent, err := m.store.GetAgent(ctx, agentID)
 	if err != nil {
 		return nil, err
-	}
-	if agent.Kind == "app" {
-		return nil, ErrNoHarness
 	}
 	if harnessID == "" {
 		harnessID = agent.Harness
@@ -1895,9 +1887,6 @@ func (m *Manager) connectionFor(ctx context.Context, agentID, harnessID string, 
 	agent, err = m.store.GetAgent(ctx, agentID)
 	if err != nil {
 		return nil, err
-	}
-	if agent.Kind == "app" {
-		return nil, ErrNoHarness
 	}
 	var ad *harness.Adapter
 	var ok bool

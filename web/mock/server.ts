@@ -94,7 +94,6 @@ const fixed: Record<string, () => unknown> = {
   '/cli-presets': () => fx.cliPresets,
   '/cli-tools': () => fx.cliToolsList,
   '/agents': () => fx.agents,
-  '/apps': () => fx.apps,
   '/harnesses': () => fx.harnesses,
   '/projects': () => fx.projects,
   '/nodes': () => fx.nodes,
@@ -147,9 +146,8 @@ async function handle(req: Request): Promise<Response> {
     if (path === '/agents' && url.searchParams.has('template')) return json([]);
     if (path in fixed) return json(fixed[path]());
     const [, kind, id, sub] = path.split('/');
-    if (kind === 'agents' || kind === 'apps') {
-      const list = kind === 'agents' ? fx.agents : fx.apps;
-      const machine = list.find((x) => x.id === id);
+    if (kind === 'agents') {
+      const machine = fx.agents.find((x) => x.id === id);
       if (machine && !sub) return json(machine);
       if (sub === 'sessions')
         return json(fx.sessions.filter((s) => s.agentId === id));

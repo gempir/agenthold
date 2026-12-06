@@ -25,7 +25,6 @@ import (
 	"github.com/gempir/agenthold/internal/activity"
 
 	"github.com/gempir/agenthold/internal/api"
-	"github.com/gempir/agenthold/internal/apps"
 	"github.com/gempir/agenthold/internal/audit"
 	"github.com/gempir/agenthold/internal/auth"
 	"github.com/gempir/agenthold/internal/clis"
@@ -55,6 +54,7 @@ import (
 	"github.com/gempir/agenthold/internal/scripts"
 	"github.com/gempir/agenthold/internal/secrets"
 	"github.com/gempir/agenthold/internal/server"
+	"github.com/gempir/agenthold/internal/services"
 	"github.com/gempir/agenthold/internal/session"
 	slackapp "github.com/gempir/agenthold/internal/slack"
 	"github.com/gempir/agenthold/internal/storage"
@@ -277,16 +277,14 @@ func run() error {
 		if userID != "" {
 			if rows, err := st.ListUserAgents(pctx, userID); err == nil {
 				for _, r := range rows {
-					if r.Agent.OwnerID == userID && r.Agent.Kind != "app" {
+					if r.Agent.OwnerID == userID {
 						agents = append(agents, r.Agent)
 					}
 				}
 			}
 		} else if rows, err := st.ListAllMachines(pctx); err == nil {
 			for _, r := range rows {
-				if r.Agent.Kind != "app" {
-					agents = append(agents, r.Agent)
-				}
+				agents = append(agents, r.Agent)
 			}
 		}
 		for _, ag := range agents {
@@ -297,17 +295,23 @@ func run() error {
 			}
 		}
 	}
-	appsMgr := &apps.Manager{Store: st, Node: cluster, Audit: auditLog, Limits: cfg.Apps, Log: logger}
+	servicesMgr := &services.Manager{Store: st, Node: cluster}
 	sandboxes := sandbox.NewManagerWithNode(st, cluster, specForAgent, sandbox.Options{
 		LastActivity:  activityLog.Last,
 		TunnelPort:    tunnelPort,
-		BootFiles:     sandbox.MergeBootFiles(appsMgr.BootFiles, gitSvc.BootFiles),
+		BootFiles:     sandbox.MergeBootFiles(servicesMgr.BootFiles, gitSvc.BootFiles),
 		PrepareLayers: imageMgr.PrepareLayers,
 	}, logger)
-	appsMgr.Sandboxes = sandboxes
 	sandboxes.OnChange(func(string, sandbox.Phase) { directory.Invalidate() })
 	defer sandboxes.Close()
+	cleanRetiredSandboxes := func(ctx context.Context, nodeID string) {
+		if err := cluster.CleanRetiredSandboxes(ctx, nodeID); err != nil {
+			logger.Error("clean retired sandboxes", "node", nodeID, "err", err)
+		}
+	}
+	cleanRetiredSandboxes(ctx, node.LocalID)
 	cluster.OnConnect(func(ctx context.Context, nodeID string) {
+		cleanRetiredSandboxes(ctx, nodeID)
 		if err := pusher.Sync(ctx); err != nil {
 			logger.Error("push proxy configuration", "node", nodeID, "err", err)
 		}
@@ -364,7 +368,7 @@ func run() error {
 	go harnessVersions.Run(ctx)
 	projects := &project.Service{
 		Store: st, Machine: project.NodeMachine(cluster), Sessions: sessions, Log: logger,
-		Scripts:  &scripts.Runner{Apps: appsMgr, Log: logger.With("component", "scripts")},
+		Scripts:  &scripts.Runner{Services: servicesMgr, Log: logger.With("component", "scripts")},
 		CLIGuide: cliSvc.GuideSection,
 		Memories: memorySvc,
 	}
@@ -399,14 +403,13 @@ func run() error {
 		}
 		logger.Info("preview URLs enabled", "host_suffix", cfg.Preview.HostSuffix)
 		if u, err := url.Parse(cfg.PublicURL); err == nil && config.PreviewSameSite(cfg.Preview.HostSuffix, u.Hostname()) {
-			logger.Warn("preview hosts share a registrable domain with public_url: apps can make same-site requests to agenthold; "+
+			logger.Warn("preview hosts share a registrable domain with public_url: preview sites can make same-site requests to agenthold; "+
 				"use a separate domain for full isolation", "host_suffix", cfg.Preview.HostSuffix, "public_url", cfg.PublicURL)
 		}
 		go previewSvc.Run(ctx, 10*time.Minute, logger)
 	}
-	appsMgr.Preview = previewSvc
 	platformSvc := &platform.Service{
-		Store: st, Sessions: sessions, Audit: auditLog, Log: logger, Preview: previewSvc, Apps: appsMgr, Projects: projects, Memories: memorySvc, CLIs: cliSvc, Images: imageMgr,
+		Store: st, Sessions: sessions, Audit: auditLog, Log: logger, Preview: previewSvc, Services: servicesMgr, Projects: projects, Memories: memorySvc, CLIs: cliSvc, Images: imageMgr,
 	}
 	go func() {
 		for {
@@ -457,12 +460,11 @@ func run() error {
 		Box: box, Egress: directory, Sessions: sessions, Idle: sleeper, Audit: auditLog, Triggers: runner, Logins: loginSvc, Git: gitSvc, CLIs: cliSvc,
 		Projects: projects, Janitor: janitor, Disks: diskMonitor,
 		Memories: memorySvc,
-		Preview:  previewSvc, Identity: identity, Apps: appsMgr, Images: imageMgr, Activity: activityLog, ServerLog: serverLog,
+		Preview:  previewSvc, Identity: identity, Services: servicesMgr, Images: imageMgr, Activity: activityLog, ServerLog: serverLog,
 		ACPStore: acpCatalog, Harnesses: harnessResolver, HarnessVersions: harnessVersions,
 		ShowTestHarness: cfg.TestHarness || driverName == "fake", UserMaxAgents: cfg.Auth.UserMaxAgents,
 	})
 	sessions.SetWaker(apiSrv.Wake)
-	appsMgr.Wake = apiSrv.Wake
 	sandboxes.SetBusy(sessions.AgentBusy)
 	workflowEngine := workflows.NewEngine(workflows.Config{
 		Store:  st,

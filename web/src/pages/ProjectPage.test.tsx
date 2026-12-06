@@ -34,7 +34,6 @@ it('creates a project with a repository', async () => {
   const { calls } = mockApi({
     'GET /me': me,
     'GET /agents': [],
-    'GET /apps': [],
     'GET /projects': [],
     'POST /projects': () => ({ status: 201, body: project }),
     'GET /projects/p1': project,
@@ -108,7 +107,6 @@ it('warns about files two threads change and merges a thread', async () => {
   const { calls } = mockApi({
     'GET /me': me,
     'GET /agents': [],
-    'GET /apps': [],
     'GET /projects': [project],
     'GET /projects/p1': project,
     'GET /projects/p1/status': status,

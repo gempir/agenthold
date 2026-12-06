@@ -87,7 +87,6 @@ it('is listed in the account settings', async () => {
     },
     'GET /me/settings': { threadAutoSettleDays: 3 },
     'GET /agents': [],
-    'GET /apps': [],
   });
   renderApp('/settings/threads');
   const nav = await screen.findByRole('navigation', {

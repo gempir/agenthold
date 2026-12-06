@@ -25,63 +25,6 @@ func (q *Queries) CopyServices(ctx context.Context, arg CopyServicesParams) erro
 	return err
 }
 
-const countAgentApps = `-- name: CountAgentApps :one
-SELECT COUNT(*) FROM agents WHERE kind = 'app' AND created_by_agent_id = ?
-`
-
-func (q *Queries) CountAgentApps(ctx context.Context, createdByAgentID string) (int64, error) {
-	row := q.db.QueryRowContext(ctx, countAgentApps, createdByAgentID)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
-const countOwnerApps = `-- name: CountOwnerApps :one
-SELECT COUNT(*) FROM agents WHERE kind = 'app' AND owner_id = ?
-`
-
-func (q *Queries) CountOwnerApps(ctx context.Context, ownerID string) (int64, error) {
-	row := q.db.QueryRowContext(ctx, countOwnerApps, ownerID)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
-const createApp = `-- name: CreateApp :exec
-INSERT INTO agents (id, owner_id, name, image, kind, harness, created_by_agent_id, cpus, memory_mb, idle_minutes, login_user_id, created_at, updated_at)
-VALUES (?, ?, ?, ?, 'app', '', ?, ?, ?, ?, '', ?, ?)
-`
-
-type CreateAppParams struct {
-	ID               string
-	OwnerID          string
-	Name             string
-	Image            string
-	CreatedByAgentID string
-	Cpus             float64
-	MemoryMb         int64
-	IdleMinutes      int64
-	CreatedAt        int64
-	UpdatedAt        int64
-}
-
-// An app is a machine without a harness.
-func (q *Queries) CreateApp(ctx context.Context, arg CreateAppParams) error {
-	_, err := q.db.ExecContext(ctx, createApp,
-		arg.ID,
-		arg.OwnerID,
-		arg.Name,
-		arg.Image,
-		arg.CreatedByAgentID,
-		arg.Cpus,
-		arg.MemoryMb,
-		arg.IdleMinutes,
-		arg.CreatedAt,
-		arg.UpdatedAt,
-	)
-	return err
-}
-
 const deleteService = `-- name: DeleteService :execrows
 DELETE FROM services WHERE agent_id = ? AND name = ?
 `
@@ -124,56 +67,6 @@ func (q *Queries) GetService(ctx context.Context, arg GetServiceParams) (Service
 	return i, err
 }
 
-const listAgentApps = `-- name: ListAgentApps :many
-SELECT id, owner_id, name, image, harness, model, cpus, memory_mb, idle_minutes, permission_policy, credentials_in_sandbox, login_user_id, created_at, updated_at, is_template, cloned_from, kind, created_by_agent_id, model_options, image_id, image_revision FROM agents WHERE kind = 'app' AND created_by_agent_id = ? ORDER BY name, id
-`
-
-// Apps created by an agent.
-func (q *Queries) ListAgentApps(ctx context.Context, createdByAgentID string) ([]Agent, error) {
-	rows, err := q.db.QueryContext(ctx, listAgentApps, createdByAgentID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []Agent{}
-	for rows.Next() {
-		var i Agent
-		if err := rows.Scan(
-			&i.ID,
-			&i.OwnerID,
-			&i.Name,
-			&i.Image,
-			&i.Harness,
-			&i.Model,
-			&i.Cpus,
-			&i.MemoryMb,
-			&i.IdleMinutes,
-			&i.PermissionPolicy,
-			&i.CredentialsInSandbox,
-			&i.LoginUserID,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-			&i.IsTemplate,
-			&i.ClonedFrom,
-			&i.Kind,
-			&i.CreatedByAgentID,
-			&i.ModelOptions,
-			&i.ImageID,
-			&i.ImageRevision,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listServices = `-- name: ListServices :many
 SELECT agent_id, name, command, workdir, env, enabled, created_at, updated_at FROM services WHERE agent_id = ? ORDER BY name
 `
@@ -210,30 +103,6 @@ func (q *Queries) ListServices(ctx context.Context, agentID string) ([]Service, 
 	return items, nil
 }
 
-const makeAppClone = `-- name: MakeAppClone :exec
-UPDATE agents SET kind = 'app', harness = '', login_user_id = '', created_by_agent_id = '' WHERE id = ?
-`
-
-// A clone of an app is an app of its cloner, managed by no agent.
-func (q *Queries) MakeAppClone(ctx context.Context, id string) error {
-	_, err := q.db.ExecContext(ctx, makeAppClone, id)
-	return err
-}
-
-const setExposurePort = `-- name: SetExposurePort :exec
-UPDATE exposures SET port = ? WHERE id = ?
-`
-
-type SetExposurePortParams struct {
-	Port int64
-	ID   string
-}
-
-func (q *Queries) SetExposurePort(ctx context.Context, arg SetExposurePortParams) error {
-	_, err := q.db.ExecContext(ctx, setExposurePort, arg.Port, arg.ID)
-	return err
-}
-
 const setServiceEnabled = `-- name: SetServiceEnabled :execrows
 UPDATE services SET enabled = ?, updated_at = ? WHERE agent_id = ? AND name = ?
 `
@@ -252,24 +121,6 @@ func (q *Queries) SetServiceEnabled(ctx context.Context, arg SetServiceEnabledPa
 		arg.AgentID,
 		arg.Name,
 	)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected()
-}
-
-const takeOverApp = `-- name: TakeOverApp :execrows
-UPDATE agents SET created_by_agent_id = '', updated_at = ? WHERE id = ? AND kind = 'app'
-`
-
-type TakeOverAppParams struct {
-	UpdatedAt int64
-	ID        string
-}
-
-// The owner takes an app away from the agent that created it.
-func (q *Queries) TakeOverApp(ctx context.Context, arg TakeOverAppParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, takeOverApp, arg.UpdatedAt, arg.ID)
 	if err != nil {
 		return 0, err
 	}

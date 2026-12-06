@@ -7,12 +7,12 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/gempir/agenthold/internal/apps"
 	"github.com/gempir/agenthold/internal/authz"
 	"github.com/gempir/agenthold/internal/memory"
 	"github.com/gempir/agenthold/internal/node"
 	"github.com/gempir/agenthold/internal/project"
 	"github.com/gempir/agenthold/internal/sandbox"
+	"github.com/gempir/agenthold/internal/services"
 	"github.com/gempir/agenthold/internal/tunnel"
 )
 
@@ -38,9 +38,8 @@ func badRequest(msg string) error { return errStatus(http.StatusBadRequest, msg)
 func toHTTP(err error) (int, string) {
 	var e *Error
 	var re *tunnel.RemoteError
-	var inv *apps.InvalidError
-	var applyErr *apps.ApplyError
-	var limit *apps.LimitError
+	var inv *services.InvalidError
+	var applyErr *services.ApplyError
 	var unavailable *sandbox.NodeUnavailableError
 	switch {
 	case errors.As(err, &applyErr):
@@ -60,14 +59,9 @@ func toHTTP(err error) (int, string) {
 		return http.StatusConflict, unavailable.Msg
 	case errors.Is(err, tunnel.ErrNotConnected):
 		return http.StatusConflict, "the machine is not running; start it first"
-	case errors.As(err, &limit):
-		return http.StatusConflict, limit.Msg
-	case errors.Is(err, apps.ErrNameTaken), errors.Is(err, apps.ErrNoAgentApps):
+	case errors.Is(err, tunnel.ErrTooOld), errors.Is(err, services.ErrTooMany), errors.Is(err, services.ErrNotRunning):
 		return http.StatusConflict, err.Error()
-	case errors.Is(err, tunnel.ErrTooOld), errors.Is(err, apps.ErrTooMany), errors.Is(err, apps.ErrNotRunning),
-		errors.Is(err, apps.ErrDeployBusy):
-		return http.StatusConflict, err.Error()
-	case errors.Is(err, apps.ErrNotFound):
+	case errors.Is(err, services.ErrNotFound):
 		return http.StatusNotFound, err.Error()
 	case errors.Is(err, project.ErrInvalid), errors.Is(err, project.ErrNoWork), errors.Is(err, memory.ErrInvalid):
 		return http.StatusBadRequest, err.Error()

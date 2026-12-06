@@ -61,11 +61,6 @@ func (p postgresQueries) CountActiveRunsForWorkflow(ctx context.Context, workflo
 	return value, err
 }
 
-func (p postgresQueries) CountAgentApps(ctx context.Context, createdByAgentID string) (int64, error) {
-	value, err := p.q.CountAgentApps(ctx, createdByAgentID)
-	return value, err
-}
-
 func (p postgresQueries) CountAgentQueuedMessages(ctx context.Context, agentID string) ([]db.CountAgentQueuedMessagesRow, error) {
 	value, err := p.q.CountAgentQueuedMessages(ctx, agentID)
 	if err != nil {
@@ -108,11 +103,6 @@ func (p postgresQueries) CountOwnedAgents(ctx context.Context, ownerID string) (
 	return value, err
 }
 
-func (p postgresQueries) CountOwnerApps(ctx context.Context, ownerID string) (int64, error) {
-	value, err := p.q.CountOwnerApps(ctx, ownerID)
-	return value, err
-}
-
 func (p postgresQueries) CountSessionQueuedMessages(ctx context.Context, sessionID string) (int64, error) {
 	value, err := p.q.CountSessionQueuedMessages(ctx, sessionID)
 	return value, err
@@ -138,10 +128,6 @@ func (p postgresQueries) CreateAgent(ctx context.Context, arg db.CreateAgentPara
 
 func (p postgresQueries) CreateAgentSession(ctx context.Context, arg db.CreateAgentSessionParams) error {
 	return p.q.CreateAgentSession(ctx, postgres.CreateAgentSessionParams(arg))
-}
-
-func (p postgresQueries) CreateApp(ctx context.Context, arg db.CreateAppParams) error {
-	return p.q.CreateApp(ctx, postgres.CreateAppParams(arg))
 }
 
 func (p postgresQueries) CreateCLITool(ctx context.Context, arg db.CreateCLIToolParams) error {
@@ -381,6 +367,10 @@ func (p postgresQueries) DeletePushSubscription(ctx context.Context, arg db.Dele
 
 func (p postgresQueries) DeleteRemainingProjectMemories(ctx context.Context, projectID string) error {
 	return p.q.DeleteRemainingProjectMemories(ctx, projectID)
+}
+
+func (p postgresQueries) DeleteRetiredSandbox(ctx context.Context, arg db.DeleteRetiredSandboxParams) error {
+	return p.q.DeleteRetiredSandbox(ctx, postgres.DeleteRetiredSandboxParams(arg))
 }
 
 func (p postgresQueries) DeleteSchedule(ctx context.Context, id string) error {
@@ -872,18 +862,6 @@ func (p postgresQueries) ListActiveWorkflowRuns(ctx context.Context) ([]db.Workf
 	result := make([]db.WorkflowRun, 0, len(value))
 	for _, row := range value {
 		result = append(result, db.WorkflowRun(row))
-	}
-	return result, nil
-}
-
-func (p postgresQueries) ListAgentApps(ctx context.Context, createdByAgentID string) ([]db.Agent, error) {
-	value, err := p.q.ListAgentApps(ctx, createdByAgentID)
-	if err != nil {
-		return nil, err
-	}
-	result := make([]db.Agent, 0, len(value))
-	for _, row := range value {
-		result = append(result, db.Agent(row))
 	}
 	return result, nil
 }
@@ -1380,6 +1358,18 @@ func (p postgresQueries) ListRefreshableUserCLICredentials(ctx context.Context, 
 	return result, nil
 }
 
+func (p postgresQueries) ListRetiredSandboxes(ctx context.Context, nodeID string) ([]string, error) {
+	value, err := p.q.ListRetiredSandboxes(ctx, nodeID)
+	if err != nil {
+		return nil, err
+	}
+	result := make([]string, 0, len(value))
+	for _, row := range value {
+		result = append(result, row)
+	}
+	return result, nil
+}
+
 func (p postgresQueries) ListSandboxSubnets(ctx context.Context) ([]db.ListSandboxSubnetsRow, error) {
 	value, err := p.q.ListSandboxSubnets(ctx)
 	if err != nil {
@@ -1768,10 +1758,6 @@ func (p postgresQueries) LockUser(ctx context.Context, id string) error {
 	return p.q.LockUser(ctx, id)
 }
 
-func (p postgresQueries) MakeAppClone(ctx context.Context, id string) error {
-	return p.q.MakeAppClone(ctx, id)
-}
-
 func (p postgresQueries) MarkCredentialsInSandbox(ctx context.Context, id string) error {
 	return p.q.MarkCredentialsInSandbox(ctx, id)
 }
@@ -1918,10 +1904,6 @@ func (p postgresQueries) SetBootToken(ctx context.Context, arg db.SetBootTokenPa
 
 func (p postgresQueries) SetCLIToolOrgCredential(ctx context.Context, arg db.SetCLIToolOrgCredentialParams) error {
 	return p.q.SetCLIToolOrgCredential(ctx, postgres.SetCLIToolOrgCredentialParams(arg))
-}
-
-func (p postgresQueries) SetExposurePort(ctx context.Context, arg db.SetExposurePortParams) error {
-	return p.q.SetExposurePort(ctx, postgres.SetExposurePortParams(arg))
 }
 
 func (p postgresQueries) SetIdentityProviderRole(ctx context.Context, arg db.SetIdentityProviderRoleParams) error {
@@ -2103,11 +2085,6 @@ func (p postgresQueries) StoreRefreshedLogin(ctx context.Context, arg db.StoreRe
 func (p postgresQueries) TakeLoginState(ctx context.Context, arg db.TakeLoginStateParams) (db.LoginState, error) {
 	value, err := p.q.TakeLoginState(ctx, postgres.TakeLoginStateParams(arg))
 	return db.LoginState(value), err
-}
-
-func (p postgresQueries) TakeOverApp(ctx context.Context, arg db.TakeOverAppParams) (int64, error) {
-	value, err := p.q.TakeOverApp(ctx, postgres.TakeOverAppParams(arg))
-	return value, err
 }
 
 func (p postgresQueries) TakePreviewCode(ctx context.Context, arg db.TakePreviewCodeParams) (db.PreviewCode, error) {

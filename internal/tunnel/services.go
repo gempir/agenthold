@@ -90,58 +90,6 @@ func (c *CappedWriter) Write(p []byte) (int, error) {
 	return n, err
 }
 
-// Tar streams the directory path out of the sandbox as a tar archive into w.
-func (s *Session) Tar(ctx context.Context, path string, exclude []string, maxBytes int64, w io.Writer) error {
-	c, err := s.Open(ctx, Open{Op: OpFSTar, Path: path, Exclude: exclude, MaxBytes: maxBytes})
-	if err != nil {
-		return err
-	}
-	defer c.Close()
-	defer stopOnCancel(ctx, c)()
-	var ok OK
-	if err := ReadJSON(c, &ok); err != nil {
-		return unsupported(err)
-	}
-	_, err = CopyData(w, c, nil)
-	return err
-}
-
-// Untar extracts the tar archive read from r into the directory path (which
-// must not exist yet, or be empty).
-func (s *Session) Untar(ctx context.Context, path string, maxBytes int64, r io.Reader) error {
-	c, err := s.Open(ctx, Open{Op: OpFSUntar, Path: path, MaxBytes: maxBytes})
-	if err != nil {
-		return err
-	}
-	defer c.Close()
-	defer stopOnCancel(ctx, c)()
-	var ready OK
-	if err := ReadJSON(c, &ready); err != nil {
-		return unsupported(err)
-	}
-	// sandboxd answers early with an error when extracting fails; keep the
-	// reader going so the error, not a broken pipe, is what is returned.
-	errc := make(chan error, 1)
-	go func() {
-		var ok OK
-		errc <- ReadJSON(c, &ok)
-	}()
-	if _, err := io.Copy(DataWriter(c), r); err != nil {
-		_ = c.Close()
-		if rerr := <-errc; rerr != nil {
-			var re *RemoteError
-			if errors.As(rerr, &re) {
-				return rerr
-			}
-		}
-		return err
-	}
-	if err := WriteFrame(c, FrameEOF, nil); err != nil {
-		return err
-	}
-	return <-errc
-}
-
 // Symlink points the symlink path at target, atomically replacing what is there.
 func (s *Session) Symlink(ctx context.Context, path, target string) error {
 	err := s.simple(ctx, Open{Op: OpFSSymlink, Path: path, Target: target})

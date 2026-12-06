@@ -324,7 +324,7 @@ func (a *API) machineImageMeta(ctx context.Context, ag db.Agent) machineImageMet
 }
 
 // resolveMachineImagePatch computes the new (imageID, revision, changed) when
-// PATCH /agents/{id} or PATCH /apps/{id} includes imageId or imageRevision.
+// PATCH /agents/{id} includes imageId or imageRevision.
 func (a *API) resolveMachineImagePatch(ctx context.Context, ag db.Agent, patchImageID *string, patchRev *int64) (string, int64, bool, error) {
 	if patchImageID == nil && patchRev == nil {
 		return ag.ImageID, ag.ImageRevision, false, nil

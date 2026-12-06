@@ -903,6 +903,16 @@ function OAuthDeviceFlowPanel({
   );
 }
 
+// CLILoginOutput is what the login command printed: its prompts while waiting,
+// and why it failed afterwards.
+function CLILoginOutput({ output }: { output: string }) {
+  return (
+    <pre className="max-h-40 overflow-auto rounded-md border border-border bg-background p-2.5 font-mono text-2xs whitespace-pre-wrap text-muted-foreground">
+      {output}
+    </pre>
+  );
+}
+
 function InteractiveCLILoginPanel({
   cli,
   onDone,
@@ -1007,6 +1017,7 @@ function InteractiveCLILoginPanel({
           {flow?.message && (
             <p className="text-xs text-destructive">{flow.message}</p>
           )}
+          {flow?.output && <CLILoginOutput output={flow.output} />}
           <div>
             <Button
               size="sm"
@@ -1038,11 +1049,7 @@ function InteractiveCLILoginPanel({
             </div>
           )}
 
-          {flow.output && (
-            <pre className="max-h-40 overflow-auto rounded-md border border-border bg-background p-2.5 font-mono text-2xs whitespace-pre-wrap text-muted-foreground">
-              {flow.output}
-            </pre>
-          )}
+          {flow.output && <CLILoginOutput output={flow.output} />}
 
           {cli.callbackMode !== 'poll' && (
             <form

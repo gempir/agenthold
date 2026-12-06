@@ -211,7 +211,11 @@ func MethodLabel(m AuthConfig) string {
 
 // ForMode returns cfg narrowed to the sign-in method using mode: Auth becomes
 // that method (without alternatives) and the method's env is merged over the
-// tool's env. The default method is used when mode is empty or not offered.
+// tool's env. Variables only other methods set are cleared (set empty), so a
+// value from elsewhere (an older boot, the image) cannot shadow the method in
+// use: gh prefers a GH_TOKEN over the hosts.yml a browser sign-in wrote, and
+// refuses to sign in while one is set. The default method is used when mode is
+// empty or not offered.
 func (c ToolConfig) ForMode(mode string) ToolConfig {
 	m, ok := c.Auth.Method(mode)
 	if !ok {
@@ -224,8 +228,24 @@ func (c ToolConfig) ForMode(mode string) ToolConfig {
 	}
 	out := c
 	out.Auth = m
-	if len(m.Env) > 0 {
-		env := make(map[string]string, len(c.Env)+len(m.Env))
+	var cleared []string
+	for _, other := range c.Auth.Methods() {
+		if other.Mode == m.Mode {
+			continue
+		}
+		for k := range other.Env {
+			if _, set := c.Env[k]; !set {
+				if _, set := m.Env[k]; !set {
+					cleared = append(cleared, k)
+				}
+			}
+		}
+	}
+	if len(m.Env) > 0 || len(cleared) > 0 {
+		env := make(map[string]string, len(c.Env)+len(m.Env)+len(cleared))
+		for _, k := range cleared {
+			env[k] = ""
+		}
 		for k, v := range c.Env {
 			env[k] = v
 		}

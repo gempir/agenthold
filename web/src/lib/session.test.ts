@@ -648,3 +648,28 @@ it('parses backlog frames and builds batched/tail stream URLs', () => {
     'wss://example.com/api/v1/sessions/s1/stream?batch=1&after=42',
   );
 });
+
+it('tracks when the current turn started from event times', () => {
+  const at = (type: SessionEvent['type'], t: string, data = {}) => ({
+    ...ev(type, data),
+    at: t,
+  });
+  n = 0;
+  let s = fold([
+    at('prompt', '2030-01-01T00:00:00Z', { text: 'hi' }),
+    at('update', '2030-01-01T00:00:05Z', { sessionUpdate: 'x' }),
+  ]);
+  expect(s.turnStartedAt).toBe('2030-01-01T00:00:00Z');
+  s = applyEvent(s, at('turn_end', '2030-01-01T00:01:00Z'));
+  expect(s.turnStartedAt).toBeNull();
+  // A notice between turns does not start the clock; the agent waking up does.
+  s = applyEvent(s, at('notice', '2030-01-01T00:02:00Z', { message: 'm' }));
+  expect(s.turnStartedAt).toBeNull();
+  s = applyEvent(
+    s,
+    at('update', '2030-01-01T00:03:00Z', { sessionUpdate: 'x' }),
+  );
+  expect(s.turnStartedAt).toBe('2030-01-01T00:03:00Z');
+  s = applyEvent(s, at('prompt', '2030-01-01T00:04:00Z', { text: 'more' }));
+  expect(s.turnStartedAt).toBe('2030-01-01T00:04:00Z');
+});

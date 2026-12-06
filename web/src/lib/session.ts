@@ -174,6 +174,9 @@ export interface ChatState {
   usage: ContextUsage | null;
   commands: HarnessCommands | null;
   lastSeq: number;
+  /** When the current turn began (server time of its prompt, or of its first
+   * agent activity when no prompt started it); null between turns. */
+  turnStartedAt: string | null;
 }
 
 export const initialChatState: ChatState = {
@@ -182,6 +185,7 @@ export const initialChatState: ChatState = {
   usage: null,
   commands: null,
   lastSeq: 0,
+  turnStartedAt: null,
 };
 
 type Obj = Record<string, unknown>;
@@ -815,7 +819,25 @@ export function applyEvent(s: ChatState, ev: SessionEvent): ChatState {
       break;
     }
   }
-  return { ...next, lastSeq: ev.seq };
+  return { ...next, lastSeq: ev.seq, turnStartedAt: turnStart(s, ev) };
+}
+
+/** A prompt (re)starts the turn clock and turn_end stops it; agent activity
+ * starts it for turns no prompt began (wakeups, background task reports).
+ * Notices and sub-thread updates arriving between turns do not. */
+function turnStart(s: ChatState, ev: SessionEvent): string | null {
+  switch (ev.type) {
+    case 'turn_end':
+      return null;
+    case 'prompt':
+      return ev.at || s.turnStartedAt;
+    case 'update':
+    case 'permission':
+    case 'retry':
+      return s.turnStartedAt ?? (ev.at || null);
+    default:
+      return s.turnStartedAt;
+  }
 }
 
 /**

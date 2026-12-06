@@ -6,19 +6,6 @@ info:
     REST API of the agenthold server. Browser clients authenticate with the
     session cookie set by the login flow. All paths are under /api/v1.
 
-    **Machines: agents and apps.** Every machine (one microVM) has a kind:
-    `agent` runs a harness, `app` runs only services and is reached through
-    exposures. Both kinds share one id space. The rule:
-
-    - `/agents` and `/agents/{agentId}` itself (get, update, delete, start,
-      stop, rebuild) are for agents; for an app id they answer 404. Apps have
-      the same operations under `/apps` and `/apps/{appId}`, and `/apps/{appId}`
-      answers 404 for an agent id. `GET /agents` never lists apps.
-    - Harness-bound sub-resources (harness, sessions, schedules, webhooks,
-      account logins) answer 409 for an app.
-    - Machine sub-resources work for both kinds and are addressed under
-      `/agents/{agentId}/...` with the machine's id: services, exposures, files,
-      terminal, shares and audit. An App lists them in `links`.
 servers:
   - url: /api/v1
 tags:
@@ -44,9 +31,7 @@ tags:
   - name: exposure
     description: Preview URLs for ports of a machine.
   - name: services
-    description: Long-running commands supervised inside a machine (agents and apps).
-  - name: apps
-    description: Machines without a harness that run services.
+    description: Long-running commands supervised inside a machine.
   - name: streams
     description: WebSocket endpoints. Not generated as JSON handlers.
   - name: slack
@@ -237,7 +222,7 @@ paths:
       operationId: getAdminOverview
       tags: [admin]
       description: >-
-        Everything running on this installation: every node, and every machine (agents and apps, of all
+        Everything running on this installation: every node, and every machine (of all
         owners) with its state, owner, configured size and live usage. Admins only (the same notion as the
         node endpoints: the local admin and users listed in auth.admins). Live usage comes from inside
         running machines, fetched concurrently with a short timeout and cached for a few seconds; a machine
@@ -494,7 +479,7 @@ paths:
       tags: [images]
       description: >-
         Lists the built-in base image and all custom enterprise images. All signed-in users may
-        list images to pick one when creating an agent or app.
+        list images to pick one when creating an agent.
       responses:
         "200":
           description: Images.
@@ -867,9 +852,6 @@ paths:
         the same node and provisioned in the background. A template is cloned the same way ("new agent
         from template"). Owner only: the home disk can hold harness credentials.
 
-        Cloning is machine-level: for an app id it makes a new app (kind `app`, owned by you, managed by
-        no agent) with a copy of its disks and services but not its exposures; its name must be a free
-        app name and `apps.max_per_owner` applies. Apps can be templates under the same rules.
       requestBody:
         required: true
         content:
@@ -937,178 +919,6 @@ paths:
       description: Cancel the move in progress; the machine stays on its node. 409 once the move is finishing. Admins only.
       responses:
         "204": { description: Cancelled. }
-        "403": { $ref: "#/components/responses/Error" }
-        "404": { $ref: "#/components/responses/Error" }
-        "409": { $ref: "#/components/responses/Error" }
-
-  /apps:
-    get:
-      operationId: listApps
-      tags: [apps]
-      description: Apps you own and apps shared with you.
-      responses:
-        "200":
-          description: Apps.
-          content:
-            application/json:
-              schema:
-                type: array
-                items: { $ref: "#/components/schemas/App" }
-    post:
-      operationId: createApp
-      tags: [apps]
-      description: Create an app (a machine without a harness). You become its owner.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: "#/components/schemas/AppInput" }
-      responses:
-        "201":
-          description: Created. The machine is provisioned in the background.
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/App" }
-        "400": { $ref: "#/components/responses/Error" }
-        "409": { $ref: "#/components/responses/Error" }
-
-  /apps/{appId}:
-    parameters:
-      - $ref: "#/components/parameters/AppId"
-    get:
-      operationId: getApp
-      tags: [apps]
-      responses:
-        "200":
-          description: The app.
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/App" }
-        "404": { $ref: "#/components/responses/Error" }
-    patch:
-      operationId: updateApp
-      tags: [apps]
-      description: Owner only. Resource changes take effect after a system reset (see `needsRebuild`).
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: "#/components/schemas/AppPatch" }
-      responses:
-        "200":
-          description: Updated.
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/App" }
-        "400": { $ref: "#/components/responses/Error" }
-        "403": { $ref: "#/components/responses/Error" }
-        "404": { $ref: "#/components/responses/Error" }
-    delete:
-      operationId: deleteApp
-      tags: [apps]
-      description: Owner only. Destroys the machine and its disks. Runs in the background.
-      responses:
-        "202": { description: Destruction started. }
-        "403": { $ref: "#/components/responses/Error" }
-        "404": { $ref: "#/components/responses/Error" }
-        "409": { $ref: "#/components/responses/Error" }
-
-  /apps/{appId}/start:
-    parameters:
-      - $ref: "#/components/parameters/AppId"
-    post:
-      operationId: startApp
-      tags: [apps]
-      responses:
-        "202":
-          description: Starting. Its services start with it.
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/App" }
-        "403": { $ref: "#/components/responses/Error" }
-        "404": { $ref: "#/components/responses/Error" }
-        "409": { $ref: "#/components/responses/Error" }
-
-  /apps/{appId}/stop:
-    parameters:
-      - $ref: "#/components/parameters/AppId"
-    post:
-      operationId: stopApp
-      tags: [apps]
-      responses:
-        "202":
-          description: Stopping. Its services stop; the disks are kept.
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/App" }
-        "403": { $ref: "#/components/responses/Error" }
-        "404": { $ref: "#/components/responses/Error" }
-        "409": { $ref: "#/components/responses/Error" }
-
-  /apps/{appId}/rebuild:
-    parameters:
-      - $ref: "#/components/parameters/AppId"
-    post:
-      operationId: rebuildApp
-      description: Owner only. Resets the system disk; the home disk (with the deployed releases) is kept.
-      tags: [apps]
-      responses:
-        "202":
-          description: Resetting.
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/App" }
-        "403": { $ref: "#/components/responses/Error" }
-        "404": { $ref: "#/components/responses/Error" }
-        "409": { $ref: "#/components/responses/Error" }
-
-  /apps/{appId}/take-over:
-    parameters:
-      - $ref: "#/components/parameters/AppId"
-    post:
-      operationId: takeOverApp
-      tags: [apps]
-      description: |
-        Owner only. The agent that created the app stops managing it: it can
-        no longer deploy to it, run commands in it, read its logs, restart,
-        stop or delete it. No agent manages it afterwards; this cannot be
-        undone (an agent can only deploy a new app under another name).
-      responses:
-        "200":
-          description: Taken over.
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/App" }
-        "403": { $ref: "#/components/responses/Error" }
-        "404": { $ref: "#/components/responses/Error" }
-
-  /apps/{appId}/deploy:
-    parameters:
-      - $ref: "#/components/parameters/AppId"
-    post:
-      operationId: deployApp
-      tags: [apps]
-      description: |
-        Owner only. Copy a directory of a source machine (one you may open a
-        terminal in) into a new release of the app (`~/app/releases/<n>`),
-        point `~/app/current` at it, define the service `app` (the command
-        runs in `~/app/current` with `PORT`), (re)start it, expose the port and
-        wait up to 60 s for it to accept connections. A copy that fails
-        leaves the previous release serving; a release whose port does not
-        come up is rolled back (`ready` false, `rolledBack` true, `logs` set).
-        Sleeping machines are woken. The last 3 releases are kept.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: "#/components/schemas/DeployInput" }
-      responses:
-        "200":
-          description: Deployed (see `ready`).
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/DeployResult" }
-        "400": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
@@ -5087,12 +4897,7 @@ components:
       name: agentId
       in: path
       required: true
-      description: The machine id (an agent's or, for machine sub-resources, an app's).
-      schema: { type: string }
-    AppId:
-      name: appId
-      in: path
-      required: true
+      description: The agent ID.
       schema: { type: string }
     ServiceName:
       name: serviceName
@@ -5360,11 +5165,10 @@ components:
 
     OverviewMachine:
       type: object
-      required: [id, name, kind, isTemplate, owner, state, stateError, stateChangedAt, cpus, memoryMb, createdAt]
+      required: [id, name, isTemplate, owner, state, stateError, stateChangedAt, cpus, memoryMb, createdAt]
       properties:
         id: { type: string }
         name: { type: string }
-        kind: { type: string, enum: [agent, app] }
         isTemplate: { type: boolean }
         owner: { $ref: "#/components/schemas/User" }
         nodeId: { type: string }
@@ -5372,8 +5176,8 @@ components:
         state: { $ref: "#/components/schemas/SandboxState" }
         stateError: { type: string }
         stateChangedAt: { type: string, format: date-time }
-        harness: { type: string, description: Agents only. }
-        model: { type: string, description: Agents only; empty is the harness default. }
+        harness: { type: string }
+        model: { type: string, description: Empty is the harness default. }
         cpus: { type: number, format: float, description: Configured vCPUs. }
         memoryMb: { type: integer, format: int64, description: Configured memory in MiB. }
         idleMinutes: { type: integer, description: Minutes without activity before it sleeps; 0 means never. }
@@ -6444,77 +6248,6 @@ components:
           type: array
           items: { $ref: "#/components/schemas/Service" }
 
-    App:
-      type: object
-      required: [id, name, owner, cpus, memoryMb, idleMinutes, state, stateError, stateChangedAt, needsRebuild, isTemplate, role, links, createdAt, updatedAt]
-      properties:
-        id: { type: string }
-        name: { type: string }
-        owner: { $ref: "#/components/schemas/User" }
-        nodeId: { type: string }
-        nodeName: { type: string }
-        imageId: { type: string, description: "Custom image ID, or empty string for the built-in agenthold Base image." }
-        imageName: { type: string, description: "Display name of the app's image." }
-        imageRevision: { type: integer, format: int64, description: "Pinned custom image revision (0 for built-in base)." }
-        imageUpdateAvailable: { type: boolean, description: "True when the app's custom image has a newer ready revision." }
-        cpus: { type: number }
-        memoryMb: { type: integer, format: int64 }
-        idleMinutes: { type: integer, description: 0 means always on (never sleeps for idleness). }
-        state: { $ref: "#/components/schemas/SandboxState" }
-        stateError: { type: string }
-        stateChangedAt: { type: string, format: date-time }
-        needsRebuild: { type: boolean }
-        isTemplate: { type: boolean, description: "The app is a template: it is never started; clone it (POST /agents/{id}/clone)." }
-        role: { $ref: "#/components/schemas/AgentRole" }
-        createdByAgent:
-          type: object
-          description: |
-            The agent that created the app with deploy_app and manages it (it may since have
-            been deleted). Absent once the owner took the app over.
-          required: [id, name]
-          properties:
-            id: { type: string }
-            name: { type: string, description: Empty when the agent was deleted. }
-        url: { type: string, description: The app's primary preview URL, if one is exposed. }
-        lastActivityAt: { type: string, format: date-time }
-        sleepsAt: { type: string, format: date-time }
-        links:
-          type: object
-          description: Where the machine sub-resources of this app are.
-          required: [services, exposures, files, terminal, shares, audit]
-          properties:
-            services: { type: string }
-            exposures: { type: string }
-            files: { type: string }
-            terminal: { type: string }
-            shares: { type: string }
-            audit: { type: string }
-        createdAt: { type: string, format: date-time }
-        updatedAt: { type: string, format: date-time }
-
-    AppInput:
-      type: object
-      required: [name]
-      properties:
-        name: { type: string, minLength: 1, maxLength: 40, description: "A DNS label: lowercase letters, digits and hyphens, unique among your apps." }
-        cpus: { type: number }
-        memoryMb: { type: integer, format: int64 }
-        idleMinutes: { type: integer, minimum: 0, maximum: 10080, description: Default 0 (always on). }
-        imageId:
-          type: string
-          description: Custom image ID, "base" for built-in base, or omit for the installation default.
-
-    AppPatch:
-      type: object
-      properties:
-        isTemplate: { type: boolean, description: Convert to a template (it is stopped first) or back, as for agents. }
-        name: { type: string, minLength: 1, maxLength: 40 }
-        cpus: { type: number }
-        memoryMb: { type: integer, format: int64 }
-        idleMinutes: { type: integer, minimum: 0, maximum: 10080 }
-        imageId: { type: string, description: Switch image (takes effect after Reset system). }
-        imageRevision: { type: integer, format: int64, description: Switch to a specific ready revision (takes effect after Reset system). }
-
     BuiltinBaseImage:
       type: object
       required: [id, name, description, isDefault]
@@ -6540,7 +6273,7 @@ components:
           description: Environment variables written to /etc/agenthold/image.env.d/10-custom.env. PATH supports $PATH/${PATH}.
         isDefault:
           type: boolean
-          description: Make this custom image the installation default for new agents and apps.
+          description: Make this custom image the installation default for new agents.
 
     CustomImage:
       type: object
@@ -6612,35 +6345,6 @@ components:
         images:
           type: array
           items: { $ref: "#/components/schemas/CustomImage" }
-
-    DeployInput:
-      type: object
-      required: [sourceAgentId, sourceDir, command, port]
-      properties:
-        sourceAgentId: { type: string, description: The machine to copy from. }
-        sourceDir: { type: string, description: Directory in the source machine, relative to its home or absolute. }
-        command: { type: string, description: Runs in `~/app/current` with `PORT` set. }
-        port: { type: integer, minimum: 1, maximum: 65535 }
-        env:
-          type: object
-          additionalProperties: { type: string }
-        access: { $ref: "#/components/schemas/ExposureAccess" }
-        exclude:
-          type: array
-          description: Names (any depth) or relative paths left out. Default [".git"].
-          items: { type: string }
-
-    DeployResult:
-      type: object
-      required: [release, ready, rolledBack, logs]
-      properties:
-        release: { type: integer }
-        ready: { type: boolean, description: The port accepted connections. }
-        rolledBack: { type: boolean, description: The new release did not come up and the previous one serves again. }
-        logs: { type: string, description: The service's last log lines when it did not come up. }
-        url: { type: string }
-        exposure: { $ref: "#/components/schemas/Exposure" }
-        service: { $ref: "#/components/schemas/ServiceStatus" }
 
     APIToken:
       type: object

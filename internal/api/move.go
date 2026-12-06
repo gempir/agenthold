@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/gempir/agenthold/internal/api/gen"
-	"github.com/gempir/agenthold/internal/apps"
 	"github.com/gempir/agenthold/internal/audit"
 	"github.com/gempir/agenthold/internal/node"
 	"github.com/gempir/agenthold/internal/sandbox"
@@ -77,9 +76,6 @@ func (a *API) MoveAgent(ctx context.Context, req gen.MoveAgentRequestObject) (ge
 		return nil, err
 	}
 	ag := row.Agent
-	if ag.Kind == apps.KindApp {
-		return nil, errStatus(http.StatusConflict, "apps cannot be moved; only agents can")
-	}
 	if a.Sessions.AgentBusy(ag.ID) {
 		return nil, sandbox.ErrBusyMove
 	}

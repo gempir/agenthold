@@ -100,7 +100,6 @@ it('answers a pending approval gate and links agent steps to live threads', asyn
   const { calls } = mockApi({
     'GET /me': { admin: false, user: alice },
     'GET /agents': [sampleAgent],
-    'GET /apps': [],
     'GET /workflows': [sampleWorkflow],
     'GET /workflow-runs': () => ({ body: runs }),
     'POST /workflow-runs/wfr_1/steps/wfs_2/answer': ({
@@ -172,7 +171,6 @@ it('builds and saves a new multi-stage workflow definition', async () => {
   const { calls } = mockApi({
     'GET /me': { admin: false, user: alice },
     'GET /agents': [sampleAgent],
-    'GET /apps': [],
     'GET /workflows': () => ({ body: defs }),
     'GET /workflow-runs': [],
     'POST /workflows': ({ body }: { body: unknown }) => {

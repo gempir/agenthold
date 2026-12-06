@@ -39,7 +39,7 @@ default dotfiles across their organization:
 - **Multi-architecture & private sync:** Triggering a build builds one layer per connected node architecture
   (`arm64`, `amd64`). Built layers stay private and sync over the existing mTLS node connection (`HasLayer` /
   `PutLayer`) when a machine is created or reset — they are never exposed on public `/dl/`.
-- **Default & upgrades:** An admin can mark one custom image as the installation default for new agents and apps
+- **Default & upgrades:** An admin can mark one custom image as the installation default for new agents
   (users can still pick `agenthold Base` explicitly). Existing machines stay pinned to their revision until the owner
   stages an upgrade and clicks **Reset system**.
 
@@ -127,7 +127,7 @@ take more machines than that adds up to, as machines start nearly empty, but a n
 A machine is a full VM with its own kernel (overlayfs, bridge, veth and nftables are built in; `/var/lib/docker`,
 `/var/lib/containerd` and `/var/lib/containers` sit on the machine's disk), so Docker runs in it as on any Linux host.
 Docker is not in the base image: install it once (`sudo apt-get install docker.io`) and start it as a
-[service](/apps/#keeping-a-dev-server-alive), so it comes back when the machine wakes:
+[service](/services/#keeping-a-dev-server-alive), so it comes back when the machine wakes:
 
 ```
 start_service(name: "docker", command: "sudo sh -c 'containerd & until [ -S /run/containerd/containerd.sock ]; do sleep 0.2; done; exec dockerd --containerd=/run/containerd/containerd.sock'")

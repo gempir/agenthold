@@ -74,7 +74,6 @@ function setup(sessions: Session[]) {
   const { calls } = mockApi({
     'GET /me': me,
     'GET /harnesses': [],
-    'GET /apps': [],
     'GET /agents': [agent()],
     'GET /agents/a1': agent(),
     'GET /agents/a1/sessions': () => ({ body: list }),
@@ -232,7 +231,7 @@ it('the search looks into settled threads too', async () => {
   renderApp('/settings/threads');
   await screen.findByRole('button', { name: /Settled/ });
   await userEvent.type(
-    screen.getByRole('searchbox', { name: 'Search threads, agents and apps' }),
+    screen.getByRole('searchbox', { name: 'Search threads and agents' }),
     'thread 1',
   );
   const list = screen.getByRole('list', { name: 'Settled threads' });
@@ -287,7 +286,7 @@ it('groups active threads under their project, without project or branch in the 
   expect(header).toHaveAttribute('aria-expanded', 'false');
 });
 
-it('switches the sidebar between threads, agents and apps from the footer bar', async () => {
+it('switches the sidebar between threads and agents from the footer bar', async () => {
   mockApi({
     'GET /me': me,
     'GET /harnesses': [],
@@ -320,26 +319,6 @@ it('switches the sidebar between threads, agents and apps from the footer bar', 
     ],
     'GET /agents/a1/sessions': [session()],
     'GET /agents/a2/sessions': [],
-    'GET /apps': [
-      {
-        id: 'ap1',
-        name: 'demo-app',
-        owner: me.user,
-        cpus: 1,
-        memoryMb: 1024,
-        idleMinutes: 0,
-        state: 'running',
-        stateError: '',
-        stateChangedAt: '2030-01-01T00:00:00Z',
-        needsRebuild: false,
-        isTemplate: false,
-        role: 'owner',
-        url: 'https://demo.apps.example.com/',
-        links: {},
-        createdAt: '2030-01-01T00:00:00Z',
-        updatedAt: '2030-01-01T00:00:00Z',
-      },
-    ],
   });
   renderApp('/settings/threads');
   const nav = await screen.findByRole('navigation', { name: 'Sidebar' });
@@ -357,7 +336,6 @@ it('switches the sidebar between threads, agents and apps from the footer bar', 
   const agentsBtn = await within(nav).findByRole('button', {
     name: 'Agents (2)',
   });
-  const appsBtn = within(nav).getByRole('button', { name: 'Apps (1)' });
   expect(within(nav).getByRole('list', { name: 'Threads' })).toBeVisible();
 
   // Clicking Agents switches the sidebar to list all agents.
@@ -384,17 +362,8 @@ it('switches the sidebar between threads, agents and apps from the footer bar', 
     '25',
   );
 
-  // Clicking Apps switches the sidebar to list apps.
-  await userEvent.click(appsBtn);
-  expect(appsBtn).toHaveAttribute('aria-pressed', 'true');
+  await userEvent.click(agentsBtn);
   expect(agentsBtn).toHaveAttribute('aria-pressed', 'false');
-  const appsList = within(nav).getByRole('list', { name: 'Apps' });
-  expect(within(appsList).getByText('demo-app')).toBeVisible();
-  expect(within(appsList).getByText('demo.apps.example.com')).toBeVisible();
-
-  // Clicking Apps again toggles back to Threads.
-  await userEvent.click(appsBtn);
-  expect(appsBtn).toHaveAttribute('aria-pressed', 'false');
   expect(within(nav).getByRole('list', { name: 'Threads' })).toBeVisible();
 });
 
@@ -618,7 +587,6 @@ it('reflects offline and sleeping agent states on sidebar thread avatars', async
   mockApi({
     'GET /me': me,
     'GET /harnesses': [],
-    'GET /apps': [],
     'GET /agents': [sleeping, offline],
     'GET /agents/a1': sleeping,
     'GET /agents/a2': offline,

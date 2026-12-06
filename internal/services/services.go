@@ -1,13 +1,5 @@
-// Package apps is the controller side of services and apps.
-//
-// A service is a long-running command sandboxd supervises in a machine (any
-// kind). Its desired state lives in the services table; it reaches the guest
-// in the boot files of every start (so services come up without the
-// controller) and through the tunnel's service operation while the machine
-// runs. An app is a machine of kind "app": no harness, no sessions, it runs
-// services and is reached through exposures. Deploy copies a directory from
-// one machine into an app and (re)starts its service.
-package apps
+// Package services manages long-running commands supervised by sandboxd.
+package services
 
 import (
 	"context"
@@ -16,30 +8,15 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log/slog"
 	"regexp"
 	"strings"
-	"sync"
 	"time"
 
-	"github.com/gempir/agenthold/internal/audit"
-	"github.com/gempir/agenthold/internal/config"
-	"github.com/gempir/agenthold/internal/preview"
-	"github.com/gempir/agenthold/internal/sandbox"
 	"github.com/gempir/agenthold/internal/sandboxd"
 	"github.com/gempir/agenthold/internal/store"
 	"github.com/gempir/agenthold/internal/store/db"
 	"github.com/gempir/agenthold/internal/tunnel"
 )
-
-// Machine kinds (agents.kind).
-const (
-	KindAgent = "agent"
-	KindApp   = "app"
-)
-
-// AppService is the name of the service deploy defines in an app.
-const AppService = "app"
 
 // MaxServices bounds the services of one machine.
 const MaxServices = 20
@@ -85,22 +62,11 @@ type Machines interface {
 	OpenStream(ctx context.Context, agentID string, open tunnel.Open) (io.ReadWriteCloser, error)
 }
 
-// Manager implements services and apps.
+// Manager stores service definitions and applies them to running agents.
 type Manager struct {
-	Store     *store.Store
-	Node      Machines
-	Sandboxes *sandbox.Manager
-	Preview   *preview.Service
-	Audit     *audit.Log
-	Limits    config.Apps
-	// Wake returns a connected session for a machine, starting it if it
-	// sleeps (the API's Wake). Set before deploying.
-	Wake func(ctx context.Context, agentID string, status func(string)) (*tunnel.Session, error)
-	Log  *slog.Logger
-	Now  func() time.Time
-
-	locks  sync.Map // app id -> *sync.Mutex: one deploy at a time
-	owners sync.Map // owner id -> *sync.Mutex: app creation
+	Store *store.Store
+	Node  Machines
+	Now   func() time.Time
 }
 
 func (m *Manager) now() time.Time {
@@ -108,13 +74,6 @@ func (m *Manager) now() time.Time {
 		return m.Now()
 	}
 	return time.Now()
-}
-
-func (m *Manager) log() *slog.Logger {
-	if m.Log != nil {
-		return m.Log
-	}
-	return slog.Default()
 }
 
 var envNameRE = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)

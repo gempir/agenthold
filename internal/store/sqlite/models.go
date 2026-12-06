@@ -25,8 +25,6 @@ type Agent struct {
 	UpdatedAt            int64
 	IsTemplate           int64
 	ClonedFrom           string
-	Kind                 string
-	CreatedByAgentID     string
 	ModelOptions         string
 	ImageID              string
 	ImageRevision        int64
@@ -397,6 +395,11 @@ type PushVapidKey struct {
 	PublicKey           string
 	EncryptedPrivateKey []byte
 	CreatedAt           int64
+}
+
+type RetiredSandbox struct {
+	SandboxID string
+	NodeID    string
 }
 
 type Sandbox struct {

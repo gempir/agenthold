@@ -10,10 +10,10 @@ import (
 )
 
 const countOwnedAgents = `-- name: CountOwnedAgents :one
-SELECT COUNT(*) FROM agents WHERE owner_id = ? AND kind = 'agent'
+SELECT COUNT(*) FROM agents WHERE owner_id = ?
 `
 
-// Machines of kind agent (templates and clones included) a user owns, for auth.user_max_agents.
+// Agents (templates and clones included) a user owns, for auth.user_max_agents.
 func (q *Queries) CountOwnedAgents(ctx context.Context, ownerID string) (int64, error) {
 	row := q.db.QueryRowContext(ctx, countOwnedAgents, ownerID)
 	var count int64
@@ -369,7 +369,7 @@ SELECT users.id, users.email, users.email_verified, users.name, users.avatar_url
     CAST(COALESCE((SELECT i.provider FROM identities i WHERE i.user_id = users.id ORDER BY i.created_at LIMIT 1), '') AS TEXT) AS provider,
     CAST(COALESCE((SELECT i.username FROM identities i WHERE i.user_id = users.id ORDER BY i.created_at LIMIT 1), '') AS TEXT) AS username,
     CAST(COALESCE((SELECT MAX(i.last_login_at) FROM identities i WHERE i.user_id = users.id), 0) AS INTEGER) AS last_login_at,
-    CAST((SELECT COUNT(*) FROM agents a WHERE a.owner_id = users.id AND a.kind = 'agent') AS INTEGER) AS agents
+    CAST((SELECT COUNT(*) FROM agents a WHERE a.owner_id = users.id) AS INTEGER) AS agents
 FROM users ORDER BY users.created_at
 `
 

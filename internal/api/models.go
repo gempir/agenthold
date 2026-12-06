@@ -192,9 +192,6 @@ func (a *API) ListModels(ctx context.Context, req gen.ListModelsRequestObject) (
 	if err != nil {
 		return nil, err
 	}
-	if acc.Row.Agent.Kind == "app" {
-		return nil, errStatus(http.StatusConflict, session.ErrNoHarness.Error())
-	}
 	ag := acc.Row.Agent
 	if h := req.Params.Harness; h != nil && *h != ag.Harness {
 		// Another harness's catalog is for the one who may switch to it.

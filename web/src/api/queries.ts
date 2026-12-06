@@ -393,25 +393,6 @@ export const agentStorageQuery = (agentId: string) =>
     retry: false,
   });
 
-export type App = components['schemas']['App'];
-
-/** Apps you own and apps shared with you. */
-export const appsQuery = queryOptions({
-  queryKey: ['apps'],
-  queryFn: () => unwrap(api.GET('/apps')),
-  refetchInterval: (q) => agentsPollInterval(q.state.data),
-  retry: false,
-});
-
-export const appQuery = (appId: string) =>
-  queryOptions({
-    queryKey: ['apps', appId],
-    queryFn: () =>
-      unwrap(api.GET('/apps/{appId}', { params: { path: { appId } } })),
-    refetchInterval: (q) => agentPollInterval(q.state.data),
-    retry: false,
-  });
-
 export type AdminUser = components['schemas']['AdminUser'];
 
 /** Every user with its role. Admins only. */

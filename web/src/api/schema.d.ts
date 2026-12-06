@@ -194,7 +194,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Everything running on this installation: every node, and every machine (agents and apps, of all owners) with its state, owner, configured size and live usage. Admins only (the same notion as the node endpoints: the local admin and users listed in auth.admins). Live usage comes from inside running machines, fetched concurrently with a short timeout and cached for a few seconds; a machine that does not answer keeps its row and gets a `usageReason` instead. Sleeping machines are never woken. Machines of an offline node are `unreachable` and are not contacted. */
+        /** @description Everything running on this installation: every node, and every machine (of all owners) with its state, owner, configured size and live usage. Admins only (the same notion as the node endpoints: the local admin and users listed in auth.admins). Live usage comes from inside running machines, fetched concurrently with a short timeout and cached for a few seconds; a machine that does not answer keeps its row and gets a `usageReason` instead. Sleeping machines are never woken. Machines of an offline node are `unreachable` and are not contacted. */
         get: operations["getAdminOverview"];
         put?: never;
         post?: never;
@@ -391,7 +391,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Lists the built-in base image and all custom enterprise images. All signed-in users may list images to pick one when creating an agent or app. */
+        /** @description Lists the built-in base image and all custom enterprise images. All signed-in users may list images to pick one when creating an agent. */
         get: operations["listImages"];
         put?: never;
         /** @description Creates a custom image recipe. Admins only. */
@@ -486,7 +486,7 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -507,7 +507,7 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -527,7 +527,7 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -547,7 +547,7 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -567,7 +567,7 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -587,7 +587,7 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -607,7 +607,7 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -626,7 +626,7 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -645,7 +645,7 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -665,7 +665,7 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -680,10 +680,6 @@ export interface paths {
          *     one, or has pending changes, and a clone would inherit that. The clone is placed on
          *     the same node and provisioned in the background. A template is cloned the same way ("new agent
          *     from template"). Owner only: the home disk can hold harness credentials.
-         *
-         *     Cloning is machine-level: for an app id it makes a new app (kind `app`, owned by you, managed by
-         *     no agent) with a copy of its disks and services but not its exposures; its name must be a free
-         *     app name and `apps.max_per_owner` applies. Apps can be templates under the same rules.
          */
         post: operations["cloneAgent"];
         delete?: never;
@@ -697,7 +693,7 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -725,157 +721,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/apps": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** @description Apps you own and apps shared with you. */
-        get: operations["listApps"];
-        put?: never;
-        /** @description Create an app (a machine without a harness). You become its owner. */
-        post: operations["createApp"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/apps/{appId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                appId: components["parameters"]["AppId"];
-            };
-            cookie?: never;
-        };
-        get: operations["getApp"];
-        put?: never;
-        post?: never;
-        /** @description Owner only. Destroys the machine and its disks. Runs in the background. */
-        delete: operations["deleteApp"];
-        options?: never;
-        head?: never;
-        /** @description Owner only. Resource changes take effect after a system reset (see `needsRebuild`). */
-        patch: operations["updateApp"];
-        trace?: never;
-    };
-    "/apps/{appId}/start": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                appId: components["parameters"]["AppId"];
-            };
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["startApp"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/apps/{appId}/stop": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                appId: components["parameters"]["AppId"];
-            };
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["stopApp"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/apps/{appId}/rebuild": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                appId: components["parameters"]["AppId"];
-            };
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** @description Owner only. Resets the system disk; the home disk (with the deployed releases) is kept. */
-        post: operations["rebuildApp"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/apps/{appId}/take-over": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                appId: components["parameters"]["AppId"];
-            };
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * @description Owner only. The agent that created the app stops managing it: it can
-         *     no longer deploy to it, run commands in it, read its logs, restart,
-         *     stop or delete it. No agent manages it afterwards; this cannot be
-         *     undone (an agent can only deploy a new app under another name).
-         */
-        post: operations["takeOverApp"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/apps/{appId}/deploy": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                appId: components["parameters"]["AppId"];
-            };
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * @description Owner only. Copy a directory of a source machine (one you may open a
-         *     terminal in) into a new release of the app (`~/app/releases/<n>`),
-         *     point `~/app/current` at it, define the service `app` (the command
-         *     runs in `~/app/current` with `PORT`), (re)start it, expose the port and
-         *     wait up to 60 s for it to accept connections. A copy that fails
-         *     leaves the previous release serving; a release whose port does not
-         *     come up is rolled back (`ready` false, `rolledBack` true, `logs` set).
-         *     Sleeping machines are woken. The last 3 releases are kept.
-         */
-        post: operations["deployApp"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/agents/{agentId}/terminal": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -902,7 +753,7 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -924,7 +775,7 @@ export interface paths {
             };
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -944,7 +795,7 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -963,7 +814,7 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -983,7 +834,7 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -1003,7 +854,7 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -1023,7 +874,7 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -1043,7 +894,7 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -1151,7 +1002,7 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -1171,7 +1022,7 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -1191,7 +1042,7 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -1211,7 +1062,7 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -1234,7 +1085,7 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -1254,7 +1105,7 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -1280,7 +1131,7 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -1773,7 +1624,7 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -1798,7 +1649,7 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
                 userId: string;
             };
@@ -1819,7 +1670,7 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -1839,7 +1690,7 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -1865,7 +1716,7 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -1893,7 +1744,7 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
                 exposureId: string;
             };
@@ -1915,7 +1766,7 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -1939,7 +1790,7 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
                 serviceName: components["parameters"]["ServiceName"];
             };
@@ -1966,7 +1817,7 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
                 serviceName: components["parameters"]["ServiceName"];
             };
@@ -1987,7 +1838,7 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
                 serviceName: components["parameters"]["ServiceName"];
             };
@@ -2008,7 +1859,7 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
                 serviceName: components["parameters"]["ServiceName"];
             };
@@ -2029,7 +1880,7 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
                 serviceName: components["parameters"]["ServiceName"];
             };
@@ -2055,7 +1906,7 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
                 serviceName: components["parameters"]["ServiceName"];
             };
@@ -2345,7 +2196,7 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -2372,7 +2223,7 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -2429,7 +2280,7 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -2580,7 +2431,7 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -2603,7 +2454,7 @@ export interface paths {
             };
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -2623,7 +2474,7 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -2643,7 +2494,7 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -2663,7 +2514,7 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -2683,7 +2534,7 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -2703,7 +2554,7 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -2723,7 +2574,7 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -2743,7 +2594,7 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -2763,7 +2614,7 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -2783,7 +2634,7 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -2938,7 +2789,7 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -2959,7 +2810,7 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
                 memoryId: components["parameters"]["MemoryId"];
             };
@@ -2981,7 +2832,7 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -3114,7 +2965,7 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -3137,7 +2988,7 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -3163,7 +3014,7 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -3186,7 +3037,7 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -3214,7 +3065,7 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -3237,7 +3088,7 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -4416,8 +4267,6 @@ export interface components {
         OverviewMachine: {
             id: string;
             name: string;
-            /** @enum {string} */
-            kind: "agent" | "app";
             isTemplate: boolean;
             owner: components["schemas"]["User"];
             nodeId?: string;
@@ -4426,9 +4275,8 @@ export interface components {
             stateError: string;
             /** Format: date-time */
             stateChangedAt: string;
-            /** @description Agents only. */
             harness?: string;
-            /** @description Agents only; empty is the harness default. */
+            /** @description Empty is the harness default. */
             model?: string;
             /**
              * Format: float
@@ -5405,92 +5253,6 @@ export interface components {
             error?: string;
             services: components["schemas"]["Service"][];
         };
-        App: {
-            id: string;
-            name: string;
-            owner: components["schemas"]["User"];
-            nodeId?: string;
-            nodeName?: string;
-            /** @description Custom image ID, or empty string for the built-in agenthold Base image. */
-            imageId?: string;
-            /** @description Display name of the app's image. */
-            imageName?: string;
-            /**
-             * Format: int64
-             * @description Pinned custom image revision (0 for built-in base).
-             */
-            imageRevision?: number;
-            /** @description True when the app's custom image has a newer ready revision. */
-            imageUpdateAvailable?: boolean;
-            cpus: number;
-            /** Format: int64 */
-            memoryMb: number;
-            /** @description 0 means always on (never sleeps for idleness). */
-            idleMinutes: number;
-            state: components["schemas"]["SandboxState"];
-            stateError: string;
-            /** Format: date-time */
-            stateChangedAt: string;
-            needsRebuild: boolean;
-            /** @description The app is a template: it is never started; clone it (POST /agents/{id}/clone). */
-            isTemplate: boolean;
-            role: components["schemas"]["AgentRole"];
-            /**
-             * @description The agent that created the app with deploy_app and manages it (it may since have
-             *     been deleted). Absent once the owner took the app over.
-             */
-            createdByAgent?: {
-                id: string;
-                /** @description Empty when the agent was deleted. */
-                name: string;
-            };
-            /** @description The app's primary preview URL */
-            url?: string;
-            /** Format: date-time */
-            lastActivityAt?: string;
-            /** Format: date-time */
-            sleepsAt?: string;
-            /** @description Where the machine sub-resources of this app are. */
-            links: {
-                services: string;
-                exposures: string;
-                files: string;
-                terminal: string;
-                shares: string;
-                audit: string;
-            };
-            /** Format: date-time */
-            createdAt: string;
-            /** Format: date-time */
-            updatedAt: string;
-        };
-        AppInput: {
-            /** @description A DNS label: lowercase letters, digits and hyphens, unique among your apps. */
-            name: string;
-            cpus?: number;
-            /** Format: int64 */
-            memoryMb?: number;
-            /** @description Default 0 (always on). */
-            idleMinutes?: number;
-            /** @description Custom image ID, "base" for built-in base, or omit for the installation default. */
-            imageId?: string;
-        };
-        AppPatch: {
-            /** @description Convert to a template (it is stopped first) or back */
-            isTemplate?: boolean;
-            name?: string;
-            cpus?: number;
-            /** Format: int64 */
-            memoryMb?: number;
-            idleMinutes?: number;
-            /** @description Switch image (takes effect after Reset system). */
-            imageId?: string;
-            /**
-             * Format: int64
-             * @description Switch to a specific ready revision (takes effect after Reset system).
-             */
-            imageRevision?: number;
-        };
         BuiltinBaseImage: {
             id: string;
             name: string;
@@ -5507,7 +5269,7 @@ export interface components {
             env?: {
                 [key: string]: string;
             };
-            /** @description Make this custom image the installation default for new agents and apps. */
+            /** @description Make this custom image the installation default for new agents. */
             isDefault?: boolean;
         };
         CustomImage: {
@@ -5565,33 +5327,6 @@ export interface components {
         ImageList: {
             base: components["schemas"]["BuiltinBaseImage"];
             images: components["schemas"]["CustomImage"][];
-        };
-        DeployInput: {
-            /** @description The machine to copy from. */
-            sourceAgentId: string;
-            /** @description Directory in the source machine */
-            sourceDir: string;
-            /** @description Runs in `~/app/current` with `PORT` set. */
-            command: string;
-            port: number;
-            env?: {
-                [key: string]: string;
-            };
-            access?: components["schemas"]["ExposureAccess"];
-            /** @description Names (any depth) or relative paths left out. Default [".git"]. */
-            exclude?: string[];
-        };
-        DeployResult: {
-            release: number;
-            /** @description The port accepted connections. */
-            ready: boolean;
-            /** @description The new release did not come up and the previous one serves again. */
-            rolledBack: boolean;
-            /** @description The service's last log lines when it did not come up. */
-            logs: string;
-            url?: string;
-            exposure?: components["schemas"]["Exposure"];
-            service?: components["schemas"]["ServiceStatus"];
         };
         APIToken: {
             id: string;
@@ -6529,9 +6264,8 @@ export interface components {
         MemoryId: string;
         TaskId: string;
         SessionId: string;
-        /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+        /** @description The agent ID. */
         AgentId: string;
-        AppId: string;
         ServiceName: string;
     };
     requestBodies: never;
@@ -7383,7 +7117,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -7407,7 +7141,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -7431,7 +7165,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -7461,7 +7195,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -7485,7 +7219,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -7510,7 +7244,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -7544,7 +7278,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -7573,7 +7307,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -7604,7 +7338,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -7630,7 +7364,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -7656,7 +7390,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -7682,7 +7416,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -7714,7 +7448,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -7739,7 +7473,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -7771,7 +7505,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -7790,256 +7524,6 @@ export interface operations {
             409: components["responses"]["Error"];
         };
     };
-    listApps: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Apps. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["App"][];
-                };
-            };
-        };
-    };
-    createApp: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AppInput"];
-            };
-        };
-        responses: {
-            /** @description Created. The machine is provisioned in the background. */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["App"];
-                };
-            };
-            400: components["responses"]["Error"];
-            409: components["responses"]["Error"];
-        };
-    };
-    getApp: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                appId: components["parameters"]["AppId"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The app. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["App"];
-                };
-            };
-            404: components["responses"]["Error"];
-        };
-    };
-    deleteApp: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                appId: components["parameters"]["AppId"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Destruction started. */
-            202: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            403: components["responses"]["Error"];
-            404: components["responses"]["Error"];
-            409: components["responses"]["Error"];
-        };
-    };
-    updateApp: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                appId: components["parameters"]["AppId"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AppPatch"];
-            };
-        };
-        responses: {
-            /** @description Updated. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["App"];
-                };
-            };
-            400: components["responses"]["Error"];
-            403: components["responses"]["Error"];
-            404: components["responses"]["Error"];
-        };
-    };
-    startApp: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                appId: components["parameters"]["AppId"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Starting. Its services start with it. */
-            202: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["App"];
-                };
-            };
-            403: components["responses"]["Error"];
-            404: components["responses"]["Error"];
-            409: components["responses"]["Error"];
-        };
-    };
-    stopApp: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                appId: components["parameters"]["AppId"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Stopping. Its services stop; the disks are kept. */
-            202: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["App"];
-                };
-            };
-            403: components["responses"]["Error"];
-            404: components["responses"]["Error"];
-            409: components["responses"]["Error"];
-        };
-    };
-    rebuildApp: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                appId: components["parameters"]["AppId"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Resetting. */
-            202: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["App"];
-                };
-            };
-            403: components["responses"]["Error"];
-            404: components["responses"]["Error"];
-            409: components["responses"]["Error"];
-        };
-    };
-    takeOverApp: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                appId: components["parameters"]["AppId"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Taken over. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["App"];
-                };
-            };
-            403: components["responses"]["Error"];
-            404: components["responses"]["Error"];
-        };
-    };
-    deployApp: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                appId: components["parameters"]["AppId"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["DeployInput"];
-            };
-        };
-        responses: {
-            /** @description Deployed (see `ready`). */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DeployResult"];
-                };
-            };
-            400: components["responses"]["Error"];
-            403: components["responses"]["Error"];
-            404: components["responses"]["Error"];
-            409: components["responses"]["Error"];
-        };
-    };
     openTerminal: {
         parameters: {
             query?: {
@@ -8050,7 +7534,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -8075,7 +7559,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -8104,7 +7588,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -8131,7 +7615,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -8159,7 +7643,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -8188,7 +7672,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -8225,7 +7709,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -8252,7 +7736,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -8292,7 +7776,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -8321,7 +7805,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -8347,7 +7831,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -8543,7 +8027,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -8577,7 +8061,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -8612,7 +8096,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -8641,7 +8125,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -8676,7 +8160,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -8704,7 +8188,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -8729,7 +8213,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -8753,7 +8237,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -9562,7 +9046,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -9586,7 +9070,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -9617,7 +9101,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
                 userId: string;
             };
@@ -9644,7 +9128,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -9672,7 +9156,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -9696,7 +9180,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -9720,7 +9204,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -9751,7 +9235,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
                 exposureId: string;
             };
@@ -9775,7 +9259,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
                 exposureId: string;
             };
@@ -9807,7 +9291,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -9831,7 +9315,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
                 serviceName: components["parameters"]["ServiceName"];
             };
@@ -9856,7 +9340,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
                 serviceName: components["parameters"]["ServiceName"];
             };
@@ -9888,7 +9372,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
                 serviceName: components["parameters"]["ServiceName"];
             };
@@ -9913,7 +9397,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
                 serviceName: components["parameters"]["ServiceName"];
             };
@@ -9940,7 +9424,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
                 serviceName: components["parameters"]["ServiceName"];
             };
@@ -9967,7 +9451,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
                 serviceName: components["parameters"]["ServiceName"];
             };
@@ -9996,7 +9480,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
                 serviceName: components["parameters"]["ServiceName"];
             };
@@ -10024,7 +9508,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
                 serviceName: components["parameters"]["ServiceName"];
             };
@@ -10500,7 +9984,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -10525,7 +10009,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -10550,7 +10034,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -10574,7 +10058,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -10678,7 +10162,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -10702,7 +10186,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -10972,7 +10456,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -10999,7 +10483,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -11024,7 +10508,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -11061,7 +10545,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -11097,7 +10581,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -11138,7 +10622,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -11172,7 +10656,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -11206,7 +10690,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -11251,7 +10735,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -11281,7 +10765,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -11307,7 +10791,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -11663,7 +11147,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -11687,7 +11171,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -11717,7 +11201,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
                 memoryId: components["parameters"]["MemoryId"];
             };
@@ -11741,7 +11225,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
                 memoryId: components["parameters"]["MemoryId"];
             };
@@ -11772,7 +11256,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -11982,7 +11466,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -12007,7 +11491,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -12042,7 +11526,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -12070,7 +11554,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -12102,7 +11586,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;
@@ -12129,7 +11613,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                /** @description The agent ID. */
                 agentId: components["parameters"]["AgentId"];
             };
             cookie?: never;

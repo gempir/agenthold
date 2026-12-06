@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useState, type ReactNode } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Link,
   useNavigate,
@@ -10,7 +10,6 @@ import {
 import {
   AlarmClock,
   AlertCircle,
-  AppWindow,
   Bell,
   Bot,
   Check,
@@ -40,10 +39,9 @@ import {
   Workflow,
 } from 'lucide-react';
 import { api, unwrap } from '@/api/client';
-import { appsQuery, meQuery, type Agent, type SessionGit } from '@/api/queries';
+import { meQuery, type Agent, type SessionGit } from '@/api/queries';
 import { bytes, mib, vcpus } from '@/lib/overview';
 import { ROLE_LABEL } from '@/lib/roles';
-import { AgentStateDot } from '@/components/AgentStateBadge';
 import { AgentAvatar, blobCss, blobFor } from '@/components/AgentAvatar';
 import { Avatar } from '@/components/Avatar';
 import { HarnessIcon } from '@/components/HarnessIcon';
@@ -103,11 +101,9 @@ const SNOOZE_OPTIONS = [
 
 export function Sidebar() {
   const me = useQuery(meQuery);
-  const apps = useQuery(appsQuery);
   const index = useChatIndex();
   const params = useParams({ strict: false }) as {
     agentId?: string;
-    appId?: string;
   };
   const search = useSearch({ strict: false }) as { s?: string };
   const { sidebarView: view, setSidebarView: setView } = useShell();
@@ -375,7 +371,7 @@ export function Sidebar() {
           </button>
           <input
             type="search"
-            aria-label="Search threads, agents and apps"
+            aria-label="Search threads and agents"
             placeholder="Search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
@@ -515,17 +511,8 @@ export function Sidebar() {
         />
       )}
 
-      {view === 'apps' && (
-        <AppsSidebarView query={q} onBack={() => setView('threads')} />
-      )}
-
       <UndoToast action={undo} onClose={closeUndo} />
-      <Footer
-        view={view}
-        onView={setView}
-        agentsCount={index.agents.length}
-        appsCount={apps.data?.length ?? 0}
-      />
+      <Footer view={view} onView={setView} agentsCount={index.agents.length} />
     </nav>
   );
 }
@@ -761,97 +748,6 @@ export function agentMeta(a: Agent): string {
   ]
     .filter(Boolean)
     .join(' · ');
-}
-
-/** Apps: machines without a harness, reached at their URLs. */
-function AppsSidebarView({
-  query: q,
-  onBack,
-}: {
-  query: string;
-  onBack: () => void;
-}) {
-  const qc = useQueryClient();
-  const navigate = useNavigate();
-  const params = useParams({ strict: false }) as { appId?: string };
-  const apps = useQuery(appsQuery);
-  const create = useMutation({
-    mutationFn: (name: string) => unwrap(api.POST('/apps', { body: { name } })),
-    onSuccess: async (app) => {
-      await qc.invalidateQueries({ queryKey: appsQuery.queryKey });
-      await navigate({ to: '/apps/$appId', params: { appId: app.id } });
-    },
-  });
-  const all = apps.data ?? [];
-  const list = all.filter((a) => !q || a.name.toLowerCase().includes(q));
-  const promptNewApp = () => {
-    const name = globalThis.prompt?.('Name of the new app')?.trim();
-    if (name) create.mutate(name);
-  };
-  return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex h-8 shrink-0 items-center gap-1 px-2">
-        <button
-          type="button"
-          onClick={onBack}
-          aria-label="Back to threads"
-          className="pressable flex h-7 items-center gap-1 rounded-lg pr-2 pl-1 text-xs font-medium text-muted-foreground hover:bg-hover hover:text-foreground"
-        >
-          <ChevronLeft className="size-3.5" aria-hidden />
-          <span>Apps</span>
-        </button>
-        <button
-          type="button"
-          disabled={create.isPending}
-          onClick={promptNewApp}
-          aria-label="New app"
-          title="New app"
-          className="pressable ml-auto flex size-7 items-center justify-center rounded-lg text-muted-foreground hover:bg-hover hover:text-foreground disabled:opacity-50"
-        >
-          <Plus className="size-4" />
-        </button>
-      </div>
-      <div className="min-h-0 flex-1 overflow-y-auto px-2 py-1">
-        <ErrorText error={apps.error ?? create.error} />
-        <ul aria-label="Apps" className="grid grid-cols-1 gap-0.5">
-          {apps.isPending && <SkeletonRows n={3} />}
-          {apps.isSuccess && list.length === 0 && (
-            <li className="px-2.5 py-2 text-xs text-subtle-foreground">
-              {q
-                ? 'No matching apps.'
-                : 'No apps yet. Agents create them with deploy_app.'}
-            </li>
-          )}
-          {list.map((a) => (
-            <li key={a.id}>
-              <Link
-                to="/apps/$appId"
-                params={{ appId: a.id }}
-                aria-current={params.appId === a.id ? 'page' : undefined}
-                title={a.url || a.name}
-                className={cn(
-                  'grid grid-cols-1 rounded-lg px-2.5 py-1.5 transition-colors hover:bg-hover',
-                  params.appId === a.id && 'bg-selected',
-                )}
-              >
-                <span className="flex min-w-0 items-center gap-2">
-                  <AgentStateDot state={a.state} />
-                  <span className="min-w-0 flex-1 truncate font-medium">
-                    {a.name}
-                  </span>
-                </span>
-                {a.url && (
-                  <span className="truncate pl-5 text-2xs text-subtle-foreground">
-                    {a.url.replace(/^https?:\/\//, '').replace(/\/$/, '')}
-                  </span>
-                )}
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </div>
-    </div>
-  );
 }
 
 /**
@@ -1447,17 +1343,15 @@ function SkeletonRows({ n, tall }: { n: number; tall?: boolean }) {
   );
 }
 
-/** Bottom menu bar: profile icon, settings button, workflows, and Agents/Apps switchers. */
+/** Bottom menu bar: profile icon, settings button, workflows, and Agents switcher. */
 function Footer({
   view,
   onView,
   agentsCount,
-  appsCount,
 }: {
   view: SidebarView;
   onView: (v: SidebarView) => void;
   agentsCount: number;
-  appsCount: number;
 }) {
   const shell = useShell();
   const navigate = useNavigate();
@@ -1610,20 +1504,6 @@ function Footer({
             <Bot className="size-4 shrink-0" aria-hidden />
             <span className="text-2xs tabular-nums">{agentsCount}</span>
           </button>
-
-          {appsCount > 0 && (
-            <button
-              type="button"
-              aria-pressed={view === 'apps'}
-              aria-label={`Apps (${appsCount})`}
-              title="Apps"
-              onClick={() => onView(view === 'apps' ? 'threads' : 'apps')}
-              className={countNavCls(view === 'apps')}
-            >
-              <AppWindow className="size-4 shrink-0" aria-hidden />
-              <span className="text-2xs tabular-nums">{appsCount}</span>
-            </button>
-          )}
         </div>
       </div>
     </div>

@@ -526,6 +526,9 @@ const bash = (command: string, status = 'completed', output = ''): Event =>
       : [],
   );
 
+const codexGitStatus =
+  "/bin/bash -lc 'cd /home/agent/projects/agenthold && git status --short && git diff'";
+
 export const conversation: Event[] = [
   update({
     sessionUpdate: 'available_commands_update',
@@ -622,7 +625,7 @@ export const conversation: Event[] = [
   update({ sessionUpdate: 'usage_update', used: 42_210, size: 200_000 }),
   bash("python3 - <<'E'\np='src/GitMeta.tsx'\ns=open(p).read()\nE"),
   bash('sed -i "20i import { remember } from \'./GitMeta\';" src/NewChat.tsx'),
-  bash('cd /home/agent/projects/agenthold && git status --short && git diff'),
+  tool(codexGitStatus, 'execute', 'completed', { command: codexGitStatus }),
   bash(
     'git commit -qm "Remember projects when a thread starts"',
     'in_progress',

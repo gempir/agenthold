@@ -178,8 +178,26 @@ function OutputContent({ c }: { c: ToolContent }) {
   return null;
 }
 
+/** Unwrap the single shell-quoted script in a Bash invocation for the summary row. */
+function unwrapBashCommand(command: string): string {
+  const prefix = '/bin/bash -lc ';
+  if (!command.startsWith(prefix)) return command;
+
+  const argument = command.slice(prefix.length);
+  let script = '';
+  let end = 0;
+  for (const part of argument.matchAll(
+    /"((?:[^"\\]|\\.)*)"|'([^']*)'|[\w./:@%+=-]+/gs,
+  )) {
+    if (part.index !== end) return command;
+    script += part[1]?.replace(/\\(["\\$`])/g, '$1') ?? part[2] ?? part[0];
+    end += part[0].length;
+  }
+  return end === argument.length && script.trim() ? script : command;
+}
+
 /** The command, path or query a tool was called with, when the title doesn't already carry it. */
-function toolDetail(tool: ToolCall): string {
+function toolDetail(tool: ToolCall, title: string): string {
   const input = tool.rawInput;
   if (!input || typeof input !== 'object') return '';
   const o = input as Record<string, unknown>;
@@ -195,8 +213,12 @@ function toolDetail(tool: ToolCall): string {
     let v = o[k];
     if (Array.isArray(v)) v = v.join(' ');
     if (typeof v === 'string' && v.trim()) {
-      const d = v.replace(/\s+/g, ' ').trim();
-      return tool.title.includes(d) ? '' : d;
+      const text =
+        tool.toolKind === 'execute' && (k === 'command' || k === 'cmd')
+          ? unwrapBashCommand(v)
+          : v;
+      const detail = text.replace(/\s+/g, ' ').trim();
+      return title.includes(detail) ? '' : detail;
     }
   }
   return '';
@@ -288,7 +310,10 @@ export function ToolCard({
   // A diff already names its file and shows the change; don't repeat those fields.
   const diffPaths = new Set(diffContents.map((c) => c.path));
   const locations = tool.locations.filter((l) => !diffPaths.has(l.path));
-  const detail = toolDetail(tool);
+  const title = (
+    isCommand ? unwrapBashCommand(tool.title) : tool.title
+  ).replace(/\s+/g, ' ');
+  const detail = toolDetail(tool, title);
   const hint = toolHint(tool);
   const inputFields = formatToolInput(tool.rawInput);
   const visibleInputFields = hasDiff
@@ -323,7 +348,7 @@ export function ToolCard({
           />
           <span className="min-w-0 truncate">
             <span className="text-muted-foreground group-enabled:group-hover:text-foreground">
-              {tool.title.replace(/\s+/g, ' ')}
+              {title}
             </span>
             {detail && (
               <span className="ml-2 font-mono text-2xs text-subtle-foreground">

@@ -9,9 +9,7 @@ import {
   Loader2,
   Pencil,
   Plug,
-  Plus,
   ShieldCheck,
-  Sparkles,
   Terminal,
   Trash2,
   Unplug,
@@ -30,9 +28,13 @@ import {
 import { SettingsHeader } from '@/components/layout/SettingsLayout';
 import { ErrorText, Loading } from '@/components/Spinner';
 import {
-  defaultToolInput,
+  defaultCLIInput,
+  defaultMCPInput,
+  isGitHubManagedAuth,
   PresetPickerDialog,
+  presetToToolInput,
   ToolEditorDialog,
+  type ToolKind,
 } from '@/components/tools/ToolEditorDialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -51,8 +53,9 @@ export function CLIsPage({
   const qc = useQueryClient();
   const isAdmin = !!me.data?.admin;
 
-  const [presetPickerOpen, setPresetPickerOpen] = useState(false);
+  const [pickerKind, setPickerKind] = useState<ToolKind | null>(null);
   const [editing, setEditing] = useState<{
+    kind: ToolKind;
     existing?: { id: string; name: string; hasClientSecret?: boolean };
     initial: CLIToolInput;
   } | null>(null);
@@ -72,27 +75,18 @@ export function CLIsPage({
     ? allTools.find((c) => c.id === connectedId)
     : undefined;
 
-  const openFromPreset = (p: CLIPreset) => {
-    setPresetPickerOpen(false);
-    const cfg = structuredClone(p.config);
-    if (cfg.install?.aptPackages) {
-      delete cfg.install.aptPackages;
-    }
-    cfg.auth.allowOrgFallback = false;
+  const openFromPreset = (p: CLIPreset, kind: ToolKind) => {
+    setPickerKind(null);
     setEditing({
-      initial: {
-        slug: p.slug,
-        name: p.toolName,
-        description: p.toolDescription,
-        enabled: true,
-        config: cfg,
-      },
+      kind,
+      initial: presetToToolInput(p, 'personal'),
     });
   };
 
   const openEditPersonal = (cli: UserCLIStatus) => {
     if (!cli.config) return;
     setEditing({
+      kind: cli.hasMcp ? 'mcp' : 'cli',
       existing: {
         id: cli.id,
         name: cli.name,
@@ -115,12 +109,20 @@ export function CLIsPage({
         description="Connect CLIs and MCP servers once on your account, or add personal tools for your agents. You can also ask any agent to configure one with agenthold tools."
       >
         <div className="flex flex-wrap items-center gap-2">
-          <Button size="sm" onClick={() => setPresetPickerOpen(true)}>
-            <Plus className="size-3.5" />
-            Add tool
+          <Button size="sm" onClick={() => setPickerKind('cli')}>
+            <Terminal className="size-3.5" />
+            Add CLI
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => setPickerKind('mcp')}
+          >
+            <Plug className="size-3.5" />
+            Add MCP
           </Button>
           {isAdmin && (
-            <Button asChild size="sm" variant="outline">
+            <Button asChild size="sm" variant="ghost">
               <Link to="/settings/cli-tools">Manage org tools</Link>
             </Button>
           )}
@@ -159,13 +161,21 @@ export function CLIsPage({
                 promote personal tools to the whole organization.
               </p>
             </div>
-            <div className="flex justify-center gap-2 pt-1">
-              <Button size="sm" onClick={() => setPresetPickerOpen(true)}>
-                <Sparkles className="size-3.5" />
-                Add personal tool
+            <div className="flex flex-wrap justify-center gap-2 pt-1">
+              <Button size="sm" onClick={() => setPickerKind('cli')}>
+                <Terminal className="size-3.5" />
+                Add CLI tool
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => setPickerKind('mcp')}
+              >
+                <Plug className="size-3.5" />
+                Add MCP server
               </Button>
               {isAdmin && (
-                <Button asChild size="sm" variant="outline">
+                <Button asChild size="sm" variant="ghost">
                   <Link to="/settings/cli-tools">Configure org tools</Link>
                 </Button>
               )}
@@ -206,19 +216,26 @@ export function CLIsPage({
       </div>
 
       <PresetPickerDialog
-        open={presetPickerOpen}
-        onOpenChange={setPresetPickerOpen}
+        open={pickerKind !== null}
+        onOpenChange={(o) => !o && setPickerKind(null)}
         scope="personal"
+        initialKind={pickerKind ?? 'cli'}
+        existingSlugs={personalTools.map((c) => c.slug)}
         onPickPreset={openFromPreset}
-        onBlank={() => {
-          setPresetPickerOpen(false);
-          setEditing({ initial: defaultToolInput() });
+        onQuickInstalled={refresh}
+        onBlank={(kind) => {
+          setPickerKind(null);
+          setEditing({
+            kind,
+            initial: kind === 'mcp' ? defaultMCPInput() : defaultCLIInput(),
+          });
         }}
       />
 
       {editing && (
         <ToolEditorDialog
           scope="personal"
+          kind={editing.kind}
           existing={editing.existing}
           initial={editing.initial}
           onClose={() => setEditing(null)}
@@ -345,7 +362,8 @@ function CLICard({
           </Badge>
         )}
         {statusBadge}
-        {cli.authMode !== 'none' &&
+        {(cli.authMode !== 'none' ||
+          isGitHubManagedAuth(cli.slug, cli.authMode)) &&
           (cli.inSandbox ? (
             <Badge
               variant="outline"
@@ -449,6 +467,19 @@ function CLICard({
 
       {cli.description && (
         <p className="text-sm text-muted-foreground">{cli.description}</p>
+      )}
+
+      {isGitHubManagedAuth(cli.slug, cli.authMode) && (
+        <p className="text-xs text-muted-foreground">
+          Uses your connected GitHub account from{' '}
+          <Link
+            to="/settings/git"
+            className="font-medium text-foreground underline underline-offset-4"
+          >
+            Settings → Git
+          </Link>
+          .
+        </p>
       )}
 
       {cli.source === 'user' && (

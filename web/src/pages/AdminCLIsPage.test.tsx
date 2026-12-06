@@ -8,6 +8,31 @@ const admin = {
   user: { id: 'u1', name: 'Admin', email: 'admin@example.com', avatarUrl: '' },
 };
 
+const ghPreset = {
+  id: 'gh',
+  name: 'GitHub CLI (gh)',
+  description:
+    'Installs the official GitHub CLI (gh). Uses your connected GitHub account from Settings → Git automatically via the egress proxy.',
+  category: 'Developer Tools',
+  slug: 'gh',
+  toolName: 'GitHub CLI (gh)',
+  toolDescription:
+    'Work with GitHub repositories, pull requests, issues, releases, and Actions from the terminal.',
+  config: {
+    install: {
+      script: 'echo install gh',
+    },
+    env: {
+      GH_PROMPT_DISABLED: '1',
+      GH_NO_UPDATE_NOTIFIER: '1',
+      GH_NO_EXTENSION_UPDATE_NOTIFIER: '1',
+    },
+    auth: {
+      mode: 'none' as const,
+    },
+  },
+};
+
 const gcxPreset = {
   id: 'gcx',
   name: 'Grafana CLI (gcx) — Service Account Token',
@@ -87,7 +112,146 @@ const personalTool = {
   updatedAt: '2030-01-02T00:00:00Z',
 };
 
-it('shows the shared CLI layer status and creates a tool from a preset', async () => {
+it('one-click installs GitHub CLI (gh) from the CLI picker with Settings → Git auth badge', async () => {
+  const api = mockApi({
+    'GET /me': admin,
+    'GET /cli-presets': [ghPreset, gcxPreset],
+    'GET /cli-tools': {
+      layer: {
+        hasInstall: false,
+        latestRevision: 0,
+        readyArches: [],
+        building: false,
+        builds: [],
+      },
+      tools: [],
+    },
+    'POST /cli-tools': () => ({
+      status: 201,
+      body: {
+        ...sampleTool,
+        id: 'cli_gh',
+        slug: 'gh',
+        name: 'GitHub CLI (gh)',
+        config: ghPreset.config,
+      },
+    }),
+  });
+
+  renderApp('/settings/cli-tools');
+
+  expect(await screen.findByText('Shared CLI layer')).toBeVisible();
+  await userEvent.click(screen.getByRole('button', { name: 'Add CLI' }));
+
+  expect(await screen.findByText('GitHub CLI (gh)')).toBeVisible();
+  expect(screen.getByText('Settings → Git')).toBeVisible();
+
+  await userEvent.click(screen.getByRole('button', { name: 'Install' }));
+
+  await waitFor(() =>
+    expect(api.calls.some((c) => c.key === 'POST /cli-tools')).toBe(true),
+  );
+  expect(
+    api.calls.find((c) => c.key === 'POST /cli-tools')?.body,
+  ).toMatchObject({
+    slug: 'gh',
+    name: 'GitHub CLI (gh)',
+    config: { auth: { mode: 'none' } },
+  });
+});
+
+it('shows GitHub account auth preselected when customizing gh and hides MCP fields for CLIs', async () => {
+  mockApi({
+    'GET /me': admin,
+    'GET /cli-presets': [ghPreset, gcxPreset],
+    'GET /cli-tools': {
+      layer: {
+        hasInstall: false,
+        latestRevision: 0,
+        readyArches: [],
+        building: false,
+        builds: [],
+      },
+      tools: [],
+    },
+  });
+
+  renderApp('/settings/cli-tools');
+  await userEvent.click(await screen.findByRole('button', { name: 'Add CLI' }));
+  await userEvent.click(
+    await screen.findByRole('button', { name: 'Customize' }),
+  );
+
+  const authSelect = screen.getByLabelText(
+    'Authentication method',
+  ) as HTMLSelectElement;
+  expect(authSelect.value).toBe('none');
+  expect(
+    within(authSelect).getByRole('option', {
+      name: 'GitHub account (Settings → Git)',
+    }),
+  ).toBeTruthy();
+  expect(screen.queryByText('Server connection')).toBeNull();
+});
+
+it('adds a custom remote MCP server with minimal inputs and auto-derived host/header', async () => {
+  const api = mockApi({
+    'GET /me': admin,
+    'GET /cli-presets': [ghPreset],
+    'GET /cli-tools': {
+      layer: {
+        hasInstall: false,
+        latestRevision: 0,
+        readyArches: [],
+        building: false,
+        builds: [],
+      },
+      tools: [],
+    },
+    'POST /cli-tools': () => ({ status: 201, body: personalTool }),
+  });
+
+  renderApp('/settings/cli-tools');
+  await userEvent.click(await screen.findByRole('button', { name: 'Add MCP' }));
+  await userEvent.click(
+    await screen.findByRole('button', { name: 'Custom MCP server' }),
+  );
+
+  // CLI-only installation controls are hidden in the MCP editor.
+  expect(screen.queryByText('Installation')).toBeNull();
+
+  await userEvent.type(screen.getByLabelText(/Name \*/), 'Linear');
+  await userEvent.type(
+    screen.getByLabelText(/Server URL \*/),
+    'https://mcp.linear.app/mcp',
+  );
+  await userEvent.click(screen.getByRole('button', { name: 'Add MCP server' }));
+
+  await waitFor(() =>
+    expect(api.calls.some((c) => c.key === 'POST /cli-tools')).toBe(true),
+  );
+  expect(
+    api.calls.find((c) => c.key === 'POST /cli-tools')?.body,
+  ).toMatchObject({
+    slug: 'linear',
+    name: 'Linear',
+    config: {
+      mcp: {
+        transport: 'http',
+        url: 'https://mcp.linear.app/mcp',
+        headers: { Authorization: 'Bearer {{placeholder}}' },
+      },
+      auth: {
+        mode: 'token',
+        egress: {
+          hosts: ['mcp.linear.app'],
+        },
+      },
+    },
+  });
+});
+
+it('creates a CLI tool from a preset requiring customization', async () => {
   const api = mockApi({
     'GET /me': admin,
     'GET /cli-presets': [gcxPreset],
@@ -107,11 +271,11 @@ it('shows the shared CLI layer status and creates a tool from a preset', async (
   renderApp('/settings/cli-tools');
 
   expect(await screen.findByText('Shared CLI layer')).toBeVisible();
-  await userEvent.click(screen.getByRole('button', { name: /Add tool/ }));
+  await userEvent.click(screen.getByRole('button', { name: 'Add CLI' }));
   await userEvent.click(
     await screen.findByText('Grafana CLI (gcx) — Service Account Token'),
   );
-  await userEvent.click(screen.getByRole('button', { name: 'Create tool' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Add CLI tool' }));
 
   await waitFor(() =>
     expect(api.calls.some((c) => c.key === 'POST /cli-tools')).toBe(true),

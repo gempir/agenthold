@@ -1,6 +1,18 @@
 import { useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { Check, Copy, Loader2, Plus, X } from 'lucide-react';
+import {
+  Check,
+  ChevronRight,
+  Copy,
+  Download,
+  Loader2,
+  Plug,
+  Plus,
+  ShieldCheck,
+  SlidersHorizontal,
+  Terminal,
+  X,
+} from 'lucide-react';
 import { api, unwrap } from '@/api/client';
 import {
   cliPresetsQuery,
@@ -24,6 +36,8 @@ import {
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
+
+export type ToolKind = 'cli' | 'mcp';
 
 type KVRow = { key: string; value: string };
 
@@ -55,20 +69,83 @@ function splitLines(raw: string): string[] {
     .filter(Boolean);
 }
 
-export function authModeLabel(mode: string): string {
+function slugify(raw: string): string {
+  return raw
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 40);
+}
+
+function hostFromUrl(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  try {
+    return new URL(trimmed).hostname;
+  } catch {
+    return '';
+  }
+}
+
+export function isGitHubManagedAuth(slug: string, mode: string): boolean {
+  return slug.trim().toLowerCase() === 'gh' && mode === 'none';
+}
+
+export function authModeLabel(mode: string, slug = ''): string {
+  if (isGitHubManagedAuth(slug, mode)) {
+    return 'Settings → Git';
+  }
   switch (mode) {
     case 'token':
-      return 'Token / API key';
+      return 'API token';
     case 'oauth2':
       return 'OAuth2 / OIDC';
     case 'cli_login':
-      return 'Interactive CLI login';
+      return 'Interactive login';
     default:
       return 'No auth';
   }
 }
 
-export function defaultToolInput(): CLIToolInput {
+export function presetToToolInput(
+  p: CLIPreset,
+  scope: 'org' | 'personal',
+): CLIToolInput {
+  const cfg = structuredClone(p.config);
+  if (scope === 'personal') {
+    if (cfg.install?.aptPackages) {
+      delete cfg.install.aptPackages;
+    }
+    cfg.auth.allowOrgFallback = false;
+  }
+  return {
+    slug: p.slug,
+    name: p.toolName,
+    description: p.toolDescription,
+    ...(scope === 'org' ? { allowedRoles: ['admin', 'user'] } : {}),
+    enabled: true,
+    config: cfg,
+  };
+}
+
+function isQuickInstallable(p: CLIPreset, scope: 'org' | 'personal'): boolean {
+  if (p.category === 'Custom' || p.config.mcp) return false;
+  const serialized = JSON.stringify(p.config);
+  if (serialized.includes('example.com') || serialized.includes('myorg.')) {
+    return false;
+  }
+  if (scope === 'personal') {
+    if ((p.config.install?.aptPackages?.length ?? 0) > 0) return false;
+    const sc = p.config.install?.script ?? '';
+    if (sc.includes('/usr/local/bin') && !sc.includes('.local/bin')) {
+      return false;
+    }
+    if (sc.includes('sentry.io/get-cli')) return false;
+  }
+  return true;
+}
+
+export function defaultCLIInput(): CLIToolInput {
   return {
     slug: '',
     name: '',
@@ -76,6 +153,48 @@ export function defaultToolInput(): CLIToolInput {
     allowedRoles: ['admin', 'user'],
     enabled: true,
     config: {
+      auth: {
+        mode: 'none',
+        allowOrgFallback: false,
+      },
+    },
+  };
+}
+
+export function defaultMCPInput(
+  transport: 'http' | 'stdio' = 'http',
+): CLIToolInput {
+  if (transport === 'stdio') {
+    return {
+      slug: '',
+      name: '',
+      description: '',
+      allowedRoles: ['admin', 'user'],
+      enabled: true,
+      config: {
+        mcp: {
+          transport: 'stdio',
+          command: 'npx',
+          args: [],
+        },
+        auth: {
+          mode: 'none',
+          allowOrgFallback: false,
+        },
+      },
+    };
+  }
+  return {
+    slug: '',
+    name: '',
+    description: '',
+    allowedRoles: ['admin', 'user'],
+    enabled: true,
+    config: {
+      mcp: {
+        transport: 'http',
+        url: '',
+      },
       auth: {
         mode: 'token',
         allowOrgFallback: false,
@@ -87,78 +206,256 @@ export function defaultToolInput(): CLIToolInput {
             required: true,
           },
         ],
-        egress: {
-          hosts: ['api.example.com'],
-          header: 'Authorization',
-          placeholderOnly: true,
-        },
       },
-      env: { MY_CLI_TOKEN: '{{placeholder}}' },
     },
   };
+}
+
+export function defaultToolInput(): CLIToolInput {
+  return defaultCLIInput();
 }
 
 export function PresetPickerDialog({
   open,
   onOpenChange,
   scope,
+  initialKind = 'cli',
+  existingSlugs = [],
   onPickPreset,
+  onQuickInstalled,
   onBlank,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   scope: 'org' | 'personal';
-  onPickPreset: (preset: CLIPreset) => void;
-  onBlank: () => void;
+  initialKind?: ToolKind;
+  existingSlugs?: string[];
+  onPickPreset: (preset: CLIPreset, kind: ToolKind) => void;
+  onQuickInstalled: () => Promise<void>;
+  onBlank: (kind: ToolKind) => void;
 }) {
   const presets = useQuery({ ...cliPresetsQuery, enabled: open });
+  const [kind, setKind] = useState<ToolKind>(initialKind);
+  const [prevInitial, setPrevInitial] = useState(initialKind);
+  const [prevOpen, setPrevOpen] = useState(open);
+
+  if (open !== prevOpen || initialKind !== prevInitial) {
+    setPrevOpen(open);
+    setPrevInitial(initialKind);
+    if (open) {
+      setKind(initialKind);
+    }
+  }
+
+  const [installingId, setInstallingId] = useState<string | null>(null);
+  const quickInstallMut = useMutation({
+    mutationFn: async (p: CLIPreset) => {
+      setInstallingId(p.id);
+      const body = presetToToolInput(p, scope);
+      if (scope === 'personal') {
+        return unwrap(api.POST('/me/clis', { body }));
+      }
+      return unwrap(api.POST('/cli-tools', { body }));
+    },
+    onSuccess: async () => {
+      setInstallingId(null);
+      await onQuickInstalled();
+      onOpenChange(false);
+    },
+    onError: () => {
+      setInstallingId(null);
+    },
+  });
+
+  const installedSet = new Set(existingSlugs.map((s) => s.toLowerCase()));
+  const allPresets = presets.data ?? [];
+  const cliPresets = allPresets.filter(
+    (p) => !p.config.mcp && p.category !== 'Custom',
+  );
+  const mcpPresets = allPresets.filter((p) => !!p.config.mcp);
+  const visible = kind === 'mcp' ? mcpPresets : cliPresets;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl">
+      <DialogContent className="max-w-xl">
         <DialogHeader>
           <DialogTitle>
-            {scope === 'personal'
-              ? 'Add a personal tool'
-              : 'Add an organization tool'}
+            {kind === 'mcp'
+              ? scope === 'personal'
+                ? 'Add an MCP server'
+                : 'Add an organization MCP server'
+              : scope === 'personal'
+                ? 'Add a CLI tool'
+                : 'Add an organization CLI tool'}
           </DialogTitle>
           <DialogDescription>
-            {scope === 'personal'
-              ? 'Pick a CLI or MCP starter template for your agents. An admin can promote it to the organization later.'
-              : 'Pick a starter CLI or MCP recipe to configure for your organization, or start from a blank template.'}
+            {kind === 'mcp'
+              ? 'Connect a remote HTTP or local stdio MCP server for your agent sessions.'
+              : scope === 'personal'
+                ? 'Install a CLI into your sandboxes. An admin can promote it to the organization later.'
+                : 'Install a CLI into the shared layer for everyone in your organization.'}
           </DialogDescription>
         </DialogHeader>
-        <div className="grid max-h-[60vh] gap-2 overflow-y-auto py-1">
-          {presets.isPending && <Loading />}
-          <ErrorText error={presets.error} />
-          {presets.data?.map((p) => (
-            <button
-              key={p.id}
-              type="button"
-              onClick={() => onPickPreset(p)}
-              className="flex flex-col gap-1 rounded-lg border border-border bg-card p-3 text-left transition-colors hover:bg-hover"
-            >
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-sm font-medium">{p.name}</span>
-                <Badge variant="soft" className="text-2xs">
-                  {p.category}
-                </Badge>
-                {p.config.mcp && (
-                  <Badge variant="soft" className="text-2xs">
-                    MCP · {p.config.mcp.transport}
-                  </Badge>
-                )}
-                <Badge variant="outline" className="text-2xs">
-                  {authModeLabel(p.config.auth.mode)}
-                </Badge>
-              </div>
-              <p className="text-xs text-muted-foreground">{p.description}</p>
-            </button>
-          ))}
+
+        <div
+          role="tablist"
+          aria-label="Tool type"
+          className="grid grid-cols-2 gap-1 rounded-lg bg-muted/60 p-1"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={kind === 'cli'}
+            onClick={() => setKind('cli')}
+            className={`flex items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+              kind === 'cli'
+                ? 'bg-card text-foreground shadow-sm'
+                : 'text-muted-foreground hover:text-foreground'
+            }`}
+          >
+            <Terminal className="size-3.5" />
+            CLI tools
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={kind === 'mcp'}
+            onClick={() => setKind('mcp')}
+            className={`flex items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+              kind === 'mcp'
+                ? 'bg-card text-foreground shadow-sm'
+                : 'text-muted-foreground hover:text-foreground'
+            }`}
+          >
+            <Plug className="size-3.5" />
+            MCP servers
+          </button>
         </div>
-        <DialogFooter>
-          <Button variant="outline" onClick={onBlank}>
-            Start from blank
+
+        <div className="grid max-h-[56vh] gap-2 overflow-y-auto py-0.5">
+          {presets.isPending && <Loading />}
+          <ErrorText error={presets.error ?? quickInstallMut.error} />
+          {visible.map((p) => {
+            const alreadyInstalled = installedSet.has(p.slug.toLowerCase());
+            const canQuickInstall =
+              !alreadyInstalled && isQuickInstallable(p, scope);
+            const isInstalling =
+              quickInstallMut.isPending && installingId === p.id;
+            const ghManaged = isGitHubManagedAuth(p.slug, p.config.auth.mode);
+
+            if (canQuickInstall) {
+              return (
+                <div
+                  key={p.id}
+                  className="flex flex-col gap-2.5 rounded-lg border border-border bg-card p-3.5 sm:flex-row sm:items-center"
+                >
+                  <div className="grid min-w-0 flex-1 gap-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-sm font-medium">{p.name}</span>
+                      {ghManaged ? (
+                        <Badge
+                          variant="soft"
+                          tone="success"
+                          className="gap-1 text-2xs"
+                        >
+                          <ShieldCheck className="size-3" />
+                          Settings → Git
+                        </Badge>
+                      ) : (
+                        <Badge variant="outline" className="text-2xs">
+                          {authModeLabel(p.config.auth.mode, p.slug)}
+                        </Badge>
+                      )}
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      {p.description}
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      disabled={quickInstallMut.isPending}
+                      onClick={() => onPickPreset(p, kind)}
+                    >
+                      <SlidersHorizontal className="size-3.5" />
+                      Customize
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      disabled={quickInstallMut.isPending}
+                      onClick={() => quickInstallMut.mutate(p)}
+                    >
+                      {isInstalling ? (
+                        <Loader2 className="size-3.5 animate-spin" />
+                      ) : (
+                        <Download className="size-3.5" />
+                      )}
+                      Install
+                    </Button>
+                  </div>
+                </div>
+              );
+            }
+
+            return (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => onPickPreset(p, kind)}
+                className="flex items-center justify-between gap-3 rounded-lg border border-border bg-card p-3.5 text-left transition-colors hover:bg-hover"
+              >
+                <div className="grid min-w-0 flex-1 gap-1">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-sm font-medium">{p.name}</span>
+                    {alreadyInstalled && (
+                      <Badge variant="soft" tone="success" className="text-2xs">
+                        Installed
+                      </Badge>
+                    )}
+                    {p.config.mcp && (
+                      <Badge variant="soft" className="text-2xs">
+                        {p.config.mcp.transport === 'http'
+                          ? 'Remote HTTP'
+                          : 'Local stdio'}
+                      </Badge>
+                    )}
+                    {ghManaged ? (
+                      <Badge
+                        variant="soft"
+                        tone="success"
+                        className="gap-1 text-2xs"
+                      >
+                        <ShieldCheck className="size-3" />
+                        Settings → Git
+                      </Badge>
+                    ) : (
+                      <Badge variant="outline" className="text-2xs">
+                        {authModeLabel(p.config.auth.mode, p.slug)}
+                      </Badge>
+                    )}
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    {p.description}
+                  </p>
+                </div>
+                <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
+              </button>
+            );
+          })}
+        </div>
+
+        <DialogFooter className="flex-row items-center justify-between sm:justify-between">
+          <span className="text-xs text-muted-foreground">
+            {kind === 'mcp'
+              ? 'Need something else?'
+              : 'Installing a different CLI?'}
+          </span>
+          <Button variant="outline" size="sm" onClick={() => onBlank(kind)}>
+            <Plus className="size-3.5" />
+            {kind === 'mcp' ? 'Custom MCP server' : 'Custom CLI'}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -168,24 +465,29 @@ export function PresetPickerDialog({
 
 export function ToolEditorDialog({
   scope,
+  kind: kindProp,
   existing,
   initial,
   onClose,
   onSaved,
 }: {
   scope: 'org' | 'personal';
+  kind?: ToolKind;
   existing?: { id: string; name: string; hasClientSecret?: boolean };
   initial: CLIToolInput;
   onClose: () => void;
   onSaved: () => Promise<void>;
 }) {
   const isPersonal = scope === 'personal';
+  const kind: ToolKind = kindProp ?? (initial.config.mcp ? 'mcp' : 'cli');
+  const isMCP = kind === 'mcp';
 
   const [jsonMode, setJsonMode] = useState(false);
   const [rawJson, setRawJson] = useState('');
   const [jsonErr, setJsonErr] = useState<string | null>(null);
 
   const [slug, setSlug] = useState(initial.slug);
+  const [slugTouched, setSlugTouched] = useState(!!initial.slug || !!existing);
   const [name, setName] = useState(initial.name);
   const [description, setDescription] = useState(initial.description ?? '');
   const [enabled, setEnabled] = useState(initial.enabled ?? true);
@@ -201,6 +503,21 @@ export function ToolEditorDialog({
   const [installScript, setInstallScript] = useState(
     initial.config.install?.script ?? '',
   );
+  const hasInitialInstall =
+    !!initial.config.install?.script?.trim() ||
+    (initial.config.install?.aptPackages?.length ?? 0) > 0;
+  const [editingInstall, setEditingInstall] = useState(
+    !hasInitialInstall && !isMCP,
+  );
+  const [installKind, setInstallKind] = useState<'script' | 'apt' | 'none'>(
+    (initial.config.install?.aptPackages?.length ?? 0) > 0 &&
+      !initial.config.install?.script?.trim()
+      ? 'apt'
+      : initial.config.install?.script?.trim()
+        ? 'script'
+        : 'script',
+  );
+
   const [envRows, setEnvRows] = useState<KVRow[]>(
     mapToRows(initial.config.env),
   );
@@ -209,8 +526,8 @@ export function ToolEditorDialog({
   );
 
   // MCP server state
-  const [mcpTransport, setMcpTransport] = useState<'' | 'http' | 'stdio'>(
-    initial.config.mcp?.transport ?? '',
+  const [mcpTransport, setMcpTransport] = useState<'http' | 'stdio'>(
+    initial.config.mcp?.transport === 'stdio' ? 'stdio' : 'http',
   );
   const [mcpUrl, setMcpUrl] = useState(initial.config.mcp?.url ?? '');
   const [mcpHeaderRows, setMcpHeaderRows] = useState<KVRow[]>(
@@ -317,6 +634,75 @@ export function ToolEditorDialog({
     mapToRows(initial.config.auth.cliLogin?.env),
   );
 
+  const isGhTool = slug.trim().toLowerCase() === 'gh';
+  const inferredMcpHost =
+    isMCP && mcpTransport === 'http' ? hostFromUrl(mcpUrl) : '';
+
+  // Primary env var holding {{placeholder}} for CLI or stdio MCP tools.
+  const activeEnvRows =
+    isMCP && mcpTransport === 'stdio' ? mcpEnvRows : envRows;
+  const setActiveEnvRows =
+    isMCP && mcpTransport === 'stdio' ? setMcpEnvRows : setEnvRows;
+  const placeholderEnvRow = activeEnvRows.find((r) =>
+    r.value.includes('{{placeholder}}'),
+  );
+  const tokenEnvVar = placeholderEnvRow?.key ?? '';
+
+  const setTokenEnvVar = (nextKey: string) => {
+    setActiveEnvRows((prev) => {
+      const idx = prev.findIndex((r) => r.value.includes('{{placeholder}}'));
+      const trimmed = nextKey.trim();
+      if (!trimmed) {
+        return idx >= 0 ? prev.filter((_, i) => i !== idx) : prev;
+      }
+      if (idx >= 0) {
+        return prev.map((r, i) => (i === idx ? { ...r, key: nextKey } : r));
+      }
+      return [...prev, { key: nextKey, value: '{{placeholder}}' }];
+    });
+  };
+
+  const handleAuthModeChange = (next: CLIToolConfig['auth']['mode']) => {
+    setAuthMode(next);
+    if (isGhTool && next === 'token') {
+      if (!hosts.trim()) setHosts('api.github.com, uploads.github.com');
+      if (!tokenEnvVar) setTokenEnvVar('GH_TOKEN');
+      if (!verifyUrl.trim()) setVerifyUrl('https://api.github.com/user');
+      if (!verifyLabelPath.trim()) setVerifyLabelPath('login');
+      if (!helpUrl.trim()) setHelpUrl('https://github.com/settings/tokens');
+      if (!helpText.trim()) {
+        setHelpText(
+          'Create a GitHub Personal Access Token and paste it below.',
+        );
+      }
+      if (
+        fields.length === 1 &&
+        fields[0].name === 'token' &&
+        fields[0].label === 'API Token'
+      ) {
+        setFields([
+          {
+            name: 'token',
+            label: 'GitHub Token',
+            placeholder: 'ghp_...',
+            secret: true,
+            required: true,
+          },
+        ]);
+      }
+    } else if (isGhTool && next === 'none') {
+      // Let agenthold's Settings -> Git marker drive gh auth instead of a CLI placeholder.
+      setEnvRows((prev) =>
+        prev.filter(
+          (r) =>
+            !(
+              r.key.trim() === 'GH_TOKEN' && r.value.includes('{{placeholder}}')
+            ),
+        ),
+      );
+    }
+  };
+
   const buildPayload = (): CLIToolInput => {
     const auth: CLIToolConfig['auth'] = {
       mode: authMode,
@@ -327,7 +713,11 @@ export function ToolEditorDialog({
       ...(helpUrl.trim() && { helpUrl: helpUrl.trim() }),
     };
 
-    const parsedHosts = splitList(hosts);
+    let parsedHosts = splitList(hosts);
+    if (parsedHosts.length === 0 && inferredMcpHost) {
+      parsedHosts = [inferredMcpHost];
+    }
+
     const egressCfg = parsedHosts.length
       ? {
           hosts: parsedHosts,
@@ -386,25 +776,39 @@ export function ToolEditorDialog({
     }
 
     const pkgs = isPersonal ? [] : splitList(aptPackages);
-    const mcp: CLIToolConfig['mcp'] =
-      mcpTransport === 'http'
+    const effectiveHeaders = (() => {
+      const base = rowsToMap(mcpHeaderRows) ?? {};
+      if (
+        isMCP &&
+        mcpTransport === 'http' &&
+        (authMode === 'token' || authMode === 'oauth2') &&
+        Object.keys(base).length === 0
+      ) {
+        const hdr = egressHeader.trim() || 'Authorization';
+        base[hdr] =
+          hdr.toLowerCase() === 'authorization'
+            ? 'Bearer {{placeholder}}'
+            : '{{placeholder}}';
+      }
+      return Object.keys(base).length ? base : undefined;
+    })();
+
+    const mcp: CLIToolConfig['mcp'] = isMCP
+      ? mcpTransport === 'http'
         ? {
             transport: 'http',
             url: mcpUrl.trim(),
-            ...(rowsToMap(mcpHeaderRows) && {
-              headers: rowsToMap(mcpHeaderRows),
-            }),
+            ...(effectiveHeaders && { headers: effectiveHeaders }),
           }
-        : mcpTransport === 'stdio'
-          ? {
-              transport: 'stdio',
-              command: mcpCommand.trim(),
-              ...(splitLines(mcpArgs).length > 0 && {
-                args: splitLines(mcpArgs),
-              }),
-              ...(rowsToMap(mcpEnvRows) && { env: rowsToMap(mcpEnvRows) }),
-            }
-          : undefined;
+        : {
+            transport: 'stdio',
+            command: mcpCommand.trim(),
+            ...(splitLines(mcpArgs).length > 0 && {
+              args: splitLines(mcpArgs),
+            }),
+            ...(rowsToMap(mcpEnvRows) && { env: rowsToMap(mcpEnvRows) }),
+          }
+      : undefined;
 
     const config: CLIToolConfig = {
       ...(pkgs.length > 0 || installScript.trim()
@@ -455,7 +859,9 @@ export function ToolEditorDialog({
         setEnvRows(mapToRows(parsed.config?.env));
         setFileRows(mapToRows(parsed.config?.files));
         const m = parsed.config?.mcp;
-        setMcpTransport(m?.transport ?? '');
+        if (m?.transport === 'stdio' || m?.transport === 'http') {
+          setMcpTransport(m.transport);
+        }
         setMcpUrl(m?.url ?? '');
         setMcpHeaderRows(mapToRows(m?.headers));
         setMcpCommand(m?.command ?? '');
@@ -536,33 +942,67 @@ export function ToolEditorDialog({
   });
 
   const callbackUrl = `${window.location.origin}/api/v1/me/clis/oauth/callback`;
+  const accessValue = roles.includes('user') ? 'everyone' : 'admins';
+
+  const advancedParts: string[] = [];
+  if (envRows.length > 0) {
+    advancedParts.push(
+      `${envRows.length} env var${envRows.length === 1 ? '' : 's'}`,
+    );
+  }
+  if (fileRows.length > 0) {
+    advancedParts.push(
+      `${fileRows.length} config file${fileRows.length === 1 ? '' : 's'}`,
+    );
+  }
+  if (isMCP && mcpTransport === 'http' && mcpHeaderRows.length > 0) {
+    advancedParts.push(
+      `${mcpHeaderRows.length} header${mcpHeaderRows.length === 1 ? '' : 's'}`,
+    );
+  }
+  if (instructions.trim()) {
+    advancedParts.push('agent instructions');
+  }
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-w-2xl">
+      <DialogContent className="max-w-xl">
         <DialogHeader>
-          <div className="flex items-center justify-between gap-2 pr-6">
-            <div>
-              <DialogTitle>
-                {existing
-                  ? `Edit ${existing.name}`
-                  : isPersonal
-                    ? 'Configure personal tool'
-                    : 'Configure organization tool'}
-              </DialogTitle>
+          <div className="flex items-start justify-between gap-2 pr-6">
+            <div className="grid gap-1">
+              <div className="flex items-center gap-2">
+                <DialogTitle>
+                  {existing
+                    ? `Edit ${existing.name}`
+                    : isMCP
+                      ? isPersonal
+                        ? 'Add MCP server'
+                        : 'Add organization MCP server'
+                      : isPersonal
+                        ? 'Add CLI tool'
+                        : 'Add organization CLI tool'}
+                </DialogTitle>
+                <Badge variant="soft" className="text-2xs">
+                  {isMCP ? 'MCP' : 'CLI'}
+                </Badge>
+              </div>
               <DialogDescription>
-                {isPersonal
-                  ? 'Declarative recipe for a CLI or MCP server on your own agents. An admin can promote it to the organization later.'
-                  : 'Declarative recipe for installing, pre-configuring, and authenticating a CLI or MCP server across sandboxes.'}
+                {isMCP
+                  ? isPersonal
+                    ? 'Attaches this MCP server to your agent sessions.'
+                    : 'Makes this MCP server available across your organization.'
+                  : isPersonal
+                    ? 'Installs this CLI into your sandboxes (~/.local/bin).'
+                    : 'Installs this CLI into the shared layer for everyone.'}
               </DialogDescription>
             </div>
             <Button
               size="sm"
-              variant="outline"
+              variant="ghost"
               type="button"
               onClick={toggleJsonMode}
             >
-              {jsonMode ? 'Form editor' : 'JSON recipe'}
+              {jsonMode ? 'Form' : 'JSON'}
             </Button>
           </div>
         </DialogHeader>
@@ -577,7 +1017,7 @@ export function ToolEditorDialog({
           {jsonMode ? (
             <div className="grid gap-2">
               <Textarea
-                rows={20}
+                rows={18}
                 className="font-mono text-xs"
                 value={rawJson}
                 onChange={(e) => setRawJson(e.target.value)}
@@ -586,632 +1026,359 @@ export function ToolEditorDialog({
             </div>
           ) : (
             <>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <label className="grid gap-1 text-xs">
-                  <span className="font-medium">Name *</span>
-                  <Input
-                    required
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    placeholder="Grafana CLI (gcx)"
-                  />
-                </label>
-                <label className="grid gap-1 text-xs">
-                  <span className="font-medium">Slug *</span>
-                  <Input
-                    required
-                    value={slug}
-                    onChange={(e) => setSlug(e.target.value)}
-                    placeholder="gcx"
-                    className="font-mono"
-                  />
-                </label>
-              </div>
-
-              <label className="grid gap-1 text-xs">
-                <span className="font-medium">Description</span>
-                <Input
-                  value={description}
-                  onChange={(e) => setDescription(e.target.value)}
-                  placeholder="Query Grafana dashboards, alerts, and logs."
-                />
-              </label>
-
-              <label className="grid gap-1 text-xs">
-                <span className="font-medium">
-                  Agent instructions (added to AGENTS.md)
-                </span>
-                <Textarea
-                  rows={2}
-                  value={instructions}
-                  onChange={(e) => setInstructions(e.target.value)}
-                  placeholder="`gcx` is pre-configured for the default context. Run `gcx --help` to inspect commands."
-                />
-              </label>
-
-              <div className="flex flex-wrap items-center gap-4 text-xs">
-                <label className="flex items-center gap-2">
-                  <Checkbox
-                    checked={enabled}
-                    onChange={(e) => setEnabled(e.target.checked)}
-                  />
-                  <span>Enabled</span>
-                </label>
-                {!isPersonal && (
-                  <>
-                    <span className="text-muted-foreground">
-                      Allowed roles:
+              {/* 1. Basics */}
+              <div className="grid gap-3">
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <label className="grid gap-1 text-xs">
+                    <span className="font-medium">Name *</span>
+                    <Input
+                      required
+                      value={name}
+                      onChange={(e) => {
+                        const next = e.target.value;
+                        setName(next);
+                        if (!slugTouched) {
+                          setSlug(slugify(next));
+                        }
+                      }}
+                      placeholder={isMCP ? 'Linear MCP' : 'GitHub CLI (gh)'}
+                    />
+                  </label>
+                  <label className="grid gap-1 text-xs">
+                    <span className="font-medium">
+                      {isMCP ? 'Slug *' : 'Command / slug *'}
                     </span>
-                    {(['admin', 'user'] as const).map((r) => (
-                      <label key={r} className="flex items-center gap-1.5">
-                        <Checkbox
-                          checked={roles.includes(r)}
-                          onChange={(e) =>
-                            setRoles((prev) =>
-                              e.target.checked
-                                ? [...prev, r]
-                                : prev.filter((x) => x !== r),
-                            )
-                          }
-                        />
-                        <span>{r}</span>
-                      </label>
-                    ))}
-                  </>
-                )}
+                    <Input
+                      required
+                      value={slug}
+                      onChange={(e) => {
+                        setSlugTouched(true);
+                        setSlug(e.target.value);
+                      }}
+                      placeholder={isMCP ? 'linear' : 'gh'}
+                      className="font-mono"
+                    />
+                  </label>
+                </div>
+
+                <div
+                  className={`grid gap-3 ${!isPersonal ? 'sm:grid-cols-[1fr_auto]' : ''}`}
+                >
+                  <label className="grid gap-1 text-xs">
+                    <span className="font-medium">Description (optional)</span>
+                    <Input
+                      value={description}
+                      onChange={(e) => setDescription(e.target.value)}
+                      placeholder={
+                        isMCP
+                          ? 'What this MCP server lets agents do.'
+                          : 'Short summary shown in Settings → Tools.'
+                      }
+                    />
+                  </label>
+                  {!isPersonal && (
+                    <label className="grid gap-1 text-xs">
+                      <span className="font-medium">Who can use it</span>
+                      <Select
+                        value={accessValue}
+                        onChange={(e) =>
+                          setRoles(
+                            e.target.value === 'admins'
+                              ? ['admin']
+                              : ['admin', 'user'],
+                          )
+                        }
+                      >
+                        <option value="everyone">Everyone</option>
+                        <option value="admins">Admins only</option>
+                      </Select>
+                    </label>
+                  )}
+                </div>
               </div>
 
-              <fieldset className="grid gap-2.5 rounded-md border border-border p-3">
-                <legend className="px-1 text-xs font-semibold">
-                  MCP server (optional)
-                </legend>
-                <label className="grid gap-1 text-xs">
-                  <span className="font-medium">Transport</span>
-                  <Select
-                    value={mcpTransport}
-                    onChange={(e) =>
-                      setMcpTransport(e.target.value as '' | 'http' | 'stdio')
-                    }
-                  >
-                    <option value="">None (CLI only)</option>
-                    <option value="http">
-                      Streamable HTTP (remote MCP endpoint)
-                    </option>
-                    <option value="stdio">
-                      Stdio (local MCP process in sandbox)
-                    </option>
-                  </Select>
-                </label>
+              {/* 2. MCP Connection OR CLI Installation */}
+              {isMCP ? (
+                <div className="grid gap-3 rounded-lg border border-border bg-card/50 p-3.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-semibold">
+                      Server connection
+                    </span>
+                    <div className="inline-flex rounded-md bg-muted/70 p-0.5 text-xs">
+                      <button
+                        type="button"
+                        onClick={() => setMcpTransport('http')}
+                        className={`rounded px-2.5 py-1 font-medium transition-colors ${
+                          mcpTransport === 'http'
+                            ? 'bg-card text-foreground shadow-sm'
+                            : 'text-muted-foreground hover:text-foreground'
+                        }`}
+                      >
+                        Remote (HTTP)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setMcpTransport('stdio')}
+                        className={`rounded px-2.5 py-1 font-medium transition-colors ${
+                          mcpTransport === 'stdio'
+                            ? 'bg-card text-foreground shadow-sm'
+                            : 'text-muted-foreground hover:text-foreground'
+                        }`}
+                      >
+                        Local (stdio)
+                      </button>
+                    </div>
+                  </div>
 
-                {mcpTransport === 'http' && (
-                  <div className="grid gap-2.5">
+                  {mcpTransport === 'http' ? (
                     <label className="grid gap-1 text-xs">
-                      <span className="font-medium">MCP URL *</span>
+                      <span className="font-medium">Server URL *</span>
                       <Input
                         required
                         className="font-mono text-xs"
                         value={mcpUrl}
                         onChange={(e) => setMcpUrl(e.target.value)}
-                        placeholder="https://mcp.example.com/mcp"
+                        placeholder="https://mcp.linear.app/mcp"
                       />
                     </label>
-                    <div className="grid gap-1.5">
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-medium">
-                          HTTP headers (supports {'{{placeholder}}'})
+                  ) : (
+                    <div className="grid gap-2.5">
+                      <label className="grid gap-1 text-xs">
+                        <span className="font-medium">Command *</span>
+                        <Input
+                          required
+                          className="font-mono text-xs"
+                          value={mcpCommand}
+                          onChange={(e) => setMcpCommand(e.target.value)}
+                          placeholder="npx"
+                        />
+                      </label>
+                      <label className="grid gap-1 text-xs">
+                        <span className="font-medium">
+                          Arguments (one per line)
                         </span>
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="ghost"
-                          onClick={() =>
-                            setMcpHeaderRows((r) => [
-                              ...r,
-                              {
-                                key: 'Authorization',
-                                value: 'Bearer {{placeholder}}',
-                              },
-                            ])
+                        <Textarea
+                          rows={2}
+                          className="font-mono text-xs"
+                          value={mcpArgs}
+                          onChange={(e) => setMcpArgs(e.target.value)}
+                          placeholder={
+                            '-y\n@modelcontextprotocol/server-everything'
                           }
-                        >
-                          <Plus className="size-3" /> Add header
-                        </Button>
-                      </div>
-                      {mcpHeaderRows.map((row, idx) => (
-                        <div key={idx} className="flex gap-2">
-                          <Input
-                            className="font-mono text-xs"
-                            placeholder="Authorization"
-                            value={row.key}
-                            onChange={(e) =>
-                              setMcpHeaderRows((prev) =>
-                                prev.map((x, i) =>
-                                  i === idx ? { ...x, key: e.target.value } : x,
-                                ),
-                              )
-                            }
-                          />
-                          <Input
-                            className="font-mono text-xs"
-                            placeholder="Bearer {{placeholder}}"
-                            value={row.value}
-                            onChange={(e) =>
-                              setMcpHeaderRows((prev) =>
-                                prev.map((x, i) =>
-                                  i === idx
-                                    ? { ...x, value: e.target.value }
-                                    : x,
-                                ),
-                              )
-                            }
-                          />
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="ghost"
-                            onClick={() =>
-                              setMcpHeaderRows((prev) =>
-                                prev.filter((_, i) => i !== idx),
-                              )
-                            }
-                          >
-                            <X className="size-3.5" />
-                          </Button>
-                        </div>
-                      ))}
+                        />
+                      </label>
                     </div>
-                  </div>
-                )}
-
-                {mcpTransport === 'stdio' && (
-                  <div className="grid gap-2.5">
-                    <label className="grid gap-1 text-xs">
-                      <span className="font-medium">Command *</span>
-                      <Input
-                        required
-                        className="font-mono text-xs"
-                        value={mcpCommand}
-                        onChange={(e) => setMcpCommand(e.target.value)}
-                        placeholder="npx"
-                      />
-                    </label>
-                    <label className="grid gap-1 text-xs">
-                      <span className="font-medium">
-                        Arguments (one per line, optional)
-                      </span>
-                      <Textarea
-                        rows={3}
-                        className="font-mono text-xs"
-                        value={mcpArgs}
-                        onChange={(e) => setMcpArgs(e.target.value)}
-                        placeholder={
-                          '-y\n@modelcontextprotocol/server-everything'
-                        }
-                      />
-                    </label>
-                    <div className="grid gap-1.5">
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-medium">
-                          MCP process env (supports {'{{placeholder}}'})
-                        </span>
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="ghost"
-                          onClick={() =>
-                            setMcpEnvRows((r) => [...r, { key: '', value: '' }])
-                          }
-                        >
-                          <Plus className="size-3" /> Add env
-                        </Button>
-                      </div>
-                      {mcpEnvRows.map((row, idx) => (
-                        <div key={idx} className="flex gap-2">
-                          <Input
-                            className="font-mono text-xs"
-                            placeholder="API_TOKEN"
-                            value={row.key}
-                            onChange={(e) =>
-                              setMcpEnvRows((prev) =>
-                                prev.map((x, i) =>
-                                  i === idx ? { ...x, key: e.target.value } : x,
-                                ),
-                              )
-                            }
-                          />
-                          <Input
-                            className="font-mono text-xs"
-                            placeholder="{{placeholder}}"
-                            value={row.value}
-                            onChange={(e) =>
-                              setMcpEnvRows((prev) =>
-                                prev.map((x, i) =>
-                                  i === idx
-                                    ? { ...x, value: e.target.value }
-                                    : x,
-                                ),
-                              )
-                            }
-                          />
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="ghost"
-                            onClick={() =>
-                              setMcpEnvRows((prev) =>
-                                prev.filter((_, i) => i !== idx),
-                              )
-                            }
-                          >
-                            <X className="size-3.5" />
-                          </Button>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </fieldset>
-
-              <fieldset className="grid gap-2.5 rounded-md border border-border p-3">
-                <legend className="px-1 text-xs font-semibold">
-                  {isPersonal
-                    ? 'Installation (runs in your sandboxes into ~/.local/bin)'
-                    : 'Installation (shared read-only CLI layer)'}
-                </legend>
-                {!isPersonal && (
-                  <label className="grid gap-1 text-xs">
-                    <span className="font-medium">APT packages (optional)</span>
-                    <Input
-                      value={aptPackages}
-                      onChange={(e) => setAptPackages(e.target.value)}
-                      placeholder="e.g. jq glab"
-                      className="font-mono"
-                    />
-                  </label>
-                )}
-                <label className="grid gap-1 text-xs">
-                  <span className="font-medium">
-                    {isPersonal
-                      ? 'Install script (optional bash, installs into ~/.local/bin without sudo)'
-                      : 'Install script (optional bash, runs as root during layer build)'}
-                  </span>
-                  <Textarea
-                    rows={4}
-                    className="font-mono text-xs"
-                    value={installScript}
-                    onChange={(e) => setInstallScript(e.target.value)}
-                    placeholder={
-                      isPersonal
-                        ? `arch=$(dpkg --print-architecture)\ncurl -fsSL https://.../my-cli_linux_\${arch}.tar.gz | tar -xz -C "$HOME/.local/bin" my-cli`
-                        : `arch=$(dpkg --print-architecture)\ncurl -fsSL https://.../my-cli_linux_\${arch}.tar.gz | tar -xz -C /usr/local/bin my-cli`
-                    }
-                  />
-                </label>
-              </fieldset>
-
-              <fieldset className="grid gap-2.5 rounded-md border border-border p-3">
-                <legend className="px-1 text-xs font-semibold">
-                  Preset environment &amp; config files
-                </legend>
-                <p className="text-2xs text-muted-foreground">
-                  Supports{' '}
-                  <code className="font-mono">{'{{placeholder}}'}</code>,{' '}
-                  <code className="font-mono">{'{{user.email}}'}</code>, and{' '}
-                  <code className="font-mono">{'{{user.name}}'}</code>.
-                </p>
-
-                <div className="grid gap-1.5">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-medium">
-                      Environment variables
-                    </span>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="ghost"
-                      onClick={() =>
-                        setEnvRows((r) => [...r, { key: '', value: '' }])
-                      }
-                    >
-                      <Plus className="size-3" /> Add env
-                    </Button>
-                  </div>
-                  {envRows.map((row, idx) => (
-                    <div key={idx} className="flex gap-2">
-                      <Input
-                        className="font-mono text-xs"
-                        placeholder="GRAFANA_TOKEN"
-                        value={row.key}
-                        onChange={(e) =>
-                          setEnvRows((prev) =>
-                            prev.map((x, i) =>
-                              i === idx ? { ...x, key: e.target.value } : x,
-                            ),
-                          )
-                        }
-                      />
-                      <Input
-                        className="font-mono text-xs"
-                        placeholder="{{placeholder}}"
-                        value={row.value}
-                        onChange={(e) =>
-                          setEnvRows((prev) =>
-                            prev.map((x, i) =>
-                              i === idx ? { ...x, value: e.target.value } : x,
-                            ),
-                          )
-                        }
-                      />
+                  )}
+                </div>
+              ) : (
+                <div className="grid gap-2.5 rounded-lg border border-border bg-card/50 p-3.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-semibold">Installation</span>
+                    {!editingInstall && hasInitialInstall ? (
                       <Button
                         type="button"
                         size="sm"
                         variant="ghost"
-                        onClick={() =>
-                          setEnvRows((prev) => prev.filter((_, i) => i !== idx))
-                        }
+                        onClick={() => setEditingInstall(true)}
                       >
-                        <X className="size-3.5" />
+                        Edit install
                       </Button>
-                    </div>
-                  ))}
-                </div>
-
-                <div className="grid gap-1.5">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-medium">
-                      Preset config files (relative to $HOME)
-                    </span>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="ghost"
-                      onClick={() =>
-                        setFileRows((r) => [...r, { key: '', value: '' }])
-                      }
-                    >
-                      <Plus className="size-3" /> Add file
-                    </Button>
+                    ) : (
+                      !isPersonal && (
+                        <div className="inline-flex rounded-md bg-muted/70 p-0.5 text-xs">
+                          {(
+                            [
+                              ['script', 'Script'],
+                              ['apt', 'APT'],
+                              ['none', 'Preinstalled'],
+                            ] as const
+                          ).map(([val, label]) => (
+                            <button
+                              key={val}
+                              type="button"
+                              onClick={() => {
+                                setInstallKind(val);
+                                if (val === 'none') {
+                                  setAptPackages('');
+                                  setInstallScript('');
+                                }
+                              }}
+                              className={`rounded px-2 py-0.5 font-medium transition-colors ${
+                                installKind === val
+                                  ? 'bg-card text-foreground shadow-sm'
+                                  : 'text-muted-foreground hover:text-foreground'
+                              }`}
+                            >
+                              {label}
+                            </button>
+                          ))}
+                        </div>
+                      )
+                    )}
                   </div>
-                  {fileRows.map((row, idx) => (
-                    <div
-                      key={idx}
-                      className="grid gap-1.5 rounded border border-border/70 p-2"
-                    >
-                      <div className="flex gap-2">
-                        <Input
-                          className="font-mono text-xs"
-                          placeholder=".config/gcx/config.yaml"
-                          value={row.key}
-                          onChange={(e) =>
-                            setFileRows((prev) =>
-                              prev.map((x, i) =>
-                                i === idx ? { ...x, key: e.target.value } : x,
-                              ),
-                            )
-                          }
-                        />
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="ghost"
-                          onClick={() =>
-                            setFileRows((prev) =>
-                              prev.filter((_, i) => i !== idx),
-                            )
-                          }
-                        >
-                          <X className="size-3.5" />
-                        </Button>
-                      </div>
-                      <Textarea
-                        rows={4}
-                        className="font-mono text-xs"
-                        placeholder="File contents..."
-                        value={row.value}
-                        onChange={(e) =>
-                          setFileRows((prev) =>
-                            prev.map((x, i) =>
-                              i === idx ? { ...x, value: e.target.value } : x,
-                            ),
-                          )
-                        }
-                      />
-                    </div>
-                  ))}
-                </div>
-              </fieldset>
 
-              <fieldset className="grid gap-3 rounded-md border border-border p-3">
-                <legend className="px-1 text-xs font-semibold">
-                  Authentication
-                </legend>
-                <label className="grid gap-1 text-xs">
-                  <span className="font-medium">Auth mode</span>
+                  {!editingInstall && hasInitialInstall ? (
+                    <p className="text-xs text-muted-foreground">
+                      {aptPackages.trim()
+                        ? `Installs Debian package${splitList(aptPackages).length === 1 ? '' : 's'}: ${aptPackages.trim()}`
+                        : isPersonal
+                          ? 'Pre-configured install script (installs into ~/.local/bin).'
+                          : 'Pre-configured install script (builds into the shared CLI layer).'}
+                    </p>
+                  ) : installKind === 'none' && !isPersonal ? (
+                    <p className="text-xs text-muted-foreground">
+                      Uses a binary already present in the sandbox base image.
+                    </p>
+                  ) : (
+                    <>
+                      {!isPersonal && installKind === 'apt' && (
+                        <label className="grid gap-1 text-xs">
+                          <span className="font-medium">APT package(s)</span>
+                          <Input
+                            value={aptPackages}
+                            onChange={(e) => setAptPackages(e.target.value)}
+                            placeholder="e.g. glab"
+                            className="font-mono"
+                          />
+                        </label>
+                      )}
+                      {(isPersonal || installKind === 'script') && (
+                        <label className="grid gap-1 text-xs">
+                          <span className="font-medium">
+                            {isPersonal
+                              ? 'Install script (bash, installs into ~/.local/bin)'
+                              : 'Install script (bash, installs into /usr/local/bin)'}
+                          </span>
+                          <Textarea
+                            rows={3}
+                            className="font-mono text-xs"
+                            value={installScript}
+                            onChange={(e) => setInstallScript(e.target.value)}
+                            placeholder={
+                              isPersonal
+                                ? `curl -fsSL https://.../my-cli.tar.gz | tar -xz -C "$HOME/.local/bin" my-cli`
+                                : `curl -fsSL https://.../my-cli.tar.gz | tar -xz -C /usr/local/bin my-cli`
+                            }
+                          />
+                        </label>
+                      )}
+                    </>
+                  )}
+                </div>
+              )}
+
+              {/* 3. Authentication */}
+              <div className="grid gap-3 rounded-lg border border-border bg-card/50 p-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-semibold">Authentication</span>
                   <Select
+                    aria-label="Authentication method"
+                    className="w-auto min-w-52"
                     value={authMode}
                     onChange={(e) =>
-                      setAuthMode(
+                      handleAuthModeChange(
                         e.target.value as CLIToolConfig['auth']['mode'],
                       )
                     }
                   >
-                    <option value="token">
-                      Token / API Key (proxy-protected)
-                    </option>
-                    <option value="oauth2">
-                      OAuth2 / OIDC (browser or device flow, proxy-protected)
-                    </option>
-                    <option value="cli_login">
-                      Interactive CLI Login (captures credential files)
-                    </option>
-                    <option value="none">No authentication</option>
+                    {isGhTool && (
+                      <option value="none">
+                        GitHub account (Settings → Git)
+                      </option>
+                    )}
+                    <option value="token">API token / key</option>
+                    <option value="oauth2">OAuth2 / OIDC sign-in</option>
+                    {!isMCP && (
+                      <option value="cli_login">Interactive CLI login</option>
+                    )}
+                    {!isGhTool && (
+                      <option value="none">No authentication</option>
+                    )}
                   </Select>
-                </label>
+                </div>
 
-                {authMode !== 'none' && (
-                  <div className="grid gap-2 sm:grid-cols-2">
-                    <label className="grid gap-1 text-xs">
-                      <span className="font-medium">Help text for users</span>
-                      <Input
-                        value={helpText}
-                        onChange={(e) => setHelpText(e.target.value)}
-                        placeholder="Where to create a token or sign in"
-                      />
-                    </label>
-                    <label className="grid gap-1 text-xs">
-                      <span className="font-medium">Help URL (optional)</span>
-                      <Input
-                        value={helpUrl}
-                        onChange={(e) => setHelpUrl(e.target.value)}
-                        placeholder="https://myorg.grafana.net/org/serviceaccounts"
-                      />
-                    </label>
+                {authMode === 'none' && isGhTool && (
+                  <div className="flex items-start gap-2 rounded-md bg-success/10 px-3 py-2 text-xs text-foreground">
+                    <ShieldCheck className="mt-0.5 size-4 shrink-0 text-success" />
+                    <span>
+                      Uses each user&apos;s connected GitHub account from{' '}
+                      <strong>Settings → Git</strong> via the egress proxy. No
+                      extra token needed.
+                    </span>
                   </div>
                 )}
 
+                {authMode === 'none' && !isGhTool && (
+                  <p className="text-xs text-muted-foreground">
+                    Agents can use this {isMCP ? 'MCP server' : 'CLI'} right
+                    away without connecting credentials.
+                  </p>
+                )}
+
                 {authMode === 'token' && (
-                  <div className="grid gap-3">
-                    <div className="flex flex-wrap gap-4 text-xs">
-                      {!isPersonal && (
-                        <label className="flex items-center gap-2">
-                          <Checkbox
-                            checked={allowOrgFallback}
-                            onChange={(e) =>
-                              setAllowOrgFallback(e.target.checked)
-                            }
-                          />
-                          <span>Allow shared org fallback token</span>
-                        </label>
-                      )}
-                      <label className="flex items-center gap-2">
-                        <Checkbox
-                          checked={inSandbox}
-                          onChange={(e) => setInSandbox(e.target.checked)}
-                        />
-                        <span>
-                          Deliver real token in sandbox (only for non-HTTP CLIs)
-                        </span>
-                      </label>
-                    </div>
-
-                    <div className="grid gap-1.5">
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-medium">
-                          Credential fields
-                        </span>
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="ghost"
-                          onClick={() =>
-                            setFields((prev) => [
-                              ...prev,
-                              {
-                                name: '',
-                                label: '',
-                                secret: true,
-                                required: true,
-                              },
-                            ])
-                          }
-                        >
-                          <Plus className="size-3" /> Add field
-                        </Button>
-                      </div>
-                      {fields.map((f, idx) => (
-                        <div
-                          key={idx}
-                          className="grid items-center gap-2 sm:grid-cols-[1fr_1fr_auto_auto]"
-                        >
-                          <Input
-                            className="font-mono text-xs"
-                            placeholder="token"
-                            value={f.name}
-                            onChange={(e) =>
-                              setFields((prev) =>
-                                prev.map((x, i) =>
-                                  i === idx
-                                    ? { ...x, name: e.target.value }
-                                    : x,
-                                ),
-                              )
-                            }
-                          />
-                          <Input
-                            className="text-xs"
-                            placeholder="API Token"
-                            value={f.label}
-                            onChange={(e) =>
-                              setFields((prev) =>
-                                prev.map((x, i) =>
-                                  i === idx
-                                    ? { ...x, label: e.target.value }
-                                    : x,
-                                ),
-                              )
-                            }
-                          />
-                          <label className="flex items-center gap-1 text-2xs">
-                            <Checkbox
-                              checked={!!f.secret}
-                              onChange={(e) =>
-                                setFields((prev) =>
-                                  prev.map((x, i) =>
-                                    i === idx
-                                      ? { ...x, secret: e.target.checked }
-                                      : x,
-                                  ),
-                                )
-                              }
+                  <div className="grid gap-2.5">
+                    {isMCP && mcpTransport === 'http' ? (
+                      <p className="text-xs text-muted-foreground">
+                        Users paste an API token in{' '}
+                        <strong>Settings → Tools</strong>. The egress proxy
+                        injects{' '}
+                        <code className="font-mono">Authorization: Bearer</code>
+                        {hosts.trim() || inferredMcpHost ? (
+                          <>
+                            {' '}
+                            on{' '}
+                            <code className="font-mono">
+                              {hosts.trim() || inferredMcpHost}
+                            </code>
+                          </>
+                        ) : null}{' '}
+                        — tokens never enter sandboxes.
+                      </p>
+                    ) : (
+                      <div className="grid gap-2.5 sm:grid-cols-2">
+                        {!inSandbox && (
+                          <label className="grid gap-1 text-xs">
+                            <span className="font-medium">API host(s) *</span>
+                            <Input
+                              required
+                              value={hosts}
+                              onChange={(e) => setHosts(e.target.value)}
+                              placeholder="api.example.com"
+                              className="font-mono"
                             />
-                            secret
                           </label>
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="ghost"
-                            disabled={fields.length <= 1}
-                            onClick={() =>
-                              setFields((prev) =>
-                                prev.filter((_, i) => i !== idx),
-                              )
-                            }
-                          >
-                            <X className="size-3.5" />
-                          </Button>
-                        </div>
-                      ))}
-                    </div>
+                        )}
+                        <label className="grid gap-1 text-xs">
+                          <span className="font-medium">
+                            Token env variable
+                          </span>
+                          <Input
+                            value={tokenEnvVar}
+                            onChange={(e) => setTokenEnvVar(e.target.value)}
+                            placeholder="MY_API_TOKEN"
+                            className="font-mono"
+                          />
+                        </label>
+                      </div>
+                    )}
 
-                    <div className="grid gap-2 sm:grid-cols-2">
-                      <label className="grid gap-1 text-xs">
-                        <span className="font-medium">
-                          Verify URL (optional)
-                        </span>
-                        <Input
-                          value={verifyUrl}
-                          onChange={(e) => setVerifyUrl(e.target.value)}
-                          placeholder="https://myorg.grafana.net/api/user"
+                    {!isPersonal && (
+                      <label className="flex items-center gap-2 text-xs">
+                        <Checkbox
+                          checked={allowOrgFallback}
+                          onChange={(e) =>
+                            setAllowOrgFallback(e.target.checked)
+                          }
                         />
+                        <span>Allow shared organization fallback token</span>
                       </label>
-                      <label className="grid gap-1 text-xs">
-                        <span className="font-medium">
-                          Label JSON path (optional)
-                        </span>
-                        <Input
-                          value={verifyLabelPath}
-                          onChange={(e) => setVerifyLabelPath(e.target.value)}
-                          placeholder="email"
-                          className="font-mono"
-                        />
-                      </label>
-                    </div>
+                    )}
                   </div>
                 )}
 
                 {authMode === 'oauth2' && (
                   <div className="grid gap-2.5">
-                    <div className="flex flex-wrap items-center justify-between gap-2 rounded bg-muted/50 px-2.5 py-2 text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded bg-muted/50 px-2.5 py-1.5 text-xs">
                       <div className="min-w-0">
                         <span className="text-muted-foreground">
                           Redirect URI:{' '}
@@ -1242,7 +1409,15 @@ export function ToolEditorDialog({
                     </div>
                     <div className="grid gap-2 sm:grid-cols-2">
                       <label className="grid gap-1 text-xs">
-                        <span className="font-medium">OAuth2 Flow</span>
+                        <span className="font-medium">Issuer URL</span>
+                        <Input
+                          value={oauthIssuer}
+                          onChange={(e) => setOauthIssuer(e.target.value)}
+                          placeholder="https://auth.example.com"
+                        />
+                      </label>
+                      <label className="grid gap-1 text-xs">
+                        <span className="font-medium">Flow</span>
                         <Select
                           value={oauthFlow}
                           onChange={(e) =>
@@ -1252,22 +1427,10 @@ export function ToolEditorDialog({
                           }
                         >
                           <option value="authorization_code">
-                            Browser redirect (Auth Code + PKCE)
+                            Browser redirect (PKCE)
                           </option>
-                          <option value="device">
-                            Device Authorization Flow
-                          </option>
+                          <option value="device">Device flow</option>
                         </Select>
-                      </label>
-                      <label className="grid gap-1 text-xs">
-                        <span className="font-medium">
-                          OIDC Issuer URL (auto-discovers endpoints)
-                        </span>
-                        <Input
-                          value={oauthIssuer}
-                          onChange={(e) => setOauthIssuer(e.target.value)}
-                          placeholder="https://auth.example.com"
-                        />
                       </label>
                     </div>
                     <div className="grid gap-2 sm:grid-cols-2">
@@ -1284,8 +1447,8 @@ export function ToolEditorDialog({
                         <span className="font-medium">
                           Client Secret{' '}
                           {existing?.hasClientSecret
-                            ? '(leave blank to keep existing)'
-                            : '(optional for PKCE)'}
+                            ? '(keep existing)'
+                            : '(optional)'}
                         </span>
                         <Input
                           type="password"
@@ -1308,112 +1471,19 @@ export function ToolEditorDialog({
                           className="font-mono"
                         />
                       </label>
-                      <label className="grid gap-1 text-xs">
-                        <span className="font-medium">
-                          Userinfo label path (optional)
-                        </span>
-                        <Input
-                          value={oauthLabelPath}
-                          onChange={(e) => setOauthLabelPath(e.target.value)}
-                          placeholder="email"
-                          className="font-mono"
-                        />
-                      </label>
+                      {(!isMCP || mcpTransport === 'stdio') && (
+                        <label className="grid gap-1 text-xs">
+                          <span className="font-medium">API host(s) *</span>
+                          <Input
+                            required
+                            value={hosts}
+                            onChange={(e) => setHosts(e.target.value)}
+                            placeholder="api.example.com"
+                            className="font-mono"
+                          />
+                        </label>
+                      )}
                     </div>
-                    <details className="rounded border border-border/60 p-2 text-xs">
-                      <summary className="cursor-pointer font-medium text-muted-foreground">
-                        Manual OAuth2 endpoints (if no OIDC discovery)
-                      </summary>
-                      <div className="mt-2 grid gap-2 sm:grid-cols-2">
-                        <Input
-                          placeholder="Authorize URL"
-                          value={oauthAuthorizeUrl}
-                          onChange={(e) => setOauthAuthorizeUrl(e.target.value)}
-                        />
-                        <Input
-                          placeholder="Token URL"
-                          value={oauthTokenUrl}
-                          onChange={(e) => setOauthTokenUrl(e.target.value)}
-                        />
-                        <Input
-                          placeholder="Device Authorization URL"
-                          value={oauthDeviceUrl}
-                          onChange={(e) => setOauthDeviceUrl(e.target.value)}
-                        />
-                        <Input
-                          placeholder="Userinfo URL"
-                          value={oauthUserinfoUrl}
-                          onChange={(e) => setOauthUserinfoUrl(e.target.value)}
-                        />
-                      </div>
-                    </details>
-                  </div>
-                )}
-
-                {((authMode === 'token' && !inSandbox) ||
-                  authMode === 'oauth2') && (
-                  <div className="grid gap-2 border-t border-border/60 pt-2.5">
-                    <span className="text-xs font-medium">
-                      Egress proxy injection (keeps real secrets out of
-                      sandboxes)
-                    </span>
-                    <div className="grid gap-2 sm:grid-cols-2">
-                      <label className="grid gap-1 text-xs">
-                        <span className="font-medium">Allowed hosts *</span>
-                        <Input
-                          required
-                          value={hosts}
-                          onChange={(e) => setHosts(e.target.value)}
-                          placeholder="myorg.grafana.net, *.example.com"
-                          className="font-mono"
-                        />
-                      </label>
-                      <label className="grid gap-1 text-xs">
-                        <span className="font-medium">
-                          Header (blank = replace placeholder anywhere)
-                        </span>
-                        <Input
-                          value={egressHeader}
-                          onChange={(e) => setEgressHeader(e.target.value)}
-                          placeholder="Authorization"
-                          className="font-mono"
-                        />
-                      </label>
-                    </div>
-                    <div className="grid gap-2 sm:grid-cols-2">
-                      <label className="grid gap-1 text-xs">
-                        <span className="font-medium">
-                          Header template (optional)
-                        </span>
-                        <Input
-                          value={egressTemplate}
-                          onChange={(e) => setEgressTemplate(e.target.value)}
-                          placeholder="Bearer {{.Value}}"
-                          className="font-mono"
-                        />
-                      </label>
-                      <label className="grid gap-1 text-xs">
-                        <span className="font-medium">
-                          Placeholder prefix (optional)
-                        </span>
-                        <Input
-                          value={placeholderPrefix}
-                          onChange={(e) => setPlaceholderPrefix(e.target.value)}
-                          placeholder="glsa_"
-                          className="font-mono"
-                        />
-                      </label>
-                    </div>
-                    <label className="flex items-center gap-2 text-xs">
-                      <Checkbox
-                        checked={placeholderOnly}
-                        onChange={(e) => setPlaceholderOnly(e.target.checked)}
-                      />
-                      <span>
-                        Replace placeholder in header only (recommended when the
-                        tool sends its own Bearer/Basic prefix)
-                      </span>
-                    </label>
                   </div>
                 )}
 
@@ -1431,121 +1501,501 @@ export function ToolEditorDialog({
                     </label>
                     <label className="grid gap-1 text-xs">
                       <span className="font-medium">
-                        Credential file paths to capture (one per line, relative
-                        to $HOME) *
+                        Credential files to sync (relative to $HOME) *
                       </span>
                       <Textarea
                         required
-                        rows={3}
+                        rows={2}
                         className="font-mono text-xs"
                         value={cliLoginPaths}
                         onChange={(e) => setCliLoginPaths(e.target.value)}
                         placeholder=".config/gcx/config.yaml"
                       />
                     </label>
-                    <div className="grid gap-2 sm:grid-cols-2">
-                      <label className="grid gap-1 text-xs">
-                        <span className="font-medium">Callback handling</span>
-                        <Select
-                          value={cliLoginCallbackMode}
-                          onChange={(e) =>
-                            setCliLoginCallbackMode(
-                              e.target.value as
-                                'auto' | 'stdin' | 'localhost_replay' | 'poll',
-                            )
-                          }
-                        >
-                          <option value="auto">
-                            Auto (code or localhost URL replay)
-                          </option>
-                          <option value="localhost_replay">
-                            Localhost callback URL replay
-                          </option>
-                          <option value="stdin">Paste code to stdin</option>
-                          <option value="poll">
-                            Auto-poll only (device code)
-                          </option>
-                        </Select>
-                      </label>
-                      <label className="grid gap-1 text-xs">
-                        <span className="font-medium">
-                          Custom URL regex (optional)
-                        </span>
-                        <Input
-                          className="font-mono"
-                          value={cliLoginUrlPattern}
-                          onChange={(e) =>
-                            setCliLoginUrlPattern(e.target.value)
-                          }
-                          placeholder="https://auth\\.example\\.com/\\S+"
-                        />
-                      </label>
-                    </div>
-                    <div className="grid gap-1.5">
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-medium">
-                          Extra env during login (optional)
-                        </span>
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="ghost"
-                          onClick={() =>
-                            setCliLoginEnvRows((r) => [
-                              ...r,
-                              { key: '', value: '' },
-                            ])
-                          }
-                        >
-                          <Plus className="size-3" /> Add env
-                        </Button>
+                  </div>
+                )}
+
+                {authMode !== 'none' && (
+                  <details className="rounded-md border border-border/60 px-2.5 py-2 text-xs">
+                    <summary className="cursor-pointer font-medium text-muted-foreground">
+                      Advanced auth options
+                    </summary>
+                    <div className="mt-3 grid gap-3">
+                      <div className="grid gap-2 sm:grid-cols-2">
+                        <label className="grid gap-1 text-xs">
+                          <span className="font-medium">
+                            Help text for users
+                          </span>
+                          <Input
+                            value={helpText}
+                            onChange={(e) => setHelpText(e.target.value)}
+                            placeholder="Where to create a token or sign in"
+                          />
+                        </label>
+                        <label className="grid gap-1 text-xs">
+                          <span className="font-medium">Help URL</span>
+                          <Input
+                            value={helpUrl}
+                            onChange={(e) => setHelpUrl(e.target.value)}
+                            placeholder="https://example.com/settings/tokens"
+                          />
+                        </label>
                       </div>
-                      {cliLoginEnvRows.map((row, idx) => (
-                        <div key={idx} className="flex gap-2">
-                          <Input
-                            className="font-mono text-xs"
-                            placeholder="GCX_KEYCHAIN"
-                            value={row.key}
-                            onChange={(e) =>
-                              setCliLoginEnvRows((prev) =>
-                                prev.map((x, i) =>
-                                  i === idx ? { ...x, key: e.target.value } : x,
-                                ),
-                              )
-                            }
+
+                      {authMode === 'token' && (
+                        <>
+                          <label className="flex items-center gap-2 text-xs">
+                            <Checkbox
+                              checked={inSandbox}
+                              onChange={(e) => setInSandbox(e.target.checked)}
+                            />
+                            <span>
+                              Deliver real token inside sandbox (only for
+                              non-HTTP CLIs)
+                            </span>
+                          </label>
+
+                          <div className="grid gap-1.5">
+                            <div className="flex items-center justify-between">
+                              <span className="text-xs font-medium">
+                                Credential fields
+                              </span>
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="ghost"
+                                onClick={() =>
+                                  setFields((prev) => [
+                                    ...prev,
+                                    {
+                                      name: '',
+                                      label: '',
+                                      secret: true,
+                                      required: true,
+                                    },
+                                  ])
+                                }
+                              >
+                                <Plus className="size-3" /> Add field
+                              </Button>
+                            </div>
+                            {fields.map((f, idx) => (
+                              <div
+                                key={idx}
+                                className="grid items-center gap-2 sm:grid-cols-[1fr_1fr_auto_auto]"
+                              >
+                                <Input
+                                  className="font-mono text-xs"
+                                  placeholder="token"
+                                  value={f.name}
+                                  onChange={(e) =>
+                                    setFields((prev) =>
+                                      prev.map((x, i) =>
+                                        i === idx
+                                          ? { ...x, name: e.target.value }
+                                          : x,
+                                      ),
+                                    )
+                                  }
+                                />
+                                <Input
+                                  className="text-xs"
+                                  placeholder="API Token"
+                                  value={f.label}
+                                  onChange={(e) =>
+                                    setFields((prev) =>
+                                      prev.map((x, i) =>
+                                        i === idx
+                                          ? { ...x, label: e.target.value }
+                                          : x,
+                                      ),
+                                    )
+                                  }
+                                />
+                                <label className="flex items-center gap-1 text-2xs">
+                                  <Checkbox
+                                    checked={!!f.secret}
+                                    onChange={(e) =>
+                                      setFields((prev) =>
+                                        prev.map((x, i) =>
+                                          i === idx
+                                            ? {
+                                                ...x,
+                                                secret: e.target.checked,
+                                              }
+                                            : x,
+                                        ),
+                                      )
+                                    }
+                                  />
+                                  secret
+                                </label>
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="ghost"
+                                  disabled={fields.length <= 1}
+                                  onClick={() =>
+                                    setFields((prev) =>
+                                      prev.filter((_, i) => i !== idx),
+                                    )
+                                  }
+                                >
+                                  <X className="size-3.5" />
+                                </Button>
+                              </div>
+                            ))}
+                          </div>
+
+                          <div className="grid gap-2 sm:grid-cols-2">
+                            <label className="grid gap-1 text-xs">
+                              <span className="font-medium">Verify URL</span>
+                              <Input
+                                value={verifyUrl}
+                                onChange={(e) => setVerifyUrl(e.target.value)}
+                                placeholder="https://api.example.com/me"
+                              />
+                            </label>
+                            <label className="grid gap-1 text-xs">
+                              <span className="font-medium">
+                                Label JSON path
+                              </span>
+                              <Input
+                                value={verifyLabelPath}
+                                onChange={(e) =>
+                                  setVerifyLabelPath(e.target.value)
+                                }
+                                placeholder="email"
+                                className="font-mono"
+                              />
+                            </label>
+                          </div>
+                        </>
+                      )}
+
+                      {authMode === 'oauth2' && (
+                        <div className="grid gap-2">
+                          <label className="grid gap-1 text-xs">
+                            <span className="font-medium">
+                              Userinfo label path
+                            </span>
+                            <Input
+                              value={oauthLabelPath}
+                              onChange={(e) =>
+                                setOauthLabelPath(e.target.value)
+                              }
+                              placeholder="email"
+                              className="font-mono"
+                            />
+                          </label>
+                          <div className="grid gap-2 sm:grid-cols-2">
+                            <Input
+                              placeholder="Authorize URL (manual)"
+                              value={oauthAuthorizeUrl}
+                              onChange={(e) =>
+                                setOauthAuthorizeUrl(e.target.value)
+                              }
+                            />
+                            <Input
+                              placeholder="Token URL (manual)"
+                              value={oauthTokenUrl}
+                              onChange={(e) => setOauthTokenUrl(e.target.value)}
+                            />
+                            <Input
+                              placeholder="Device auth URL (manual)"
+                              value={oauthDeviceUrl}
+                              onChange={(e) =>
+                                setOauthDeviceUrl(e.target.value)
+                              }
+                            />
+                            <Input
+                              placeholder="Userinfo URL (manual)"
+                              value={oauthUserinfoUrl}
+                              onChange={(e) =>
+                                setOauthUserinfoUrl(e.target.value)
+                              }
+                            />
+                          </div>
+                        </div>
+                      )}
+
+                      {((authMode === 'token' && !inSandbox) ||
+                        authMode === 'oauth2') && (
+                        <div className="grid gap-2 border-t border-border/60 pt-2.5">
+                          <span className="text-xs font-medium text-muted-foreground">
+                            Egress proxy header settings
+                          </span>
+                          <div className="grid gap-2 sm:grid-cols-2">
+                            <label className="grid gap-1 text-xs">
+                              <span className="font-medium">Allowed hosts</span>
+                              <Input
+                                value={hosts}
+                                onChange={(e) => setHosts(e.target.value)}
+                                placeholder={
+                                  inferredMcpHost || 'api.example.com'
+                                }
+                                className="font-mono"
+                              />
+                            </label>
+                            <label className="grid gap-1 text-xs">
+                              <span className="font-medium">Header name</span>
+                              <Input
+                                value={egressHeader}
+                                onChange={(e) =>
+                                  setEgressHeader(e.target.value)
+                                }
+                                placeholder="Authorization"
+                                className="font-mono"
+                              />
+                            </label>
+                            <label className="grid gap-1 text-xs">
+                              <span className="font-medium">
+                                Header template
+                              </span>
+                              <Input
+                                value={egressTemplate}
+                                onChange={(e) =>
+                                  setEgressTemplate(e.target.value)
+                                }
+                                placeholder="Bearer {{.Value}}"
+                                className="font-mono"
+                              />
+                            </label>
+                            <label className="grid gap-1 text-xs">
+                              <span className="font-medium">
+                                Placeholder prefix
+                              </span>
+                              <Input
+                                value={placeholderPrefix}
+                                onChange={(e) =>
+                                  setPlaceholderPrefix(e.target.value)
+                                }
+                                placeholder="glsa_"
+                                className="font-mono"
+                              />
+                            </label>
+                          </div>
+                          <label className="flex items-center gap-2 text-xs">
+                            <Checkbox
+                              checked={placeholderOnly}
+                              onChange={(e) =>
+                                setPlaceholderOnly(e.target.checked)
+                              }
+                            />
+                            <span>
+                              Replace placeholder in header only (recommended)
+                            </span>
+                          </label>
+                        </div>
+                      )}
+
+                      {authMode === 'cli_login' && (
+                        <div className="grid gap-2.5">
+                          <div className="grid gap-2 sm:grid-cols-2">
+                            <label className="grid gap-1 text-xs">
+                              <span className="font-medium">
+                                Callback handling
+                              </span>
+                              <Select
+                                value={cliLoginCallbackMode}
+                                onChange={(e) =>
+                                  setCliLoginCallbackMode(
+                                    e.target.value as
+                                      | 'auto'
+                                      | 'stdin'
+                                      | 'localhost_replay'
+                                      | 'poll',
+                                  )
+                                }
+                              >
+                                <option value="auto">
+                                  Auto (code or localhost replay)
+                                </option>
+                                <option value="localhost_replay">
+                                  Localhost callback replay
+                                </option>
+                                <option value="stdin">
+                                  Paste code to stdin
+                                </option>
+                                <option value="poll">
+                                  Auto-poll (device code)
+                                </option>
+                              </Select>
+                            </label>
+                            <label className="grid gap-1 text-xs">
+                              <span className="font-medium">
+                                Custom URL regex
+                              </span>
+                              <Input
+                                className="font-mono"
+                                value={cliLoginUrlPattern}
+                                onChange={(e) =>
+                                  setCliLoginUrlPattern(e.target.value)
+                                }
+                                placeholder="https://auth\\.example\\.com/\\S+"
+                              />
+                            </label>
+                          </div>
+                          <KeyValueEditor
+                            label="Extra env during login"
+                            addLabel="Add env"
+                            keyPlaceholder="GCX_KEYCHAIN"
+                            valuePlaceholder="off"
+                            rows={cliLoginEnvRows}
+                            onChange={setCliLoginEnvRows}
                           />
-                          <Input
-                            className="font-mono text-xs"
-                            placeholder="off"
-                            value={row.value}
-                            onChange={(e) =>
-                              setCliLoginEnvRows((prev) =>
-                                prev.map((x, i) =>
-                                  i === idx
-                                    ? { ...x, value: e.target.value }
-                                    : x,
-                                ),
-                              )
-                            }
-                          />
+                        </div>
+                      )}
+                    </div>
+                  </details>
+                )}
+              </div>
+
+              {/* 4. Advanced settings (collapsed by default) */}
+              <details className="group rounded-lg border border-border px-3.5 py-2.5 text-xs">
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-2 font-medium text-muted-foreground [&::-webkit-details-marker]:hidden">
+                  <span className="inline-flex items-center gap-1.5">
+                    <ChevronRight className="size-3.5 transition-transform group-open:rotate-90" />
+                    Advanced settings
+                  </span>
+                  {advancedParts.length > 0 && (
+                    <span className="text-2xs font-normal text-muted-foreground">
+                      {advancedParts.join(' · ')}
+                    </span>
+                  )}
+                </summary>
+
+                <div className="mt-3 grid gap-3">
+                  {existing && (
+                    <label className="flex items-center gap-2 text-xs">
+                      <Checkbox
+                        checked={enabled}
+                        onChange={(e) => setEnabled(e.target.checked)}
+                      />
+                      <span>Enabled</span>
+                    </label>
+                  )}
+
+                  <label className="grid gap-1 text-xs">
+                    <span className="font-medium">
+                      Agent instructions (added to AGENTS.md)
+                    </span>
+                    <Textarea
+                      rows={2}
+                      value={instructions}
+                      onChange={(e) => setInstructions(e.target.value)}
+                      placeholder={
+                        isMCP
+                          ? 'Optional guidance on when agents should use this MCP server.'
+                          : 'Short usage hint for agents.'
+                      }
+                    />
+                  </label>
+
+                  {isMCP && mcpTransport === 'http' && (
+                    <KeyValueEditor
+                      label="Custom HTTP headers (supports {{placeholder}})"
+                      addLabel="Add header"
+                      keyPlaceholder="Authorization"
+                      valuePlaceholder="Bearer {{placeholder}}"
+                      rows={mcpHeaderRows}
+                      onChange={setMcpHeaderRows}
+                    />
+                  )}
+
+                  {isMCP && mcpTransport === 'stdio' && (
+                    <KeyValueEditor
+                      label="MCP process environment (supports {{placeholder}})"
+                      addLabel="Add env"
+                      keyPlaceholder="API_TOKEN"
+                      valuePlaceholder="{{placeholder}}"
+                      rows={mcpEnvRows}
+                      onChange={setMcpEnvRows}
+                    />
+                  )}
+
+                  {!isMCP && (
+                    <>
+                      <KeyValueEditor
+                        label="Environment variables (supports {{placeholder}})"
+                        addLabel="Add env"
+                        keyPlaceholder="MY_TOKEN"
+                        valuePlaceholder="{{placeholder}}"
+                        rows={envRows}
+                        onChange={setEnvRows}
+                      />
+
+                      <div className="grid gap-1.5">
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-medium">
+                            Config files (relative to $HOME)
+                          </span>
                           <Button
                             type="button"
                             size="sm"
                             variant="ghost"
                             onClick={() =>
-                              setCliLoginEnvRows((prev) =>
-                                prev.filter((_, i) => i !== idx),
-                              )
+                              setFileRows((r) => [...r, { key: '', value: '' }])
                             }
                           >
-                            <X className="size-3.5" />
+                            <Plus className="size-3" /> Add file
                           </Button>
                         </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </fieldset>
+                        {fileRows.map((row, idx) => (
+                          <div
+                            key={idx}
+                            className="grid gap-1.5 rounded border border-border/70 p-2"
+                          >
+                            <div className="flex gap-2">
+                              <Input
+                                className="font-mono text-xs"
+                                placeholder=".config/my-cli/config.yaml"
+                                value={row.key}
+                                onChange={(e) =>
+                                  setFileRows((prev) =>
+                                    prev.map((x, i) =>
+                                      i === idx
+                                        ? { ...x, key: e.target.value }
+                                        : x,
+                                    ),
+                                  )
+                                }
+                              />
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="ghost"
+                                onClick={() =>
+                                  setFileRows((prev) =>
+                                    prev.filter((_, i) => i !== idx),
+                                  )
+                                }
+                              >
+                                <X className="size-3.5" />
+                              </Button>
+                            </div>
+                            <Textarea
+                              rows={3}
+                              className="font-mono text-xs"
+                              placeholder="File contents..."
+                              value={row.value}
+                              onChange={(e) =>
+                                setFileRows((prev) =>
+                                  prev.map((x, i) =>
+                                    i === idx
+                                      ? { ...x, value: e.target.value }
+                                      : x,
+                                  ),
+                                )
+                              }
+                            />
+                          </div>
+                        ))}
+                      </div>
+                    </>
+                  )}
+                </div>
+              </details>
             </>
           )}
 
@@ -1559,11 +2009,83 @@ export function ToolEditorDialog({
               {saveMut.isPending && (
                 <Loader2 className="size-3.5 animate-spin" />
               )}
-              {existing ? 'Save changes' : 'Create tool'}
+              {existing
+                ? 'Save changes'
+                : isMCP
+                  ? 'Add MCP server'
+                  : 'Add CLI tool'}
             </Button>
           </DialogFooter>
         </form>
       </DialogContent>
     </Dialog>
+  );
+}
+
+function KeyValueEditor({
+  label,
+  addLabel,
+  keyPlaceholder,
+  valuePlaceholder,
+  rows,
+  onChange,
+}: {
+  label: string;
+  addLabel: string;
+  keyPlaceholder: string;
+  valuePlaceholder: string;
+  rows: KVRow[];
+  onChange: (next: KVRow[]) => void;
+}) {
+  return (
+    <div className="grid gap-1.5">
+      <div className="flex items-center justify-between">
+        <span className="text-xs font-medium">{label}</span>
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          onClick={() => onChange([...rows, { key: '', value: '' }])}
+        >
+          <Plus className="size-3" /> {addLabel}
+        </Button>
+      </div>
+      {rows.map((row, idx) => (
+        <div key={idx} className="flex gap-2">
+          <Input
+            className="font-mono text-xs"
+            placeholder={keyPlaceholder}
+            value={row.key}
+            onChange={(e) =>
+              onChange(
+                rows.map((x, i) =>
+                  i === idx ? { ...x, key: e.target.value } : x,
+                ),
+              )
+            }
+          />
+          <Input
+            className="font-mono text-xs"
+            placeholder={valuePlaceholder}
+            value={row.value}
+            onChange={(e) =>
+              onChange(
+                rows.map((x, i) =>
+                  i === idx ? { ...x, value: e.target.value } : x,
+                ),
+              )
+            }
+          />
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            onClick={() => onChange(rows.filter((_, i) => i !== idx))}
+          >
+            <X className="size-3.5" />
+          </Button>
+        </div>
+      ))}
+    </div>
   );
 }

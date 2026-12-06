@@ -11,10 +11,8 @@ import {
   Loader2,
   Pencil,
   Plug,
-  Plus,
   ScrollText,
   ShieldCheck,
-  Sparkles,
   Terminal,
   Trash2,
   User,
@@ -34,9 +32,13 @@ import { SettingsHeader } from '@/components/layout/SettingsLayout';
 import { ErrorText, Loading } from '@/components/Spinner';
 import {
   authModeLabel,
-  defaultToolInput,
+  defaultCLIInput,
+  defaultMCPInput,
+  isGitHubManagedAuth,
   PresetPickerDialog,
+  presetToToolInput,
   ToolEditorDialog,
+  type ToolKind,
 } from '@/components/tools/ToolEditorDialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -56,9 +58,10 @@ export function AdminCLIsPage() {
   const list = useQuery(cliToolsQuery);
   const qc = useQueryClient();
 
-  const [presetPickerOpen, setPresetPickerOpen] = useState(false);
+  const [pickerKind, setPickerKind] = useState<ToolKind | null>(null);
   const [editing, setEditing] = useState<{
     scope: 'org' | 'personal';
+    kind: ToolKind;
     existing?: CLITool;
     initial: CLIToolInput;
   } | null>(null);
@@ -122,24 +125,19 @@ export function AdminCLIsPage() {
   const personalTools = tools.filter((t) => t.scope === 'personal');
   const layer = list.data?.layer;
 
-  const openFromPreset = (p: CLIPreset) => {
-    setPresetPickerOpen(false);
+  const openFromPreset = (p: CLIPreset, kind: ToolKind) => {
+    setPickerKind(null);
     setEditing({
       scope: 'org',
-      initial: {
-        slug: p.slug,
-        name: p.toolName,
-        description: p.toolDescription,
-        allowedRoles: ['admin', 'user'],
-        enabled: true,
-        config: structuredClone(p.config),
-      },
+      kind,
+      initial: presetToToolInput(p, 'org'),
     });
   };
 
   const openEdit = (tool: CLITool) =>
     setEditing({
-      scope: 'org',
+      scope: tool.scope,
+      kind: tool.hasMcp ? 'mcp' : 'cli',
       existing: tool,
       initial: {
         slug: tool.slug,
@@ -157,10 +155,20 @@ export function AdminCLIsPage() {
         title="Tools"
         description="Manage organization-wide CLIs and MCP servers, rebuild the shared CLI layer, or promote users' personal tools to everyone."
       >
-        <Button size="sm" onClick={() => setPresetPickerOpen(true)}>
-          <Plus className="size-3.5" />
-          Add tool
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button size="sm" onClick={() => setPickerKind('cli')}>
+            <Terminal className="size-3.5" />
+            Add CLI
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => setPickerKind('mcp')}
+          >
+            <Plug className="size-3.5" />
+            Add MCP
+          </Button>
+        </div>
       </SettingsHeader>
 
       <div className="grid gap-5">
@@ -202,10 +210,18 @@ export function AdminCLIsPage() {
                   , or promote a user&apos;s personal tool below.
                 </p>
               </div>
-              <div className="flex justify-center gap-2">
-                <Button size="sm" onClick={() => setPresetPickerOpen(true)}>
-                  <Sparkles className="size-3.5" />
-                  Choose a preset or custom tool
+              <div className="flex flex-wrap justify-center gap-2">
+                <Button size="sm" onClick={() => setPickerKind('cli')}>
+                  <Terminal className="size-3.5" />
+                  Add CLI tool
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setPickerKind('mcp')}
+                >
+                  <Plug className="size-3.5" />
+                  Add MCP server
                 </Button>
               </div>
             </div>
@@ -288,19 +304,27 @@ export function AdminCLIsPage() {
       </div>
 
       <PresetPickerDialog
-        open={presetPickerOpen}
-        onOpenChange={setPresetPickerOpen}
+        open={pickerKind !== null}
+        onOpenChange={(o) => !o && setPickerKind(null)}
         scope="org"
+        initialKind={pickerKind ?? 'cli'}
+        existingSlugs={orgTools.map((t) => t.slug)}
         onPickPreset={openFromPreset}
-        onBlank={() => {
-          setPresetPickerOpen(false);
-          setEditing({ scope: 'org', initial: defaultToolInput() });
+        onQuickInstalled={refresh}
+        onBlank={(kind) => {
+          setPickerKind(null);
+          setEditing({
+            scope: 'org',
+            kind,
+            initial: kind === 'mcp' ? defaultMCPInput() : defaultCLIInput(),
+          });
         }}
       />
 
       {editing && (
         <ToolEditorDialog
           scope={editing.scope}
+          kind={editing.kind}
           existing={editing.existing}
           initial={editing.initial}
           onClose={() => setEditing(null)}
@@ -375,9 +399,10 @@ function AdminToolCard({
         )}
         {!tool.enabled && <Badge variant="outline">disabled</Badge>}
         <Badge variant="soft" className="text-2xs">
-          {authModeLabel(tool.config.auth.mode)}
+          {authModeLabel(tool.config.auth.mode, tool.slug)}
         </Badge>
-        {tool.config.auth.mode !== 'none' &&
+        {(tool.config.auth.mode !== 'none' ||
+          isGitHubManagedAuth(tool.slug, tool.config.auth.mode)) &&
           (tool.inSandbox ? (
             <Badge variant="outline" className="text-2xs text-muted-foreground">
               in sandbox

@@ -854,6 +854,56 @@ export const cliPresets: components['schemas']['CLIPreset'][] = [
       },
     },
   },
+  {
+    id: 'mcp-http-token',
+    name: 'Remote MCP Server (HTTP) — Token / API Key',
+    description:
+      'Connects a Streamable HTTP MCP server with a proxy-injected bearer token so credentials never enter sandboxes.',
+    category: 'MCP',
+    slug: 'my-mcp',
+    toolName: 'My MCP Server',
+    toolDescription:
+      'Remote HTTP MCP server authenticated via proxy-protected API token.',
+    config: {
+      mcp: {
+        transport: 'http',
+        url: 'https://mcp.example.com/mcp',
+        headers: { Authorization: 'Bearer {{placeholder}}' },
+      },
+      auth: {
+        mode: 'token',
+        fields: [
+          { name: 'token', label: 'API Token', secret: true, required: true },
+        ],
+        egress: {
+          hosts: ['mcp.example.com'],
+          header: 'Authorization',
+          placeholderOnly: true,
+        },
+      },
+    },
+  },
+  {
+    id: 'mcp-stdio',
+    name: 'Local MCP Server (stdio) — Token / No Auth',
+    description:
+      'Runs a local stdio MCP server inside each sandbox (via npx, uvx, or an installed binary).',
+    category: 'MCP',
+    slug: 'local-mcp',
+    toolName: 'Local MCP Server',
+    toolDescription:
+      'Local stdio MCP server launched automatically for agent sessions.',
+    config: {
+      mcp: {
+        transport: 'stdio',
+        command: 'npx',
+        args: ['-y', '@modelcontextprotocol/server-everything'],
+      },
+      auth: {
+        mode: 'none',
+      },
+    },
+  },
 ];
 
 export const cliToolsList: components['schemas']['CLIToolsList'] = {

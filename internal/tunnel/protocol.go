@@ -455,8 +455,12 @@ type FileSearchReply struct {
 // GitChangeSet answers GitChanges. Files are relative to the repository root;
 // Status is git's letter (A, M, D, R, ...; "?" untracked).
 type GitChangeSet struct {
-	Base      string          `json:"base"`
-	Commits   int             `json:"commits"`
+	Base    string `json:"base"`
+	Commits int    `json:"commits"`
+	// Unique counts the commits of HEAD that no other local branch and no
+	// remote-tracking branch holds: work that exists only here. Nil from a
+	// sandboxd that does not report it.
+	Unique    *int            `json:"unique,omitempty"`
 	Dirty     bool            `json:"dirty,omitempty"`
 	Files     []GitFileChange `json:"files,omitempty"`
 	Truncated bool            `json:"truncated,omitempty"`

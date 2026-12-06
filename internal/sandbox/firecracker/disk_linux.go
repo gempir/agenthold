@@ -11,7 +11,16 @@ import (
 	"github.com/gempir/agenthold/internal/sandbox"
 )
 
-var _ sandbox.DiskAccounter = (*Driver)(nil)
+var (
+	_ sandbox.DiskAccounter = (*Driver)(nil)
+	_ sandbox.DiskSizer     = (*Driver)(nil)
+)
+
+// NewSandboxDiskBytes implements sandbox.DiskSizer: the size of a new
+// machine's system and home disks together.
+func (d *Driver) NewSandboxDiskBytes() uint64 {
+	return uint64(max(d.cfg.OverlaySizeBytes, 0) + max(d.cfg.HomeSizeBytes, 0))
+}
 
 // AllocatedDiskBytes implements sandbox.DiskAccounter: the blocks the
 // writable disks of every sandbox occupy. The files are sparse, so this is

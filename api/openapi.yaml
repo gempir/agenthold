@@ -713,6 +713,96 @@ paths:
               schema: { $ref: "#/components/schemas/AgentUsage" }
         "404": { $ref: "#/components/responses/Error" }
 
+  /agents/{agentId}/storage:
+    parameters:
+      - $ref: "#/components/parameters/AgentId"
+    get:
+      operationId: getAgentStorage
+      tags: [agents]
+      description: >-
+        What takes space in the agent's machine: how full its disks are, the workspaces of threads (git worktrees)
+        with what they hold that is not safe elsewhere, and the caches in its home. Reads the running machine (sizes
+        take a moment); never wakes a sleeping one: then only the last known disk usage is reported.
+      responses:
+        "200":
+          description: The machine's storage.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AgentStorage" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /agents/{agentId}/storage/workspaces/remove:
+    parameters:
+      - $ref: "#/components/parameters/AgentId"
+    post:
+      operationId: removeAgentWorkspace
+      tags: [agents]
+      description: >-
+        Removes a workspace: its worktrees, their branches and its directory. Refused while a thread works in it, and,
+        without force, while it holds work that is not safe elsewhere (uncommitted changes, commits neither merged nor
+        pushed, files outside its repositories).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [path]
+              properties:
+                path: { type: string, description: The workspace's path in the home, as listed. }
+                force: { type: boolean, description: Remove it even if that loses work. }
+      responses:
+        "204": { description: Removed. }
+        "400": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+
+  /agents/{agentId}/storage/workspaces/cleanup:
+    parameters:
+      - $ref: "#/components/parameters/AgentId"
+    post:
+      operationId: cleanupAgentWorkspaces
+      tags: [agents]
+      description: Removes every workspace that no active thread works in and that holds nothing unsafe to lose.
+      responses:
+        "200":
+          description: What was removed.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [removed]
+                properties:
+                  removed: { type: array, items: { type: string }, description: Paths of the removed workspaces. }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+
+  /agents/{agentId}/storage/caches/clear:
+    parameters:
+      - $ref: "#/components/parameters/AgentId"
+    post:
+      operationId: clearAgentCaches
+      tags: [agents]
+      description: Empties caches in the agent's home (ids from the storage listing). Tools fill them again when needed.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ids]
+              properties:
+                ids: { type: array, items: { type: string } }
+      responses:
+        "204": { description: Cleared. }
+        "400": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+
   /agents/{agentId}/start:
     parameters:
       - $ref: "#/components/parameters/AgentId"
@@ -5204,6 +5294,70 @@ components:
           enum: [node_offline, not_connected, timeout, unsupported, error]
           description: Why a running machine has no usage. Absent when it is not running.
 
+    AgentDiskUsage:
+      type: object
+      description: How full the machine's disks were at the last reading.
+      required: [homeUsedBytes, homeTotalBytes, rootUsedBytes, rootTotalBytes, sampledAt, low]
+      properties:
+        homeUsedBytes: { type: integer, format: int64 }
+        homeTotalBytes: { type: integer, format: int64, description: Size of the persistent home disk (/home/agent). }
+        rootUsedBytes: { type: integer, format: int64 }
+        rootTotalBytes: { type: integer, format: int64, description: "Size of the system disk (/, with /var/lib/docker and the like)." }
+        sampledAt: { type: string, format: date-time }
+        low: { type: boolean, description: A disk is at least 90% full. }
+
+    AgentStorage:
+      type: object
+      required: [running, workspaces, caches]
+      properties:
+        running: { type: boolean, description: The machine runs; without it only disks (the last reading) are known. }
+        disks: { $ref: "#/components/schemas/AgentDiskUsage" }
+        nodeBytes:
+          type: integer
+          format: int64
+          description: Space the machine's disk files take on its node. They grow as the guest writes and do not shrink when it deletes.
+        workspaces: { type: array, items: { $ref: "#/components/schemas/StorageWorkspace" } }
+        caches: { type: array, items: { $ref: "#/components/schemas/StorageCache" } }
+        error: { type: string, description: What could not be measured. }
+
+    StorageWorkspace:
+      type: object
+      required: [path, kind, branch, threads, problems, removable]
+      properties:
+        path: { type: string, description: Path in the home. }
+        kind:
+          type: string
+          enum: [thread, subthread, worktree]
+          description: "thread: a project thread's workspace; subthread: an isolated sub-thread's worktree; worktree: another worktree under ~/.worktrees."
+        branch: { type: string }
+        sizeBytes: { type: integer, format: int64 }
+        projectId: { type: string }
+        projectName: { type: string }
+        threads:
+          type: array
+          description: The threads that work in it (none when they were deleted).
+          items: { $ref: "#/components/schemas/StorageThread" }
+        inUse: { type: string, description: Why it must stay (a thread works in it); absent when nothing uses it. }
+        problems: { type: array, items: { type: string }, description: What removing it would lose. Empty when its work is safe elsewhere. }
+        removable: { type: boolean, description: Not in use and nothing to lose. }
+
+    StorageThread:
+      type: object
+      required: [id, title, settled]
+      properties:
+        id: { type: string }
+        title: { type: string }
+        settled: { type: boolean }
+
+    StorageCache:
+      type: object
+      required: [id, name, path, sizeBytes]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        path: { type: string }
+        sizeBytes: { type: integer, format: int64 }
+
     OverviewMachine:
       type: object
       required: [id, name, kind, isTemplate, owner, state, stateError, stateChangedAt, cpus, memoryMb, createdAt]
@@ -5286,6 +5440,7 @@ components:
           type: integer
           format: int64
           description: Disk the machine's files occupy on its node (allocated, not nominal size), when the node reports it.
+        diskUsage: { $ref: "#/components/schemas/AgentDiskUsage" }
         move: { $ref: "#/components/schemas/AgentMove" }
         imageId: { type: string, description: "Custom image ID, or empty string for the built-in agenthold Base image." }
         imageName: { type: string, description: "Display name of the machine's image." }

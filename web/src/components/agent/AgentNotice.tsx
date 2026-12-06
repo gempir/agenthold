@@ -1,10 +1,11 @@
 import { Link } from '@tanstack/react-router';
-import { CircleAlert, Copy, Loader2, Moon } from 'lucide-react';
+import { CircleAlert, Copy, HardDrive, Loader2, Moon } from 'lucide-react';
 import { isTransient, type Agent } from '@/api/queries';
 import { ErrorText } from '@/components/Spinner';
 import { Button } from '@/components/ui/button';
 import { Notice } from '@/components/ui/notice';
 import { useAgentActions } from '@/hooks/useAgentActions';
+import { bytes } from '@/lib/overview';
 
 /** One slim line above the composer when the agent is not simply running. */
 export function AgentNotice({
@@ -105,6 +106,39 @@ export function AgentNotice({
         <ErrorText error={action.error} />
       </Notice>
     );
+  if (a.state === 'running' && a.diskUsage?.low) {
+    const d = a.diskUsage;
+    const home = d.homeTotalBytes > 0 ? d.homeUsedBytes / d.homeTotalBytes : 0;
+    const root = d.rootTotalBytes > 0 ? d.rootUsedBytes / d.rootTotalBytes : 0;
+    const [name, used, total] =
+      home >= root
+        ? ['home disk', d.homeUsedBytes, d.homeTotalBytes]
+        : ['system disk', d.rootUsedBytes, d.rootTotalBytes];
+    return (
+      <Notice
+        role="status"
+        tone="warning"
+        className="mb-2"
+        icon={<HardDrive className="size-4 text-warning" aria-hidden />}
+        action={
+          <Button asChild size="sm" variant="outline">
+            <Link
+              to="/a/$agentId/settings"
+              params={{ agentId: a.id }}
+              search={{ tab: 'storage' }}
+            >
+              Free space
+            </Link>
+          </Button>
+        }
+      >
+        <p>
+          The {name} is nearly full ({bytes(used)} of {bytes(total)}). When it
+          runs out, builds and the harness start to fail.
+        </p>
+      </Notice>
+    );
+  }
   if (isTransient(a.state))
     return (
       <Notice

@@ -70,8 +70,22 @@ When a thread's work is done:
 - **Push branch** pushes the thread's branch of every repository that has commits on it and a remote, for
   example to publish it.
 - **Close workspace** removes the worktrees and branches and settles the thread. It refuses while there are
-  uncommitted changes or commits that are not merged; **Discard** removes them anyway and hands the thread's
-  tasks back (open). A thread that gets a new message after that starts a fresh workspace.
+  uncommitted changes or commits that are only on the thread's branch (neither merged into another branch nor
+  pushed); **Discard** removes them anyway and hands the thread's tasks back (open). A thread that gets a new
+  message after that starts a fresh workspace: on its pushed branch if there is one, else from the default branch.
+
+### Cleaning up workspaces
+
+Workspaces take space on the agent's home disk (dependencies and build output included), so finished ones go on
+their own: about every hour, agenthold removes from each running machine the workspace of every thread that has been
+settled for half an hour, or deleted, when nothing would be lost: no uncommitted changes, no files outside its
+repositories, and every commit merged into another branch or pushed. Deleting a thread removes its workspace at once
+under the same rule. The same goes for the worktrees of sub-threads that asked for isolation (`~/.worktrees`).
+Anything that holds work stays, and sleeping machines are not woken for this.
+
+An agent's **Storage** settings list its workspaces with their size and what they hold, remove the finished ones
+(**Remove finished**) and discard the others on request. See [Sandboxes](/sandboxes/#disks-and-storage) for the
+disks themselves.
 
 ## Tasks
 

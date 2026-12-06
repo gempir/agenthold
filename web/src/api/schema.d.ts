@@ -522,6 +522,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/agents/{agentId}/storage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        /** @description What takes space in the agent's machine: how full its disks are, the workspaces of threads (git worktrees) with what they hold that is not safe elsewhere, and the caches in its home. Reads the running machine (sizes take a moment); never wakes a sleeping one: then only the last known disk usage is reported. */
+        get: operations["getAgentStorage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agents/{agentId}/storage/workspaces/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Removes a workspace: its worktrees, their branches and its directory. Refused while a thread works in it, and, without force, while it holds work that is not safe elsewhere (uncommitted changes, commits neither merged nor pushed, files outside its repositories). */
+        post: operations["removeAgentWorkspace"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agents/{agentId}/storage/workspaces/cleanup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Removes every workspace that no active thread works in and that holds nothing unsafe to lose. */
+        post: operations["cleanupAgentWorkspaces"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agents/{agentId}/storage/caches/clear": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Empties caches in the agent's home (ids from the storage listing). Tools fill them again when needed. */
+        post: operations["clearAgentCaches"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/agents/{agentId}/start": {
         parameters: {
             query?: never;
@@ -4264,6 +4344,75 @@ export interface components {
              */
             usageReason?: "node_offline" | "not_connected" | "timeout" | "unsupported" | "error";
         };
+        /** @description How full the machine's disks were at the last reading. */
+        AgentDiskUsage: {
+            /** Format: int64 */
+            homeUsedBytes: number;
+            /**
+             * Format: int64
+             * @description Size of the persistent home disk (/home/agent).
+             */
+            homeTotalBytes: number;
+            /** Format: int64 */
+            rootUsedBytes: number;
+            /**
+             * Format: int64
+             * @description Size of the system disk (/, with /var/lib/docker and the like).
+             */
+            rootTotalBytes: number;
+            /** Format: date-time */
+            sampledAt: string;
+            /** @description A disk is at least 90% full. */
+            low: boolean;
+        };
+        AgentStorage: {
+            /** @description The machine runs; without it only disks (the last reading) are known. */
+            running: boolean;
+            disks?: components["schemas"]["AgentDiskUsage"];
+            /**
+             * Format: int64
+             * @description Space the machine's disk files take on its node. They grow as the guest writes and do not shrink when it deletes.
+             */
+            nodeBytes?: number;
+            workspaces: components["schemas"]["StorageWorkspace"][];
+            caches: components["schemas"]["StorageCache"][];
+            /** @description What could not be measured. */
+            error?: string;
+        };
+        StorageWorkspace: {
+            /** @description Path in the home. */
+            path: string;
+            /**
+             * @description thread: a project thread's workspace; subthread: an isolated sub-thread's worktree; worktree: another worktree under ~/.worktrees.
+             * @enum {string}
+             */
+            kind: "thread" | "subthread" | "worktree";
+            branch: string;
+            /** Format: int64 */
+            sizeBytes?: number;
+            projectId?: string;
+            projectName?: string;
+            /** @description The threads that work in it (none when they were deleted). */
+            threads: components["schemas"]["StorageThread"][];
+            /** @description Why it must stay (a thread works in it); absent when nothing uses it. */
+            inUse?: string;
+            /** @description What removing it would lose. Empty when its work is safe elsewhere. */
+            problems: string[];
+            /** @description Not in use and nothing to lose. */
+            removable: boolean;
+        };
+        StorageThread: {
+            id: string;
+            title: string;
+            settled: boolean;
+        };
+        StorageCache: {
+            id: string;
+            name: string;
+            path: string;
+            /** Format: int64 */
+            sizeBytes: number;
+        };
         OverviewMachine: {
             id: string;
             name: string;
@@ -4360,6 +4509,7 @@ export interface components {
              * @description Disk the machine's files occupy on its node (allocated, not nominal size), when the node reports it.
              */
             diskBytes?: number;
+            diskUsage?: components["schemas"]["AgentDiskUsage"];
             move?: components["schemas"]["AgentMove"];
             /** @description Custom image ID, or empty string for the built-in agenthold Base image. */
             imageId?: string;
@@ -7328,6 +7478,125 @@ export interface operations {
                 };
             };
             404: components["responses"]["Error"];
+        };
+    };
+    getAgentStorage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The machine's storage. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentStorage"];
+                };
+            };
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    removeAgentWorkspace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description The workspace's path in the home */
+                    path: string;
+                    /** @description Remove it even if that loses work. */
+                    force?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    cleanupAgentWorkspaces: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What was removed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Paths of the removed workspaces. */
+                        removed: string[];
+                    };
+                };
+            };
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    clearAgentCaches: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine id (an agent's or, for machine sub-resources, an app's). */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    ids: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description Cleared. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
         };
     };
     startAgent: {

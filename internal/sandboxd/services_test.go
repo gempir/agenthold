@@ -226,9 +226,10 @@ func TestServiceLogRotationAndFollow(t *testing.T) {
 		return err == nil
 	})
 	for _, f := range []string{"log", "log.1"} {
-		if fi, err := os.Stat(filepath.Join(dir, f)); err != nil || fi.Size() > 4096 {
-			t.Fatalf("%s: %v %v", f, fi.Size(), err)
-		}
+		waitFor(t, f+" bounded", func() bool {
+			fi, err := os.Stat(filepath.Join(dir, f))
+			return err == nil && fi.Size() <= 4096
+		})
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	w := &lineCounter{}

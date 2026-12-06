@@ -103,6 +103,21 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
+          cache: false
+      - name: Cache Go modules
+        uses: actions/cache@v4
+        with:
+          path: ~/go/pkg/mod
+          key: go-mod-${{ runner.os }}-${{ hashFiles('go.sum') }}
+          restore-keys: |
+            go-mod-${{ runner.os }}-
+      - name: Cache Go build
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/go-build
+          key: go-build-cgo0-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.sum') }}-${{ github.sha }}
+          restore-keys: |
+            go-build-cgo0-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.sum') }}-
       - run: make test-go
       - name: Build binary
         if: github.event_name == 'pull_request'
@@ -119,6 +134,21 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
+          cache: false
+      - name: Cache Go modules
+        uses: actions/cache@v4
+        with:
+          path: ~/go/pkg/mod
+          key: go-mod-${{ runner.os }}-${{ hashFiles('go.sum') }}
+          restore-keys: |
+            go-mod-${{ runner.os }}-
+      - name: Cache Go build
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/go-build
+          key: go-build-cgo0-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.sum') }}-${{ github.sha }}
+          restore-keys: |
+            go-build-cgo0-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.sum') }}-
       - name: Cache golangci-lint binary
         id: gl-bin
         uses: actions/cache@v4
@@ -177,7 +207,7 @@ jobs:
           path: |
             ~/.local/bin/sqlc
             ~/.local/bin/oapi-codegen
-          key: codegen-tools-${{ runner.os }}-${{ runner.arch }}-sqlc-v1.31.1-oapi-v2.8.2
+          key: codegen-tools-${{ runner.os }}-${{ runner.arch }}-sqlc-v1.31.1-${{ hashFiles('go.sum') }}
       - name: Install codegen tools
         if: steps.codegen-cache.outputs.cache-hit != 'true'
         run: |
@@ -185,7 +215,7 @@ jobs:
           mkdir -p ~/.local/bin
           GOBIN=~/.local/bin CGO_ENABLED=1 go install github.com/sqlc-dev/sqlc/cmd/sqlc@v1.31.1 &
           p1=$!
-          GOBIN=~/.local/bin CGO_ENABLED=0 go install github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@v2.8.2 &
+          GOBIN=~/.local/bin CGO_ENABLED=0 go install github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen &
           p2=$!
           wait "$p1"
           wait "$p2"

@@ -406,7 +406,11 @@ func (c *Cluster) Place(ctx context.Context) (sandbox.Placement, error) {
 	if len(all) == 0 {
 		return sandbox.Placement{}, fmt.Errorf("%w: connect an edge node or run the controller on a host with /dev/kvm", sandbox.ErrNoCapacity)
 	}
-	best := slices.MaxFunc(all, func(a, b candidate) int {
+	fit := slices.DeleteFunc(slices.Clone(all), func(c candidate) bool { return !c.cap.FitsDisk() })
+	if len(fit) == 0 {
+		return sandbox.Placement{}, fmt.Errorf("%w: %s", sandbox.ErrNoCapacity, noDiskMsg(all[0].cap))
+	}
+	best := slices.MaxFunc(fit, func(a, b candidate) int {
 		return cmp.Or(cmp.Compare(a.cap.MemoryBytes, b.cap.MemoryBytes), cmp.Compare(a.cap.DiskBytes, b.cap.DiskBytes), cmp.Compare(b.id, a.id))
 	})
 	name, err := best.n.Name(ctx)
@@ -414,6 +418,11 @@ func (c *Cluster) Place(ctx context.Context) (sandbox.Placement, error) {
 		return sandbox.Placement{}, err
 	}
 	return sandbox.Placement{NodeID: best.id, Driver: name}, nil
+}
+
+// noDiskMsg explains that no node has the free disk a new machine needs.
+func noDiskMsg(c Capacity) string {
+	return fmt.Sprintf("no node has the %d GiB of free disk a new machine needs; free disk on a node (delete machines or clean up their storage) or connect another", (c.DiskNeeded()+(1<<30)-1)>>30)
 }
 
 // PlaceOn implements sandbox.NodePlacer: the agent goes to the node req names
@@ -456,7 +465,11 @@ func (c *Cluster) PlaceOn(ctx context.Context, req sandbox.PlaceRequest) (sandbo
 			}
 			return sandbox.Placement{}, fmt.Errorf("%w: connect an edge node or run the controller on a host with /dev/kvm", sandbox.ErrNoCapacity)
 		}
-		best := slices.MaxFunc(all, func(a, b candidate) int {
+		fit := slices.DeleteFunc(slices.Clone(all), func(c candidate) bool { return !c.cap.FitsDisk() })
+		if len(fit) == 0 {
+			return sandbox.Placement{}, &sandbox.NodeUnavailableError{Msg: noDiskMsg(all[0].cap)}
+		}
+		best := slices.MaxFunc(fit, func(a, b candidate) int {
 			return cmp.Or(cmp.Compare(a.cap.MemoryBytes, b.cap.MemoryBytes), cmp.Compare(a.cap.DiskBytes, b.cap.DiskBytes), cmp.Compare(b.id, a.id))
 		})
 		name, err := best.n.Name(ctx)
@@ -485,6 +498,11 @@ func (c *Cluster) PlaceOn(ctx context.Context, req sandbox.PlaceRequest) (sandbo
 		return sandbox.Placement{}, &sandbox.NodeUnavailableError{Msg: fmt.Sprintf(
 			"node %s (%s) has no ready build for this image (available: %s)",
 			row.Name, capacity.Arch, strings.Join(req.AllowedArches, ", "))}
+	}
+	if !capacity.FitsDisk() {
+		return sandbox.Placement{}, &sandbox.NodeUnavailableError{Msg: fmt.Sprintf(
+			"node %s has %d GiB of free disk, a new machine needs %d GiB; choose another node or free disk on it",
+			row.Name, capacity.DiskBytes>>30, (capacity.DiskNeeded()+(1<<30)-1)>>30)}
 	}
 	if need := uint64(max(req.MemoryMB, 0)) << 20; capacity.MemoryBytes < need {
 		return sandbox.Placement{}, &sandbox.NodeUnavailableError{Msg: fmt.Sprintf(

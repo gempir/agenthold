@@ -398,6 +398,30 @@ func (q *Queries) InsertSessionEvent(ctx context.Context, arg InsertSessionEvent
 	return err
 }
 
+const latestSessionPromptBefore = `-- name: LatestSessionPromptBefore :one
+SELECT session_id, seq, at, type, user_id, data FROM agent_session_events WHERE session_id = ? AND type = 'prompt' AND seq < ? ORDER BY seq DESC LIMIT 1
+`
+
+type LatestSessionPromptBeforeParams struct {
+	SessionID string
+	Seq       int64
+}
+
+// The latest prompt before seq: the start of the turn a history page begins in.
+func (q *Queries) LatestSessionPromptBefore(ctx context.Context, arg LatestSessionPromptBeforeParams) (AgentSessionEvent, error) {
+	row := q.db.QueryRowContext(ctx, latestSessionPromptBefore, arg.SessionID, arg.Seq)
+	var i AgentSessionEvent
+	err := row.Scan(
+		&i.SessionID,
+		&i.Seq,
+		&i.At,
+		&i.Type,
+		&i.UserID,
+		&i.Data,
+	)
+	return i, err
+}
+
 const linkedSessions = `-- name: LinkedSessions :many
 SELECT id, agent_id, acp_session_id, title, status, created_by, created_at, updated_at, origin_agent_id, origin_session_id, model, model_options, cwd, git_project, git_branch, git_repo_path, settled_at, settled_by, unsettled_at, acp_harness, handoff_seq, project_id, project_branch, harness, pinned_at, snoozed_until, permission_mode, parent_kind, last_turn_failed, wake_at, wake_prompt, wake_by FROM agent_sessions WHERE agent_id = ? AND origin_agent_id = ? ORDER BY updated_at DESC
 `

@@ -159,6 +159,7 @@ async function handle(req: Request): Promise<Response> {
       }
       if (sub === 'usage') return json({ usage: fx.usage() });
       if (sub === 'services') return json({ services: [] });
+      if (sub === 'storage') return json(fx.storage(id));
       if (sub === 'exposures') return json({ exposures: [] });
       if (sub === 'memories')
         return json(
@@ -302,6 +303,7 @@ async function handle(req: Request): Promise<Response> {
       return new Response(null, { status: 204 });
     }
   }
+  if (kind === 'agents' && action === 'storage') return json({ removed: [] });
   const s = kind === 'sessions' && fx.sessions.find((x) => x.id === id);
   if (kind === 'agents' && action === 'sessions') {
     const created: (typeof fx.sessions)[number] = {

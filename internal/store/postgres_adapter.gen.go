@@ -835,6 +835,11 @@ func (p postgresQueries) IsSharedWith(ctx context.Context, arg db.IsSharedWithPa
 	return value, err
 }
 
+func (p postgresQueries) LatestSessionPromptBefore(ctx context.Context, arg db.LatestSessionPromptBeforeParams) (db.AgentSessionEvent, error) {
+	value, err := p.q.LatestSessionPromptBefore(ctx, postgres.LatestSessionPromptBeforeParams(arg))
+	return db.AgentSessionEvent(value), err
+}
+
 func (p postgresQueries) LinkedSessions(ctx context.Context, arg db.LinkedSessionsParams) ([]db.AgentSession, error) {
 	value, err := p.q.LinkedSessions(ctx, postgres.LinkedSessionsParams(arg))
 	if err != nil {

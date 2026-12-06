@@ -1038,8 +1038,8 @@ function ThreadCard({
               'flex h-4 min-w-0 items-center gap-1.5 text-2xs text-subtle-foreground',
               canManage &&
                 (session.snoozed
-                  ? 'group-focus-within/thread:pr-24 group-hover/thread:pr-24 [@media(hover:none)]:pr-24'
-                  : 'group-focus-within/thread:pr-26 group-hover/thread:pr-26 [@media(hover:none)]:pr-9'),
+                  ? 'group-has-[:focus-visible]/thread:pr-24 group-hover/thread:pr-24 [@media(hover:none)]:pr-24'
+                  : 'group-has-[:focus-visible]/thread:pr-26 group-hover/thread:pr-26 [@media(hover:none)]:pr-9'),
               menuOpen && (session.snoozed ? 'pr-24' : 'pr-26'),
             )}
           >
@@ -1073,7 +1073,7 @@ function ThreadCard({
               className={cn(
                 'ml-auto flex shrink-0 items-center',
                 canManage &&
-                  'group-focus-within/thread:hidden group-hover/thread:hidden',
+                  'group-has-[:focus-visible]/thread:hidden group-hover/thread:hidden',
                 menuOpen && 'hidden',
               )}
             >
@@ -1085,7 +1085,7 @@ function ThreadCard({
         {canManage && (
           <div
             className={cn(
-              'absolute top-[23px] right-0.5 flex items-center rounded-lg bg-popover p-px opacity-0 shadow-control transition-opacity duration-100 [@media(hover:none)]:bg-transparent [@media(hover:none)]:shadow-none group-focus-within/thread:opacity-100 group-hover/thread:opacity-100 [@media(hover:none)]:opacity-100',
+              'absolute top-[23px] right-0.5 flex items-center rounded-lg bg-popover p-px opacity-0 shadow-control transition-opacity duration-100 [@media(hover:none)]:bg-transparent [@media(hover:none)]:shadow-none group-has-[:focus-visible]/thread:opacity-100 group-hover/thread:opacity-100 [@media(hover:none)]:opacity-100',
               menuOpen && 'z-10 opacity-100',
             )}
           >

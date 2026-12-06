@@ -1635,10 +1635,7 @@ export default function ChatView({
           </button>
         )}
         {!connected && state.items.length > 0 && (
-          <p
-            role="status"
-            className="material pointer-events-none absolute right-4 bottom-full mb-2 flex items-center gap-2 rounded-full px-3 py-1.5 text-xs text-muted-foreground shadow-sm md:right-8"
-          >
+          <p className="material pointer-events-none absolute right-4 bottom-full mb-2 flex items-center gap-2 rounded-full px-3 py-1.5 text-xs text-muted-foreground shadow-sm md:right-8">
             <Loader2 className="size-3 animate-spin" aria-hidden />
             Reconnecting…
           </p>

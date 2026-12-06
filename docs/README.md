@@ -23,14 +23,14 @@ The slug `api` belongs to the generated API reference, so the page about tokens,
 Cloudflare Workers Builds builds and deploys the site from `main`: a Worker with static assets (`wrangler.jsonc`,
 name `agenthold-docs`). There is no GitHub Actions workflow for the docs; the checks run inside that build.
 
-The Worker project currently uses the pnpm lockfile and the dashboard commands below. The project scripts run the docs tools on Bun.
+The Worker project installs with Bun (`bun.lock`) and runs the dashboard commands below.
 
 | Setting | Value |
 | --- | --- |
 | Project name | `agenthold-docs` (must match `name` in `wrangler.jsonc`) |
 | Root directory | `docs` |
-| Build command | `pnpm run build && pnpm run lint:docs && pnpm run typecheck` |
-| Deploy command | `npx wrangler deploy` |
+| Build command | `bun run build && bun run lint:docs && bun run typecheck` |
+| Deploy command | `bunx wrangler deploy` |
 | Variable `NODE_VERSION` | `26` (Nimbus needs Node 22.23.4 or later) |
 
 Attach the `agenthold.dev` custom domain in the Workers dashboard. The native demo deployment is being

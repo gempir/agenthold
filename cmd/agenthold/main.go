@@ -25,7 +25,6 @@ import (
 	"github.com/gempir/agenthold/internal/activity"
 
 	"github.com/gempir/agenthold/internal/api"
-	"github.com/gempir/agenthold/internal/apps"
 	"github.com/gempir/agenthold/internal/audit"
 	"github.com/gempir/agenthold/internal/auth"
 	"github.com/gempir/agenthold/internal/clis"
@@ -51,11 +50,14 @@ import (
 	"github.com/gempir/agenthold/internal/runtimeassets"
 	"github.com/gempir/agenthold/internal/sandbox"
 	"github.com/gempir/agenthold/internal/sandbox/firecracker"
+	"github.com/gempir/agenthold/internal/sandboxd"
 	"github.com/gempir/agenthold/internal/scripts"
 	"github.com/gempir/agenthold/internal/secrets"
 	"github.com/gempir/agenthold/internal/server"
+	"github.com/gempir/agenthold/internal/services"
 	"github.com/gempir/agenthold/internal/session"
 	slackapp "github.com/gempir/agenthold/internal/slack"
+	"github.com/gempir/agenthold/internal/storage"
 	"github.com/gempir/agenthold/internal/store"
 	"github.com/gempir/agenthold/internal/store/db"
 	"github.com/gempir/agenthold/internal/tools"
@@ -90,6 +92,8 @@ func main() {
 			err = runHashPassword(os.Args[2:])
 		case "install":
 			err = runInstall(os.Args[2:])
+		case "tools":
+			err = sandboxd.RunToolsCLI(os.Args[2:], os.Stdin, os.Stdout, os.Stderr)
 		case "node":
 			err = runNode(os.Args[2:])
 		default:
@@ -116,8 +120,8 @@ func run() error {
 		return nil
 	}
 
-	// Records that name an agent also feed its live activity log (the chat's
-	// "what is happening" view), debug ones included.
+	// Records that name an agent also feed its activity log (what last
+	// happened, reported when a wake fails), debug ones included.
 	activityLog := activity.New()
 	serverLog := activity.NewServerLog()
 	logger := slog.New(activity.Tap(slog.NewJSONHandler(os.Stderr, nil), activityLog, serverLog))
@@ -273,16 +277,14 @@ func run() error {
 		if userID != "" {
 			if rows, err := st.ListUserAgents(pctx, userID); err == nil {
 				for _, r := range rows {
-					if r.Agent.OwnerID == userID && r.Agent.Kind != "app" {
+					if r.Agent.OwnerID == userID {
 						agents = append(agents, r.Agent)
 					}
 				}
 			}
 		} else if rows, err := st.ListAllMachines(pctx); err == nil {
 			for _, r := range rows {
-				if r.Agent.Kind != "app" {
-					agents = append(agents, r.Agent)
-				}
+				agents = append(agents, r.Agent)
 			}
 		}
 		for _, ag := range agents {
@@ -293,17 +295,23 @@ func run() error {
 			}
 		}
 	}
-	appsMgr := &apps.Manager{Store: st, Node: cluster, Audit: auditLog, Limits: cfg.Apps, Log: logger}
+	servicesMgr := &services.Manager{Store: st, Node: cluster}
 	sandboxes := sandbox.NewManagerWithNode(st, cluster, specForAgent, sandbox.Options{
 		LastActivity:  activityLog.Last,
 		TunnelPort:    tunnelPort,
-		BootFiles:     sandbox.MergeBootFiles(appsMgr.BootFiles, gitSvc.BootFiles),
+		BootFiles:     sandbox.MergeBootFiles(servicesMgr.BootFiles, gitSvc.BootFiles),
 		PrepareLayers: imageMgr.PrepareLayers,
 	}, logger)
-	appsMgr.Sandboxes = sandboxes
 	sandboxes.OnChange(func(string, sandbox.Phase) { directory.Invalidate() })
 	defer sandboxes.Close()
+	cleanRetiredSandboxes := func(ctx context.Context, nodeID string) {
+		if err := cluster.CleanRetiredSandboxes(ctx, nodeID); err != nil {
+			logger.Error("clean retired sandboxes", "node", nodeID, "err", err)
+		}
+	}
+	cleanRetiredSandboxes(ctx, node.LocalID)
 	cluster.OnConnect(func(ctx context.Context, nodeID string) {
+		cleanRetiredSandboxes(ctx, nodeID)
 		if err := pusher.Sync(ctx); err != nil {
 			logger.Error("push proxy configuration", "node", nodeID, "err", err)
 		}
@@ -360,7 +368,7 @@ func run() error {
 	go harnessVersions.Run(ctx)
 	projects := &project.Service{
 		Store: st, Machine: project.NodeMachine(cluster), Sessions: sessions, Log: logger,
-		Scripts:  &scripts.Runner{Apps: appsMgr, Log: logger.With("component", "scripts")},
+		Scripts:  &scripts.Runner{Services: servicesMgr, Log: logger.With("component", "scripts")},
 		CLIGuide: cliSvc.GuideSection,
 		Memories: memorySvc,
 	}
@@ -372,7 +380,11 @@ func run() error {
 	go cliSvc.Run(ctx)
 	runner := &trigger.Runner{Store: st, Sessions: sessions, Audit: auditLog}
 	go (&trigger.Scheduler{Runner: runner, Log: logger.With("component", "trigger")}).Run(ctx)
-	platformTools := tools.Provider{PlatformCommand: sandbox.SandboxdDir + "/sandboxd"}
+	platformTools := tools.Provider{
+		PlatformCommand: sandbox.SandboxdDir + "/sandboxd",
+		Store:           st,
+		CLIs:            cliSvc,
+	}
 	if driverName == "fake" {
 		// Runs on this machine: the server's own binary needs the explicit subcommand.
 		platformTools.PlatformCommand = cfg.Sandbox.SandboxdPath
@@ -391,14 +403,13 @@ func run() error {
 		}
 		logger.Info("preview URLs enabled", "host_suffix", cfg.Preview.HostSuffix)
 		if u, err := url.Parse(cfg.PublicURL); err == nil && config.PreviewSameSite(cfg.Preview.HostSuffix, u.Hostname()) {
-			logger.Warn("preview hosts share a registrable domain with public_url: apps can make same-site requests to agenthold; "+
+			logger.Warn("preview hosts share a registrable domain with public_url: preview sites can make same-site requests to agenthold; "+
 				"use a separate domain for full isolation", "host_suffix", cfg.Preview.HostSuffix, "public_url", cfg.PublicURL)
 		}
 		go previewSvc.Run(ctx, 10*time.Minute, logger)
 	}
-	appsMgr.Preview = previewSvc
 	platformSvc := &platform.Service{
-		Store: st, Sessions: sessions, Audit: auditLog, Log: logger, Preview: previewSvc, Apps: appsMgr, Projects: projects, Memories: memorySvc,
+		Store: st, Sessions: sessions, Audit: auditLog, Log: logger, Preview: previewSvc, Services: servicesMgr, Projects: projects, Memories: memorySvc, CLIs: cliSvc, Images: imageMgr,
 	}
 	go func() {
 		for {
@@ -420,6 +431,18 @@ func run() error {
 		Log: logger, Interval: cfg.Sandbox.IdleCheckInterval,
 	}
 	go sleeper.Run(ctx)
+	janitor := &storage.Janitor{
+		Store: st, Machine: project.NodeMachine(cluster), Sessions: sessions, Audit: auditLog,
+		Log: logger.With("component", "janitor"),
+	}
+	go janitor.Run(ctx)
+	diskMonitor := &storage.Monitor{
+		Store: st, Log: logger.With("component", "disks"), OnLow: janitor.Poke,
+		Stats: func(ctx context.Context, agentID string) (tunnel.Stats, error) {
+			return node.Client(cluster, agentID).Stats(ctx)
+		},
+	}
+	go diskMonitor.Run(ctx)
 	sandboxes.OnChange(func(agentID string, p sandbox.Phase) {
 		if p == sandbox.PhaseRunning {
 			tracker.Touch(agentID) // a fresh boot starts the idle clock
@@ -435,14 +458,13 @@ func run() error {
 	apiSrv := api.New(api.Deps{
 		Push: pushSvc, Store: st, Auth: authSvc, PublicURL: cfg.PublicURL, Sandboxes: sandboxes, Node: cluster, Nodes: cluster, Limits: cfg.Sandbox,
 		Box: box, Egress: directory, Sessions: sessions, Idle: sleeper, Audit: auditLog, Triggers: runner, Logins: loginSvc, Git: gitSvc, CLIs: cliSvc,
-		Projects: projects,
+		Projects: projects, Janitor: janitor, Disks: diskMonitor,
 		Memories: memorySvc,
-		Preview:  previewSvc, Identity: identity, Apps: appsMgr, Images: imageMgr, Activity: activityLog, ServerLog: serverLog,
+		Preview:  previewSvc, Identity: identity, Services: servicesMgr, Images: imageMgr, ServerLog: serverLog,
 		ACPStore: acpCatalog, Harnesses: harnessResolver, HarnessVersions: harnessVersions,
 		ShowTestHarness: cfg.TestHarness || driverName == "fake", UserMaxAgents: cfg.Auth.UserMaxAgents,
 	})
 	sessions.SetWaker(apiSrv.Wake)
-	appsMgr.Wake = apiSrv.Wake
 	sandboxes.SetBusy(sessions.AgentBusy)
 	workflowEngine := workflows.NewEngine(workflows.Config{
 		Store:  st,

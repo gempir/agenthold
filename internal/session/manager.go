@@ -31,12 +31,11 @@ import (
 var (
 	ErrBusy              = errors.New("a turn is already running in this session")
 	ErrNotFound          = errors.New("session not found")
+	ErrReadOnly          = errors.New("this session is read-only")
 	ErrEventNotFound     = errors.New("event not found")
 	ErrNoTurn            = errors.New("no turn is running")
 	ErrUnknownPermission = errors.New("permission request not found or already answered")
-	// ErrNoHarness: the machine is an app, which runs no harness.
-	ErrNoHarness    = errors.New("this machine is an app: it has no harness to talk to")
-	errShuttingDown = errors.New("the server is shutting down")
+	errShuttingDown      = errors.New("the server is shutting down")
 )
 
 var errLoginNeeded = errors.New("the harness is not signed in: connect it under Settings → Provider logins and let the agent use your logins (Overview tab), or attach an API key secret and rebuild")
@@ -123,7 +122,8 @@ type Manager struct {
 	probe      bool       // describe unknown models after turns (SetModelProbe)
 	// commandsLogged: session id -> the slash commands last logged for it
 	// (see publishCommands).
-	commandsLogged sync.Map
+	commandsLogged         sync.Map
+	claudeSubagentsRunning sync.Map // IDs of live read-only Claude Code transcripts
 
 	// Optional per-Manager overrides (tests); zero uses the package default.
 	openTimeout       time.Duration
@@ -338,12 +338,25 @@ func (m *Manager) touch(agentID string) {
 	}
 }
 
-// AgentBusy reports whether any session of the agent has a running turn.
+// AgentBusy reports whether any session of the agent has a running turn
+// (either prompted via the manager or started by the harness on its own).
 func (m *Manager) AgentBusy(agentID string) bool {
 	m.mu.Lock()
-	defer m.mu.Unlock()
 	for _, t := range m.turns {
 		if t.agentID == agentID {
+			m.mu.Unlock()
+			return true
+		}
+	}
+	var conns []*harnessConn
+	for k, c := range m.conns {
+		if k.agentID == agentID {
+			conns = append(conns, c)
+		}
+	}
+	m.mu.Unlock()
+	for _, c := range conns {
+		if c.anySelfTurnRunning() {
 			return true
 		}
 	}
@@ -514,9 +527,6 @@ type CreateOpts struct {
 
 // CreateWith is Create with options.
 func (m *Manager) CreateWith(ctx context.Context, agentID, userID, title string, opts CreateOpts) (db.AgentSession, error) {
-	if ag, err := m.store.GetAgent(ctx, agentID); err == nil && ag.Kind == "app" {
-		return db.AgentSession{}, ErrNoHarness
-	}
 	now := time.Now().Unix()
 	permMode := NormalizePermissionMode(opts.PermissionMode)
 	s := db.AgentSession{
@@ -595,22 +605,59 @@ func (m *Manager) Subscribe(ctx context.Context, sessionID string, after int64, 
 
 // Busy reports whether a turn of the agent is in progress.
 func (m *Manager) Busy(agentID string) bool {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	for _, t := range m.turns {
-		if t.agentID == agentID {
-			return true
-		}
-	}
-	return false
+	return m.AgentBusy(agentID)
 }
 
-// Running reports whether a turn is in progress.
-func (m *Manager) Running(sessionID string) bool {
+// selfTurnConn returns the connection and native session id if sessionID is
+// currently running a turn the harness started on its own.
+func (m *Manager) selfTurnConn(sessionID string) (*harnessConn, string) {
 	m.mu.Lock()
-	defer m.mu.Unlock()
+	conns := make([]*harnessConn, 0, len(m.conns))
+	for _, c := range m.conns {
+		conns = append(conns, c)
+	}
+	m.mu.Unlock()
+	for _, c := range conns {
+		var acpIDs []string
+		c.mu.Lock()
+		for acpID, sid := range c.sessions {
+			if sid == sessionID {
+				acpIDs = append(acpIDs, acpID)
+			}
+		}
+		c.mu.Unlock()
+		for _, acpID := range acpIDs {
+			if c.selfTurnRunning(acpID) {
+				return c, acpID
+			}
+		}
+	}
+	return nil, ""
+}
+
+// onSelfTurnChange reacts when a harness starts or finishes a turn on its own.
+func (m *Manager) onSelfTurnChange(agentID, sessionID string, running bool) {
+	m.touch(agentID)
+	m.BroadcastNotice(sessionID, "status", map[string]any{"running": running})
+	if !running && m.store != nil && m.ctx != nil {
+		go m.drainQueue(m.ctx, sessionID)
+	}
+}
+
+// Running reports whether a turn is in progress (either prompted via the
+// manager or started by the harness on its own).
+func (m *Manager) Running(sessionID string) bool {
+	if _, ok := m.claudeSubagentsRunning.Load(sessionID); ok {
+		return true
+	}
+	m.mu.Lock()
 	_, ok := m.turns[sessionID]
-	return ok
+	m.mu.Unlock()
+	if ok {
+		return true
+	}
+	c, _ := m.selfTurnConn(sessionID)
+	return c != nil
 }
 
 // BackgroundTasks lists the background tasks (Monitors, background shells,
@@ -712,6 +759,12 @@ func (m *Manager) PromptWith(ctx context.Context, sessionID, userID, userName, t
 	}
 	if err != nil {
 		return err
+	}
+	if sess.ParentKind == db.ClaudeSubagent {
+		return ErrReadOnly
+	}
+	if c, _ := m.selfTurnConn(sessionID); c != nil {
+		return ErrBusy
 	}
 	m.mu.Lock()
 	if _, busy := m.turns[sessionID]; busy {
@@ -1683,6 +1736,9 @@ func (m *Manager) Cancel(ctx context.Context, sessionID string) error {
 	t, ok := m.turns[sessionID]
 	if !ok || t.finished {
 		m.mu.Unlock()
+		if c, acpID := m.selfTurnConn(sessionID); c != nil {
+			return c.proto.Cancel(ctx, acpID)
+		}
 		return ErrNoTurn
 	}
 	again := t.cancelled
@@ -1758,7 +1814,9 @@ func (m *Manager) Delete(ctx context.Context, sessionID string) error {
 	if m.Running(sessionID) {
 		return ErrBusy
 	}
-	return m.store.DeleteAgentSession(ctx, sessionID)
+	return m.store.Tx(ctx, func(q *db.Queries) error {
+		return deleteSessionWithClaudeSubagents(ctx, q, sessionID)
+	})
 }
 
 // HarnessInfo is what the UI shows about an agent's harness.
@@ -1838,7 +1896,7 @@ func (m *Manager) Warm(agentID string) {
 		ctx, cancel := context.WithTimeout(m.ctx, warmTimeout)
 		defer cancel()
 		ag, err := m.store.GetAgent(ctx, agentID)
-		if err != nil || ag.Kind == "app" {
+		if err != nil {
 			return
 		}
 		m.mu.Lock()
@@ -1863,9 +1921,6 @@ func (m *Manager) connectionFor(ctx context.Context, agentID, harnessID string, 
 	agent, err := m.store.GetAgent(ctx, agentID)
 	if err != nil {
 		return nil, err
-	}
-	if agent.Kind == "app" {
-		return nil, ErrNoHarness
 	}
 	if harnessID == "" {
 		harnessID = agent.Harness
@@ -1912,9 +1967,6 @@ func (m *Manager) connectionFor(ctx context.Context, agentID, harnessID string, 
 	agent, err = m.store.GetAgent(ctx, agentID)
 	if err != nil {
 		return nil, err
-	}
-	if agent.Kind == "app" {
-		return nil, ErrNoHarness
 	}
 	var ad *harness.Adapter
 	var ok bool

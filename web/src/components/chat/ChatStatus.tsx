@@ -211,16 +211,21 @@ export function RetryBanner({ item }: { item: RetryItem }) {
   );
 }
 
-/** "Working 12s", counted from when this component mounted. */
+/** "Working 12s", counted from `since` (the turn's start) when known, else
+ * from when this component mounted. */
 export function WorkingStatus({
   label = 'Working',
   tone = 'info',
+  since,
 }: {
   label?: string;
   tone?: 'info' | 'warning';
+  since?: string | null;
 }) {
-  const [start] = useState(() => Date.now());
+  const [mounted] = useState(() => Date.now());
   const now = useNow(1000);
+  const parsed = since ? Date.parse(since) : NaN;
+  const start = Number.isNaN(parsed) ? mounted : parsed;
   return (
     <p
       role="status"
@@ -235,7 +240,7 @@ export function WorkingStatus({
       />
       <span className="shimmer">{label}</span>{' '}
       <span className="text-subtle-foreground tabular-nums">
-        {elapsed(now - start)}
+        {elapsed(Math.max(0, now - start))}
       </span>
     </p>
   );

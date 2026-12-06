@@ -2,6 +2,7 @@ import {
   Activity,
   Brain,
   Cpu,
+  HardDrive,
   Server,
   Settings2,
   Share2,
@@ -14,6 +15,7 @@ export type AgentSection =
   | 'harness'
   | 'memory'
   | 'services'
+  | 'storage'
   | 'triggers'
   | 'sharing'
   | 'activity';
@@ -57,6 +59,13 @@ export const AGENT_SECTIONS: {
     label: 'Services',
     hint: 'Commands kept running in the machine (dev servers, workers)',
     icon: Server,
+    show: () => true,
+  },
+  {
+    id: 'storage',
+    label: 'Storage',
+    hint: 'Disks, thread workspaces and caches: what takes the space',
+    icon: HardDrive,
     show: () => true,
   },
   {

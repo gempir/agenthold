@@ -311,7 +311,18 @@ func (s *Service) Prepare(ctx context.Context, ts *tunnel.Session, sess db.Agent
 		if !exists {
 			req.Create, req.FromRef = true, def
 		}
-		if _, err := gitDo(ctx, ts, req); err != nil {
+		err = nil
+		if !exists && main.Repo.RemoteURL != "" {
+			// A workspace removed after its branch was pushed continues from
+			// the pushed branch.
+			pushed := req
+			pushed.FromRef = "origin/" + sess.ProjectBranch
+			_, err = gitDo(ctx, ts, pushed)
+		}
+		if exists || main.Repo.RemoteURL == "" || err != nil {
+			_, err = gitDo(ctx, ts, req)
+		}
+		if err != nil {
 			return "", fmt.Errorf("%s: %w", src.Name, err)
 		}
 		created = append(created, wt)
@@ -597,7 +608,7 @@ func (s *Service) Push(ctx context.Context, ts *tunnel.Session, sess db.AgentSes
 
 // Close removes an isolated thread's workspace: its worktrees and branches.
 // Without force it refuses while there are uncommitted changes or commits
-// that are not merged into the main checkouts.
+// that are neither merged into another branch nor pushed.
 func (s *Service) Close(ctx context.Context, ts *tunnel.Session, sess db.AgentSession, force bool) error {
 	p, sources, err := s.Load(ctx, sess.ProjectID)
 	if err != nil {
@@ -606,46 +617,30 @@ func (s *Service) Close(ctx context.Context, ts *tunnel.Session, sess db.AgentSe
 	if sess.ProjectBranch == "" {
 		return ErrNoWork
 	}
-	ws := WorkspacePath(p, sess.ProjectBranch)
-	if !force {
-		changes, err := s.Changes(ctx, ts, p, sources, sess)
-		if err != nil {
-			return err
-		}
-		var problems []string
-		for _, c := range changes {
-			switch {
-			case c.Error != "":
-				problems = append(problems, c.Source+": "+c.Error)
-			case c.Dirty:
-				problems = append(problems, c.Source+" has uncommitted changes")
-			case c.Commits > 0:
-				problems = append(problems, fmt.Sprintf("%s has %d commits that are not merged", c.Source, c.Commits))
-			}
-		}
-		if len(problems) > 0 {
-			return fmt.Errorf("%w: %s; merge them, or discard them to close anyway", ErrInvalid, strings.Join(problems, ", "))
-		}
+	ws := Workspace{Kind: WorkspaceThread, Path: WorkspacePath(p, sess.ProjectBranch), Slug: p.Slug, Branch: sess.ProjectBranch}
+	if err := Inspect(ctx, ts, &ws); err != nil {
+		return err
 	}
+	if err := RemoveWorkspace(ctx, ts, ws, force); err != nil {
+		return err
+	}
+	if s.Sessions != nil {
+		s.Sessions.WorkspaceRemoved(sess)
+	}
+	if !force {
+		return nil
+	}
+	// Discarding: the branch goes from main checkouts that have no worktree
+	// of it any more, too.
 	for _, src := range sources {
-		wt := path.Join(ws, src.Name)
-		if r, ok := repoAt(ctx, ts, wt); ok && r.Repo.IsWorktree {
-			if _, err := gitDo(ctx, ts, tunnel.GitRequest{Action: tunnel.GitWorktreeRemove, Path: wt, Force: true}); err != nil {
-				return fmt.Errorf("%s: %w", src.Name, err)
-			}
-		}
 		if _, ok := repoAt(ctx, ts, MainPath(p, src)); !ok {
 			continue
 		}
-		// Checked above: without force, the branch is merged.
 		if _, err := gitDo(ctx, ts, tunnel.GitRequest{Action: tunnel.GitBranchDelete, Path: MainPath(p, src), Branch: sess.ProjectBranch, Force: true}); err != nil {
 			if !strings.Contains(err.Error(), "not found") {
 				return fmt.Errorf("%s: %w", src.Name, err)
 			}
 		}
-	}
-	if err := ts.Remove(ctx, ws, true); err != nil && !strings.Contains(err.Error(), "no such file") {
-		return err
 	}
 	return nil
 }

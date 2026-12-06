@@ -6,12 +6,17 @@
 import type { ServerWebSocket } from 'bun';
 import * as fx from './fixtures';
 
-type Socket = ServerWebSocket<{ sessionId: string }>;
+type Socket = ServerWebSocket<{
+  sessionId: string;
+  after: number;
+  tail: number;
+  batch: boolean;
+}>;
 
 const sockets = new Map<string, Set<Socket>>();
 const logs = new Map<
   string,
-  (fx.Event & { seq: number; createdAt: string })[]
+  (fx.Event & { seq: number; at: string; createdAt: string })[]
 >();
 
 function logOf(sessionId: string) {
@@ -21,21 +26,42 @@ function logOf(sessionId: string) {
     logs.set(sessionId, log);
     const s = fx.sessions.find((x) => x.id === sessionId);
     const events =
-      sessionId === 's1'
-        ? fx.conversation
-        : sessionId === 's-retry'
-          ? fx.retryConversation
-          : s
-            ? fx.conversation.slice(0, 6)
-            : [];
+      sessionId === 's1c'
+        ? fx.claudeSubagentConversation
+        : sessionId === 's1'
+          ? fx.conversation
+          : sessionId === 's2'
+            ? fx.longConversation
+            : sessionId === 's-retry'
+              ? fx.retryConversation
+              : s
+                ? fx.conversation.slice(0, 6)
+                : [];
     for (const e of events) append(sessionId, e);
   }
   return log;
 }
 
+function historyPageOf(sessionId: string, before: number, limit: number) {
+  const log = logOf(sessionId);
+  const running = !!fx.sessions.find((s) => s.id === sessionId)?.running;
+  const filtered = before > 0 ? log.filter((e) => e.seq < before) : log;
+  const clamped = Math.min(Math.max(limit || 80, 1), 500);
+  const start = Math.max(0, filtered.length - clamped);
+  const slice = filtered.slice(start);
+  return {
+    events: slice,
+    oldestSeq: slice[0]?.seq ?? 0,
+    lastSeq: slice[slice.length - 1]?.seq ?? 0,
+    hasMore: start > 0,
+    running,
+  };
+}
+
 function append(sessionId: string, e: fx.Event) {
   const log = logOf(sessionId);
-  const ev = { ...e, seq: log.length + 1, createdAt: new Date().toISOString() };
+  const at = new Date().toISOString();
+  const ev = { ...e, seq: log.length + 1, at, createdAt: at };
   log.push(ev);
   send(sessionId, ev);
 }
@@ -70,7 +96,6 @@ const fixed: Record<string, () => unknown> = {
   '/cli-presets': () => fx.cliPresets,
   '/cli-tools': () => fx.cliToolsList,
   '/agents': () => fx.agents,
-  '/apps': () => fx.apps,
   '/harnesses': () => fx.harnesses,
   '/sandbox/limits': () => fx.sandboxLimits,
   '/projects': () => fx.projects,
@@ -125,10 +150,8 @@ async function handle(req: Request): Promise<Response> {
       return json(fx.templates);
     if (path in fixed) return json(fixed[path]());
     const [, kind, id, sub] = path.split('/');
-    if (kind === 'agents' || kind === 'apps') {
-      const list =
-        kind === 'agents' ? [...fx.agents, ...fx.templates] : fx.apps;
-      const machine = list.find((x) => x.id === id);
+    if (kind === 'agents') {
+      const machine = [...fx.agents, ...fx.templates].find((x) => x.id === id);
       if (machine && !sub) return json(machine);
       if (sub === 'sessions')
         return json(fx.sessions.filter((s) => s.agentId === id));
@@ -138,11 +161,17 @@ async function handle(req: Request): Promise<Response> {
       }
       if (sub === 'usage') return json({ usage: fx.usage() });
       if (sub === 'services') return json({ services: [] });
+      if (sub === 'storage') return json(fx.storage(id));
       if (sub === 'exposures') return json({ exposures: [] });
       if (sub === 'memories')
         return json(
           fx.memories.filter((m) => m.scope === 'agent' && m.agentId === id),
         );
+    }
+    if (kind === 'sessions' && sub === 'history') {
+      const before = Number(url.searchParams.get('before') ?? 0) || 0;
+      const limit = Number(url.searchParams.get('limit') ?? 80) || 80;
+      return json(historyPageOf(id, before, limit));
     }
     if (kind === 'projects') {
       const project = fx.projects.find((p) => p.id === id);
@@ -169,6 +198,8 @@ async function handle(req: Request): Promise<Response> {
       authorizationUrl:
         'https://accounts.google.com/o/oauth2/auth?redirect_uri=https%3A%2F%2Fantigravity.google%2Foauth-callback&response_type=code&state=mock',
     });
+  if (/^\/me\/clis\/[^/]+\/cli-login\/start$/.test(path))
+    return json(fx.failedCLILogin);
   if (path === '/admin/harness-versions/check') return json(fx.harnessVersions);
   const hv =
     /^\/admin\/harness-versions\/([^/]+)(?:\/(update|use-image))?$/.exec(path);
@@ -276,6 +307,7 @@ async function handle(req: Request): Promise<Response> {
       return new Response(null, { status: 204 });
     }
   }
+  if (kind === 'agents' && action === 'storage') return json({ removed: [] });
   const s = kind === 'sessions' && fx.sessions.find((x) => x.id === id);
   if (kind === 'agents' && action === 'sessions') {
     const created: (typeof fx.sessions)[number] = {
@@ -340,21 +372,63 @@ async function handle(req: Request): Promise<Response> {
 }
 
 export function serveMock(port: number) {
-  return Bun.serve<{ sessionId: string }>({
+  return Bun.serve<{
+    sessionId: string;
+    after: number;
+    tail: number;
+    batch: boolean;
+  }>({
     port,
     hostname: '127.0.0.1',
     fetch(req, server) {
-      const m = /\/sessions\/([^/]+)\/stream$/.exec(new URL(req.url).pathname);
-      if (m && server.upgrade(req, { data: { sessionId: m[1] } }))
+      const url = new URL(req.url);
+      const m = /\/sessions\/([^/]+)\/stream$/.exec(url.pathname);
+      if (
+        m &&
+        server.upgrade(req, {
+          data: {
+            sessionId: m[1],
+            after: Number(url.searchParams.get('after') ?? 0) || 0,
+            tail: Number(url.searchParams.get('tail') ?? 0) || 0,
+            batch:
+              url.searchParams.get('batch') === '1' ||
+              url.searchParams.get('batch') === 'true',
+          },
+        })
+      )
         return undefined;
       return handle(req);
     },
     websocket: {
       open(ws) {
-        const { sessionId } = ws.data;
-        for (const e of logOf(sessionId)) ws.send(JSON.stringify(e));
-        const running = fx.sessions.find((s) => s.id === sessionId)?.running;
-        ws.send(JSON.stringify({ type: 'status', running: !!running }));
+        const { sessionId, after, tail, batch } = ws.data;
+        const running = !!fx.sessions.find((s) => s.id === sessionId)?.running;
+        ws.send(JSON.stringify({ type: 'status', running }));
+        if (after === 0 && tail > 0) {
+          const page = historyPageOf(sessionId, 0, tail);
+          ws.send(
+            JSON.stringify({
+              type: 'backlog',
+              events: page.events,
+              oldestSeq: page.oldestSeq,
+              lastSeq: page.lastSeq,
+              hasMore: page.hasMore,
+            }),
+          );
+        } else {
+          const backlog = logOf(sessionId).filter((e) => e.seq > after);
+          if (batch) {
+            ws.send(
+              JSON.stringify({
+                type: 'backlog',
+                events: backlog,
+                lastSeq: backlog[backlog.length - 1]?.seq ?? after,
+              }),
+            );
+          } else {
+            for (const e of backlog) ws.send(JSON.stringify(e));
+          }
+        }
         const set = sockets.get(sessionId) ?? new Set();
         sockets.set(sessionId, set.add(ws));
       },

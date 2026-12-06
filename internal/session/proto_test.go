@@ -441,18 +441,186 @@ func TestClaudeProtoClientTracksBackgroundTasks(t *testing.T) {
 	sys("task_notification", "mon", map[string]any{"status": "completed"})
 	want(0)
 
+	// A turn Claude Code starts itself (e.g. when a task finished) counts as
+	// running on its own rather than as a synthetic background task.
+	sys("task_started", "bg", map[string]any{"description": "sqlc generate"})
+	line(map[string]any{"type": "assistant", "message": map[string]any{"content": []any{}}})
+	if !p.selfTurnRunning("s1") {
+		t.Fatal("expected selfTurnRunning = true during self-started turn")
+	}
+	want(1)
+	if l := p.backgroundTaskList("s1"); len(l) != 1 || l[0].Description != "sqlc generate" {
+		t.Fatalf("background task list during self-turn = %+v, want only real task", l)
+	}
+	line(map[string]any{"type": "result", "subtype": "success"})
+	if p.selfTurnRunning("s1") {
+		t.Fatal("expected selfTurnRunning = false after result")
+	}
+	want(1) // real background task still runs
+	sys("task_notification", "bg", map[string]any{"status": "completed"})
+	want(0)
+
+	// A forgotten self-turn stops counting after maxBackgroundTask.
+	line(map[string]any{"type": "stream_event", "event": map[string]any{"type": "message_start"}})
+	if !p.selfTurnRunning("s1") {
+		t.Fatal("expected selfTurnRunning = true on stream_event")
+	}
+	cp.mu.Lock()
+	cp.selfTurn = time.Now().Add(-maxBackgroundTask - time.Minute)
+	cp.mu.Unlock()
+	if p.selfTurnRunning("s1") {
+		t.Fatal("expected stale selfTurnRunning = false")
+	}
+	cp.mu.Lock()
+	cp.selfTurn = time.Time{}
+	cp.mu.Unlock()
+
 	sys("task_started", "old", nil)
 	cp.mu.Lock()
 	cp.tasks["old"] = time.Now().Add(-maxBackgroundTask - time.Minute)
 	cp.mu.Unlock()
 	want(0) // a forgotten task stops counting
 	sys("task_started", "mon2", nil)
+	line(map[string]any{"type": "assistant", "message": map[string]any{"content": []any{}}})
 	want(1)
+	if !p.selfTurnRunning("s1") {
+		t.Fatal("expected selfTurnRunning = true before close")
+	}
 	cp.close()
 	want(0)
+	if p.selfTurnRunning("s1") {
+		t.Fatal("expected selfTurnRunning = false after close")
+	}
 	sys("task_started", "late", nil)
 	want(0)
-	if p.backgroundTasks("other") != 0 {
-		t.Fatal("unknown session has tasks")
+	if p.backgroundTasks("other") != 0 || p.selfTurnRunning("other") {
+		t.Fatal("unknown session has tasks or selfTurn")
 	}
+}
+
+func TestManagerSelfTurnRunningAndCancel(t *testing.T) {
+	t.Parallel()
+	m := &Manager{
+		log:   newLog(nil),
+		conns: map[connKey]*harnessConn{},
+		turns: map[string]*turn{},
+	}
+	cli, srv := net.Pipe()
+	defer srv.Close()
+
+	c := &harnessConn{
+		m:        m,
+		agentID:  "ag_1",
+		sessions: map[string]string{"cl_1": "ses_1"},
+		active:   map[string]bool{"cl_1": true},
+		lastUsed: map[string]time.Time{"cl_1": time.Now().Add(-time.Hour)},
+		done:     make(chan struct{}),
+	}
+	p := &claudeProtoClient{
+		conn:  c,
+		procs: map[string]*claudeProc{},
+		cfg:   map[string]*claudeSessionCfg{},
+		done:  make(chan struct{}),
+	}
+	cp := &claudeProc{
+		parent:    p,
+		sessionID: "cl_1",
+		rw:        cli,
+		pending:   map[string]chan claudeControlResponse{},
+		done:      make(chan struct{}),
+	}
+	p.procs["cl_1"] = cp
+	c.proto = p
+	m.conns[connKey{agentID: "ag_1", harness: "claude-code"}] = c
+
+	// Subscribe to capture live status notices.
+	sub := &Subscription{
+		C:        make(chan Event, 16),
+		Presence: make(chan []Viewer, 1),
+		Queue:    make(chan QueueUpdate, 1),
+		Notice:   make(chan StreamNotice, 8),
+		lost:     make(chan struct{}),
+	}
+	m.log.mu.Lock()
+	m.log.subs["ses_1"] = map[*Subscription]struct{}{sub: {}}
+	m.log.mu.Unlock()
+
+	line := func(v map[string]any) {
+		b, _ := json.Marshal(v)
+		cp.handleLine(b)
+	}
+
+	if m.Running("ses_1") || m.AgentBusy("ag_1") || m.Busy("ag_1") || m.AgentWorking("ag_1") {
+		t.Fatal("expected idle before self-turn")
+	}
+
+	// Self-turn starts when Claude emits output with no prompt in flight.
+	line(map[string]any{"type": "assistant", "message": map[string]any{"content": []any{}}})
+	if !m.Running("ses_1") {
+		t.Fatal("expected Running = true during self-turn")
+	}
+	if !m.AgentBusy("ag_1") || !m.Busy("ag_1") || !m.AgentWorking("ag_1") {
+		t.Fatal("expected AgentBusy/Busy/AgentWorking = true during self-turn")
+	}
+	if tasks := m.BackgroundTasks("ses_1"); len(tasks) != 0 {
+		t.Fatalf("expected no synthetic background tasks during self-turn, got %+v", tasks)
+	}
+	if idle := c.idleSessions(time.Now()); len(idle) != 0 {
+		t.Fatalf("expected self-turn session excluded from idleSessions, got %+v", idle)
+	}
+	select {
+	case n := <-sub.Notice:
+		if n.Type != "status" || n.Payload["running"] != true {
+			t.Fatalf("unexpected start notice: %+v", n)
+		}
+	default:
+		t.Fatal("expected status running=true notice on self-turn start")
+	}
+
+	// Cancel sends an interrupt control_request to Claude Code during a self-turn.
+	interrupted := make(chan string, 1)
+	go func() {
+		buf := make([]byte, 4096)
+		n, err := srv.Read(buf)
+		if err != nil {
+			return
+		}
+		var req struct {
+			RequestID string `json:"request_id"`
+			Request   struct {
+				Subtype string `json:"subtype"`
+			} `json:"request"`
+		}
+		if json.Unmarshal(buf[:n], &req) == nil {
+			interrupted <- req.Request.Subtype
+			line(map[string]any{
+				"type": "control_response",
+				"response": map[string]any{
+					"subtype":    "success",
+					"request_id": req.RequestID,
+				},
+			})
+		}
+	}()
+	if err := m.Cancel(context.Background(), "ses_1"); err != nil {
+		t.Fatalf("Cancel during self-turn failed: %v", err)
+	}
+	if got := <-interrupted; got != "interrupt" {
+		t.Fatalf("cancel subtype = %q, want interrupt", got)
+	}
+
+	// Self-turn finishes on result.
+	line(map[string]any{"type": "result", "subtype": "interrupted"})
+	if m.Running("ses_1") || m.AgentBusy("ag_1") || m.AgentWorking("ag_1") {
+		t.Fatal("expected idle after self-turn result")
+	}
+	select {
+	case n := <-sub.Notice:
+		if n.Type != "status" || n.Payload["running"] != false {
+			t.Fatalf("unexpected end notice: %+v", n)
+		}
+	default:
+		t.Fatal("expected status running=false notice on self-turn end")
+	}
+	cp.close()
 }

@@ -3,12 +3,15 @@ package clis
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"slices"
 	"strings"
@@ -77,11 +80,52 @@ func (s *Service) log() *slog.Logger {
 	return slog.Default()
 }
 
-func (s *Service) client() *http.Client {
+func (s *Service) clientForOwner(ownerID string) *http.Client {
 	if s.HTTP != nil {
 		return s.HTTP
 	}
-	return &http.Client{Timeout: 30 * time.Second}
+	blockPrivate := ownerID != ""
+	tr := &http.Transport{
+		DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
+			return dialSafe(ctx, network, address, blockPrivate)
+		},
+	}
+	return &http.Client{
+		Timeout:   30 * time.Second,
+		Transport: tr,
+	}
+}
+
+func dialSafe(ctx context.Context, network, address string, blockPrivate bool) (net.Conn, error) {
+	host, port, err := net.SplitHostPort(address)
+	if err != nil {
+		return nil, err
+	}
+	ips, err := net.DefaultResolver.LookupNetIP(ctx, "ip", host)
+	if err != nil {
+		return nil, err
+	}
+	for _, ip := range ips {
+		ip = ip.Unmap()
+		if !ip.IsGlobalUnicast() || ip.IsLoopback() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() {
+			return nil, fmt.Errorf("refusing connection to non-routable address %s", host)
+		}
+		if blockPrivate && ip.IsPrivate() {
+			return nil, fmt.Errorf("refusing connection to private address %s", host)
+		}
+	}
+	var dialer net.Dialer
+	for _, ip := range ips {
+		conn, dialErr := dialer.DialContext(ctx, network, net.JoinHostPort(ip.String(), port))
+		if dialErr == nil {
+			return conn, nil
+		}
+		err = dialErr
+	}
+	if err == nil {
+		err = fmt.Errorf("host %s resolved to no addresses", host)
+	}
+	return nil, err
 }
 
 func (s *Service) lock(key string) func() {
@@ -130,7 +174,7 @@ func (s *Service) Run(ctx context.Context) {
 	}
 }
 
-// ListTools returns all CLI tools (admin view).
+// ListTools returns all tools across org and personal scopes (admin view).
 func (s *Service) ListTools(ctx context.Context) ([]ToolSummary, error) {
 	rows, err := s.Store.ListCLITools(ctx)
 	if err != nil {
@@ -147,9 +191,24 @@ func (s *Service) ListTools(ctx context.Context) ([]ToolSummary, error) {
 	return out, nil
 }
 
-// GetTool returns one CLI tool by ID.
+// GetTool returns one tool by ID.
 func (s *Service) GetTool(ctx context.Context, toolID string) (ToolSummary, error) {
 	r, err := s.Store.GetCLITool(ctx, toolID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ToolSummary{}, ErrNotFound
+	}
+	if err != nil {
+		return ToolSummary{}, err
+	}
+	return s.summarizeTool(ctx, r)
+}
+
+// GetToolByOwnerSlug returns one tool by scope ownerID ("" for org) and slug.
+func (s *Service) GetToolByOwnerSlug(ctx context.Context, ownerID, slug string) (ToolSummary, error) {
+	r, err := s.Store.GetCLIToolByOwnerSlug(ctx, db.GetCLIToolByOwnerSlugParams{
+		OwnerID: ownerID,
+		Slug:    strings.ToLower(strings.TrimSpace(slug)),
+	})
 	if errors.Is(err, sql.ErrNoRows) {
 		return ToolSummary{}, ErrNotFound
 	}
@@ -168,20 +227,39 @@ func (s *Service) summarizeTool(ctx context.Context, r db.CliTool) (ToolSummary,
 	if err != nil {
 		return ToolSummary{}, err
 	}
-	return ToolSummary{
+	sum := ToolSummary{
 		Row:              r,
 		Config:           cfg,
 		AllowedRoles:     roles,
 		HasClientSecret:  len(r.OauthClientSecretCiphertext) > 0,
 		HasOrgCredential: len(r.OrgCredentialCiphertext) > 0,
 		ConnectedUsers:   cnt,
-	}, nil
+	}
+	if r.OwnerID != "" {
+		if u, err := s.Store.GetUser(ctx, r.OwnerID); err == nil {
+			sum.OwnerEmail = u.Email
+			sum.OwnerName = u.Name
+		}
+	}
+	return sum, nil
 }
 
-// CreateTool creates a new CLI tool definition.
+// CreateTool creates a new org-wide tool definition.
 func (s *Service) CreateTool(ctx context.Context, userID string, in ToolInput) (ToolSummary, error) {
+	return s.createTool(ctx, userID, "", in)
+}
+
+// CreatePersonalTool creates a new personal tool owned by ownerID.
+func (s *Service) CreatePersonalTool(ctx context.Context, ownerID string, in ToolInput) (ToolSummary, error) {
+	if strings.TrimSpace(ownerID) == "" {
+		return ToolSummary{}, fmt.Errorf("%w: ownerID is required for personal tools", ErrValidation)
+	}
+	return s.createTool(ctx, ownerID, ownerID, in)
+}
+
+func (s *Service) createTool(ctx context.Context, actorUserID, ownerID string, in ToolInput) (ToolSummary, error) {
 	roles := in.AllowedRoles
-	if err := ValidateTool(&in.Slug, &in.Name, &in.Description, &in.Config, &roles); err != nil {
+	if err := ValidateToolForScope(ownerID, &in.Slug, &in.Name, &in.Description, &in.Config, &roles); err != nil {
 		return ToolSummary{}, err
 	}
 	toolID := id.New("cli")
@@ -203,13 +281,16 @@ func (s *Service) CreateTool(ctx context.Context, userID string, in ToolInput) (
 	}
 	now := s.now().Unix()
 	err = s.Store.Tx(ctx, func(q *db.Queries) error {
-		if _, err := q.GetCLIToolBySlug(ctx, in.Slug); err == nil {
+		if _, err := q.GetCLIToolByOwnerSlug(ctx, db.GetCLIToolByOwnerSlugParams{
+			OwnerID: ownerID, Slug: in.Slug,
+		}); err == nil {
 			return ErrSlugTaken
 		} else if !errors.Is(err, sql.ErrNoRows) {
 			return err
 		}
 		return q.CreateCLITool(ctx, db.CreateCLIToolParams{
 			ID:                          toolID,
+			OwnerID:                     ownerID,
 			Slug:                        in.Slug,
 			Name:                        in.Name,
 			Description:                 in.Description,
@@ -219,7 +300,7 @@ func (s *Service) CreateTool(ctx context.Context, userID string, in ToolInput) (
 			OrgCredentialLabel:          "",
 			AllowedRolesJson:            string(rolesJSON),
 			Enabled:                     enabled,
-			CreatedBy:                   userID,
+			CreatedBy:                   actorUserID,
 			CreatedAt:                   now,
 			UpdatedAt:                   now,
 		})
@@ -227,27 +308,23 @@ func (s *Service) CreateTool(ctx context.Context, userID string, in ToolInput) (
 	if err != nil {
 		return ToolSummary{}, err
 	}
+	scope := ScopeOrg
+	if ownerID != "" {
+		scope = ScopePersonal
+	}
 	s.Audit.Record(ctx, audit.Entry{
-		UserID: userID, Action: audit.CLIToolCreate, Target: in.Slug,
-		Details: map[string]any{"id": toolID, "authMode": in.Config.Auth.Mode},
+		UserID: actorUserID, Action: audit.CLIToolCreate, Target: in.Slug,
+		Details: map[string]any{"id": toolID, "scope": scope, "authMode": in.Config.Auth.Mode, "hasMcp": in.Config.HasMCP()},
 	})
-	s.changed(ctx, "")
+	s.changed(ctx, ownerID)
 	return s.GetTool(ctx, toolID)
 }
 
-// UpdateTool updates an existing CLI tool definition.
+// UpdateTool updates an existing tool definition (preserving its scope/owner).
 func (s *Service) UpdateTool(ctx context.Context, userID, toolID string, in ToolInput) (ToolSummary, error) {
-	roles := in.AllowedRoles
-	if err := ValidateTool(&in.Slug, &in.Name, &in.Description, &in.Config, &roles); err != nil {
-		return ToolSummary{}, err
-	}
-	cfgJSON, err := json.Marshal(in.Config)
-	if err != nil {
-		return ToolSummary{}, err
-	}
-	rolesJSON, _ := json.Marshal(roles)
 	now := s.now().Unix()
-	err = s.Store.Tx(ctx, func(q *db.Queries) error {
+	var targetOwner string
+	err := s.Store.Tx(ctx, func(q *db.Queries) error {
 		cur, err := q.GetCLITool(ctx, toolID)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrNotFound
@@ -255,7 +332,19 @@ func (s *Service) UpdateTool(ctx context.Context, userID, toolID string, in Tool
 		if err != nil {
 			return err
 		}
-		if other, err := q.GetCLIToolBySlug(ctx, in.Slug); err == nil && other.ID != toolID {
+		targetOwner = cur.OwnerID
+		roles := in.AllowedRoles
+		if err := ValidateToolForScope(cur.OwnerID, &in.Slug, &in.Name, &in.Description, &in.Config, &roles); err != nil {
+			return err
+		}
+		cfgJSON, err := json.Marshal(in.Config)
+		if err != nil {
+			return err
+		}
+		rolesJSON, _ := json.Marshal(roles)
+		if other, err := q.GetCLIToolByOwnerSlug(ctx, db.GetCLIToolByOwnerSlugParams{
+			OwnerID: cur.OwnerID, Slug: in.Slug,
+		}); err == nil && other.ID != toolID {
 			return ErrSlugTaken
 		} else if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return err
@@ -298,15 +387,95 @@ func (s *Service) UpdateTool(ctx context.Context, userID, toolID string, in Tool
 	if err != nil {
 		return ToolSummary{}, err
 	}
+	scope := ScopeOrg
+	if targetOwner != "" {
+		scope = ScopePersonal
+	}
 	s.Audit.Record(ctx, audit.Entry{
 		UserID: userID, Action: audit.CLIToolUpdate, Target: in.Slug,
-		Details: map[string]any{"id": toolID, "authMode": in.Config.Auth.Mode},
+		Details: map[string]any{"id": toolID, "scope": scope, "authMode": in.Config.Auth.Mode, "hasMcp": in.Config.HasMCP()},
+	})
+	s.changed(ctx, targetOwner)
+	return s.GetTool(ctx, toolID)
+}
+
+// UpsertToolBySlug creates or updates a tool identified by (ownerID, in.Slug).
+func (s *Service) UpsertToolBySlug(ctx context.Context, actorUserID, ownerID string, in ToolInput) (ToolSummary, bool, error) {
+	slug := strings.ToLower(strings.TrimSpace(in.Slug))
+	if existing, err := s.Store.GetCLIToolByOwnerSlug(ctx, db.GetCLIToolByOwnerSlugParams{
+		OwnerID: ownerID, Slug: slug,
+	}); err == nil {
+		sum, err := s.UpdateTool(ctx, actorUserID, existing.ID, in)
+		return sum, false, err
+	} else if !errors.Is(err, sql.ErrNoRows) {
+		return ToolSummary{}, false, err
+	}
+	sum, err := s.createTool(ctx, actorUserID, ownerID, in)
+	return sum, true, err
+}
+
+// PromoteTool converts a user's personal tool into an org-wide tool, preserving
+// existing credentials and making it available according to allowedRoles.
+func (s *Service) PromoteTool(ctx context.Context, adminUserID, toolID, newSlug string, allowedRoles []string) (ToolSummary, error) {
+	now := s.now().Unix()
+	var promotedSlug, prevOwner string
+	err := s.Store.Tx(ctx, func(q *db.Queries) error {
+		cur, err := q.GetCLITool(ctx, toolID)
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		if cur.OwnerID == "" {
+			return fmt.Errorf("%w: tool is already organization-wide", ErrValidation)
+		}
+		prevOwner = cur.OwnerID
+		slug := strings.ToLower(strings.TrimSpace(newSlug))
+		if slug == "" {
+			slug = cur.Slug
+		}
+		cfg, curRoles, err := ParseToolConfig(cur)
+		if err != nil {
+			return err
+		}
+		roles := allowedRoles
+		if len(roles) == 0 {
+			roles = curRoles
+		}
+		name := cur.Name
+		desc := cur.Description
+		if err := ValidateToolForScope("", &slug, &name, &desc, &cfg, &roles); err != nil {
+			return err
+		}
+		if other, err := q.GetCLIToolByOwnerSlug(ctx, db.GetCLIToolByOwnerSlugParams{
+			OwnerID: "", Slug: slug,
+		}); err == nil && other.ID != toolID {
+			return ErrSlugTaken
+		} else if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+		promotedSlug = slug
+		rolesJSON, _ := json.Marshal(roles)
+		return q.PromoteCLIToolToOrg(ctx, db.PromoteCLIToolToOrgParams{
+			Slug:             slug,
+			AllowedRolesJson: string(rolesJSON),
+			UpdatedAt:        now,
+			ID:               toolID,
+		})
+	})
+	if err != nil {
+		return ToolSummary{}, err
+	}
+	s.Audit.Record(ctx, audit.Entry{
+		UserID: adminUserID, Action: audit.CLIToolPromote, Target: promotedSlug,
+		Details: map[string]any{"id": toolID, "fromOwner": prevOwner},
 	})
 	s.changed(ctx, "")
 	return s.GetTool(ctx, toolID)
 }
 
-// DeleteTool removes a CLI tool and all associated user credentials.
+// DeleteTool removes a tool and all associated user credentials.
 func (s *Service) DeleteTool(ctx context.Context, userID, toolID string) error {
 	row, err := s.Store.GetCLITool(ctx, toolID)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -323,7 +492,7 @@ func (s *Service) DeleteTool(ctx context.Context, userID, toolID string) error {
 		return ErrNotFound
 	}
 	s.Audit.Record(ctx, audit.Entry{UserID: userID, Action: audit.CLIToolDelete, Target: row.Slug})
-	s.changed(ctx, "")
+	s.changed(ctx, row.OwnerID)
 	return nil
 }
 
@@ -336,14 +505,18 @@ func (s *Service) SetOrgCredential(ctx context.Context, userID, toolID string, f
 	if err != nil {
 		return ToolSummary{}, err
 	}
+	if row.OwnerID != "" {
+		return ToolSummary{}, fmt.Errorf("%w: org fallback credentials are only supported for organization tools", ErrValidation)
+	}
 	cfg, _, err := ParseToolConfig(row)
 	if err != nil {
 		return ToolSummary{}, err
 	}
-	if cfg.Auth.Mode != AuthModeToken {
+	if _, ok := cfg.Auth.Method(AuthModeToken); !ok {
 		return ToolSummary{}, fmt.Errorf("%w: org fallback credentials are only supported for token auth mode", ErrValidation)
 	}
-	clean, label, err := s.validateAndVerifyTokenFields(ctx, row.Slug, cfg, fields)
+	cfg = cfg.ForMode(AuthModeToken)
+	clean, label, err := s.validateAndVerifyTokenFields(ctx, row.OwnerID, row.Slug, cfg, fields)
 	if err != nil {
 		return ToolSummary{}, err
 	}
@@ -393,10 +566,11 @@ func (s *Service) ClearOrgCredential(ctx context.Context, userID, toolID string)
 	return nil
 }
 
-// LayerRecipe combines apt packages and install scripts from all enabled CLI tools
-// into one deterministic Firecracker layer recipe.
+// LayerRecipe combines apt packages and install scripts from all enabled org-wide
+// tools into one deterministic Firecracker layer recipe. Personal tools are never
+// included in the shared layer.
 func (s *Service) LayerRecipe(ctx context.Context) (aptPackages []string, setupScript string, hasInstall bool, err error) {
-	rows, err := s.Store.ListEnabledCLITools(ctx)
+	rows, err := s.Store.ListEnabledOrgCLITools(ctx)
 	if err != nil {
 		return nil, "", false, err
 	}
@@ -414,7 +588,7 @@ func (s *Service) LayerRecipe(ctx context.Context) (aptPackages []string, setupS
 			}
 		}
 		if sc := strings.TrimSpace(cfg.Install.Script); sc != "" {
-			scriptParts = append(scriptParts, fmt.Sprintf("# --- CLI: %s (%s) ---\n%s", r.Name, r.Slug, sc))
+			scriptParts = append(scriptParts, fmt.Sprintf("# --- Tool: %s (%s) ---\n%s", r.Name, r.Slug, sc))
 		}
 	}
 	slices.Sort(aptPackages)
@@ -425,9 +599,103 @@ func (s *Service) LayerRecipe(ctx context.Context) (aptPackages []string, setupS
 	return aptPackages, setupScript, hasInstall, nil
 }
 
-// ListForUser lists enabled CLI tools allowed for userRole along with userID's connection state.
+func (s *Service) userPrefMap(ctx context.Context, userID string) map[string]bool {
+	prefs, err := s.Store.ListUserCLIPreferences(ctx, userID)
+	if err != nil {
+		return nil
+	}
+	out := make(map[string]bool, len(prefs))
+	for _, p := range prefs {
+		out[p.CliToolID] = p.Enabled == 1
+	}
+	return out
+}
+
+func prefEnabled(prefs map[string]bool, toolID string) bool {
+	if prefs == nil {
+		return true
+	}
+	v, ok := prefs[toolID]
+	if !ok {
+		return true
+	}
+	return v
+}
+
+// SetUserPreference enables or disables a tool for userID's agents.
+// For personal tools, it updates the tool's own enabled flag; for org tools,
+// it stores a per-user preference so other users are unaffected.
+func (s *Service) SetUserPreference(ctx context.Context, userID, userRole, toolID string, enabled bool) (UserToolStatus, error) {
+	row, err := s.Store.GetCLITool(ctx, toolID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return UserToolStatus{}, ErrNotFound
+	}
+	if err != nil {
+		return UserToolStatus{}, err
+	}
+	if row.OwnerID != "" {
+		if row.OwnerID != userID {
+			return UserToolStatus{}, ErrNotFound
+		}
+		cfg, roles, err := ParseToolConfig(row)
+		if err != nil {
+			return UserToolStatus{}, err
+		}
+		if _, err := s.UpdateTool(ctx, userID, toolID, ToolInput{
+			Slug:         row.Slug,
+			Name:         row.Name,
+			Description:  row.Description,
+			Config:       cfg,
+			AllowedRoles: roles,
+			Enabled:      &enabled,
+		}); err != nil {
+			return UserToolStatus{}, err
+		}
+	} else {
+		if row.Enabled == 0 {
+			return UserToolStatus{}, ErrNotFound
+		}
+		_, roles, err := ParseToolConfig(row)
+		if err != nil {
+			return UserToolStatus{}, err
+		}
+		if !RoleAllowed(userRole, roles) {
+			return UserToolStatus{}, ErrNotAllowed
+		}
+		val := int64(0)
+		if enabled {
+			val = 1
+		}
+		if err := s.Store.UpsertUserCLIPreference(ctx, db.UpsertUserCLIPreferenceParams{
+			UserID:    userID,
+			CliToolID: toolID,
+			Enabled:   val,
+			UpdatedAt: s.now().Unix(),
+		}); err != nil {
+			return UserToolStatus{}, err
+		}
+		s.changed(ctx, userID)
+	}
+	list, err := s.ListForUser(ctx, userID, userRole)
+	if err != nil {
+		return UserToolStatus{}, err
+	}
+	for _, st := range list {
+		if st.Tool.Row.ID == toolID {
+			return st, nil
+		}
+	}
+	return UserToolStatus{}, ErrNotFound
+}
+
+// ListForUser lists enabled org tools allowed for userRole plus all of userID's
+// personal tools, along with userID's connection state and enable toggle.
 func (s *Service) ListForUser(ctx context.Context, userID, userRole string) ([]UserToolStatus, error) {
-	tools, err := s.Store.ListEnabledCLITools(ctx)
+	orgTools, err := s.Store.ListEnabledOrgCLITools(ctx)
+	if err != nil {
+		return nil, err
+	}
+	personalTools, err := s.Store.ListPersonalCLITools(ctx, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -439,13 +707,19 @@ func (s *Service) ListForUser(ctx context.Context, userID, userRole string) ([]U
 	for _, c := range creds {
 		byTool[c.CliToolID] = c
 	}
-	out := make([]UserToolStatus, 0, len(tools))
-	for _, r := range tools {
+	prefs := s.userPrefMap(ctx, userID)
+
+	all := make([]db.CliTool, 0, len(orgTools)+len(personalTools))
+	all = append(all, orgTools...)
+	all = append(all, personalTools...)
+
+	out := make([]UserToolStatus, 0, len(all))
+	for _, r := range all {
 		cfg, roles, err := ParseToolConfig(r)
 		if err != nil {
 			continue
 		}
-		if !RoleAllowed(userRole, roles) {
+		if r.OwnerID == "" && !RoleAllowed(userRole, roles) {
 			continue
 		}
 		sum := ToolSummary{
@@ -455,20 +729,25 @@ func (s *Service) ListForUser(ctx context.Context, userID, userRole string) ([]U
 			HasClientSecret:  len(r.OauthClientSecretCiphertext) > 0,
 			HasOrgCredential: len(r.OrgCredentialCiphertext) > 0,
 		}
-		hasOrg := cfg.Auth.AllowOrgFallback && len(r.OrgCredentialCiphertext) > 0
+		hasOrg := hasOrgFallback(r, cfg)
+		cred := byTool[r.ID]
+		userEnabled := r.Enabled == 1 && (r.OwnerID != "" || prefEnabled(prefs, r.ID))
 		st := UserToolStatus{
 			Tool:             sum,
 			Source:           CredSourceNone,
-			InSandbox:        IsInSandbox(cfg),
+			InSandbox:        IsInSandbox(effectiveConfig(r, cfg, cred)),
+			UserEnabled:      userEnabled,
 			HasOrgFallback:   hasOrg,
 			OrgFallbackLabel: r.OrgCredentialLabel,
 		}
 		if cfg.Auth.Mode == AuthModeNone {
 			st.Connected = true
 			st.Source = CredSourceNone
-		} else if c, ok := byTool[r.ID]; ok {
+		} else if _, offered := cfg.Auth.Method(cred.Mode); cred.ID != "" && offered {
+			c := cred
 			st.Connected = true
 			st.Source = CredSourceUser
+			st.Mode = c.Mode
 			st.Label = c.Label
 			st.ExpiresAt = c.ExpiresAt
 			st.LastUsedAt = c.LastUsedAt
@@ -476,6 +755,7 @@ func (s *Service) ListForUser(ctx context.Context, userID, userRole string) ([]U
 		} else if hasOrg {
 			st.Connected = true
 			st.Source = CredSourceOrgFallback
+			st.Mode = AuthModeToken
 			st.Label = r.OrgCredentialLabel
 		}
 		out = append(out, st)
@@ -483,13 +763,23 @@ func (s *Service) ListForUser(ctx context.Context, userID, userRole string) ([]U
 	return out, nil
 }
 
-func (s *Service) loadAllowedTool(ctx context.Context, toolID, userRole string) (db.CliTool, ToolConfig, error) {
+func (s *Service) loadAllowedTool(ctx context.Context, userID, userRole, toolID string) (db.CliTool, ToolConfig, error) {
 	row, err := s.Store.GetCLITool(ctx, toolID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return db.CliTool{}, ToolConfig{}, ErrNotFound
 	}
 	if err != nil {
 		return db.CliTool{}, ToolConfig{}, err
+	}
+	if row.OwnerID != "" {
+		if row.OwnerID != userID {
+			return db.CliTool{}, ToolConfig{}, ErrNotFound
+		}
+		cfg, _, err := ParseToolConfig(row)
+		if err != nil {
+			return db.CliTool{}, ToolConfig{}, err
+		}
+		return row, cfg, nil
 	}
 	if row.Enabled == 0 {
 		return db.CliTool{}, ToolConfig{}, ErrNotFound
@@ -506,14 +796,15 @@ func (s *Service) loadAllowedTool(ctx context.Context, toolID, userRole string) 
 
 // ConnectToken validates, optionally verifies, encrypts, and stores a user's token credential.
 func (s *Service) ConnectToken(ctx context.Context, userID, userRole, toolID string, fields map[string]string) (UserToolStatus, error) {
-	row, cfg, err := s.loadAllowedTool(ctx, toolID, userRole)
+	row, cfg, err := s.loadAllowedTool(ctx, userID, userRole, toolID)
 	if err != nil {
 		return UserToolStatus{}, err
 	}
-	if cfg.Auth.Mode != AuthModeToken {
+	if _, ok := cfg.Auth.Method(AuthModeToken); !ok {
 		return UserToolStatus{}, fmt.Errorf("%w: tool does not use token authentication", ErrValidation)
 	}
-	clean, label, err := s.validateAndVerifyTokenFields(ctx, row.Slug, cfg, fields)
+	cfg = cfg.ForMode(AuthModeToken)
+	clean, label, err := s.validateAndVerifyTokenFields(ctx, row.OwnerID, row.Slug, cfg, fields)
 	if err != nil {
 		return UserToolStatus{}, err
 	}
@@ -553,16 +844,55 @@ func (s *Service) ConnectToken(ctx context.Context, userID, userRole, toolID str
 
 // SaveCLILoginFiles encrypts and stores credential files captured from an interactive CLI login.
 func (s *Service) SaveCLILoginFiles(ctx context.Context, userID, userRole, toolID string, files map[string][]byte, label string) (UserToolStatus, error) {
-	row, cfg, err := s.loadAllowedTool(ctx, toolID, userRole)
+	row, cfg, err := s.loadAllowedTool(ctx, userID, userRole, toolID)
 	if err != nil {
 		return UserToolStatus{}, err
 	}
-	if cfg.Auth.Mode != AuthModeCLILogin {
+	if _, ok := cfg.Auth.Method(AuthModeCLILogin); !ok {
 		return UserToolStatus{}, fmt.Errorf("%w: tool does not use interactive CLI login", ErrValidation)
 	}
 	if len(files) == 0 {
 		return UserToolStatus{}, fmt.Errorf("%w: login finished without writing any credential files", ErrValidation)
 	}
+	if strings.TrimSpace(label) == "" {
+		label = fmt.Sprintf("Signed in (%d file%s)", len(files), pluralS(len(files)))
+	}
+	return s.saveCredentialFiles(ctx, userID, userRole, row, AuthModeCLILogin, files, label)
+}
+
+// SaveCredentialFiles stores credential files a user pasted for the file
+// sign-in method. Only the tool's configured paths are accepted; empty files are skipped.
+func (s *Service) SaveCredentialFiles(ctx context.Context, userID, userRole, toolID string, files map[string]string) (UserToolStatus, error) {
+	row, cfg, err := s.loadAllowedTool(ctx, userID, userRole, toolID)
+	if err != nil {
+		return UserToolStatus{}, err
+	}
+	m, ok := cfg.Auth.Method(AuthModeFile)
+	if !ok || m.File == nil {
+		return UserToolStatus{}, fmt.Errorf("%w: tool does not accept credential files", ErrValidation)
+	}
+	clean := make(map[string][]byte, len(files))
+	for p, body := range files {
+		cp, err := CleanRelPath(p)
+		if err != nil || !slices.Contains(m.File.Paths, cp) {
+			return UserToolStatus{}, fmt.Errorf("%w: %q is not a credential file of this tool", ErrValidation, p)
+		}
+		if strings.TrimSpace(body) == "" {
+			continue
+		}
+		if !strings.HasSuffix(body, "\n") {
+			body += "\n"
+		}
+		clean[cp] = []byte(body)
+	}
+	if len(clean) == 0 {
+		return UserToolStatus{}, fmt.Errorf("%w: paste the contents of at least one credential file", ErrValidation)
+	}
+	label := fmt.Sprintf("Credential file%s", pluralS(len(clean)))
+	return s.saveCredentialFiles(ctx, userID, userRole, row, AuthModeFile, clean, label)
+}
+
+func (s *Service) saveCredentialFiles(ctx context.Context, userID, userRole string, row db.CliTool, mode string, files map[string][]byte, label string) (UserToolStatus, error) {
 	clean := make(map[string][]byte, len(files))
 	var total int
 	for p, data := range files {
@@ -579,9 +909,6 @@ func (s *Service) SaveCLILoginFiles(ctx context.Context, userID, userRole, toolI
 		}
 		clean[cp] = data
 	}
-	if strings.TrimSpace(label) == "" {
-		label = fmt.Sprintf("Signed in (%d file%s)", len(clean), pluralS(len(clean)))
-	}
 	raw, err := json.Marshal(CLILoginPayload{Files: clean})
 	if err != nil {
 		return UserToolStatus{}, err
@@ -593,7 +920,7 @@ func (s *Service) SaveCLILoginFiles(ctx context.Context, userID, userRole, toolI
 	}
 	now := s.now().Unix()
 	if err := s.Store.UpsertUserCLICredential(ctx, db.UpsertUserCLICredentialParams{
-		ID: credID, UserID: userID, CliToolID: row.ID, Mode: AuthModeCLILogin,
+		ID: credID, UserID: userID, CliToolID: row.ID, Mode: mode,
 		Ciphertext: ct, Label: label, ExpiresAt: 0, RefreshError: "",
 		CreatedAt: now, UpdatedAt: now, LastUsedAt: 0,
 	}); err != nil {
@@ -601,7 +928,7 @@ func (s *Service) SaveCLILoginFiles(ctx context.Context, userID, userRole, toolI
 	}
 	s.Audit.Record(ctx, audit.Entry{
 		UserID: userID, Action: audit.CLICredConnect, Target: row.Slug,
-		Details: map[string]any{"mode": AuthModeCLILogin, "files": len(clean)},
+		Details: map[string]any{"mode": mode, "files": len(clean)},
 	})
 	s.changed(ctx, userID)
 	list, err := s.ListForUser(ctx, userID, userRole)
@@ -639,7 +966,7 @@ func (s *Service) Disconnect(ctx context.Context, userID, toolID string) error {
 	return nil
 }
 
-func (s *Service) validateAndVerifyTokenFields(ctx context.Context, slug string, cfg ToolConfig, input map[string]string) (map[string]string, string, error) {
+func (s *Service) validateAndVerifyTokenFields(ctx context.Context, ownerID, slug string, cfg ToolConfig, input map[string]string) (map[string]string, string, error) {
 	clean := make(map[string]string, len(cfg.Auth.Fields))
 	var firstSecret, firstNonSecret string
 	for _, f := range cfg.Auth.Fields {
@@ -671,7 +998,7 @@ func (s *Service) validateAndVerifyTokenFields(ctx context.Context, slug string,
 	}
 
 	if cfg.Auth.Verify != nil && strings.TrimSpace(cfg.Auth.Verify.URL) != "" {
-		vLabel, err := s.verifyTokenCredential(ctx, slug, cfg, clean)
+		vLabel, err := s.verifyTokenCredential(ctx, ownerID, slug, cfg, clean)
 		if err != nil {
 			return nil, "", err
 		}
@@ -682,7 +1009,7 @@ func (s *Service) validateAndVerifyTokenFields(ctx context.Context, slug string,
 	return clean, label, nil
 }
 
-func (s *Service) verifyTokenCredential(ctx context.Context, slug string, cfg ToolConfig, fields map[string]string) (string, error) {
+func (s *Service) verifyTokenCredential(ctx context.Context, ownerID, slug string, cfg ToolConfig, fields map[string]string) (string, error) {
 	v := cfg.Auth.Verify
 	method := v.Method
 	if method == "" {
@@ -723,7 +1050,7 @@ func (s *Service) verifyTokenCredential(ctx context.Context, slug string, cfg To
 			req.Header.Set(hdr, val)
 		}
 	}
-	resp, err := s.client().Do(req)
+	resp, err := s.clientForOwner(ownerID).Do(req)
 	if err != nil {
 		return "", fmt.Errorf("verification request failed: %w", err)
 	}
@@ -872,13 +1199,64 @@ func buildOAuthInjection(secretID, slug string, cfg ToolConfig, accessToken stri
 	}, nil
 }
 
-// Egress resolves proxy injections and unconnected-CLI responders for ag's owner.
+// activeToolsForOwner returns the enabled org + personal tools active for owner
+// (filtered by role and per-user preference). When a personal tool shares a slug
+// with an org tool, both are returned with org first so personal overrides org.
+// hasOrgFallback reports whether r has a usable org-fallback token credential.
+func hasOrgFallback(r db.CliTool, cfg ToolConfig) bool {
+	return r.OwnerID == "" && cfg.Auth.AllowOrgFallback && len(r.OrgCredentialCiphertext) > 0
+}
+
+// effectiveConfig narrows cfg to the sign-in method in use: the method of the
+// user's credential, the token method when an org fallback applies, else the default.
+func effectiveConfig(r db.CliTool, cfg ToolConfig, cred db.UserCliCredential) ToolConfig {
+	switch {
+	case cred.ID != "":
+		if _, ok := cfg.Auth.Method(cred.Mode); ok {
+			return cfg.ForMode(cred.Mode)
+		}
+		// The method was removed from the tool: fall back like an unconnected user.
+		if hasOrgFallback(r, cfg) {
+			return cfg.ForMode(AuthModeToken)
+		}
+		return cfg.ForMode("")
+	case hasOrgFallback(r, cfg):
+		return cfg.ForMode(AuthModeToken)
+	default:
+		return cfg.ForMode("")
+	}
+}
+
+func (s *Service) activeToolsForOwner(ctx context.Context, owner db.User) ([]db.CliTool, error) {
+	rows, err := s.Store.ListEnabledCLIToolsForUser(ctx, owner.ID)
+	if err != nil {
+		return nil, err
+	}
+	prefs := s.userPrefMap(ctx, owner.ID)
+	role := string(authz.UserRole(owner))
+	out := make([]db.CliTool, 0, len(rows))
+	for _, r := range rows {
+		if r.OwnerID == "" {
+			_, roles, err := ParseToolConfig(r)
+			if err != nil || !RoleAllowed(role, roles) {
+				continue
+			}
+			if !prefEnabled(prefs, r.ID) {
+				continue
+			}
+		}
+		out = append(out, r)
+	}
+	return out, nil
+}
+
+// Egress resolves proxy injections and unconnected-tool responders for ag's owner.
 func (s *Service) Egress(ctx context.Context, ag db.Agent) ([]secrets.Injection, []egress.Responder, error) {
 	owner, err := s.Store.GetUser(ctx, ag.OwnerID)
 	if err != nil {
 		return nil, nil, err
 	}
-	tools, err := s.Store.ListEnabledCLITools(ctx)
+	tools, err := s.activeToolsForOwner(ctx, owner)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -895,14 +1273,12 @@ func (s *Service) Egress(ctx context.Context, ag db.Agent) ([]secrets.Injection,
 	var resps []egress.Responder
 	var errs []error
 	for _, r := range tools {
-		cfg, roles, err := ParseToolConfig(r)
+		cfg, _, err := ParseToolConfig(r)
 		if err != nil {
 			errs = append(errs, err)
 			continue
 		}
-		if !RoleAllowed(string(authz.UserRole(owner)), roles) {
-			continue
-		}
+		cfg = effectiveConfig(r, cfg, byTool[r.ID])
 		if cfg.Auth.Egress == nil || len(cfg.Auth.Egress.Hosts) == 0 || cfg.Auth.InSandbox {
 			continue
 		}
@@ -910,7 +1286,7 @@ func (s *Service) Egress(ctx context.Context, ag db.Agent) ([]secrets.Injection,
 		case AuthModeToken:
 			var payload TokenPayload
 			var secretID string
-			if c, ok := byTool[r.ID]; ok {
+			if c, ok := byTool[r.ID]; ok && c.Mode == AuthModeToken {
 				raw, err := s.Box.Open(c.Ciphertext, userCredAAD(c.ID))
 				if err != nil {
 					errs = append(errs, fmt.Errorf("cli %s cred: %w", r.Slug, err))
@@ -921,7 +1297,7 @@ func (s *Service) Egress(ctx context.Context, ag db.Agent) ([]secrets.Injection,
 					continue
 				}
 				secretID = "cli:" + c.ID
-			} else if cfg.Auth.AllowOrgFallback && len(r.OrgCredentialCiphertext) > 0 {
+			} else if hasOrgFallback(r, cfg) {
 				raw, err := s.Box.Open(r.OrgCredentialCiphertext, orgCredAAD(r.ID))
 				if err != nil {
 					errs = append(errs, fmt.Errorf("cli %s org cred: %w", r.Slug, err))
@@ -946,7 +1322,7 @@ func (s *Service) Egress(ctx context.Context, ag db.Agent) ([]secrets.Injection,
 
 		case AuthModeOAuth2:
 			c, ok := byTool[r.ID]
-			if !ok {
+			if !ok || c.Mode != AuthModeOAuth2 {
 				resps = append(resps, unconnectedResponders(r.Name, r.Slug, cfg.Auth.Egress)...)
 				continue
 			}
@@ -999,7 +1375,7 @@ func unconnectedResponders(name, slug string, eg *EgressAuthConfig) []egress.Res
 				w.WriteHeader(http.StatusUnauthorized)
 				_ = json.NewEncoder(w).Encode(map[string]string{
 					"message": fmt.Sprintf(
-						"agenthold: this agent's owner has not connected %s (%s). Connect it in agenthold under Settings → CLIs, then retry. Credentials stay in the egress proxy and never enter the sandbox.",
+						"agenthold: this agent's owner has not connected %s (%s). Connect it in agenthold under Settings → Tools, then retry. Credentials stay in the egress proxy and never enter the sandbox.",
 						name, slug,
 					),
 				})
@@ -1030,7 +1406,7 @@ func (s *Service) Env(ctx context.Context, ag db.Agent) map[string]string {
 	if err != nil {
 		return nil
 	}
-	tools, err := s.Store.ListEnabledCLITools(ctx)
+	tools, err := s.activeToolsForOwner(ctx, owner)
 	if err != nil {
 		return nil
 	}
@@ -1042,16 +1418,97 @@ func (s *Service) Env(ctx context.Context, ag db.Agent) map[string]string {
 
 	env := map[string]string{}
 	for _, r := range tools {
-		cfg, roles, err := ParseToolConfig(r)
-		if err != nil || !RoleAllowed(string(authz.UserRole(owner)), roles) {
+		cfg, _, err := ParseToolConfig(r)
+		if err != nil {
 			continue
 		}
+		cfg = effectiveConfig(r, cfg, byTool[r.ID])
 		vars := s.templateVars(owner, r, cfg, byTool[r.ID])
 		for k, v := range cfg.Env {
 			env[k] = RenderSimpleTemplate(v, vars)
 		}
 	}
 	return env
+}
+
+// MCPServers resolves the MCP servers that should be attached to sessions of ag.
+// Auth-required MCP servers are only included once the owner has connected them
+// (or an org-fallback credential exists) to avoid context bloat and handshake failures.
+func (s *Service) MCPServers(ctx context.Context, ag db.Agent) ([]ResolvedMCPServer, error) {
+	owner, err := s.Store.GetUser(ctx, ag.OwnerID)
+	if err != nil {
+		return nil, err
+	}
+	tools, err := s.activeToolsForOwner(ctx, owner)
+	if err != nil {
+		return nil, err
+	}
+	creds, err := s.Store.ListUserCLICredentials(ctx, ag.OwnerID)
+	if err != nil {
+		return nil, err
+	}
+	byTool := make(map[string]db.UserCliCredential, len(creds))
+	for _, c := range creds {
+		byTool[c.CliToolID] = c
+	}
+
+	var order []string
+	bySlug := map[string]ResolvedMCPServer{}
+	for _, r := range tools {
+		cfg, _, err := ParseToolConfig(r)
+		if err != nil || !cfg.HasMCP() {
+			continue
+		}
+		c := byTool[r.ID]
+		if cfg.Auth.Mode != AuthModeNone && c.ID == "" && !hasOrgFallback(r, cfg) {
+			continue
+		}
+		cfg = effectiveConfig(r, cfg, c)
+		vars := s.templateVars(owner, r, cfg, c)
+		srv := ResolvedMCPServer{
+			Slug:      r.Slug,
+			Name:      r.Name,
+			Transport: cfg.MCP.Transport,
+		}
+		switch cfg.MCP.Transport {
+		case MCPTransportHTTP:
+			srv.URL = RenderSimpleTemplate(cfg.MCP.URL, vars)
+			if len(cfg.MCP.Headers) > 0 {
+				srv.Headers = make(map[string]string, len(cfg.MCP.Headers))
+				for k, v := range cfg.MCP.Headers {
+					srv.Headers[k] = RenderSimpleTemplate(v, vars)
+				}
+			}
+		case MCPTransportStdio:
+			srv.Command = RenderSimpleTemplate(cfg.MCP.Command, vars)
+			if len(cfg.MCP.Args) > 0 {
+				srv.Args = make([]string, len(cfg.MCP.Args))
+				for i, a := range cfg.MCP.Args {
+					srv.Args[i] = RenderSimpleTemplate(a, vars)
+				}
+			}
+			if len(cfg.Env) > 0 || len(cfg.MCP.Env) > 0 {
+				srv.Env = make(map[string]string, len(cfg.Env)+len(cfg.MCP.Env))
+				for k, v := range cfg.Env {
+					srv.Env[k] = RenderSimpleTemplate(v, vars)
+				}
+				for k, v := range cfg.MCP.Env {
+					srv.Env[k] = RenderSimpleTemplate(v, vars)
+				}
+			}
+		default:
+			continue
+		}
+		if _, exists := bySlug[r.Slug]; !exists {
+			order = append(order, r.Slug)
+		}
+		bySlug[r.Slug] = srv
+	}
+	out := make([]ResolvedMCPServer, 0, len(order))
+	for _, slug := range order {
+		out = append(out, bySlug[slug])
+	}
+	return out, nil
 }
 
 func (s *Service) templateVars(owner db.User, row db.CliTool, cfg ToolConfig, cred db.UserCliCredential) map[string]string {
@@ -1063,14 +1520,14 @@ func (s *Service) templateVars(owner db.User, row db.CliTool, cfg ToolConfig, cr
 	}
 	if cfg.Auth.Mode == AuthModeToken {
 		var fields map[string]string
-		if cred.ID != "" {
+		if cred.ID != "" && cred.Mode == AuthModeToken {
 			if raw, err := s.Box.Open(cred.Ciphertext, userCredAAD(cred.ID)); err == nil {
 				var p TokenPayload
 				if json.Unmarshal(raw, &p) == nil {
 					fields = p.Fields
 				}
 			}
-		} else if cfg.Auth.AllowOrgFallback && len(row.OrgCredentialCiphertext) > 0 {
+		} else if hasOrgFallback(row, cfg) {
 			if raw, err := s.Box.Open(row.OrgCredentialCiphertext, orgCredAAD(row.ID)); err == nil {
 				var p TokenPayload
 				if json.Unmarshal(raw, &p) == nil {
@@ -1094,15 +1551,15 @@ func (s *Service) templateVars(owner db.User, row db.CliTool, cfg ToolConfig, cr
 	return vars
 }
 
-// Prepare writes preset CLI config files and any captured cli_login files into
-// the agent's home directory, and removes stale files from previously enabled
-// or connected CLIs.
+// Prepare writes preset tool config files and any captured cli_login files into
+// the agent's home directory, runs changed personal install scripts in user-space,
+// and removes stale files from previously enabled or connected tools.
 func (s *Service) Prepare(ctx context.Context, ag db.Agent, ts *tunnel.Session) error {
 	owner, err := s.Store.GetUser(ctx, ag.OwnerID)
 	if err != nil {
 		return err
 	}
-	tools, err := s.Store.ListEnabledCLITools(ctx)
+	tools, err := s.activeToolsForOwner(ctx, owner)
 	if err != nil {
 		return err
 	}
@@ -1116,24 +1573,43 @@ func (s *Service) Prepare(ctx context.Context, ag db.Agent, ts *tunnel.Session) 
 	}
 
 	desired := map[string][]byte{}
+	type personalInstall struct {
+		toolID string
+		slug   string
+		script string
+		hash   string
+	}
+	var personalInstalls []personalInstall
 	inSandboxDelivered := false
 	for _, r := range tools {
-		cfg, roles, err := ParseToolConfig(r)
-		if err != nil || !RoleAllowed(string(authz.UserRole(owner)), roles) {
+		cfg, _, err := ParseToolConfig(r)
+		if err != nil {
 			continue
 		}
 		c := byTool[r.ID]
+		cfg = effectiveConfig(r, cfg, c)
 		vars := s.templateVars(owner, r, cfg, c)
 		for p, body := range cfg.Files {
 			desired[p] = []byte(RenderSimpleTemplate(body, vars))
 		}
-		if cfg.Auth.Mode == AuthModeToken && cfg.Auth.InSandbox && (c.ID != "" || (cfg.Auth.AllowOrgFallback && len(r.OrgCredentialCiphertext) > 0)) {
+		if r.OwnerID != "" {
+			if sc := strings.TrimSpace(cfg.Install.Script); sc != "" {
+				sum := sha256.Sum256([]byte(r.ID + "\n" + sc))
+				personalInstalls = append(personalInstalls, personalInstall{
+					toolID: r.ID,
+					slug:   r.Slug,
+					script: sc,
+					hash:   hex.EncodeToString(sum[:]),
+				})
+			}
+		}
+		if cfg.Auth.Mode == AuthModeToken && cfg.Auth.InSandbox && (c.ID != "" || hasOrgFallback(r, cfg)) {
 			inSandboxDelivered = true
 		}
-		if cfg.Auth.Mode == AuthModeCLILogin && c.ID != "" {
+		if (cfg.Auth.Mode == AuthModeCLILogin || cfg.Auth.Mode == AuthModeFile) && c.ID != "" && c.Mode == cfg.Auth.Mode {
 			raw, err := s.Box.Open(c.Ciphertext, userCredAAD(c.ID))
 			if err != nil {
-				s.log().Warn("clis: open cli_login files", "tool", r.Slug, "err", err)
+				s.log().Warn("clis: open credential files", "tool", r.Slug, "err", err)
 				continue
 			}
 			var payload CLILoginPayload
@@ -1192,6 +1668,35 @@ func (s *Service) Prepare(ctx context.Context, ag db.Agent, ts *tunnel.Session) 
 		_ = ts.WriteFile(ctx, managedManifestPath, 0o600, bytes.NewReader(rawManifest))
 	}
 
+	// Run personal tool install scripts (in user-space, never the shared org layer),
+	// cached by script hash so each script only runs when added or changed.
+	if len(personalInstalls) > 0 {
+		installed := map[string]string{}
+		var instBuf bytes.Buffer
+		if err := ts.ReadFile(ctx, personalInstallsPath, nil, &instBuf); err == nil {
+			_ = json.Unmarshal(instBuf.Bytes(), &installed)
+		}
+		changed := false
+		for _, pi := range personalInstalls {
+			if installed[pi.toolID] == pi.hash {
+				continue
+			}
+			cmdScript := "set -euo pipefail\nmkdir -p \"$HOME/.local/bin\"\nexport PATH=\"$HOME/.local/bin:$PATH\"\n" + pi.script + "\n"
+			res, err := ts.Exec(ctx, []string{"bash", "-lc", cmdScript}, "", nil, 120, 32<<10)
+			if err != nil || res.ExitCode != 0 {
+				s.log().Warn("clis: personal install script failed", "agent", ag.ID, "tool", pi.slug, "exit", res.ExitCode, "err", err, "output", strings.TrimSpace(res.Output))
+				continue
+			}
+			installed[pi.toolID] = pi.hash
+			changed = true
+		}
+		if changed {
+			if raw, err := json.Marshal(installed); err == nil {
+				_ = ts.WriteFile(ctx, personalInstallsPath, 0o600, bytes.NewReader(raw))
+			}
+		}
+	}
+
 	if inSandboxDelivered {
 		if err := s.Store.MarkCredentialsInSandbox(ctx, ag.ID); err != nil {
 			return err
@@ -1200,32 +1705,46 @@ func (s *Service) Prepare(ctx context.Context, ag db.Agent, ts *tunnel.Session) 
 	return nil
 }
 
-// GuideSection returns a markdown section describing the CLIs available to ag's
-// owner for inclusion in AGENTS.md, or "" if no CLIs are enabled.
+// GuideSection returns a markdown section describing available CLIs and MCPs
+// (and how to manage them via the in-sandbox CLI) for inclusion in AGENTS.md.
 func (s *Service) GuideSection(ctx context.Context, ag db.Agent) string {
 	owner, err := s.Store.GetUser(ctx, ag.OwnerID)
 	if err != nil {
 		return ""
 	}
 	list, err := s.ListForUser(ctx, ag.OwnerID, string(authz.UserRole(owner)))
-	if err != nil || len(list) == 0 {
+	if err != nil {
 		return ""
 	}
 	var b strings.Builder
-	b.WriteString("## Available CLIs\n\n")
+	b.WriteString("## Tools (CLIs & MCPs)\n\n")
+	b.WriteString("Run `agenthold tools --help` to inspect or configure personal CLI tools and MCP servers.\n")
+	var active []UserToolStatus
 	for _, st := range list {
-		hint := st.Tool.Config.Instructions
-		if hint == "" {
-			hint = st.Tool.Row.Description
+		if st.UserEnabled {
+			active = append(active, st)
 		}
-		status := ""
-		if st.Tool.Config.Auth.Mode != AuthModeNone && !st.Connected {
-			status = " *(not connected yet — ask the user to connect it in Settings → CLIs)*"
-		}
-		if hint != "" {
-			fmt.Fprintf(&b, "- **`%s`** (%s): %s%s\n", st.Tool.Row.Slug, st.Tool.Row.Name, hint, status)
-		} else {
-			fmt.Fprintf(&b, "- **`%s`** (%s)%s\n", st.Tool.Row.Slug, st.Tool.Row.Name, status)
+	}
+	if len(active) > 0 {
+		b.WriteByte('\n')
+		for _, st := range active {
+			hint := st.Tool.Config.Instructions
+			if hint == "" {
+				hint = st.Tool.Row.Description
+			}
+			kindTag := ""
+			if st.Tool.Config.HasMCP() {
+				kindTag = " [MCP]"
+			}
+			status := ""
+			if st.Tool.Config.Auth.Mode != AuthModeNone && !st.Connected {
+				status = " *(not connected yet — ask the user to connect it in Settings → Tools)*"
+			}
+			if hint != "" {
+				fmt.Fprintf(&b, "- **`%s`** (%s)%s: %s%s\n", st.Tool.Row.Slug, st.Tool.Row.Name, kindTag, hint, status)
+			} else {
+				fmt.Fprintf(&b, "- **`%s`** (%s)%s%s\n", st.Tool.Row.Slug, st.Tool.Row.Name, kindTag, status)
+			}
 		}
 	}
 	return strings.TrimRight(b.String(), "\n")

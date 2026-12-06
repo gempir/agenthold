@@ -87,6 +87,11 @@ func (m *Manager) interruptedMaxAgeDur() time.Duration {
 	return defaultInterruptedMaxAge
 }
 
+// SetRetryBackoffs overrides the automatic turn retry backoff schedule (used by tests).
+func (m *Manager) SetRetryBackoffs(d []time.Duration) {
+	m.retryBackoffs = d
+}
+
 // RetryState returns the active retry state of sessionID, or nil if the session
 // is not currently retrying.
 func (m *Manager) RetryState(sessionID string) *RetryState {
@@ -161,7 +166,6 @@ func (m *Manager) isRetryable(ctx context.Context, agentID string, err error) bo
 	if errors.Is(err, context.Canceled) ||
 		errors.Is(err, errShuttingDown) ||
 		errors.Is(err, errLoginNeeded) ||
-		errors.Is(err, ErrNoHarness) ||
 		errors.Is(err, sql.ErrNoRows) {
 		return false
 	}
@@ -379,9 +383,9 @@ func (m *Manager) ResumeInterrupted() {
 		if !ok {
 			continue
 		}
-		ag, agErr := m.store.GetAgent(ctx, sess.AgentID)
+		_, agErr := m.store.GetAgent(ctx, sess.AgentID)
 		stale := maxAge > 0 && time.Since(info.lastEventAt) > maxAge
-		if agErr != nil || ag.Kind == "app" || stale || info.priorRetries >= maxRetries {
+		if agErr != nil || stale || info.priorRetries >= maxRetries {
 			if info.openRetryAttempt > 0 {
 				m.emitRetry(ctx, sid, retryEvent{
 					Attempt:     info.openRetryAttempt,

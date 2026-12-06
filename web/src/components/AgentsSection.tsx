@@ -173,7 +173,8 @@ export function NewAgentDialog({ onClose }: { onClose: () => void }) {
     cpusN <= l.maxCpus &&
     memN >= l.minMemoryMb &&
     memN <= l.maxMemoryMb;
-  const [idle, setIdle] = useState('1440');
+  const [disk, setDisk] = useState('10');
+  const [idleHours, setIdleHours] = useState('24');
   // '' is a blank agent; otherwise the id of the template to clone. Only
   // templates you own can be cloned.
   const templates = (useQuery(templatesQuery).data ?? []).filter(isOwner);
@@ -221,7 +222,8 @@ export function NewAgentDialog({ onClose }: { onClose: () => void }) {
                 name: name.trim(),
                 cpus: cpusN,
                 memoryMb: memN,
-                idleMinutes: Number(idle),
+                diskGb: Number(disk),
+                idleMinutes: Math.round(Number(idleHours) * 60),
                 ...(installs.length > 0 && { harnesses: installs }),
                 ...(primaryHarness && { harness: primaryHarness }),
                 ...(instructionDraft && { instructions: instructionDraft }),
@@ -304,7 +306,7 @@ export function NewAgentDialog({ onClose }: { onClose: () => void }) {
             </p>
           ) : (
             <>
-              <div className="grid grid-cols-3 gap-3">
+              <div className="grid grid-cols-2 gap-3">
                 <label className="grid gap-1 text-sm">
                   CPUs
                   <Input
@@ -328,12 +330,26 @@ export function NewAgentDialog({ onClose }: { onClose: () => void }) {
                   />
                 </label>
                 <label className="grid gap-1 text-sm">
-                  Idle minutes
+                  Disk (GiB)
                   <Input
+                    required
                     type="number"
                     min={1}
-                    value={idle}
-                    onChange={(e) => setIdle(e.target.value)}
+                    max={1048576}
+                    value={disk}
+                    onChange={(e) => setDisk(e.target.value)}
+                  />
+                </label>
+                <label className="grid gap-1 text-sm">
+                  Sleep after (hours)
+                  <Input
+                    required
+                    type="number"
+                    min={1 / 60}
+                    max={168}
+                    step="any"
+                    value={idleHours}
+                    onChange={(e) => setIdleHours(e.target.value)}
                   />
                 </label>
               </div>

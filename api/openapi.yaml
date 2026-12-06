@@ -6,19 +6,6 @@ info:
     REST API of the agenthold server. Browser clients authenticate with the
     session cookie set by the login flow. All paths are under /api/v1.
 
-    **Machines: agents and apps.** Every machine (one microVM) has a kind:
-    `agent` runs a harness, `app` runs only services and is reached through
-    exposures. Both kinds share one id space. The rule:
-
-    - `/agents` and `/agents/{agentId}` itself (get, update, delete, start,
-      stop, rebuild) are for agents; for an app id they answer 404. Apps have
-      the same operations under `/apps` and `/apps/{appId}`, and `/apps/{appId}`
-      answers 404 for an agent id. `GET /agents` never lists apps.
-    - Harness-bound sub-resources (harness, sessions, schedules, webhooks,
-      account logins) answer 409 for an app.
-    - Machine sub-resources work for both kinds and are addressed under
-      `/agents/{agentId}/...` with the machine's id: services, exposures, files,
-      terminal, shares and audit. An App lists them in `links`.
 servers:
   - url: /api/v1
 tags:
@@ -44,9 +31,7 @@ tags:
   - name: exposure
     description: Preview URLs for ports of a machine.
   - name: services
-    description: Long-running commands supervised inside a machine (agents and apps).
-  - name: apps
-    description: Machines without a harness that run services.
+    description: Long-running commands supervised inside a machine.
   - name: streams
     description: WebSocket endpoints. Not generated as JSON handlers.
   - name: slack
@@ -237,7 +222,7 @@ paths:
       operationId: getAdminOverview
       tags: [admin]
       description: >-
-        Everything running on this installation: every node, and every machine (agents and apps, of all
+        Everything running on this installation: every node, and every machine (of all
         owners) with its state, owner, configured size and live usage. Admins only (the same notion as the
         node endpoints: the local admin and users listed in auth.admins). Live usage comes from inside
         running machines, fetched concurrently with a short timeout and cached for a few seconds; a machine
@@ -494,7 +479,7 @@ paths:
       tags: [images]
       description: >-
         Lists the built-in base image and all custom enterprise images. All signed-in users may
-        list images to pick one when creating an agent or app.
+        list images to pick one when creating an agent.
       responses:
         "200":
           description: Images.
@@ -713,6 +698,96 @@ paths:
               schema: { $ref: "#/components/schemas/AgentUsage" }
         "404": { $ref: "#/components/responses/Error" }
 
+  /agents/{agentId}/storage:
+    parameters:
+      - $ref: "#/components/parameters/AgentId"
+    get:
+      operationId: getAgentStorage
+      tags: [agents]
+      description: >-
+        What takes space in the agent's machine: how full its disks are, the workspaces of threads (git worktrees)
+        with what they hold that is not safe elsewhere, and the caches in its home. Reads the running machine (sizes
+        take a moment); never wakes a sleeping one: then only the last known disk usage is reported.
+      responses:
+        "200":
+          description: The machine's storage.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AgentStorage" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /agents/{agentId}/storage/workspaces/remove:
+    parameters:
+      - $ref: "#/components/parameters/AgentId"
+    post:
+      operationId: removeAgentWorkspace
+      tags: [agents]
+      description: >-
+        Removes a workspace: its worktrees, their branches and its directory. Refused while a thread works in it, and,
+        without force, while it holds work that is not safe elsewhere (uncommitted changes, commits neither merged nor
+        pushed, files outside its repositories).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [path]
+              properties:
+                path: { type: string, description: The workspace's path in the home, as listed. }
+                force: { type: boolean, description: Remove it even if that loses work. }
+      responses:
+        "204": { description: Removed. }
+        "400": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+
+  /agents/{agentId}/storage/workspaces/cleanup:
+    parameters:
+      - $ref: "#/components/parameters/AgentId"
+    post:
+      operationId: cleanupAgentWorkspaces
+      tags: [agents]
+      description: Removes every workspace that no active thread works in and that holds nothing unsafe to lose.
+      responses:
+        "200":
+          description: What was removed.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [removed]
+                properties:
+                  removed: { type: array, items: { type: string }, description: Paths of the removed workspaces. }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+
+  /agents/{agentId}/storage/caches/clear:
+    parameters:
+      - $ref: "#/components/parameters/AgentId"
+    post:
+      operationId: clearAgentCaches
+      tags: [agents]
+      description: Empties caches in the agent's home (ids from the storage listing). Tools fill them again when needed.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ids]
+              properties:
+                ids: { type: array, items: { type: string } }
+      responses:
+        "204": { description: Cleared. }
+        "400": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+
   /agents/{agentId}/start:
     parameters:
       - $ref: "#/components/parameters/AgentId"
@@ -777,9 +852,6 @@ paths:
         the same node and provisioned in the background. A template is cloned the same way ("new agent
         from template"). Owner only: the home disk can hold harness credentials.
 
-        Cloning is machine-level: for an app id it makes a new app (kind `app`, owned by you, managed by
-        no agent) with a copy of its disks and services but not its exposures; its name must be a free
-        app name and `apps.max_per_owner` applies. Apps can be templates under the same rules.
       requestBody:
         required: true
         content:
@@ -847,178 +919,6 @@ paths:
       description: Cancel the move in progress; the machine stays on its node. 409 once the move is finishing. Admins only.
       responses:
         "204": { description: Cancelled. }
-        "403": { $ref: "#/components/responses/Error" }
-        "404": { $ref: "#/components/responses/Error" }
-        "409": { $ref: "#/components/responses/Error" }
-
-  /apps:
-    get:
-      operationId: listApps
-      tags: [apps]
-      description: Apps you own and apps shared with you.
-      responses:
-        "200":
-          description: Apps.
-          content:
-            application/json:
-              schema:
-                type: array
-                items: { $ref: "#/components/schemas/App" }
-    post:
-      operationId: createApp
-      tags: [apps]
-      description: Create an app (a machine without a harness). You become its owner.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: "#/components/schemas/AppInput" }
-      responses:
-        "201":
-          description: Created. The machine is provisioned in the background.
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/App" }
-        "400": { $ref: "#/components/responses/Error" }
-        "409": { $ref: "#/components/responses/Error" }
-
-  /apps/{appId}:
-    parameters:
-      - $ref: "#/components/parameters/AppId"
-    get:
-      operationId: getApp
-      tags: [apps]
-      responses:
-        "200":
-          description: The app.
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/App" }
-        "404": { $ref: "#/components/responses/Error" }
-    patch:
-      operationId: updateApp
-      tags: [apps]
-      description: Owner only. Resource changes take effect after a system reset (see `needsRebuild`).
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: "#/components/schemas/AppPatch" }
-      responses:
-        "200":
-          description: Updated.
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/App" }
-        "400": { $ref: "#/components/responses/Error" }
-        "403": { $ref: "#/components/responses/Error" }
-        "404": { $ref: "#/components/responses/Error" }
-    delete:
-      operationId: deleteApp
-      tags: [apps]
-      description: Owner only. Destroys the machine and its disks. Runs in the background.
-      responses:
-        "202": { description: Destruction started. }
-        "403": { $ref: "#/components/responses/Error" }
-        "404": { $ref: "#/components/responses/Error" }
-        "409": { $ref: "#/components/responses/Error" }
-
-  /apps/{appId}/start:
-    parameters:
-      - $ref: "#/components/parameters/AppId"
-    post:
-      operationId: startApp
-      tags: [apps]
-      responses:
-        "202":
-          description: Starting. Its services start with it.
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/App" }
-        "403": { $ref: "#/components/responses/Error" }
-        "404": { $ref: "#/components/responses/Error" }
-        "409": { $ref: "#/components/responses/Error" }
-
-  /apps/{appId}/stop:
-    parameters:
-      - $ref: "#/components/parameters/AppId"
-    post:
-      operationId: stopApp
-      tags: [apps]
-      responses:
-        "202":
-          description: Stopping. Its services stop; the disks are kept.
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/App" }
-        "403": { $ref: "#/components/responses/Error" }
-        "404": { $ref: "#/components/responses/Error" }
-        "409": { $ref: "#/components/responses/Error" }
-
-  /apps/{appId}/rebuild:
-    parameters:
-      - $ref: "#/components/parameters/AppId"
-    post:
-      operationId: rebuildApp
-      description: Owner only. Resets the system disk; the home disk (with the deployed releases) is kept.
-      tags: [apps]
-      responses:
-        "202":
-          description: Resetting.
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/App" }
-        "403": { $ref: "#/components/responses/Error" }
-        "404": { $ref: "#/components/responses/Error" }
-        "409": { $ref: "#/components/responses/Error" }
-
-  /apps/{appId}/take-over:
-    parameters:
-      - $ref: "#/components/parameters/AppId"
-    post:
-      operationId: takeOverApp
-      tags: [apps]
-      description: |
-        Owner only. The agent that created the app stops managing it: it can
-        no longer deploy to it, run commands in it, read its logs, restart,
-        stop or delete it. No agent manages it afterwards; this cannot be
-        undone (an agent can only deploy a new app under another name).
-      responses:
-        "200":
-          description: Taken over.
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/App" }
-        "403": { $ref: "#/components/responses/Error" }
-        "404": { $ref: "#/components/responses/Error" }
-
-  /apps/{appId}/deploy:
-    parameters:
-      - $ref: "#/components/parameters/AppId"
-    post:
-      operationId: deployApp
-      tags: [apps]
-      description: |
-        Owner only. Copy a directory of a source machine (one you may open a
-        terminal in) into a new release of the app (`~/app/releases/<n>`),
-        point `~/app/current` at it, define the service `app` (the command
-        runs in `~/app/current` with `PORT`), (re)start it, expose the port and
-        wait up to 60 s for it to accept connections. A copy that fails
-        leaves the previous release serving; a release whose port does not
-        come up is rolled back (`ready` false, `rolledBack` true, `logs` set).
-        Sleeping machines are woken. The last 3 releases are kept.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: "#/components/schemas/DeployInput" }
-      responses:
-        "200":
-          description: Deployed (see `ready`).
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/DeployResult" }
-        "400": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
@@ -2077,6 +1977,27 @@ paths:
                 items: { $ref: "#/components/schemas/SessionEvent" }
         "404": { $ref: "#/components/responses/Error" }
 
+  /sessions/{sessionId}/history:
+    parameters:
+      - $ref: "#/components/parameters/SessionId"
+    get:
+      operationId: getSessionHistory
+      tags: [sessions]
+      description: |
+        Returns a compacted page of stored events in ascending order, ending
+        before `before` (or at the latest event when omitted). Consecutive text
+        chunks are coalesced so long threads load quickly from the tail.
+      parameters:
+        - { name: before, in: query, schema: { type: integer, format: int64 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 500 } }
+      responses:
+        "200":
+          description: A compacted page of session history.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SessionHistoryPage" }
+        "404": { $ref: "#/components/responses/Error" }
+
   /sessions/{sessionId}/stream:
     parameters:
       - $ref: "#/components/parameters/SessionId"
@@ -2087,10 +2008,15 @@ paths:
         WebSocket. The server sends every event after `after` as a JSON text
         message (a SessionEvent), then live events as they happen. After a
         reconnect, pass the last seq received to continue without gaps.
+        When `batch=1` is set, the initial backlog is compacted and delivered in
+        `{"type":"backlog",...}` frames; when `tail=N` is also set with
+        `after=0`, only the latest `N` compacted events are sent initially.
         `{"type":"status","running":bool}` messages report whether a turn runs;
         `{"type":"presence","viewers":[{id,name,avatarUrl,role}]}` lists who is watching.
       parameters:
         - { name: after, in: query, schema: { type: integer, format: int64 } }
+        - { name: tail, in: query, schema: { type: integer, minimum: 1, maximum: 500 } }
+        - { name: batch, in: query, schema: { type: boolean } }
       responses:
         "101": { description: Switching to WebSocket. }
         "404": { $ref: "#/components/responses/Error" }
@@ -2164,30 +2090,6 @@ paths:
                 type: array
                 items: { $ref: "#/components/schemas/AuditEntry" }
         "403": { $ref: "#/components/responses/Error" }
-        "404": { $ref: "#/components/responses/Error" }
-
-  /agents/{agentId}/activity:
-    parameters:
-      - $ref: "#/components/parameters/AgentId"
-    get:
-      operationId: listAgentActivity
-      tags: [agents]
-      description: |
-        What the platform is doing for this agent right now, oldest first: waking its machine (resume or cold
-        boot, and why), the guest's boot console, sandboxd's tunnel attempts, the harness start (process, ACP
-        initialize, session setup, first answer, with timings) and the harness's stderr. In memory on the
-        controller and bounded (the latest few hundred entries); poll with `after` for new ones. Anyone who can
-        use the agent.
-      parameters:
-        - { name: after, in: query, schema: { type: integer, format: int64 }, description: Only entries after this seq. }
-      responses:
-        "200":
-          description: Entries in order.
-          content:
-            application/json:
-              schema:
-                type: array
-                items: { $ref: "#/components/schemas/ActivityEntry" }
         "404": { $ref: "#/components/responses/Error" }
 
   /agents/{agentId}/exposures:
@@ -4494,7 +4396,7 @@ paths:
     get:
       operationId: listCLIPresets
       tags: [clis]
-      description: Built-in starter CLI tool templates. Admins only.
+      description: Built-in starter CLI & MCP tool templates.
       responses:
         "200":
           description: Starter presets.
@@ -4504,7 +4406,6 @@ paths:
                 type: array
                 items: { $ref: "#/components/schemas/CLIPreset" }
         "401": { $ref: "#/components/responses/Error" }
-        "403": { $ref: "#/components/responses/Error" }
 
   /cli-tools:
     get:
@@ -4585,6 +4486,30 @@ paths:
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
 
+  /cli-tools/{toolId}/promote:
+    parameters:
+      - { name: toolId, in: path, required: true, schema: { type: string } }
+    post:
+      operationId: promoteCLITool
+      tags: [clis]
+      description: Promotes a user's personal tool to an organization-wide tool. Admins only.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CLIToolPromoteInput" }
+      responses:
+        "200":
+          description: Promoted organization tool.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CLITool" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+
   /cli-tools/{toolId}/org-credential:
     parameters:
       - { name: toolId, in: path, required: true, schema: { type: string } }
@@ -4655,16 +4580,34 @@ paths:
     get:
       operationId: listMyCLIs
       tags: [clis]
-      description: Lists CLI tools enabled for the current user along with their connection status.
+      description: Lists org and personal CLI & MCP tools available to the current user along with connection status.
       responses:
         "200":
-          description: User's CLI tools and connection status.
+          description: User's tools and connection status.
           content:
             application/json:
               schema:
                 type: array
                 items: { $ref: "#/components/schemas/UserCLIStatus" }
         "401": { $ref: "#/components/responses/Error" }
+    post:
+      operationId: createMyCLITool
+      tags: [clis]
+      description: Creates a personal CLI or MCP tool owned by the current user (applies only to their agents).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CLIToolInput" }
+      responses:
+        "201":
+          description: Created personal tool.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CLITool" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
 
   /me/clis/{toolId}:
     parameters:
@@ -4676,6 +4619,60 @@ paths:
       responses:
         "204": { description: Disconnected. }
         "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /me/clis/{toolId}/config:
+    parameters:
+      - { name: toolId, in: path, required: true, schema: { type: string } }
+    put:
+      operationId: updateMyCLITool
+      tags: [clis]
+      description: Updates a personal CLI or MCP tool owned by the current user.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CLIToolInput" }
+      responses:
+        "200":
+          description: Updated personal tool.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CLITool" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+    delete:
+      operationId: deleteMyCLITool
+      tags: [clis]
+      description: Deletes a personal CLI or MCP tool owned by the current user.
+      responses:
+        "204": { description: Deleted. }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /me/clis/{toolId}/enabled:
+    parameters:
+      - { name: toolId, in: path, required: true, schema: { type: string } }
+    put:
+      operationId: setMyCLIToolEnabled
+      tags: [clis]
+      description: Enables or disables a tool for the current user's agents.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CLIToolEnabledInput" }
+      responses:
+        "200":
+          description: Updated tool status.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UserCLIStatus" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
 
   /me/clis/{toolId}/token:
@@ -4690,6 +4687,29 @@ paths:
         content:
           application/json:
             schema: { $ref: "#/components/schemas/CLITokenConnectInput" }
+      responses:
+        "200":
+          description: Updated connection status.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UserCLIStatus" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /me/clis/{toolId}/files:
+    parameters:
+      - { name: toolId, in: path, required: true, schema: { type: string } }
+    put:
+      operationId: connectCLIFiles
+      tags: [clis]
+      description: Connects toolId by storing pasted credential files (the file sign-in method).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CLIFilesConnectInput" }
       responses:
         "200":
           description: Updated connection status.
@@ -4876,12 +4896,7 @@ components:
       name: agentId
       in: path
       required: true
-      description: The machine id (an agent's or, for machine sub-resources, an app's).
-      schema: { type: string }
-    AppId:
-      name: appId
-      in: path
-      required: true
+      description: The agent ID.
       schema: { type: string }
     ServiceName:
       name: serviceName
@@ -5083,13 +5098,76 @@ components:
           enum: [node_offline, not_connected, timeout, unsupported, error]
           description: Why a running machine has no usage. Absent when it is not running.
 
-    OverviewMachine:
+    AgentDiskUsage:
       type: object
-      required: [id, name, kind, isTemplate, owner, state, stateError, stateChangedAt, cpus, memoryMb, createdAt]
+      description: How full the machine's disks were at the last reading.
+      required: [homeUsedBytes, homeTotalBytes, rootUsedBytes, rootTotalBytes, sampledAt, low]
+      properties:
+        homeUsedBytes: { type: integer, format: int64 }
+        homeTotalBytes: { type: integer, format: int64, description: Size of the persistent home disk (/home/agent). }
+        rootUsedBytes: { type: integer, format: int64 }
+        rootTotalBytes: { type: integer, format: int64, description: "Size of the system disk (/, with /var/lib/docker and the like)." }
+        sampledAt: { type: string, format: date-time }
+        low: { type: boolean, description: A disk is at least 90% full. }
+
+    AgentStorage:
+      type: object
+      required: [running, workspaces, caches]
+      properties:
+        running: { type: boolean, description: The machine runs; without it only disks (the last reading) are known. }
+        disks: { $ref: "#/components/schemas/AgentDiskUsage" }
+        nodeBytes:
+          type: integer
+          format: int64
+          description: Space the machine's disk files take on its node. They grow as the guest writes and do not shrink when it deletes.
+        workspaces: { type: array, items: { $ref: "#/components/schemas/StorageWorkspace" } }
+        caches: { type: array, items: { $ref: "#/components/schemas/StorageCache" } }
+        error: { type: string, description: What could not be measured. }
+
+    StorageWorkspace:
+      type: object
+      required: [path, kind, branch, threads, problems, removable]
+      properties:
+        path: { type: string, description: Path in the home. }
+        kind:
+          type: string
+          enum: [thread, subthread, worktree]
+          description: "thread: a project thread's workspace; subthread: an isolated sub-thread's worktree; worktree: another worktree under ~/.worktrees."
+        branch: { type: string }
+        sizeBytes: { type: integer, format: int64 }
+        projectId: { type: string }
+        projectName: { type: string }
+        threads:
+          type: array
+          description: The threads that work in it (none when they were deleted).
+          items: { $ref: "#/components/schemas/StorageThread" }
+        inUse: { type: string, description: Why it must stay (a thread works in it); absent when nothing uses it. }
+        problems: { type: array, items: { type: string }, description: What removing it would lose. Empty when its work is safe elsewhere. }
+        removable: { type: boolean, description: Not in use and nothing to lose. }
+
+    StorageThread:
+      type: object
+      required: [id, title, settled]
+      properties:
+        id: { type: string }
+        title: { type: string }
+        settled: { type: boolean }
+
+    StorageCache:
+      type: object
+      required: [id, name, path, sizeBytes]
       properties:
         id: { type: string }
         name: { type: string }
-        kind: { type: string, enum: [agent, app] }
+        path: { type: string }
+        sizeBytes: { type: integer, format: int64 }
+
+    OverviewMachine:
+      type: object
+      required: [id, name, isTemplate, owner, state, stateError, stateChangedAt, cpus, memoryMb, createdAt]
+      properties:
+        id: { type: string }
+        name: { type: string }
         isTemplate: { type: boolean }
         owner: { $ref: "#/components/schemas/User" }
         nodeId: { type: string }
@@ -5097,8 +5175,8 @@ components:
         state: { $ref: "#/components/schemas/SandboxState" }
         stateError: { type: string }
         stateChangedAt: { type: string, format: date-time }
-        harness: { type: string, description: Agents only. }
-        model: { type: string, description: Agents only; empty is the harness default. }
+        harness: { type: string }
+        model: { type: string, description: Empty is the harness default. }
         cpus: { type: number, format: float, description: Configured vCPUs. }
         memoryMb: { type: integer, format: int64, description: Configured memory in MiB. }
         idleMinutes: { type: integer, description: Minutes without activity before it sleeps; 0 means never. }
@@ -5166,6 +5244,7 @@ components:
           type: integer
           format: int64
           description: Disk the machine's files occupy on its node (allocated, not nominal size), when the node reports it.
+        diskUsage: { $ref: "#/components/schemas/AgentDiskUsage" }
         move: { $ref: "#/components/schemas/AgentMove" }
         imageId: { type: string, description: "Custom image ID, or empty string for the built-in agenthold Base image." }
         imageName: { type: string, description: "Display name of the machine's image." }
@@ -5178,6 +5257,7 @@ components:
           description: Harness ids installed on the agent. A thread can use any of them, several at once.
         cpus: { type: number }
         memoryMb: { type: integer, format: int64 }
+        diskGb: { type: integer, format: int64, description: Configured combined writable disk size in GiB. Omitted for agents using node defaults. }
         idleMinutes: { type: integer }
         state: { $ref: "#/components/schemas/SandboxState" }
         stateError: { type: string }
@@ -5222,6 +5302,7 @@ components:
         instructions: { type: string, maxLength: 16000, description: "Markdown instructions (AGENTS.md) applied across the agent’s threads." }
         cpus: { type: number }
         memoryMb: { type: integer, format: int64 }
+        diskGb: { type: integer, format: int64, minimum: 1, maximum: 1048576, description: Combined writable disk size in GiB. Defaults to 10. }
         idleMinutes: { type: integer, minimum: 1, maximum: 10080 }
         harness: { type: string, description: "Default harness of new threads (see /harnesses); the first of `harnesses` when omitted." }
         harnesses:
@@ -5741,7 +5822,7 @@ components:
             sessionTitle: { type: string, description: The parent session's title, if known. }
         parentKind:
           $ref: "#/components/schemas/SessionParentKind"
-          description: Relationship to origin session ('subthread', 'side_chat', 'a2a', or empty/absent for root threads).
+          description: Relationship to origin session ('subthread', 'side_chat', 'a2a', 'claude_subagent', or empty/absent for root threads).
         harness:
           type: string
           description: "The effective harness this session runs on (pinned per-thread override or the agent's default harness)."
@@ -5814,7 +5895,7 @@ components:
 
     SessionParentKind:
       type: string
-      enum: ["", subthread, side_chat, a2a]
+      enum: ["", subthread, side_chat, a2a, claude_subagent]
 
     SessionModelInput:
       type: object
@@ -5980,17 +6061,20 @@ components:
           type: object
           additionalProperties: true
 
-    ActivityEntry:
+    SessionHistoryPage:
       type: object
-      required: [seq, at, level, source, message]
+      required: [events, oldestSeq, lastSeq, hasMore, running]
       properties:
-        seq: { type: integer, format: int64 }
-        at: { type: string, format: date-time }
-        level: { type: string, enum: [debug, info, warn, error] }
-        source:
-          type: string
-          description: "What wrote it: machine, guest, tunnel, harness, stderr, acp, server."
-        message: { type: string }
+        events:
+          type: array
+          items: { $ref: "#/components/schemas/SessionEvent" }
+        oldestSeq: { type: integer, format: int64 }
+        lastSeq: { type: integer, format: int64 }
+        hasMore: { type: boolean }
+        running: { type: boolean }
+        metaEvents:
+          type: array
+          items: { $ref: "#/components/schemas/SessionEvent" }
 
     AdminLogs:
       type: object
@@ -6157,77 +6241,6 @@ components:
           type: array
           items: { $ref: "#/components/schemas/Service" }
 
-    App:
-      type: object
-      required: [id, name, owner, cpus, memoryMb, idleMinutes, state, stateError, stateChangedAt, needsRebuild, isTemplate, role, links, createdAt, updatedAt]
-      properties:
-        id: { type: string }
-        name: { type: string }
-        owner: { $ref: "#/components/schemas/User" }
-        nodeId: { type: string }
-        nodeName: { type: string }
-        imageId: { type: string, description: "Custom image ID, or empty string for the built-in agenthold Base image." }
-        imageName: { type: string, description: "Display name of the app's image." }
-        imageRevision: { type: integer, format: int64, description: "Pinned custom image revision (0 for built-in base)." }
-        imageUpdateAvailable: { type: boolean, description: "True when the app's custom image has a newer ready revision." }
-        cpus: { type: number }
-        memoryMb: { type: integer, format: int64 }
-        idleMinutes: { type: integer, description: 0 means always on (never sleeps for idleness). }
-        state: { $ref: "#/components/schemas/SandboxState" }
-        stateError: { type: string }
-        stateChangedAt: { type: string, format: date-time }
-        needsRebuild: { type: boolean }
-        isTemplate: { type: boolean, description: "The app is a template: it is never started; clone it (POST /agents/{id}/clone)." }
-        role: { $ref: "#/components/schemas/AgentRole" }
-        createdByAgent:
-          type: object
-          description: |
-            The agent that created the app with deploy_app and manages it (it may since have
-            been deleted). Absent once the owner took the app over.
-          required: [id, name]
-          properties:
-            id: { type: string }
-            name: { type: string, description: Empty when the agent was deleted. }
-        url: { type: string, description: The app's primary preview URL, if one is exposed. }
-        lastActivityAt: { type: string, format: date-time }
-        sleepsAt: { type: string, format: date-time }
-        links:
-          type: object
-          description: Where the machine sub-resources of this app are.
-          required: [services, exposures, files, terminal, shares, audit]
-          properties:
-            services: { type: string }
-            exposures: { type: string }
-            files: { type: string }
-            terminal: { type: string }
-            shares: { type: string }
-            audit: { type: string }
-        createdAt: { type: string, format: date-time }
-        updatedAt: { type: string, format: date-time }
-
-    AppInput:
-      type: object
-      required: [name]
-      properties:
-        name: { type: string, minLength: 1, maxLength: 40, description: "A DNS label: lowercase letters, digits and hyphens, unique among your apps." }
-        cpus: { type: number }
-        memoryMb: { type: integer, format: int64 }
-        idleMinutes: { type: integer, minimum: 0, maximum: 10080, description: Default 0 (always on). }
-        imageId:
-          type: string
-          description: Custom image ID, "base" for built-in base, or omit for the installation default.
-
-    AppPatch:
-      type: object
-      properties:
-        isTemplate: { type: boolean, description: Convert to a template (it is stopped first) or back, as for agents. }
-        name: { type: string, minLength: 1, maxLength: 40 }
-        cpus: { type: number }
-        memoryMb: { type: integer, format: int64 }
-        idleMinutes: { type: integer, minimum: 0, maximum: 10080 }
-        imageId: { type: string, description: Switch image (takes effect after Reset system). }
-        imageRevision: { type: integer, format: int64, description: Switch to a specific ready revision (takes effect after Reset system). }
-
     BuiltinBaseImage:
       type: object
       required: [id, name, description, isDefault]
@@ -6253,7 +6266,7 @@ components:
           description: Environment variables written to /etc/agenthold/image.env.d/10-custom.env. PATH supports $PATH/${PATH}.
         isDefault:
           type: boolean
-          description: Make this custom image the installation default for new agents and apps.
+          description: Make this custom image the installation default for new agents.
 
     CustomImage:
       type: object
@@ -6325,35 +6338,6 @@ components:
         images:
           type: array
           items: { $ref: "#/components/schemas/CustomImage" }
-
-    DeployInput:
-      type: object
-      required: [sourceAgentId, sourceDir, command, port]
-      properties:
-        sourceAgentId: { type: string, description: The machine to copy from. }
-        sourceDir: { type: string, description: Directory in the source machine, relative to its home or absolute. }
-        command: { type: string, description: Runs in `~/app/current` with `PORT` set. }
-        port: { type: integer, minimum: 1, maximum: 65535 }
-        env:
-          type: object
-          additionalProperties: { type: string }
-        access: { $ref: "#/components/schemas/ExposureAccess" }
-        exclude:
-          type: array
-          description: Names (any depth) or relative paths left out. Default [".git"].
-          items: { type: string }
-
-    DeployResult:
-      type: object
-      required: [release, ready, rolledBack, logs]
-      properties:
-        release: { type: integer }
-        ready: { type: boolean, description: The port accepted connections. }
-        rolledBack: { type: boolean, description: The new release did not come up and the previous one serves again. }
-        logs: { type: string, description: The service's last log lines when it did not come up. }
-        url: { type: string }
-        exposure: { $ref: "#/components/schemas/Exposure" }
-        service: { $ref: "#/components/schemas/ServiceStatus" }
 
     APIToken:
       type: object
@@ -7349,17 +7333,31 @@ components:
           type: string
           enum: [auto, stdin, localhost_replay, poll]
 
+    CLIFileAuthConfig:
+      type: object
+      required: [paths]
+      properties:
+        paths:
+          type: array
+          items: { type: string }
+
     CLIAuthConfig:
       type: object
       required: [mode]
+      description: The tool's default sign-in method; alternatives lists further methods users can pick instead (each with a different mode).
       properties:
         mode:
           type: string
-          enum: [none, token, oauth2, cli_login]
+          enum: [none, token, oauth2, cli_login, file]
+        label: { type: string }
         allowOrgFallback: { type: boolean }
         helpText: { type: string }
         helpUrl: { type: string }
         inSandbox: { type: boolean }
+        env:
+          type: object
+          description: Sandbox environment variables set only while this sign-in method is in use.
+          additionalProperties: { type: string }
         fields:
           type: array
           items: { $ref: "#/components/schemas/CLIFieldSpec" }
@@ -7367,6 +7365,29 @@ components:
         verify: { $ref: "#/components/schemas/CLIVerifyConfig" }
         oauth: { $ref: "#/components/schemas/CLIOAuth2Config" }
         cliLogin: { $ref: "#/components/schemas/CLILoginConfig" }
+        file: { $ref: "#/components/schemas/CLIFileAuthConfig" }
+        alternatives:
+          type: array
+          items: { $ref: "#/components/schemas/CLIAuthConfig" }
+
+    CLIMCPConfig:
+      type: object
+      required: [transport]
+      properties:
+        transport:
+          type: string
+          enum: [http, stdio]
+        url: { type: string }
+        headers:
+          type: object
+          additionalProperties: { type: string }
+        command: { type: string }
+        args:
+          type: array
+          items: { type: string }
+        env:
+          type: object
+          additionalProperties: { type: string }
 
     CLIToolConfig:
       type: object
@@ -7380,6 +7401,7 @@ components:
         files:
           type: object
           additionalProperties: { type: string }
+        mcp: { $ref: "#/components/schemas/CLIMCPConfig" }
         auth: { $ref: "#/components/schemas/CLIAuthConfig" }
 
     CLIToolInput:
@@ -7396,11 +7418,31 @@ components:
           items: { type: string }
         enabled: { type: boolean }
 
+    CLIToolPromoteInput:
+      type: object
+      properties:
+        slug: { type: string }
+        allowedRoles:
+          type: array
+          items: { type: string }
+
+    CLIToolEnabledInput:
+      type: object
+      required: [enabled]
+      properties:
+        enabled: { type: boolean }
+
     CLITool:
       type: object
-      required: [id, slug, name, description, config, allowedRoles, enabled, hasClientSecret, hasOrgCredential, orgCredentialLabel, connectedUsers, inSandbox, createdAt, updatedAt]
+      required: [id, scope, slug, name, description, config, allowedRoles, enabled, hasMcp, hasClientSecret, hasOrgCredential, orgCredentialLabel, connectedUsers, inSandbox, createdAt, updatedAt]
       properties:
         id: { type: string }
+        scope:
+          type: string
+          enum: [org, personal]
+        ownerId: { type: string }
+        ownerEmail: { type: string }
+        ownerName: { type: string }
         slug: { type: string }
         name: { type: string }
         description: { type: string }
@@ -7409,6 +7451,7 @@ components:
           type: array
           items: { type: string }
         enabled: { type: boolean }
+        hasMcp: { type: boolean }
         hasClientSecret: { type: boolean }
         hasOrgCredential: { type: boolean }
         orgCredentialLabel: { type: string }
@@ -7464,18 +7507,68 @@ components:
           type: object
           additionalProperties: { type: string }
 
+    CLIFilesConnectInput:
+      type: object
+      required: [files]
+      properties:
+        files:
+          type: object
+          description: Credential file contents keyed by home-relative path.
+          additionalProperties: { type: string }
+
+    UserCLIAuthMethod:
+      type: object
+      required: [mode, label]
+      properties:
+        mode:
+          type: string
+          enum: [token, oauth2, cli_login, file]
+        label: { type: string }
+        helpText: { type: string }
+        helpUrl: { type: string }
+        fields:
+          type: array
+          items: { $ref: "#/components/schemas/CLIFieldSpec" }
+        oauthFlow:
+          type: string
+          enum: [authorization_code, device]
+        callbackMode:
+          type: string
+          enum: [auto, stdin, localhost_replay, poll]
+        filePaths:
+          type: array
+          items: { type: string }
+
     UserCLIStatus:
       type: object
-      required: [id, slug, name, description, authMode, connected, source, label, inSandbox, hasOrgFallback, orgFallbackLabel, allowOrgFallback]
+      required: [id, scope, slug, name, description, authMode, connected, source, label, inSandbox, enabled, hasMcp, hasOrgFallback, orgFallbackLabel, allowOrgFallback]
       properties:
         id: { type: string }
+        scope:
+          type: string
+          enum: [org, personal]
+        ownerId: { type: string }
         slug: { type: string }
         name: { type: string }
         description: { type: string }
         instructions: { type: string }
+        enabled: { type: boolean }
+        hasMcp: { type: boolean }
+        mcpTransport:
+          type: string
+          enum: [http, stdio]
+        config: { $ref: "#/components/schemas/CLIToolConfig" }
+        hasClientSecret: { type: boolean }
         authMode:
           type: string
-          enum: [none, token, oauth2, cli_login]
+          enum: [none, token, oauth2, cli_login, file]
+        methods:
+          type: array
+          description: Sign-in methods the user can pick from, default first.
+          items: { $ref: "#/components/schemas/UserCLIAuthMethod" }
+        connectedMode:
+          type: string
+          description: Auth mode of the credential in use, when connected.
         oauthFlow:
           type: string
           enum: [authorization_code, device]

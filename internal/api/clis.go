@@ -29,11 +29,7 @@ func mapCLIErr(err error) error {
 }
 
 func apiCLIToolConfig(cfg clis.ToolConfig) gen.CLIToolConfig {
-	out := gen.CLIToolConfig{
-		Auth: gen.CLIAuthConfig{
-			Mode: gen.CLIAuthConfigMode(cfg.Auth.Mode),
-		},
-	}
+	out := gen.CLIToolConfig{}
 	if len(cfg.Install.AptPackages) > 0 || cfg.Install.Script != "" {
 		inst := &gen.CLIInstallConfig{}
 		if len(cfg.Install.AptPackages) > 0 {
@@ -64,119 +60,178 @@ func apiCLIToolConfig(cfg clis.ToolConfig) gen.CLIToolConfig {
 		}
 		out.Files = &m
 	}
-	if cfg.Auth.AllowOrgFallback {
+	if cfg.MCP != nil && cfg.MCP.Transport != "" {
+		mc := &gen.CLIMCPConfig{
+			Transport: gen.CLIMCPConfigTransport(cfg.MCP.Transport),
+		}
+		if cfg.MCP.URL != "" {
+			s := cfg.MCP.URL
+			mc.Url = &s
+		}
+		if len(cfg.MCP.Headers) > 0 {
+			m := make(map[string]string, len(cfg.MCP.Headers))
+			for k, v := range cfg.MCP.Headers {
+				m[k] = v
+			}
+			mc.Headers = &m
+		}
+		if cfg.MCP.Command != "" {
+			s := cfg.MCP.Command
+			mc.Command = &s
+		}
+		if len(cfg.MCP.Args) > 0 {
+			args := append([]string{}, cfg.MCP.Args...)
+			mc.Args = &args
+		}
+		if len(cfg.MCP.Env) > 0 {
+			m := make(map[string]string, len(cfg.MCP.Env))
+			for k, v := range cfg.MCP.Env {
+				m[k] = v
+			}
+			mc.Env = &m
+		}
+		out.Mcp = mc
+	}
+	out.Auth = apiCLIAuthConfig(cfg.Auth)
+	return out
+}
+
+func apiCLIAuthConfig(a clis.AuthConfig) gen.CLIAuthConfig {
+	out := gen.CLIAuthConfig{Mode: gen.CLIAuthConfigMode(a.Mode)}
+	if a.Label != "" {
+		s := a.Label
+		out.Label = &s
+	}
+	if len(a.Env) > 0 {
+		m := make(map[string]string, len(a.Env))
+		for k, v := range a.Env {
+			m[k] = v
+		}
+		out.Env = &m
+	}
+	if a.File != nil {
+		out.File = &gen.CLIFileAuthConfig{Paths: append([]string{}, a.File.Paths...)}
+	}
+	if len(a.Alternatives) > 0 {
+		alts := make([]gen.CLIAuthConfig, 0, len(a.Alternatives))
+		for _, alt := range a.Alternatives {
+			alts = append(alts, apiCLIAuthConfig(alt))
+		}
+		out.Alternatives = &alts
+	}
+	if a.AllowOrgFallback {
 		v := true
-		out.Auth.AllowOrgFallback = &v
+		out.AllowOrgFallback = &v
 	}
-	if cfg.Auth.HelpText != "" {
-		s := cfg.Auth.HelpText
-		out.Auth.HelpText = &s
+	if a.HelpText != "" {
+		s := a.HelpText
+		out.HelpText = &s
 	}
-	if cfg.Auth.HelpURL != "" {
-		s := cfg.Auth.HelpURL
-		out.Auth.HelpUrl = &s
+	if a.HelpURL != "" {
+		s := a.HelpURL
+		out.HelpUrl = &s
 	}
-	if cfg.Auth.InSandbox {
+	if a.InSandbox {
 		v := true
-		out.Auth.InSandbox = &v
+		out.InSandbox = &v
 	}
-	if len(cfg.Auth.Fields) > 0 {
-		fields := apiCLIFields(cfg.Auth.Fields)
-		out.Auth.Fields = &fields
+	if len(a.Fields) > 0 {
+		fields := apiCLIFields(a.Fields)
+		out.Fields = &fields
 	}
-	if cfg.Auth.Egress != nil {
-		eg := &gen.CLIEgressAuthConfig{Hosts: append([]string{}, cfg.Auth.Egress.Hosts...)}
-		if cfg.Auth.Egress.Header != "" {
-			s := cfg.Auth.Egress.Header
+	if a.Egress != nil {
+		eg := &gen.CLIEgressAuthConfig{Hosts: append([]string{}, a.Egress.Hosts...)}
+		if a.Egress.Header != "" {
+			s := a.Egress.Header
 			eg.Header = &s
 		}
-		if cfg.Auth.Egress.Template != "" {
-			s := cfg.Auth.Egress.Template
+		if a.Egress.Template != "" {
+			s := a.Egress.Template
 			eg.Template = &s
 		}
-		if cfg.Auth.Egress.PlaceholderOnly {
+		if a.Egress.PlaceholderOnly {
 			v := true
 			eg.PlaceholderOnly = &v
 		}
-		if cfg.Auth.Egress.PlaceholderPrefix != "" {
-			s := cfg.Auth.Egress.PlaceholderPrefix
+		if a.Egress.PlaceholderPrefix != "" {
+			s := a.Egress.PlaceholderPrefix
 			eg.PlaceholderPrefix = &s
 		}
-		if len(cfg.Auth.Egress.PathPrefixes) > 0 {
-			p := append([]string{}, cfg.Auth.Egress.PathPrefixes...)
+		if len(a.Egress.PathPrefixes) > 0 {
+			p := append([]string{}, a.Egress.PathPrefixes...)
 			eg.PathPrefixes = &p
 		}
-		out.Auth.Egress = eg
+		out.Egress = eg
 	}
-	if cfg.Auth.Verify != nil && cfg.Auth.Verify.URL != "" {
-		ver := &gen.CLIVerifyConfig{Url: cfg.Auth.Verify.URL}
-		if cfg.Auth.Verify.Method != "" {
-			s := cfg.Auth.Verify.Method
+	if a.Verify != nil && a.Verify.URL != "" {
+		ver := &gen.CLIVerifyConfig{Url: a.Verify.URL}
+		if a.Verify.Method != "" {
+			s := a.Verify.Method
 			ver.Method = &s
 		}
-		if cfg.Auth.Verify.LabelJSONPath != "" {
-			s := cfg.Auth.Verify.LabelJSONPath
+		if a.Verify.LabelJSONPath != "" {
+			s := a.Verify.LabelJSONPath
 			ver.LabelJsonPath = &s
 		}
-		out.Auth.Verify = ver
+		out.Verify = ver
 	}
-	if cfg.Auth.OAuth != nil {
-		oa := &gen.CLIOAuth2Config{ClientId: cfg.Auth.OAuth.ClientID}
-		if cfg.Auth.OAuth.Flow != "" {
-			f := gen.CLIOAuth2ConfigFlow(cfg.Auth.OAuth.Flow)
+	if a.OAuth != nil {
+		oa := &gen.CLIOAuth2Config{ClientId: a.OAuth.ClientID}
+		if a.OAuth.Flow != "" {
+			f := gen.CLIOAuth2ConfigFlow(a.OAuth.Flow)
 			oa.Flow = &f
 		}
-		if cfg.Auth.OAuth.Issuer != "" {
-			s := cfg.Auth.OAuth.Issuer
+		if a.OAuth.Issuer != "" {
+			s := a.OAuth.Issuer
 			oa.Issuer = &s
 		}
-		if cfg.Auth.OAuth.AuthorizeURL != "" {
-			s := cfg.Auth.OAuth.AuthorizeURL
+		if a.OAuth.AuthorizeURL != "" {
+			s := a.OAuth.AuthorizeURL
 			oa.AuthorizeUrl = &s
 		}
-		if cfg.Auth.OAuth.TokenURL != "" {
-			s := cfg.Auth.OAuth.TokenURL
+		if a.OAuth.TokenURL != "" {
+			s := a.OAuth.TokenURL
 			oa.TokenUrl = &s
 		}
-		if cfg.Auth.OAuth.DeviceAuthURL != "" {
-			s := cfg.Auth.OAuth.DeviceAuthURL
+		if a.OAuth.DeviceAuthURL != "" {
+			s := a.OAuth.DeviceAuthURL
 			oa.DeviceAuthUrl = &s
 		}
-		if cfg.Auth.OAuth.UserinfoURL != "" {
-			s := cfg.Auth.OAuth.UserinfoURL
+		if a.OAuth.UserinfoURL != "" {
+			s := a.OAuth.UserinfoURL
 			oa.UserinfoUrl = &s
 		}
-		if cfg.Auth.OAuth.LabelJSONPath != "" {
-			s := cfg.Auth.OAuth.LabelJSONPath
+		if a.OAuth.LabelJSONPath != "" {
+			s := a.OAuth.LabelJSONPath
 			oa.LabelJsonPath = &s
 		}
-		if len(cfg.Auth.OAuth.Scopes) > 0 {
-			sc := append([]string{}, cfg.Auth.OAuth.Scopes...)
+		if len(a.OAuth.Scopes) > 0 {
+			sc := append([]string{}, a.OAuth.Scopes...)
 			oa.Scopes = &sc
 		}
-		out.Auth.Oauth = oa
+		out.Oauth = oa
 	}
-	if cfg.Auth.CLILogin != nil {
+	if a.CLILogin != nil {
 		cl := &gen.CLILoginConfig{
-			Command:         cfg.Auth.CLILogin.Command,
-			CredentialPaths: append([]string{}, cfg.Auth.CLILogin.CredentialPaths...),
+			Command:         a.CLILogin.Command,
+			CredentialPaths: append([]string{}, a.CLILogin.CredentialPaths...),
 		}
-		if len(cfg.Auth.CLILogin.Env) > 0 {
-			m := make(map[string]string, len(cfg.Auth.CLILogin.Env))
-			for k, v := range cfg.Auth.CLILogin.Env {
+		if len(a.CLILogin.Env) > 0 {
+			m := make(map[string]string, len(a.CLILogin.Env))
+			for k, v := range a.CLILogin.Env {
 				m[k] = v
 			}
 			cl.Env = &m
 		}
-		if cfg.Auth.CLILogin.URLPattern != "" {
-			s := cfg.Auth.CLILogin.URLPattern
+		if a.CLILogin.URLPattern != "" {
+			s := a.CLILogin.URLPattern
 			cl.UrlPattern = &s
 		}
-		if cfg.Auth.CLILogin.CallbackMode != "" {
-			cm := gen.CLILoginConfigCallbackMode(cfg.Auth.CLILogin.CallbackMode)
+		if a.CLILogin.CallbackMode != "" {
+			cm := gen.CLILoginConfigCallbackMode(a.CLILogin.CallbackMode)
 			cl.CallbackMode = &cm
 		}
-		out.Auth.CliLogin = cl
+		out.CliLogin = cl
 	}
 	return out
 }
@@ -207,11 +262,7 @@ func apiCLIFields(fields []clis.FieldSpec) []gen.CLIFieldSpec {
 }
 
 func fromGenCLIToolConfig(in gen.CLIToolConfig) clis.ToolConfig {
-	cfg := clis.ToolConfig{
-		Auth: clis.AuthConfig{
-			Mode: string(in.Auth.Mode),
-		},
-	}
+	cfg := clis.ToolConfig{}
 	if in.Install != nil {
 		if in.Install.AptPackages != nil {
 			cfg.Install.AptPackages = *in.Install.AptPackages
@@ -229,20 +280,61 @@ func fromGenCLIToolConfig(in gen.CLIToolConfig) clis.ToolConfig {
 	if in.Files != nil {
 		cfg.Files = *in.Files
 	}
-	if in.Auth.AllowOrgFallback != nil {
-		cfg.Auth.AllowOrgFallback = *in.Auth.AllowOrgFallback
+	if in.Mcp != nil && in.Mcp.Transport != "" {
+		mc := &clis.MCPConfig{
+			Transport: string(in.Mcp.Transport),
+		}
+		if in.Mcp.Url != nil {
+			mc.URL = *in.Mcp.Url
+		}
+		if in.Mcp.Headers != nil {
+			mc.Headers = *in.Mcp.Headers
+		}
+		if in.Mcp.Command != nil {
+			mc.Command = *in.Mcp.Command
+		}
+		if in.Mcp.Args != nil {
+			mc.Args = *in.Mcp.Args
+		}
+		if in.Mcp.Env != nil {
+			mc.Env = *in.Mcp.Env
+		}
+		cfg.MCP = mc
 	}
-	if in.Auth.HelpText != nil {
-		cfg.Auth.HelpText = *in.Auth.HelpText
+	cfg.Auth = fromGenCLIAuthConfig(in.Auth)
+	return cfg
+}
+
+func fromGenCLIAuthConfig(in gen.CLIAuthConfig) clis.AuthConfig {
+	out := clis.AuthConfig{Mode: string(in.Mode)}
+	if in.Label != nil {
+		out.Label = *in.Label
 	}
-	if in.Auth.HelpUrl != nil {
-		cfg.Auth.HelpURL = *in.Auth.HelpUrl
+	if in.Env != nil {
+		out.Env = *in.Env
 	}
-	if in.Auth.InSandbox != nil {
-		cfg.Auth.InSandbox = *in.Auth.InSandbox
+	if in.File != nil {
+		out.File = &clis.FileAuthConfig{Paths: in.File.Paths}
 	}
-	if in.Auth.Fields != nil {
-		for _, f := range *in.Auth.Fields {
+	if in.Alternatives != nil {
+		for _, alt := range *in.Alternatives {
+			out.Alternatives = append(out.Alternatives, fromGenCLIAuthConfig(alt))
+		}
+	}
+	if in.AllowOrgFallback != nil {
+		out.AllowOrgFallback = *in.AllowOrgFallback
+	}
+	if in.HelpText != nil {
+		out.HelpText = *in.HelpText
+	}
+	if in.HelpUrl != nil {
+		out.HelpURL = *in.HelpUrl
+	}
+	if in.InSandbox != nil {
+		out.InSandbox = *in.InSandbox
+	}
+	if in.Fields != nil {
+		for _, f := range *in.Fields {
 			sf := clis.FieldSpec{Name: f.Name, Label: f.Label}
 			if f.Placeholder != nil {
 				sf.Placeholder = *f.Placeholder
@@ -256,83 +348,83 @@ func fromGenCLIToolConfig(in gen.CLIToolConfig) clis.ToolConfig {
 			if f.Default != nil {
 				sf.Default = *f.Default
 			}
-			cfg.Auth.Fields = append(cfg.Auth.Fields, sf)
+			out.Fields = append(out.Fields, sf)
 		}
 	}
-	if in.Auth.Egress != nil {
-		eg := &clis.EgressAuthConfig{Hosts: in.Auth.Egress.Hosts}
-		if in.Auth.Egress.Header != nil {
-			eg.Header = *in.Auth.Egress.Header
+	if in.Egress != nil {
+		eg := &clis.EgressAuthConfig{Hosts: in.Egress.Hosts}
+		if in.Egress.Header != nil {
+			eg.Header = *in.Egress.Header
 		}
-		if in.Auth.Egress.Template != nil {
-			eg.Template = *in.Auth.Egress.Template
+		if in.Egress.Template != nil {
+			eg.Template = *in.Egress.Template
 		}
-		if in.Auth.Egress.PlaceholderOnly != nil {
-			eg.PlaceholderOnly = *in.Auth.Egress.PlaceholderOnly
+		if in.Egress.PlaceholderOnly != nil {
+			eg.PlaceholderOnly = *in.Egress.PlaceholderOnly
 		}
-		if in.Auth.Egress.PlaceholderPrefix != nil {
-			eg.PlaceholderPrefix = *in.Auth.Egress.PlaceholderPrefix
+		if in.Egress.PlaceholderPrefix != nil {
+			eg.PlaceholderPrefix = *in.Egress.PlaceholderPrefix
 		}
-		if in.Auth.Egress.PathPrefixes != nil {
-			eg.PathPrefixes = *in.Auth.Egress.PathPrefixes
+		if in.Egress.PathPrefixes != nil {
+			eg.PathPrefixes = *in.Egress.PathPrefixes
 		}
-		cfg.Auth.Egress = eg
+		out.Egress = eg
 	}
-	if in.Auth.Verify != nil {
-		ver := &clis.VerifyConfig{URL: in.Auth.Verify.Url}
-		if in.Auth.Verify.Method != nil {
-			ver.Method = *in.Auth.Verify.Method
+	if in.Verify != nil {
+		ver := &clis.VerifyConfig{URL: in.Verify.Url}
+		if in.Verify.Method != nil {
+			ver.Method = *in.Verify.Method
 		}
-		if in.Auth.Verify.LabelJsonPath != nil {
-			ver.LabelJSONPath = *in.Auth.Verify.LabelJsonPath
+		if in.Verify.LabelJsonPath != nil {
+			ver.LabelJSONPath = *in.Verify.LabelJsonPath
 		}
-		cfg.Auth.Verify = ver
+		out.Verify = ver
 	}
-	if in.Auth.Oauth != nil {
-		oa := &clis.OAuth2Config{ClientID: in.Auth.Oauth.ClientId}
-		if in.Auth.Oauth.Flow != nil {
-			oa.Flow = string(*in.Auth.Oauth.Flow)
+	if in.Oauth != nil {
+		oa := &clis.OAuth2Config{ClientID: in.Oauth.ClientId}
+		if in.Oauth.Flow != nil {
+			oa.Flow = string(*in.Oauth.Flow)
 		}
-		if in.Auth.Oauth.Issuer != nil {
-			oa.Issuer = *in.Auth.Oauth.Issuer
+		if in.Oauth.Issuer != nil {
+			oa.Issuer = *in.Oauth.Issuer
 		}
-		if in.Auth.Oauth.AuthorizeUrl != nil {
-			oa.AuthorizeURL = *in.Auth.Oauth.AuthorizeUrl
+		if in.Oauth.AuthorizeUrl != nil {
+			oa.AuthorizeURL = *in.Oauth.AuthorizeUrl
 		}
-		if in.Auth.Oauth.TokenUrl != nil {
-			oa.TokenURL = *in.Auth.Oauth.TokenUrl
+		if in.Oauth.TokenUrl != nil {
+			oa.TokenURL = *in.Oauth.TokenUrl
 		}
-		if in.Auth.Oauth.DeviceAuthUrl != nil {
-			oa.DeviceAuthURL = *in.Auth.Oauth.DeviceAuthUrl
+		if in.Oauth.DeviceAuthUrl != nil {
+			oa.DeviceAuthURL = *in.Oauth.DeviceAuthUrl
 		}
-		if in.Auth.Oauth.UserinfoUrl != nil {
-			oa.UserinfoURL = *in.Auth.Oauth.UserinfoUrl
+		if in.Oauth.UserinfoUrl != nil {
+			oa.UserinfoURL = *in.Oauth.UserinfoUrl
 		}
-		if in.Auth.Oauth.LabelJsonPath != nil {
-			oa.LabelJSONPath = *in.Auth.Oauth.LabelJsonPath
+		if in.Oauth.LabelJsonPath != nil {
+			oa.LabelJSONPath = *in.Oauth.LabelJsonPath
 		}
-		if in.Auth.Oauth.Scopes != nil {
-			oa.Scopes = *in.Auth.Oauth.Scopes
+		if in.Oauth.Scopes != nil {
+			oa.Scopes = *in.Oauth.Scopes
 		}
-		cfg.Auth.OAuth = oa
+		out.OAuth = oa
 	}
-	if in.Auth.CliLogin != nil {
+	if in.CliLogin != nil {
 		cl := &clis.CLILoginConfig{
-			Command:         in.Auth.CliLogin.Command,
-			CredentialPaths: in.Auth.CliLogin.CredentialPaths,
+			Command:         in.CliLogin.Command,
+			CredentialPaths: in.CliLogin.CredentialPaths,
 		}
-		if in.Auth.CliLogin.Env != nil {
-			cl.Env = *in.Auth.CliLogin.Env
+		if in.CliLogin.Env != nil {
+			cl.Env = *in.CliLogin.Env
 		}
-		if in.Auth.CliLogin.UrlPattern != nil {
-			cl.URLPattern = *in.Auth.CliLogin.UrlPattern
+		if in.CliLogin.UrlPattern != nil {
+			cl.URLPattern = *in.CliLogin.UrlPattern
 		}
-		if in.Auth.CliLogin.CallbackMode != nil {
-			cl.CallbackMode = string(*in.Auth.CliLogin.CallbackMode)
+		if in.CliLogin.CallbackMode != nil {
+			cl.CallbackMode = string(*in.CliLogin.CallbackMode)
 		}
-		cfg.Auth.CLILogin = cl
+		out.CLILogin = cl
 	}
-	return cfg
+	return out
 }
 
 func apiCLITool(s clis.ToolSummary) gen.CLITool {
@@ -340,14 +432,16 @@ func apiCLITool(s clis.ToolSummary) gen.CLITool {
 	if roles == nil {
 		roles = []string{"admin", "user"}
 	}
-	return gen.CLITool{
+	out := gen.CLITool{
 		Id:                 s.Row.ID,
+		Scope:              gen.CLIToolScope(s.Scope()),
 		Slug:               s.Row.Slug,
 		Name:               s.Row.Name,
 		Description:        s.Row.Description,
 		Config:             apiCLIToolConfig(s.Config),
 		AllowedRoles:       roles,
 		Enabled:            s.Row.Enabled == 1,
+		HasMcp:             s.Config.HasMCP(),
 		HasClientSecret:    s.HasClientSecret,
 		HasOrgCredential:   s.HasOrgCredential,
 		OrgCredentialLabel: s.Row.OrgCredentialLabel,
@@ -356,15 +450,31 @@ func apiCLITool(s clis.ToolSummary) gen.CLITool {
 		CreatedAt:          ts(s.Row.CreatedAt),
 		UpdatedAt:          ts(s.Row.UpdatedAt),
 	}
+	if s.Row.OwnerID != "" {
+		id := s.Row.OwnerID
+		out.OwnerId = &id
+	}
+	if s.OwnerEmail != "" {
+		e := s.OwnerEmail
+		out.OwnerEmail = &e
+	}
+	if s.OwnerName != "" {
+		n := s.OwnerName
+		out.OwnerName = &n
+	}
+	return out
 }
 
 func apiUserCLIStatus(st clis.UserToolStatus) gen.UserCLIStatus {
 	out := gen.UserCLIStatus{
 		Id:               st.Tool.Row.ID,
+		Scope:            gen.UserCLIStatusScope(st.Tool.Scope()),
 		Slug:             st.Tool.Row.Slug,
 		Name:             st.Tool.Row.Name,
 		Description:      st.Tool.Row.Description,
 		AuthMode:         gen.UserCLIStatusAuthMode(st.Tool.Config.Auth.Mode),
+		Enabled:          st.UserEnabled,
+		HasMcp:           st.Tool.Config.HasMCP(),
 		Connected:        st.Connected,
 		Source:           gen.UserCLIStatusSource(st.Source),
 		Label:            st.Label,
@@ -372,6 +482,18 @@ func apiUserCLIStatus(st clis.UserToolStatus) gen.UserCLIStatus {
 		HasOrgFallback:   st.HasOrgFallback,
 		OrgFallbackLabel: st.OrgFallbackLabel,
 		AllowOrgFallback: st.Tool.Config.Auth.AllowOrgFallback,
+	}
+	if st.Tool.Row.OwnerID != "" {
+		id := st.Tool.Row.OwnerID
+		out.OwnerId = &id
+		cfg := apiCLIToolConfig(st.Tool.Config)
+		out.Config = &cfg
+		hs := st.Tool.HasClientSecret
+		out.HasClientSecret = &hs
+	}
+	if st.Tool.Config.HasMCP() {
+		tr := gen.UserCLIStatusMcpTransport(st.Tool.Config.MCP.Transport)
+		out.McpTransport = &tr
 	}
 	if st.Tool.Config.Instructions != "" {
 		s := st.Tool.Config.Instructions
@@ -397,6 +519,17 @@ func apiUserCLIStatus(st clis.UserToolStatus) gen.UserCLIStatus {
 		fields := apiCLIFields(st.Tool.Config.Auth.Fields)
 		out.Fields = &fields
 	}
+	if st.Mode != "" {
+		m := st.Mode
+		out.ConnectedMode = &m
+	}
+	if st.Tool.Config.Auth.Mode != clis.AuthModeNone {
+		methods := make([]gen.UserCLIAuthMethod, 0, 1+len(st.Tool.Config.Auth.Alternatives))
+		for _, m := range st.Tool.Config.Auth.Methods() {
+			methods = append(methods, apiUserCLIAuthMethod(m))
+		}
+		out.Methods = &methods
+	}
 	if st.ExpiresAt > 0 {
 		t := ts(st.ExpiresAt)
 		out.ExpiresAt = &t
@@ -408,6 +541,38 @@ func apiUserCLIStatus(st clis.UserToolStatus) gen.UserCLIStatus {
 	if st.RefreshError != "" {
 		s := st.RefreshError
 		out.RefreshError = &s
+	}
+	return out
+}
+
+func apiUserCLIAuthMethod(m clis.AuthConfig) gen.UserCLIAuthMethod {
+	out := gen.UserCLIAuthMethod{
+		Mode:  gen.UserCLIAuthMethodMode(m.Mode),
+		Label: clis.MethodLabel(m),
+	}
+	if m.HelpText != "" {
+		s := m.HelpText
+		out.HelpText = &s
+	}
+	if m.HelpURL != "" {
+		s := m.HelpURL
+		out.HelpUrl = &s
+	}
+	if len(m.Fields) > 0 {
+		fields := apiCLIFields(m.Fields)
+		out.Fields = &fields
+	}
+	if m.OAuth != nil && m.OAuth.Flow != "" {
+		f := gen.UserCLIAuthMethodOauthFlow(m.OAuth.Flow)
+		out.OauthFlow = &f
+	}
+	if m.CLILogin != nil && m.CLILogin.CallbackMode != "" {
+		cm := gen.UserCLIAuthMethodCallbackMode(m.CLILogin.CallbackMode)
+		out.CallbackMode = &cm
+	}
+	if m.File != nil && len(m.File.Paths) > 0 {
+		paths := append([]string{}, m.File.Paths...)
+		out.FilePaths = &paths
 	}
 	return out
 }
@@ -458,10 +623,7 @@ func (a *API) triggerCLILayerSync(ctx context.Context, userID string) {
 }
 
 // ListCLIPresets implements gen.StrictServerInterface.
-func (a *API) ListCLIPresets(ctx context.Context, _ gen.ListCLIPresetsRequestObject) (gen.ListCLIPresetsResponseObject, error) {
-	if err := a.requireAdmin(ctx); err != nil {
-		return nil, err
-	}
+func (a *API) ListCLIPresets(_ context.Context, _ gen.ListCLIPresetsRequestObject) (gen.ListCLIPresetsResponseObject, error) {
 	presets := clis.Presets()
 	out := make([]gen.CLIPreset, 0, len(presets))
 	for _, p := range presets {
@@ -570,11 +732,41 @@ func (a *API) UpdateCLITool(ctx context.Context, req gen.UpdateCLIToolRequestObj
 	if err != nil {
 		return nil, mapCLIErr(err)
 	}
-	nextPkgs, nextScript, hasInstall, _ := a.CLIs.LayerRecipe(ctx)
-	if hasInstall && (nextScript != prevScript || strings.Join(nextPkgs, ",") != strings.Join(prevPkgs, ",")) {
-		a.triggerCLILayerSync(ctx, me(ctx).ID)
+	if updated.Row.OwnerID == "" {
+		nextPkgs, nextScript, hasInstall, _ := a.CLIs.LayerRecipe(ctx)
+		if hasInstall && (nextScript != prevScript || strings.Join(nextPkgs, ",") != strings.Join(prevPkgs, ",")) {
+			a.triggerCLILayerSync(ctx, me(ctx).ID)
+		}
 	}
 	return gen.UpdateCLITool200JSONResponse(apiCLITool(updated)), nil
+}
+
+// PromoteCLITool implements gen.StrictServerInterface.
+func (a *API) PromoteCLITool(ctx context.Context, req gen.PromoteCLIToolRequestObject) (gen.PromoteCLIToolResponseObject, error) {
+	if err := a.requireAdmin(ctx); err != nil {
+		return nil, err
+	}
+	if a.CLIs == nil {
+		return nil, errNotFound
+	}
+	var newSlug string
+	var roles []string
+	if req.Body != nil {
+		if req.Body.Slug != nil {
+			newSlug = *req.Body.Slug
+		}
+		if req.Body.AllowedRoles != nil {
+			roles = *req.Body.AllowedRoles
+		}
+	}
+	promoted, err := a.CLIs.PromoteTool(ctx, me(ctx).ID, req.ToolId, newSlug, roles)
+	if err != nil {
+		return nil, mapCLIErr(err)
+	}
+	if len(promoted.Config.Install.AptPackages) > 0 || strings.TrimSpace(promoted.Config.Install.Script) != "" {
+		a.triggerCLILayerSync(ctx, me(ctx).ID)
+	}
+	return gen.PromoteCLITool200JSONResponse(apiCLITool(promoted)), nil
 }
 
 // DeleteCLITool implements gen.StrictServerInterface.
@@ -695,6 +887,90 @@ func (a *API) ListMyCLIs(ctx context.Context, _ gen.ListMyCLIsRequestObject) (ge
 	return gen.ListMyCLIs200JSONResponse(out), nil
 }
 
+// CreateMyCLITool implements gen.StrictServerInterface.
+func (a *API) CreateMyCLITool(ctx context.Context, req gen.CreateMyCLIToolRequestObject) (gen.CreateMyCLIToolResponseObject, error) {
+	if a.CLIs == nil || req.Body == nil {
+		return nil, badRequest("CLI tools are not configured")
+	}
+	in := clis.ToolInput{
+		Slug:              req.Body.Slug,
+		Name:              req.Body.Name,
+		Config:            fromGenCLIToolConfig(req.Body.Config),
+		OAuthClientSecret: req.Body.OauthClientSecret,
+		Enabled:           req.Body.Enabled,
+	}
+	if req.Body.Description != nil {
+		in.Description = *req.Body.Description
+	}
+	created, err := a.CLIs.CreatePersonalTool(ctx, me(ctx).ID, in)
+	if err != nil {
+		return nil, mapCLIErr(err)
+	}
+	return gen.CreateMyCLITool201JSONResponse(apiCLITool(created)), nil
+}
+
+// UpdateMyCLITool implements gen.StrictServerInterface.
+func (a *API) UpdateMyCLITool(ctx context.Context, req gen.UpdateMyCLIToolRequestObject) (gen.UpdateMyCLIToolResponseObject, error) {
+	if a.CLIs == nil || req.Body == nil {
+		return nil, errNotFound
+	}
+	u := me(ctx)
+	cur, err := a.CLIs.GetTool(ctx, req.ToolId)
+	if err != nil {
+		return nil, mapCLIErr(err)
+	}
+	if cur.Row.OwnerID == "" || cur.Row.OwnerID != u.ID {
+		return nil, errNotFound
+	}
+	in := clis.ToolInput{
+		Slug:              req.Body.Slug,
+		Name:              req.Body.Name,
+		Config:            fromGenCLIToolConfig(req.Body.Config),
+		OAuthClientSecret: req.Body.OauthClientSecret,
+		Enabled:           req.Body.Enabled,
+	}
+	if req.Body.Description != nil {
+		in.Description = *req.Body.Description
+	}
+	updated, err := a.CLIs.UpdateTool(ctx, u.ID, req.ToolId, in)
+	if err != nil {
+		return nil, mapCLIErr(err)
+	}
+	return gen.UpdateMyCLITool200JSONResponse(apiCLITool(updated)), nil
+}
+
+// DeleteMyCLITool implements gen.StrictServerInterface.
+func (a *API) DeleteMyCLITool(ctx context.Context, req gen.DeleteMyCLIToolRequestObject) (gen.DeleteMyCLIToolResponseObject, error) {
+	if a.CLIs == nil {
+		return nil, errNotFound
+	}
+	u := me(ctx)
+	cur, err := a.CLIs.GetTool(ctx, req.ToolId)
+	if err != nil {
+		return nil, mapCLIErr(err)
+	}
+	if cur.Row.OwnerID == "" || cur.Row.OwnerID != u.ID {
+		return nil, errNotFound
+	}
+	if err := a.CLIs.DeleteTool(ctx, u.ID, req.ToolId); err != nil {
+		return nil, mapCLIErr(err)
+	}
+	return gen.DeleteMyCLITool204Response{}, nil
+}
+
+// SetMyCLIToolEnabled implements gen.StrictServerInterface.
+func (a *API) SetMyCLIToolEnabled(ctx context.Context, req gen.SetMyCLIToolEnabledRequestObject) (gen.SetMyCLIToolEnabledResponseObject, error) {
+	if a.CLIs == nil || req.Body == nil {
+		return nil, errNotFound
+	}
+	u := me(ctx)
+	st, err := a.CLIs.SetUserPreference(ctx, u.ID, string(authz.UserRole(*u)), req.ToolId, req.Body.Enabled)
+	if err != nil {
+		return nil, mapCLIErr(err)
+	}
+	return gen.SetMyCLIToolEnabled200JSONResponse(apiUserCLIStatus(st)), nil
+}
+
 // ConnectCLIToken implements gen.StrictServerInterface.
 func (a *API) ConnectCLIToken(ctx context.Context, req gen.ConnectCLITokenRequestObject) (gen.ConnectCLITokenResponseObject, error) {
 	if a.CLIs == nil || req.Body == nil {
@@ -706,6 +982,19 @@ func (a *API) ConnectCLIToken(ctx context.Context, req gen.ConnectCLITokenReques
 		return nil, mapCLIErr(err)
 	}
 	return gen.ConnectCLIToken200JSONResponse(apiUserCLIStatus(st)), nil
+}
+
+// ConnectCLIFiles implements gen.StrictServerInterface.
+func (a *API) ConnectCLIFiles(ctx context.Context, req gen.ConnectCLIFilesRequestObject) (gen.ConnectCLIFilesResponseObject, error) {
+	if a.CLIs == nil || req.Body == nil {
+		return nil, errNotFound
+	}
+	u := me(ctx)
+	st, err := a.CLIs.SaveCredentialFiles(ctx, u.ID, string(authz.UserRole(*u)), req.ToolId, req.Body.Files)
+	if err != nil {
+		return nil, mapCLIErr(err)
+	}
+	return gen.ConnectCLIFiles200JSONResponse(apiUserCLIStatus(st)), nil
 }
 
 // DisconnectCLI implements gen.StrictServerInterface.
@@ -733,6 +1022,10 @@ func (a *API) StartCLIOAuth(ctx context.Context, req gen.StartCLIOAuthRequestObj
 	if err != nil {
 		return nil, mapCLIErr(err)
 	}
+	if tool.Row.OwnerID != "" && tool.Row.OwnerID != u.ID {
+		return nil, errNotFound
+	}
+	tool.Config = tool.Config.ForMode(clis.AuthModeOAuth2)
 	if tool.Config.Auth.Mode != clis.AuthModeOAuth2 || tool.Config.Auth.OAuth == nil {
 		return nil, badRequest("this CLI tool does not use OAuth2")
 	}

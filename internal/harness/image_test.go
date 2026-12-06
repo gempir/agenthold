@@ -141,7 +141,7 @@ func TestBaseImageIncludesGit(t *testing.T) {
 		}
 		have[line] = true
 	}
-	for _, p := range []string{"git", "git-lfs", "gh", "build-essential", "make"} {
+	for _, p := range []string{"git", "git-lfs", "build-essential", "make"} {
 		if !have[p] {
 			t.Errorf("images/base/packages.txt does not install %s", p)
 		}
@@ -152,17 +152,10 @@ func TestBaseImageIncludesGit(t *testing.T) {
 		t.Fatal(err)
 	}
 	lines := strings.Split(string(env), "\n")
-	for _, want := range []string{"GIT_TERMINAL_PROMPT=0", "GH_PROMPT_DISABLED=1", "GH_NO_UPDATE_NOTIFIER=1"} {
-		if !slices.Contains(lines, want) {
-			t.Errorf("images/base/image.env does not set %s", want)
-		}
+	if !slices.Contains(lines, "GIT_TERMINAL_PROMPT=0") {
+		t.Error("images/base/image.env does not set GIT_TERMINAL_PROMPT=0")
 	}
 	for _, l := range lines {
-		// The GitHub CLI's token is a per-sandbox marker from the server
-		// (egress.GitHubCLIEnv), never a value baked into the image.
-		if strings.HasPrefix(l, "GH_TOKEN=") || strings.HasPrefix(l, "GH_ENTERPRISE_TOKEN=") {
-			t.Errorf("images/base/image.env sets %s", l)
-		}
 		if p, ok := strings.CutPrefix(l, "PATH="); ok && !slices.Contains(strings.Split(p, ":"), "/usr/local/go/bin") {
 			t.Errorf("images/base/image.env PATH misses Go: %s", p)
 		}

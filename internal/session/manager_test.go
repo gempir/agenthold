@@ -1003,7 +1003,10 @@ func TestLegacyAskPolicyStillAutoApproves(t *testing.T) {
 // hungOpen is a sandbox whose node accepts the stream but never opens it
 // (a connected but hung edge node).
 func hungOpen(ctx context.Context, _ string, _ func(string)) (*tunnel.Session, error) {
-	return tunnel.NewClient(agentID, func(ctx context.Context, _ tunnel.Open) (io.ReadWriteCloser, error) {
+	return tunnel.NewClient(agentID, func(ctx context.Context, op tunnel.Open) (io.ReadWriteCloser, error) {
+		if op.Op != tunnel.OpHarness {
+			return nil, errors.New("not supported")
+		}
 		<-ctx.Done()
 		return nil, ctx.Err()
 	}), nil

@@ -199,8 +199,20 @@ export function AgentDetails({
       <dd>{a.cpus}</dd>
       <dt className="text-muted-foreground">Memory</dt>
       <dd>{a.memoryMb} MB</dd>
-      <dt className="text-muted-foreground">Idle minutes</dt>
-      <dd>{a.idleMinutes}</dd>
+      {a.diskGb !== undefined && (
+        <>
+          <dt className="text-muted-foreground">Disk</dt>
+          <dd>{a.diskGb} GiB</dd>
+        </>
+      )}
+      <dt className="text-muted-foreground">Sleep after (hours)</dt>
+      <dd>
+        {a.idleMinutes > 0
+          ? (a.idleMinutes / 60).toLocaleString(undefined, {
+              maximumFractionDigits: 4,
+            })
+          : 'Never'}
+      </dd>
       <dt className="text-muted-foreground">Owner</dt>
       <dd>{a.owner.name}</dd>
       <dt className="text-muted-foreground">Created</dt>
@@ -227,7 +239,7 @@ export function AgentSettingsForm({
   const [instructions, setInstructions] = useState(agent.instructions ?? '');
   const [cpus, setCpus] = useState(String(agent.cpus));
   const [mem, setMem] = useState(String(agent.memoryMb));
-  const [idle, setIdle] = useState(String(agent.idleMinutes));
+  const [idleHours, setIdleHours] = useState(String(agent.idleMinutes / 60));
   const [imageId, setImageId] = useState(currentImageKey);
 
   const save = useMutation({
@@ -239,7 +251,7 @@ export function AgentSettingsForm({
             name: name.trim(),
             cpus: Number(cpus),
             memoryMb: Number(mem),
-            idleMinutes: Number(idle),
+            idleMinutes: Math.round(Number(idleHours) * 60),
             ...(instructions !== (agent.instructions ?? '') && {
               instructions,
             }),
@@ -293,12 +305,15 @@ export function AgentSettingsForm({
           />
         </label>
         <label className="grid gap-1 text-sm">
-          Idle minutes
+          Sleep after (hours)
           <Input
+            required
             type="number"
-            min={1}
-            value={idle}
-            onChange={(e) => setIdle(e.target.value)}
+            min={1 / 60}
+            max={168}
+            step="any"
+            value={idleHours}
+            onChange={(e) => setIdleHours(e.target.value)}
           />
         </label>
       </div>

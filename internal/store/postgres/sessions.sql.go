@@ -398,6 +398,30 @@ func (q *Queries) InsertSessionEvent(ctx context.Context, arg InsertSessionEvent
 	return err
 }
 
+const latestSessionPromptBefore = `-- name: LatestSessionPromptBefore :one
+SELECT session_id, seq, at, type, user_id, data FROM agent_session_events WHERE session_id = $1 AND type = 'prompt' AND seq < $2 ORDER BY seq DESC LIMIT 1
+`
+
+type LatestSessionPromptBeforeParams struct {
+	SessionID string
+	Seq       int64
+}
+
+// The latest prompt before seq: the start of the turn a history page begins in.
+func (q *Queries) LatestSessionPromptBefore(ctx context.Context, arg LatestSessionPromptBeforeParams) (AgentSessionEvent, error) {
+	row := q.db.QueryRowContext(ctx, latestSessionPromptBefore, arg.SessionID, arg.Seq)
+	var i AgentSessionEvent
+	err := row.Scan(
+		&i.SessionID,
+		&i.Seq,
+		&i.At,
+		&i.Type,
+		&i.UserID,
+		&i.Data,
+	)
+	return i, err
+}
+
 const linkedSessions = `-- name: LinkedSessions :many
 SELECT id, agent_id, acp_session_id, title, status, created_by, created_at, updated_at, origin_agent_id, origin_session_id, model, model_options, cwd, git_project, git_branch, git_repo_path, settled_at, settled_by, unsettled_at, acp_harness, handoff_seq, project_id, project_branch, harness, pinned_at, snoozed_until, permission_mode, parent_kind, last_turn_failed, wake_at, wake_prompt, wake_by FROM agent_sessions WHERE agent_id = $1 AND origin_agent_id = $2 ORDER BY updated_at DESC
 `
@@ -672,6 +696,46 @@ func (q *Queries) ListSessionEvents(ctx context.Context, arg ListSessionEventsPa
 	return items, nil
 }
 
+const listSessionEventsBefore = `-- name: ListSessionEventsBefore :many
+SELECT session_id, seq, at, type, user_id, data FROM agent_session_events WHERE session_id = $1 AND seq < $2 ORDER BY seq DESC LIMIT CAST($3 AS BIGINT)
+`
+
+type ListSessionEventsBeforeParams struct {
+	SessionID string
+	Seq       int64
+	Limit     int64
+}
+
+func (q *Queries) ListSessionEventsBefore(ctx context.Context, arg ListSessionEventsBeforeParams) ([]AgentSessionEvent, error) {
+	rows, err := q.db.QueryContext(ctx, listSessionEventsBefore, arg.SessionID, arg.Seq, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AgentSessionEvent{}
+	for rows.Next() {
+		var i AgentSessionEvent
+		if err := rows.Scan(
+			&i.SessionID,
+			&i.Seq,
+			&i.At,
+			&i.Type,
+			&i.UserID,
+			&i.Data,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listSessionQueuedMessages = `-- name: ListSessionQueuedMessages :many
 SELECT id, session_id, user_id, user_name, text, images_json, steer, created_at FROM session_queued_messages WHERE session_id = $1 ORDER BY steer DESC, created_at ASC, id ASC
 `
@@ -694,6 +758,70 @@ func (q *Queries) ListSessionQueuedMessages(ctx context.Context, sessionID strin
 			&i.ImagesJson,
 			&i.Steer,
 			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSettledWorkspaceSessions = `-- name: ListSettledWorkspaceSessions :many
+SELECT id, agent_id, acp_session_id, title, status, created_by, created_at, updated_at, origin_agent_id, origin_session_id, model, model_options, cwd, git_project, git_branch, git_repo_path, settled_at, settled_by, unsettled_at, acp_harness, handoff_seq, project_id, project_branch, harness, pinned_at, snoozed_until, permission_mode, parent_kind, last_turn_failed, wake_at, wake_prompt, wake_by FROM agent_sessions
+WHERE settled_at IS NOT NULL AND settled_at <= CAST($1 AS BIGINT)
+ORDER BY agent_id, settled_at
+`
+
+// Settled threads settled before the cutoff: candidates for the workspace
+// tidier (which filters to managed project workspaces and sub-thread worktrees).
+func (q *Queries) ListSettledWorkspaceSessions(ctx context.Context, cutoff int64) ([]AgentSession, error) {
+	rows, err := q.db.QueryContext(ctx, listSettledWorkspaceSessions, cutoff)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AgentSession{}
+	for rows.Next() {
+		var i AgentSession
+		if err := rows.Scan(
+			&i.ID,
+			&i.AgentID,
+			&i.AcpSessionID,
+			&i.Title,
+			&i.Status,
+			&i.CreatedBy,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.OriginAgentID,
+			&i.OriginSessionID,
+			&i.Model,
+			&i.ModelOptions,
+			&i.Cwd,
+			&i.GitProject,
+			&i.GitBranch,
+			&i.GitRepoPath,
+			&i.SettledAt,
+			&i.SettledBy,
+			&i.UnsettledAt,
+			&i.AcpHarness,
+			&i.HandoffSeq,
+			&i.ProjectID,
+			&i.ProjectBranch,
+			&i.Harness,
+			&i.PinnedAt,
+			&i.SnoozedUntil,
+			&i.PermissionMode,
+			&i.ParentKind,
+			&i.LastTurnFailed,
+			&i.WakeAt,
+			&i.WakePrompt,
+			&i.WakeBy,
 		); err != nil {
 			return nil, err
 		}

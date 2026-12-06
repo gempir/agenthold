@@ -100,6 +100,9 @@ func TestCloneAgent(t *testing.T) {
 	if got := tm.bob.agent(ag); got.Instructions != nil {
 		t.Fatal("shared user received the owner's instructions setting")
 	}
+	if got.DiskGb == nil || src.DiskGb == nil || *got.DiskGb != *src.DiskGb {
+		t.Fatalf("clone disk size = %v, source = %v", got.DiskGb, src.DiskGb)
+	}
 	// The home disk holds whatever login happened inside the sandbox: the flag goes with it.
 	if !got.CredentialsInSandbox {
 		t.Fatal("the clone lost credentialsInSandbox although its disk carries the credentials")

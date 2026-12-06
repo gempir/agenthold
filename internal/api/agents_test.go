@@ -40,8 +40,8 @@ func TestAgentLifecycleAndAccess(t *testing.T) {
 
 	const instructions = "# Role\n\n    Keep the indentation.\n"
 	var ag gen.Agent
-	expect(t, "create", bob.do("POST", "/agents", gen.AgentInput{Name: "Bob's agent", MemoryMb: ptr(int64(1024)), Instructions: ptr(instructions)}, &ag), 201)
-	if ag.Role != gen.Owner || ag.Owner.Name != "Bob" || ag.Instructions == nil || *ag.Instructions != instructions {
+	expect(t, "create", bob.do("POST", "/agents", gen.AgentInput{Name: "Bob's agent", MemoryMb: ptr(int64(1024)), DiskGb: ptr(int64(20)), Instructions: ptr(instructions)}, &ag), 201)
+	if ag.Role != gen.Owner || ag.Owner.Name != "Bob" || ag.DiskGb == nil || *ag.DiskGb != 20 || ag.Instructions == nil || *ag.Instructions != instructions {
 		t.Fatalf("created = %+v", ag)
 	}
 	e.sandboxes.Wait()
@@ -85,7 +85,7 @@ func TestAgentLifecycleAndAccess(t *testing.T) {
 	if got := bob.agent(ag.Id); got.NeedsRebuild || got.State != gen.SandboxStateRunning {
 		t.Fatalf("after rebuild: %+v", got)
 	}
-	if sb, _ := e.driver.Get(sandbox.ID("fake-" + ag.Id)); sb.Spec.Image != "base" || sb.Spec.Resources.MemoryMB != 2048 {
+	if sb, _ := e.driver.Get(sandbox.ID("fake-" + ag.Id)); sb.Spec.Image != "base" || sb.Spec.Resources.MemoryMB != 2048 || sb.Spec.Resources.DiskGB != 20 {
 		t.Fatalf("driver spec = %+v", sb.Spec)
 	}
 
@@ -120,6 +120,8 @@ func TestAgentResourceFloor(t *testing.T) {
 		{"128 MB", map[string]any{"name": "x", "memoryMb": 128}, 400},
 		{"just below floor", map[string]any{"name": "x", "memoryMb": 1023}, 400},
 		{"above max", map[string]any{"name": "x", "memoryMb": 1 << 30}, 400},
+		{"zero disk", map[string]any{"name": "x", "diskGb": 0}, 400},
+		{"disk above max", map[string]any{"name": "x", "diskGb": sandbox.MaxDiskGB + 1}, 400},
 		{"fractional cpu", map[string]any{"name": "x", "cpus": 0.5}, 400},
 		{"negative cpu", map[string]any{"name": "x", "cpus": -1}, 400},
 		{"floor exactly", map[string]any{"name": "a", "memoryMb": 1024, "cpus": 1}, 201},
@@ -129,6 +131,9 @@ func TestAgentResourceFloor(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			var ag gen.Agent
 			expect(t, tt.name, bob.do("POST", "/agents", tt.body, &ag), tt.want)
+			if tt.want == 201 && (ag.DiskGb == nil || *ag.DiskGb != 10 || ag.IdleMinutes != 24*60) {
+				t.Fatalf("disk and idle defaults: %+v", ag)
+			}
 			if tt.want == 201 && tt.name != "floor exactly" && (ag.MemoryMb != limits.DefaultMemoryMb || ag.Cpus != limits.DefaultCpus) {
 				t.Fatalf("defaults not applied: %+v", ag)
 			}

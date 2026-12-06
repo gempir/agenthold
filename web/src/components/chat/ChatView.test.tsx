@@ -17,6 +17,7 @@ import {
   clearComposerContext,
 } from '@/lib/composerContext';
 import { setFollowUpMode } from '@/lib/followUpPref';
+import { prefetchSessionHistory } from '@/lib/sessionCache';
 import { createTestQueryClient, mockApi } from '@/test-utils';
 
 class FakeSocket {
@@ -68,7 +69,9 @@ it('renders a diff from a tool call and connects with the cursor', async () => {
   mockApi({});
   renderChat(true);
   const sock = FakeSocket.all[0];
-  expect(sock.url).toMatch(/\/api\/v1\/sessions\/s1\/stream\?after=0$/);
+  expect(sock.url).toMatch(
+    /\/api\/v1\/sessions\/s1\/stream\?batch=1&tail=80&after=0$/,
+  );
   act(() => {
     sock.emit(
       ev(1, 'update', {
@@ -281,53 +284,6 @@ it('shows presence avatars for other viewers', async () => {
       'listitem',
     ),
   ).toHaveLength(1);
-});
-
-it('keeps the activity link out of the chat while a turn runs', async () => {
-  mockApi({});
-  render(
-    <QueryClientProvider client={createTestQueryClient()}>
-      <ChatView
-        sessionId="s1"
-        onOpenActivity={vi.fn()}
-        canUse
-        agentState="sleeping"
-      />
-    </QueryClientProvider>,
-  );
-  act(() => {
-    FakeSocket.all[0].emit(
-      ev(1, 'prompt', { text: 'hi', user: { id: 'u', name: 'U' } }),
-    );
-    FakeSocket.all[0].emit({ type: 'status', running: true });
-  });
-  expect(await screen.findByRole('status')).toHaveTextContent('Waking');
-  expect(screen.queryByRole('button', { name: /happening/ })).toBeNull();
-});
-
-it('offers the Activity tab after a failed turn, and nothing without one', async () => {
-  mockApi({});
-  const onOpenActivity = vi.fn();
-  const { rerender } = render(
-    <QueryClientProvider client={createTestQueryClient()}>
-      <ChatView sessionId="s1" onOpenActivity={onOpenActivity} canUse />
-    </QueryClientProvider>,
-  );
-  act(() => {
-    FakeSocket.all[0].emit(ev(1, 'error', { message: 'boom' }));
-  });
-  await userEvent.click(
-    await screen.findByRole('button', { name: 'Show what happened' }),
-  );
-  expect(onOpenActivity).toHaveBeenCalledOnce();
-  rerender(
-    <QueryClientProvider client={createTestQueryClient()}>
-      <ChatView sessionId="s1" canUse />
-    </QueryClientProvider>,
-  );
-  expect(
-    screen.queryByRole('button', { name: 'Show what happened' }),
-  ).toBeNull();
 });
 
 it('renders queued messages from live queue_updated frames with Send now, Edit, Remove, and Option+Up', async () => {
@@ -924,4 +880,208 @@ it('clears the active retry state and returns to Working as soon as harness work
   );
   expect(screen.queryByText(/Retrying \(1\/3\)/)).toBeNull();
   expect(screen.getByText('Working')).toBeInTheDocument();
+});
+
+it('renders cached thread text synchronously on switch and resumes from lastSeq', () => {
+  mockApi({});
+  const first = renderChat(true);
+  act(() => {
+    FakeSocket.all[0].emit({
+      type: 'backlog',
+      events: [
+        ev(1, 'prompt', { text: 'First question' }),
+        ev(2, 'update', {
+          sessionUpdate: 'agent_message_chunk',
+          content: { type: 'text', text: 'Cached instant reply' },
+        }),
+      ],
+      oldestSeq: 1,
+      lastSeq: 2,
+      hasMore: false,
+    });
+  });
+  expect(screen.getByText('Cached instant reply')).toBeInTheDocument();
+
+  // Switch away (unmount) and switch back (remount): text is there immediately
+  // without waiting for any WebSocket frame, and the stream resumes at after=2.
+  first.unmount();
+  renderChat(true);
+  expect(screen.getByText('Cached instant reply')).toBeInTheDocument();
+  expect(FakeSocket.all[1].url).toMatch(
+    /\/api\/v1\/sessions\/s1\/stream\?batch=1&after=2$/,
+  );
+});
+
+it('renders prefetched thread history immediately before WebSocket frames arrive', async () => {
+  mockApi({
+    'GET /sessions/s1/history?limit=80': {
+      events: [
+        ev(10, 'prompt', { text: 'Prefetched prompt' }),
+        ev(11, 'update', {
+          sessionUpdate: 'agent_message_chunk',
+          content: { type: 'text', text: 'Prefetched answer' },
+        }),
+      ],
+      oldestSeq: 10,
+      lastSeq: 11,
+      hasMore: true,
+      running: false,
+    },
+  });
+  await prefetchSessionHistory('s1');
+  renderChat(true);
+  expect(screen.getByText('Prefetched answer')).toBeInTheDocument();
+  expect(
+    screen.getByRole('button', { name: 'Load earlier messages' }),
+  ).toBeInTheDocument();
+  expect(FakeSocket.all[0].url).toMatch(/batch=1&after=11$/);
+});
+
+it('resumes from a prefetch that completes during the initial stream handshake', async () => {
+  const update = (seq: number, text: string) =>
+    ev(seq, 'update', {
+      sessionUpdate: 'agent_message_chunk',
+      content: { type: 'text', text },
+    });
+  mockApi({
+    'GET /sessions/s1/history?limit=80': {
+      events: [update(11, 'Prefetched answer')],
+      oldestSeq: 11,
+      lastSeq: 11,
+      hasMore: true,
+      running: false,
+    },
+  });
+  renderChat(true);
+  await act(async () => {
+    await prefetchSessionHistory('s1');
+  });
+  act(() => {
+    FakeSocket.all[0].emit({
+      type: 'backlog',
+      events: [update(12, 'Prefetched answer continued')],
+      oldestSeq: 11,
+      lastSeq: 12,
+      hasMore: true,
+    });
+  });
+  expect(FakeSocket.all[1].url).toMatch(/batch=1&after=11$/);
+  act(() => {
+    FakeSocket.all[1].emit({
+      type: 'backlog',
+      events: [update(12, ' continued')],
+      lastSeq: 12,
+    });
+  });
+  expect(screen.getByText('Prefetched answer continued')).toBeInTheDocument();
+});
+
+it('keeps a reopened thread at the bottom when a resize precedes its scroll event', () => {
+  mockApi({});
+  const first = renderChat(true);
+  act(() => FakeSocket.all[0].emit(ev(1, 'prompt', { text: 'Cached prompt' })));
+  first.unmount();
+  renderChat(true);
+  expect(screen.getByText('Cached prompt')).toBeInTheDocument();
+
+  const scroller = screen.getByTestId('chat-scroll');
+  let height = 2000;
+  Object.defineProperties(scroller, {
+    clientHeight: { value: 500 },
+    scrollHeight: { get: () => height },
+  });
+  scroller.scrollTop = 1500;
+  fireEvent.scroll(scroller);
+
+  height = 2400;
+  fireEvent.scroll(scroller);
+  expect(scroller.scrollTop).toBe(1900);
+  expect(screen.queryByRole('button', { name: 'Scroll to latest' })).toBeNull();
+
+  scroller.scrollTop = 1600;
+  fireEvent.scroll(scroller);
+  fireEvent.click(screen.getByRole('button', { name: 'Scroll to latest' }));
+  expect(scroller.scrollTop).toBe(1900);
+  expect(screen.queryByRole('button', { name: 'Scroll to latest' })).toBeNull();
+});
+
+it('waits before showing reconnecting and clears it when history arrives', () => {
+  vi.useFakeTimers();
+  try {
+    mockApi({});
+    renderChat(true);
+    const socket = FakeSocket.all[0];
+    act(() => socket.onopen?.());
+    expect(screen.getByText('Loading conversation…')).toBeInTheDocument();
+    expect(screen.queryByText('Reconnecting…')).toBeNull();
+
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
+    expect(screen.getByText('Reconnecting…')).toBeInTheDocument();
+
+    act(() => {
+      socket.emit({ type: 'backlog', events: [], lastSeq: 0 });
+    });
+    expect(screen.queryByText('Reconnecting…')).toBeNull();
+    expect(screen.getByText('No messages yet.')).toBeInTheDocument();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('windows long history to the tail and loads earlier local and server messages on demand', async () => {
+  mockApi({
+    'GET /sessions/s1/history?before=100&limit=80': {
+      events: [
+        ev(1, 'prompt', { text: 'Very first server prompt' }),
+        ev(2, 'update', {
+          sessionUpdate: 'agent_message_chunk',
+          content: { type: 'text', text: 'Very first server answer' },
+        }),
+      ],
+      oldestSeq: 1,
+      lastSeq: 2,
+      hasMore: false,
+      running: false,
+    },
+  });
+  renderChat(true);
+
+  // Deliver 40 messages (exceeds initial 30-group window) with hasMore=true.
+  const events = Array.from({ length: 40 }, (_, idx) =>
+    ev(100 + idx, 'prompt', { text: `Message #${idx + 1}` }),
+  );
+  act(() => {
+    FakeSocket.all[0].emit({
+      type: 'backlog',
+      events,
+      oldestSeq: 100,
+      lastSeq: 139,
+      hasMore: true,
+    });
+  });
+
+  // Latest message is rendered immediately; earliest local messages are windowed out.
+  expect(screen.getByText('Message #40')).toBeInTheDocument();
+  expect(screen.queryByText('Message #1')).toBeNull();
+
+  // First click reveals the remaining local messages.
+  await userEvent.click(
+    screen.getByRole('button', { name: 'Load earlier messages' }),
+  );
+  expect(screen.getByText('Message #1')).toBeInTheDocument();
+  expect(screen.getByText('Message #40')).toBeInTheDocument();
+
+  // Second click fetches the older page from the server.
+  await userEvent.click(
+    screen.getByRole('button', { name: 'Load earlier messages' }),
+  );
+  expect(
+    await screen.findByText('Very first server answer'),
+  ).toBeInTheDocument();
+  expect(screen.getByText('Message #40')).toBeInTheDocument();
+  expect(
+    screen.queryByRole('button', { name: 'Load earlier messages' }),
+  ).toBeNull();
 });

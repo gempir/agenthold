@@ -13,7 +13,6 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/gempir/agenthold/internal/api/gen"
-	"github.com/gempir/agenthold/internal/apps"
 	"github.com/gempir/agenthold/internal/audit"
 	"github.com/gempir/agenthold/internal/auth"
 	"github.com/gempir/agenthold/internal/authz"
@@ -33,7 +32,9 @@ import (
 	"github.com/gempir/agenthold/internal/push"
 	"github.com/gempir/agenthold/internal/sandbox"
 	"github.com/gempir/agenthold/internal/secrets"
+	"github.com/gempir/agenthold/internal/services"
 	"github.com/gempir/agenthold/internal/session"
+	"github.com/gempir/agenthold/internal/storage"
 	"github.com/gempir/agenthold/internal/store"
 	"github.com/gempir/agenthold/internal/store/db"
 	"github.com/gempir/agenthold/internal/trigger"
@@ -65,8 +66,14 @@ type Deps struct {
 	Projects *project.Service
 	// Memories manages project and agent memories.
 	Memories *memory.Service
-	// Apps manages services and apps.
-	Apps *apps.Manager
+	// Janitor removes finished threads' workspaces; nil: deleting a thread
+	// leaves its workspace until someone removes it.
+	Janitor *storage.Janitor
+	// Disks knows how full machines' disks were at the last reading; nil:
+	// agents report no disk usage.
+	Disks *storage.Monitor
+	// Services manages long-running commands in agents.
+	Services *services.Manager
 	// Images manages custom enterprise VM images and builds.
 	Images *images.Manager
 	// Preview serves exposures; it is never nil (disabled without a host suffix).
@@ -78,8 +85,6 @@ type Deps struct {
 	Stats StatsFunc
 	// Slack is the Slack integration; nil disables its endpoints.
 	Slack Slack
-	// Activity is the live per-agent activity log (nil: always empty).
-	Activity *activity.Log
 	// ServerLog is the controller's own log (nil: always empty).
 	ServerLog *activity.ServerLog
 	// ACPStore searches and installs agents from the official ACP Registry.
@@ -198,7 +203,7 @@ func (a *API) mountAuthenticated(r chi.Router) {
 		r.Get("/agents/{agentId}/services/{serviceName}/logs/stream", a.streamServiceLogs)
 		r.Get("/sessions/{sessionId}/stream", a.stream)
 
-		strict := gen.NewStrictHandlerWithOptions(a, []gen.StrictMiddlewareFunc{a.machineKinds, requireUser}, gen.StrictHTTPServerOptions{
+		strict := gen.NewStrictHandlerWithOptions(a, []gen.StrictMiddlewareFunc{requireUser}, gen.StrictHTTPServerOptions{
 			RequestErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
 				writeError(w, r, badRequest(err.Error()))
 			},

@@ -38,8 +38,8 @@ make lint
 make build
 ```
 
-`make test-go` runs the API suite twice: once against the in-process node and once with
-`AGENTHOLD_TEST_NODE=remote`, where the same fake node joins over TLS as an [edge node](/edge-nodes/).
+`make test-go` runs the Go test suite (including remote edge-node transport tests); use `make test-go-race`
+to run with the race detector (`-race`), or set `AGENTHOLD_TEST_NODE=remote` to run every API test against a TLS-joined [edge node](/edge-nodes/).
 `scripts/e2e/edge.sh` builds the binaries, runs a controller with `sandbox.driver: none` and a Firecracker
 node in its own network namespace inside the Lima VM, and drives threads, terminal, files, sleep/wake, a node
 outage and credential injection by the node's proxy (it needs internet access for an HTTPS echo service).

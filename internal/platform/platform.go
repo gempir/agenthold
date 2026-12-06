@@ -1,10 +1,7 @@
 // Package platform serves the agenthold MCP tools that agents use from inside
 // their sandboxes: list the agents they may talk to, send them messages, ask
-// them for an answer, expose ports and run services on their own machine,
-// and deploy and manage apps. An agent may talk to the agents its owner owns or
-// that are shared with its owner, and manage its owner's apps (change and
-// delete only the ones it created). Calls arrive over the caller's tunnel, so the server
-// knows which agent is calling; it never trusts the sandbox for that.
+// them for an answer, expose ports and run services in their sandbox. Calls arrive over the caller's tunnel, so
+// the server knows which agent is calling.
 package platform
 
 import (
@@ -17,13 +14,15 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gempir/agenthold/internal/apps"
 	"github.com/gempir/agenthold/internal/audit"
 	"github.com/gempir/agenthold/internal/authz"
+	"github.com/gempir/agenthold/internal/clis"
 	"github.com/gempir/agenthold/internal/config"
+	"github.com/gempir/agenthold/internal/images"
 	"github.com/gempir/agenthold/internal/memory"
 	"github.com/gempir/agenthold/internal/preview"
 	"github.com/gempir/agenthold/internal/project"
+	"github.com/gempir/agenthold/internal/services"
 	"github.com/gempir/agenthold/internal/session"
 	"github.com/gempir/agenthold/internal/store"
 	"github.com/gempir/agenthold/internal/store/db"
@@ -48,12 +47,17 @@ type Service struct {
 	Now func() time.Time
 	// Preview serves exposures; the exposure tools are listed when it is enabled.
 	Preview *preview.Service
-	// Apps runs services and apps; their tools are listed when it is set.
-	Apps *apps.Manager
+	// Services manages long-running commands in agents.
+	Services *services.Manager
 	// Projects works with projects; their tools are listed when it is set.
 	Projects *project.Service
 	// Memories manages project and agent memories; their tools are listed when it is set.
 	Memories *memory.Service
+	// CLIs manages personal and org CLI/MCP tools via internal sandbox CLI ops
+	// (not exposed in MCP tools/list to keep session context lean).
+	CLIs *clis.Service
+	// Images manages the shared org CLI layer builds for admin CLI ops.
+	Images *images.Manager
 	// Machine reaches the calling agent's machine for the browser tools
 	// (preview_*), which are listed when it (or Projects.Machine) is set.
 	Machine project.MachineFunc
@@ -134,8 +138,8 @@ func (p *Service) tools() []map[string]any {
 	if p.Preview.Enabled() {
 		out = append(out, exposureTools...)
 	}
-	if p.Apps != nil {
-		out = append(append(out, serviceTools...), appTools...)
+	if p.Services != nil {
+		out = append(out, serviceTools...)
 	}
 	if p.Projects != nil {
 		out = append(out, projectTools...)
@@ -175,15 +179,16 @@ func (p *Service) Call(ctx context.Context, callerID, sessionID, tool string, ar
 	if err != nil {
 		return nil, err
 	}
-	if caller.Kind == apps.KindApp {
-		// Only agents act on the platform; an app's processes get nothing.
-		return nil, errors.New("platform tools are for agents, not apps")
-	}
 	// An agent acts for its owner: a Disabled owner's agents get nothing.
-	if owner, err := p.Store.GetUser(ctx, caller.OwnerID); err != nil {
+	owner, err := p.Store.GetUser(ctx, caller.OwnerID)
+	if err != nil {
 		return nil, err
-	} else if authz.UserRole(owner) == config.RoleDisabled {
+	}
+	if authz.UserRole(owner) == config.RoleDisabled {
 		return nil, errors.New("this agent's owner has no access to this agenthold")
+	}
+	if isCLIToolOp(tool) {
+		return p.cliToolCall(ctx, caller, owner, tool, args)
 	}
 	if isSubthreadTool(tool) {
 		return p.subthreadCall(ctx, caller, sessionID, tool, args)
@@ -232,7 +237,7 @@ func (p *Service) Call(ctx context.Context, callerID, sessionID, tool string, ar
 	case "unexpose":
 		return p.unexpose(ctx, caller, in.Port)
 	}
-	if p.Apps == nil {
+	if p.Services == nil {
 		return nil, fmt.Errorf("unknown tool %q", tool)
 	}
 	switch tool {
@@ -244,26 +249,6 @@ func (p *Service) Call(ctx context.Context, callerID, sessionID, tool string, ar
 		return p.listServices(ctx, caller)
 	case "service_logs":
 		return p.serviceLogs(ctx, caller.ID, in.Name, in.Lines)
-	case "deploy_app":
-		dctx, cancel := context.WithTimeout(ctx, apps.DeployTimeout+time.Minute)
-		defer cancel()
-		return p.deployApp(dctx, caller, in)
-	case "list_apps":
-		return p.listApps(ctx, caller)
-	case "app_logs":
-		app, err := p.findApp(ctx, caller, in.Name)
-		if err != nil {
-			return nil, err
-		}
-		return p.serviceLogs(ctx, app.ID, apps.AppService, in.Lines)
-	case "app_exec":
-		return p.appExec(ctx, caller, in)
-	case "restart_app":
-		return p.restartApp(ctx, caller, in.Name)
-	case "stop_app":
-		return p.stopApp(ctx, caller, in.Name)
-	case "delete_app":
-		return p.deleteApp(ctx, caller, in.Name)
 	}
 	return nil, fmt.Errorf("unknown tool %q", tool)
 }
@@ -285,8 +270,8 @@ func (p *Service) reachable(ctx context.Context, caller db.Agent) ([]db.ListUser
 	chk := authz.Checker{Q: p.Store.Queries}
 	var out []db.ListUserAgentsRow
 	for _, r := range rows {
-		if r.Agent.ID == caller.ID || r.Agent.Kind == apps.KindApp || r.Agent.IsTemplate == 1 {
-			continue // apps run no harness; templates are never running: nothing to message
+		if r.Agent.ID == caller.ID || r.Agent.IsTemplate == 1 {
+			continue // templates are never running: nothing to message
 		}
 		if ok, err := chk.CanDelegate(ctx, caller.OwnerID, r.Agent); err != nil {
 			return nil, err

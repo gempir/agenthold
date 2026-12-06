@@ -15,7 +15,6 @@ const admin = { admin: true, user: alice };
 const machine = (over: Record<string, unknown>) => ({
   id: 'm',
   name: 'm',
-  kind: 'agent',
   isTemplate: false,
   owner: alice,
   nodeId: 'local',
@@ -74,7 +73,6 @@ const overview = {
     machine({
       id: 'p1',
       name: 'site',
-      kind: 'app',
       owner: bob,
       memoryMb: 1024,
       cpus: 1,
@@ -116,7 +114,6 @@ it('shows totals, nodes and machines for an admin', async () => {
     'GET /me': admin,
     'GET /admin/overview': overview,
     'GET /agents': [],
-    'GET /apps': [],
   });
   renderApp('/overview');
   const totals = await screen.findByRole('region', { name: 'Totals' });
@@ -151,9 +148,8 @@ it('shows totals, nodes and machines for an admin', async () => {
   const site = rows.find((r) => within(r).queryByText('site'))!;
   expect(within(site).getByRole('link', { name: 'site' })).toHaveAttribute(
     'href',
-    '/apps/p1',
+    '/a/p1',
   );
-  expect(within(site).getByText('app')).toBeVisible();
   expect(within(site).getByText('no answer')).toBeVisible();
   const remote = rows.find((r) => within(r).queryByText('remote-one'))!;
   expect(within(remote).getByText('Node offline')).toBeVisible();
@@ -165,7 +161,6 @@ it('sorts and filters machines', async () => {
     'GET /me': admin,
     'GET /admin/overview': overview,
     'GET /agents': [],
-    'GET /apps': [],
   });
   renderApp('/overview');
   await screen.findByRole('region', { name: 'Machines' });
@@ -183,10 +178,8 @@ it('sorts and filters machines', async () => {
 
   await userEvent.type(screen.getByLabelText('Filter by name or owner'), 'bob');
   expect(names()).toHaveLength(2);
-  await userEvent.selectOptions(screen.getByLabelText('Kind'), 'app');
-  expect(names()).toEqual(['site']);
   await userEvent.selectOptions(screen.getByLabelText('State'), 'sleeping');
-  expect(screen.getByText('No machines match the filter.')).toBeVisible();
+  expect(names()).toEqual(['napper']);
 });
 
 it('filters by node', async () => {
@@ -194,7 +187,6 @@ it('filters by node', async () => {
     'GET /me': admin,
     'GET /admin/overview': overview,
     'GET /agents': [],
-    'GET /apps': [],
   });
   renderApp('/overview');
   await screen.findByRole('region', { name: 'Machines' });
@@ -206,7 +198,6 @@ it('has empty and error states', async () => {
   mockApi({
     'GET /me': admin,
     'GET /agents': [],
-    'GET /apps': [],
     'GET /admin/overview': {
       ...overview,
       nodes: [],
@@ -228,7 +219,6 @@ it('shows the error when the overview cannot be loaded', async () => {
   mockApi({
     'GET /me': admin,
     'GET /agents': [],
-    'GET /apps': [],
     'GET /admin/users': [],
     'GET /admin/overview': () => ({
       status: 500,
@@ -245,7 +235,6 @@ it('tells non-admins they cannot see it, without asking for data', async () => {
   const api = mockApi({
     'GET /me': { ...admin, admin: false },
     'GET /agents': [],
-    'GET /apps': [],
   });
   renderApp('/overview');
   expect(
@@ -260,7 +249,6 @@ it('lists the overview in the settings for admins', async () => {
     'GET /me': admin,
     'GET /admin/overview': overview,
     'GET /agents': [],
-    'GET /apps': [],
   });
   renderApp('/overview');
   expect(await screen.findByRole('link', { name: 'Overview' })).toHaveAttribute(
@@ -274,7 +262,6 @@ it('shortens long sha node versions and renders zero-value meters empty', async 
   mockApi({
     'GET /me': admin,
     'GET /agents': [],
-    'GET /apps': [],
     'GET /admin/overview': {
       ...overview,
       nodes: [

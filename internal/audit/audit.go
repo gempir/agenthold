@@ -55,15 +55,6 @@ const (
 	ServiceStart    = "service.start"
 	ServiceStop     = "service.stop"
 	ServiceRestart  = "service.restart"
-	AppCreate       = "app.create"
-	AppUpdate       = "app.update"
-	AppDelete       = "app.delete"
-	AppStart        = "app.start"
-	AppStop         = "app.stop"
-	AppRebuild      = "app.rebuild"
-	AppDeploy       = "app.deploy"
-	AppExec         = "app.exec"
-	AppTakeOver     = "app.takeover"
 
 	GitConfigUpdate     = "git.config.update"
 	GitCredentialPut    = "git.credential.put"
@@ -87,6 +78,12 @@ const (
 	ProjectClose       = "project.close"
 	TaskAssign         = "task.assign"
 
+	// StorageWorkspaceRemove: a workspace (worktrees) was removed from a
+	// machine, by a user or by the janitor (details.auto).
+	StorageWorkspaceRemove = "storage.workspace_remove"
+	// StorageCacheClear: caches in a machine's home were cleared.
+	StorageCacheClear = "storage.cache_clear"
+
 	OrgProviderPut      = "org.provider.put"
 	OrgProviderDelete   = "org.provider.delete"
 	SessionShareAdd     = "session.share.add"
@@ -100,6 +97,7 @@ const (
 	CLIToolCreate       = "cli_tool.create"
 	CLIToolUpdate       = "cli_tool.update"
 	CLIToolDelete       = "cli_tool.delete"
+	CLIToolPromote      = "cli_tool.promote"
 	CLIToolOrgCredPut   = "cli_tool.org_credential.put"
 	CLIToolOrgCredDel   = "cli_tool.org_credential.delete"
 	CLICredConnect      = "cli_credential.connect"

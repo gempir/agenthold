@@ -405,15 +405,15 @@ func (m *Manager) Provision(ctx context.Context, q *db.Queries, agentID string) 
 // It queries the store, so call it before the transaction that ProvisionAt
 // runs in.
 func (m *Manager) PlaceNew(ctx context.Context, req PlaceRequest) (place Placement, err error) {
+	if req.NodeID != "" || len(req.AllowedArches) > 0 || req.DiskGB > 0 {
+		if p, ok := m.driver.(NodePlacer); ok {
+			return p.PlaceOn(ctx, req)
+		}
+	}
 	if req.NodeID == "" && len(req.AllowedArches) == 0 {
 		if p, ok := m.driver.(Placer); ok {
 			return p.Place(ctx)
 		}
-		place.Driver, err = m.driver.Name(ctx)
-		return place, err
-	}
-	if p, ok := m.driver.(NodePlacer); ok {
-		return p.PlaceOn(ctx, req)
 	}
 	// A single in-process node is the built-in node and nothing else.
 	if req.NodeID != "" && req.NodeID != LocalNodeID {

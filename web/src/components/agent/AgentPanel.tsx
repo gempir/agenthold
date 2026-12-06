@@ -5,24 +5,22 @@ import {
   ArrowUpLeft,
   ChevronRight,
   FileText,
-  FolderGit2,
-  GitBranch,
   Loader2,
   Maximize2,
   MessagesSquare,
   Minimize2,
-  Plus,
-  TriangleAlert,
+  Settings2,
+  Share2,
   X,
 } from 'lucide-react';
 import { sessionsQuery, type Agent, type Session } from '@/api/queries';
 import { FilesTab } from '@/components/FilesTab';
 import { GitTab } from '@/components/GitTab';
-import { LiveLog } from '@/components/chat/LiveLog';
 import { ErrorText, Loading } from '@/components/Spinner';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import { ThreadDetails } from '@/components/agent/ThreadDetails';
 import { AgentControls, AgentDetails } from '@/components/agent/AgentControls';
-import { useHarnessName } from '@/components/agent/HarnessMeta';
 import { AGENT_SECTIONS, type Access } from '@/components/agent/sections';
 import {
   isBuiltinTab,
@@ -39,7 +37,6 @@ import { FileViewer } from '@/components/workspace/FileViewer';
 import { composerKey } from '@/lib/composerContext';
 import { baseName, resolveFileRef } from '@/lib/files';
 import { useAgentActions } from '@/hooks/useAgentActions';
-import { relTime, useNow } from '@/lib/time';
 import { cn } from '@/lib/utils';
 
 const TerminalTab = lazy(() =>
@@ -67,9 +64,8 @@ export type PanelActions = {
 
 /**
  * The floating right-hand panel next to a thread: a tabbed workspace with the
- * changes, files, terminal and live activity of the agent, the agent's status
- * and other conversations, and tabs for open files and threads beside this
- * one.
+ * changes, files and terminal of the agent, its status and settings, and tabs
+ * for open files and threads beside this one.
  */
 export function AgentPanel({
   agent,
@@ -81,6 +77,9 @@ export function AgentPanel({
   onWide,
   onClose,
   actions,
+  onShare,
+  showUsage,
+  onShowUsage,
 }: {
   agent: Agent;
   access: Access;
@@ -91,6 +90,11 @@ export function AgentPanel({
   onWide: (w: boolean) => void;
   onClose: () => void;
   actions: PanelActions;
+  /** Opens the open thread's share dialog. */
+  onShare?: () => void;
+  /** Whether the top bar shows the machine's CPU, memory and disk. */
+  showUsage: boolean;
+  onShowUsage: (show: boolean) => void;
 }) {
   const tabs: { id: BuiltinTab; label: string }[] = [
     { id: 'overview', label: 'Overview' },
@@ -98,12 +102,7 @@ export function AgentPanel({
     { id: 'files', label: 'Files' },
     { id: 'git', label: 'Git' },
     { id: 'preview', label: 'Preview' },
-    ...(access.canUse
-      ? [
-          { id: 'terminal' as const, label: 'Terminal' },
-          { id: 'activity' as const, label: 'Activity' },
-        ]
-      : []),
+    ...(access.canUse ? [{ id: 'terminal' as const, label: 'Terminal' }] : []),
   ];
   const open = usePanelTabs(agent.id, tab);
   // A link straight to a file or thread tab keeps it open like any other.
@@ -114,10 +113,7 @@ export function AgentPanel({
   const session = sessions.data?.find((s) => s.id === sessionId);
   const active = parseTab(tab);
   const fills =
-    tab === 'activity' ||
-    tab === 'diff' ||
-    tab === 'preview' ||
-    active.kind !== 'builtin';
+    tab === 'diff' || tab === 'preview' || active.kind !== 'builtin';
   return (
     <>
       <div
@@ -157,6 +153,18 @@ export function AgentPanel({
                 </button>
               ))}
             </div>
+            {onShare && (
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                className="text-muted-foreground"
+                aria-label="Share thread"
+                title="Share thread"
+                onClick={onShare}
+              >
+                <Share2 className="size-4" />
+              </Button>
+            )}
             <Button
               variant="ghost"
               size="icon-sm"
@@ -204,11 +212,17 @@ export function AgentPanel({
               'min-h-0 flex-1',
               // These scroll on their own and take the panel's height.
               fills ? 'flex flex-col overflow-hidden' : 'overflow-y-auto p-4',
-              tab === 'activity' && 'p-4',
             )}
           >
             {tab === 'overview' && (
-              <Overview agent={agent} access={access} sessionId={sessionId} />
+              <Overview
+                agent={agent}
+                access={access}
+                session={session}
+                onOpenDiff={() => onTab('diff')}
+                showUsage={showUsage}
+                onShowUsage={onShowUsage}
+              />
             )}
             {tab === 'diff' && (
               <PanelDiff
@@ -256,9 +270,6 @@ export function AgentPanel({
                 sessions={sessions.data}
                 actions={actions}
               />
-            )}
-            {tab === 'activity' && access.canUse && (
-              <LiveLog key={agent.id} agentId={agent.id} live fill />
             )}
             {tab === 'terminal' && access.canUse && (
               <>
@@ -391,8 +402,13 @@ function ThreadTab({
         <ChatView
           sessionId={sessionId}
           agentId={agent.id}
+          session={s}
           subthreads={children}
-          canUse={access.canUse}
+          canUse={
+            access.canUse &&
+            s?.shareRole !== 'viewer' &&
+            s?.parentKind !== 'claude_subagent'
+          }
           agentState={agent.state}
           initialRunning={s?.running}
           compact
@@ -512,116 +528,60 @@ function Block({ title, children }: { title: string; children: ReactNode }) {
 function Overview({
   agent: a,
   access,
-  sessionId,
+  session,
+  onOpenDiff,
+  showUsage,
+  onShowUsage,
 }: {
   agent: Agent;
   access: Access;
-  sessionId?: string;
+  session?: Session;
+  onOpenDiff: () => void;
+  showUsage: boolean;
+  onShowUsage: (show: boolean) => void;
 }) {
-  const harness = useHarnessName(a.harness);
-  const sessions = useQuery(sessionsQuery(a.id));
-  const now = useNow(30_000);
   return (
     <div className="grid gap-4">
       <Block title="Status">
         <AgentControls agent={a} canUse={access.canUse} compact />
+        <label
+          title="CPU, memory and disk of the machine"
+          className="flex w-fit cursor-pointer items-center gap-2 text-sm"
+        >
+          <Checkbox
+            checked={showUsage}
+            onChange={(e) => onShowUsage(e.target.checked)}
+          />
+          Show resources in the top bar
+        </label>
       </Block>
 
-      <Block title="Harness">
-        <dl className="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-1.5 text-sm">
-          <dt className="text-muted-foreground">Harness</dt>
-          <dd>{harness}</dd>
-          <dt className="text-muted-foreground">Model</dt>
-          <dd>{a.model || 'default'}</dd>
-        </dl>
-        {a.credentialsInSandbox && (
-          <p className="flex items-center gap-1.5 text-xs text-warning">
-            <TriangleAlert className="size-3" aria-hidden />
-            credentials inside sandbox
-          </p>
-        )}
-      </Block>
-
-      <Block title="Threads">
-        {sessions.isPending && <Loading />}
-        <ErrorText error={sessions.error} />
-        <ul aria-label="Threads" className="-mx-2 grid grid-cols-1 gap-px">
-          {access.canUse && (
-            <li>
-              <Link
-                to="/a/$agentId"
-                params={{ agentId: a.id }}
-                search={(p) => ({ panel: p.panel })}
-                className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm text-muted-foreground hover:bg-accent/60 hover:text-foreground"
-              >
-                <Plus className="size-3.5" aria-hidden />
-                New thread
-              </Link>
-            </li>
-          )}
-          {sessions.data?.length === 0 && (
-            <li className="px-2 py-1 text-sm text-muted-foreground">
-              No threads yet.
-            </li>
-          )}
-          {sessions.data?.map((s) => (
-            <li key={s.id}>
-              <Link
-                to="/a/$agentId"
-                params={{ agentId: a.id }}
-                search={(p) => ({ s: s.id, panel: p.panel })}
-                aria-current={s.id === sessionId ? 'page' : undefined}
-                className={cn(
-                  'flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm hover:bg-accent/60',
-                  s.id === sessionId && 'bg-accent',
-                )}
-              >
-                <span className="grid min-w-0 flex-1">
-                  <span className="truncate">{s.title || 'New thread'}</span>
-                  {(s.git?.project || s.git?.branch) && (
-                    <span
-                      title={[s.git.project, s.git.branch]
-                        .filter(Boolean)
-                        .join(' · ')}
-                      className="flex min-w-0 items-center gap-2 truncate text-2xs text-subtle-foreground"
-                    >
-                      {s.git.project && (
-                        <span className="flex min-w-0 items-center gap-1">
-                          <FolderGit2 className="size-3 shrink-0" aria-hidden />
-                          <span className="truncate">{s.git.project}</span>
-                        </span>
-                      )}
-                      {s.git.branch && (
-                        <span className="flex min-w-0 items-center gap-1 font-mono">
-                          <GitBranch className="size-3 shrink-0" aria-hidden />
-                          <span className="truncate">{s.git.branch}</span>
-                        </span>
-                      )}
-                    </span>
-                  )}
-                </span>
-                {s.running ? (
-                  <Loader2
-                    role="img"
-                    aria-label="running"
-                    className="size-3.5 shrink-0 animate-spin text-info"
-                  />
-                ) : (
-                  <span className="shrink-0 text-2xs text-subtle-foreground tabular-nums">
-                    {relTime(s.updatedAt, now)}
-                  </span>
-                )}
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </Block>
+      {session && (
+        <ThreadDetails
+          agent={a}
+          session={session}
+          canUse={access.canUse}
+          onOpenDiff={onOpenDiff}
+        />
+      )}
 
       <Block title="Sandbox">
         <AgentDetails agent={a} />
       </Block>
 
-      <Block title="Manage">
+      <section className="grid gap-2 border-t pt-4">
+        <Link
+          to="/a/$agentId/settings"
+          params={{ agentId: a.id }}
+          className="group -mx-2 flex w-fit items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-medium text-muted-foreground hover:bg-accent/60 hover:text-foreground"
+        >
+          <Settings2 className="size-3.5" aria-hidden />
+          Settings
+          <ChevronRight
+            className="size-3 opacity-0 group-hover:opacity-100"
+            aria-hidden
+          />
+        </Link>
         <ul className="-mx-2 grid grid-cols-1 gap-px">
           {AGENT_SECTIONS.filter((s) => s.show(access)).map((s) => (
             <li key={s.id}>
@@ -649,7 +609,7 @@ function Overview({
             </li>
           ))}
         </ul>
-      </Block>
+      </section>
     </div>
   );
 }

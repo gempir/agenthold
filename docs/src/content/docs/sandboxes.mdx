@@ -39,7 +39,7 @@ default dotfiles across their organization:
 - **Multi-architecture & private sync:** Triggering a build builds one layer per connected node architecture
   (`arm64`, `amd64`). Built layers stay private and sync over the existing mTLS node connection (`HasLayer` /
   `PutLayer`) when a machine is created or reset — they are never exposed on public `/dl/`.
-- **Default & upgrades:** An admin can mark one custom image as the installation default for new agents and apps
+- **Default & upgrades:** An admin can mark one custom image as the installation default for new agents
   (users can still pick `agenthold Base` explicitly). Existing machines stay pinned to their revision until the owner
   stages an upgrade and clicks **Reset system**.
 
@@ -98,12 +98,38 @@ under "Start from"; that is a clone, and `POST /agents/{id}/clone` with `asTempl
 straight away. **Convert to agent** turns a template back into a normal machine. Templates belong to their owner;
 sharing does not give anyone the right to clone them.
 
+## Disks and storage
+
+Every machine has two disks, sparse files on its node that take only the space the guest has written:
+
+- the **home disk** (`/home/agent`): projects, thread workspaces,
+  caches and harness data. It survives sleep, **Reset system** and moves.
+- the **system disk** (`/`): installed packages and
+  `/var/lib/docker`, `/var/lib/containerd` and `/var/lib/containers`. **Reset system** starts it over.
+
+Set **Disk (GiB)** when creating a blank agent. It defaults to 10 GiB across both disks. The system disk uses
+the node's `sandbox.firecracker.overlay_gb` setting up to half of the total, and the home disk gets the rest.
+Clones copy the source's disks. Machines created before this setting use their existing disk sizes.
+
+Sparse disk files grow as the guest writes. The sidebar shows the space the disk files occupy on the node.
+
+While a machine runs, agenthold reads how full both disks are every two minutes. The thread bar shows a **DISK**
+meter; at 90% the agent's threads show a warning and the sidebar marks the agent, and agenthold removes finished
+thread workspaces right away (see [Projects](/projects/#cleaning-up-workspaces)). The agent's **Storage** settings
+show the disks, the workspaces with their size and whether their work is safe elsewhere, and the caches in the home
+(Go, npm, Bun, pnpm, pip, uv, Cargo, Playwright and more) with buttons to free them. The API has the same:
+`GET /agents/{id}/storage`, `POST /agents/{id}/storage/workspaces/remove`, `.../workspaces/cleanup` and
+`.../caches/clear`.
+
+A new machine only goes to a node with enough free disk for its disks to fill up. Nodes
+take more machines than that adds up to, as machines start nearly empty, but a nearly full node takes no more.
+
 ## Docker in a machine
 
 A machine is a full VM with its own kernel (overlayfs, bridge, veth and nftables are built in; `/var/lib/docker`,
 `/var/lib/containerd` and `/var/lib/containers` sit on the machine's disk), so Docker runs in it as on any Linux host.
 Docker is not in the base image: install it once (`sudo apt-get install docker.io`) and start it as a
-[service](/apps/#keeping-a-dev-server-alive), so it comes back when the machine wakes:
+[service](/services/#keeping-a-dev-server-alive), so it comes back when the machine wakes:
 
 ```
 start_service(name: "docker", command: "sudo sh -c 'containerd & until [ -S /run/containerd/containerd.sock ]; do sleep 0.2; done; exec dockerd --containerd=/run/containerd/containerd.sock'")
@@ -121,7 +147,8 @@ does not matter: harnesses, terminals and services run in their own cgroup v2 le
 
 ## Sleep and wake
 
-Agents sleep when nobody uses them. An agent is idle when, for its idle timeout (`idleMinutes`, default 15):
+The **Sleep after (hours)** setting defaults to 24 hours for new agents. The API accepts the same duration in
+minutes through `idleMinutes`. An agent is idle when, for the full duration:
 
 - no turn is running in any of its sessions,
 - no terminal is open,
@@ -138,16 +165,6 @@ and its connection to the controller ends with the sleep.
 
 While an agent runs, the API reports `lastActivityAt` and `sleepsAt`, and the UI shows when it will fall asleep.
 After a server restart, the idle clock of running agents starts again.
-
-## What is happening right now
-
-The agent panel's **Activity** tab is a live log of the agent's last few hundred platform events. While a message
-waits for its first answer (the machine wakes, the harness starts) the thread links to it as **What is happening**, and
-a failed turn as **Show what happened**. It shows the wake (resume or cold boot, and why a snapshot could not be
-used), the guest's boot console (kernel, sandboxd's init phases, its tunnel attempts), refused tunnel connections and
-why, the harness start with timings (process, ACP `initialize`, `session/new` or `session/resume`, the prompt and its
-first update), and the harness's stderr. The API is `GET /api/v1/agents/{id}/activity?after=<seq>`. The log
-lives in the controller's memory: it is empty after a restart, and an edge node's guest console is not in it.
 
 ## Memory snapshots
 

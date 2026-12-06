@@ -25,11 +25,11 @@ type Agent struct {
 	UpdatedAt            int64
 	IsTemplate           int64
 	ClonedFrom           string
-	Kind                 string
-	CreatedByAgentID     string
 	ModelOptions         string
 	ImageID              string
 	ImageRevision        int64
+	DiskGb               int64
+	Instructions         string
 }
 
 type AgentHarness struct {
@@ -130,6 +130,7 @@ type CliTool struct {
 	CreatedBy                   string
 	CreatedAt                   int64
 	UpdatedAt                   int64
+	OwnerID                     string
 }
 
 type CustomHarness struct {
@@ -398,6 +399,11 @@ type PushVapidKey struct {
 	CreatedAt           int64
 }
 
+type RetiredSandbox struct {
+	SandboxID string
+	NodeID    string
+}
+
 type Sandbox struct {
 	AgentID        string
 	NodeID         string
@@ -593,6 +599,13 @@ type UserCliCredential struct {
 	CreatedAt    int64
 	UpdatedAt    int64
 	LastUsedAt   int64
+}
+
+type UserCliPreference struct {
+	UserID    string
+	CliToolID string
+	Enabled   int64
+	UpdatedAt int64
 }
 
 type UserGitConfig struct {

@@ -94,7 +94,7 @@ func TestImagesAPIRBACAndCRUD(t *testing.T) {
 	}
 }
 
-func TestAgentsAndAppsUseCustomImages(t *testing.T) {
+func TestAgentsUseCustomImages(t *testing.T) {
 	t.Parallel()
 	e := newEnvWith(t, func(c *config.Config) { c.Auth.Admins = []string{"ops@example.com"} })
 	ops := e.login("ops", "Ops", "ops@example.com")
@@ -171,16 +171,6 @@ func TestAgentsAndAppsUseCustomImages(t *testing.T) {
 		t.Fatalf("upgraded agent still says updateAvailable: %+v", updated)
 	}
 
-	// Create an app using the custom image (gets rev 2).
-	var ap gen.App
-	expect(t, "create app with image", dev.do("POST", "/apps", gen.AppInput{
-		Name: "rust-app", ImageId: &img.Id,
-	}, &ap), 201)
-	if ap.ImageId == nil || *ap.ImageId != img.Id || ap.ImageRevision == nil || *ap.ImageRevision != 2 {
-		t.Fatalf("app image fields = %+v", ap)
-	}
-	e.sandboxes.Wait()
-
 	// Set org default: new agents without imageId inherit it; "base" overrides it.
 	expect(t, "set default", ops.do("PATCH", "/images/"+img.Id, gen.ImageInput{
 		Name:      "Rust Toolchain",
@@ -201,12 +191,6 @@ func TestAgentsAndAppsUseCustomImages(t *testing.T) {
 	// Image cannot be deleted while still referenced.
 	expect(t, "delete in use", ops.do("DELETE", "/images/"+img.Id, nil, nil), 409)
 
-	// Switch app back to base and delete agents referencing the image.
-	var patchedApp gen.App
-	expect(t, "switch app to base", dev.do("PATCH", "/apps/"+ap.Id, gen.AppPatch{ImageId: ptr("base")}, &patchedApp), 200)
-	if patchedApp.ImageId != nil && *patchedApp.ImageId != "" {
-		t.Fatalf("switched app still has imageId: %+v", patchedApp)
-	}
 	for _, id := range []string{ag.Id, cloned.Id, defAg.Id} {
 		expect(t, "delete agent", dev.do("DELETE", "/agents/"+id, nil, nil), 202)
 	}

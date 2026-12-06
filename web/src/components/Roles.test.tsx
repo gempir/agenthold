@@ -41,7 +41,6 @@ it('shows the role in the user menu and hides admin links from users', async () 
   mockApi({
     'GET /me': me('user', { used: 1, max: 2 }),
     'GET /agents': [],
-    'GET /apps': [],
   });
   renderApp('/');
   await userEvent.click(
@@ -56,7 +55,6 @@ it('says how many agents are left and blocks creating past the quota', async () 
     'GET /me': me('user', { used: 2, max: 2 }),
     'GET /agents': [],
     'GET /agents?template=true': [],
-    'GET /apps': [],
     'GET /harnesses': [],
     'GET /sandbox/limits': {
       driver: 'fake',
@@ -92,7 +90,6 @@ it('lets an admin override a role in the Overview', async () => {
   const { calls } = mockApi({
     'GET /me': me('admin'),
     'GET /agents': [],
-    'GET /apps': [],
     // The machines part is tested in OverviewPage.test.tsx.
     'GET /admin/overview': () => ({ status: 503, body: { error: 'later' } }),
     'GET /admin/users': [

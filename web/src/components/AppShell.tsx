@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Outlet, useParams, useRouterState } from '@tanstack/react-router';
+import { Outlet, useRouterState } from '@tanstack/react-router';
 import { meQuery } from '@/api/queries';
 import { NewAgentDialog } from '@/components/AgentsSection';
 import { NoAccess } from '@/components/NoAccess';
@@ -62,11 +62,8 @@ export function AppShell() {
     window.addEventListener('pointerup', up);
   };
   const [newAgent, setNewAgent] = useState(false);
-  const { appId } = useParams({ strict: false }) as { appId?: string };
   // Shared by the desktop sidebar and the drawer, and settable from pages.
-  const [sidebarView, setSidebarView] = useState<SidebarView>(() =>
-    appId ? 'apps' : 'threads',
-  );
+  const [sidebarView, setSidebarView] = useState<SidebarView>('threads');
 
   const shell = useMemo<ShellState>(
     () => ({

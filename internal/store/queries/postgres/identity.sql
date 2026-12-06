@@ -71,12 +71,12 @@ SELECT users.*,
     CAST(COALESCE((SELECT i.provider FROM identities i WHERE i.user_id = users.id ORDER BY i.created_at LIMIT 1), '') AS TEXT) AS provider,
     CAST(COALESCE((SELECT i.username FROM identities i WHERE i.user_id = users.id ORDER BY i.created_at LIMIT 1), '') AS TEXT) AS username,
     CAST(COALESCE((SELECT MAX(i.last_login_at) FROM identities i WHERE i.user_id = users.id), 0) AS BIGINT) AS last_login_at,
-    CAST((SELECT COUNT(*) FROM agents a WHERE a.owner_id = users.id AND a.kind = 'agent') AS BIGINT) AS agents
+    CAST((SELECT COUNT(*) FROM agents a WHERE a.owner_id = users.id) AS BIGINT) AS agents
 FROM users ORDER BY users.created_at;
 
 -- name: CountOwnedAgents :one
--- Machines of kind agent (templates and clones included) a user owns, for auth.user_max_agents.
-SELECT COUNT(*) FROM agents WHERE owner_id = $1 AND kind = 'agent';
+-- Agents (templates and clones included) a user owns, for auth.user_max_agents.
+SELECT COUNT(*) FROM agents WHERE owner_id = $1;
 
 -- name: DeleteUserSessions :exec
 DELETE FROM sessions WHERE user_id = $1;

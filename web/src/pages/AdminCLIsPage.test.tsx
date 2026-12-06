@@ -12,7 +12,7 @@ const ghPreset = {
   id: 'gh',
   name: 'GitHub CLI (gh)',
   description:
-    'Installs the official GitHub CLI (gh). Uses your connected GitHub account from Settings → Git automatically via the egress proxy.',
+    "Installs the official GitHub CLI (gh) and injects users' GitHub tokens via the egress proxy.",
   category: 'Developer Tools',
   slug: 'gh',
   toolName: 'GitHub CLI (gh)',
@@ -23,12 +23,33 @@ const ghPreset = {
       script: 'echo install gh',
     },
     env: {
+      GH_TOKEN: '{{placeholder}}',
       GH_PROMPT_DISABLED: '1',
       GH_NO_UPDATE_NOTIFIER: '1',
       GH_NO_EXTENSION_UPDATE_NOTIFIER: '1',
     },
     auth: {
-      mode: 'none' as const,
+      mode: 'token' as const,
+      allowOrgFallback: true,
+      fields: [
+        {
+          name: 'token',
+          label: 'Personal Access Token',
+          placeholder: 'ghp_... or github_pat_...',
+          secret: true,
+          required: true,
+        },
+      ],
+      egress: {
+        hosts: ['api.github.com', 'uploads.github.com'],
+        header: 'Authorization',
+        placeholderOnly: true,
+      },
+      verify: {
+        url: 'https://api.github.com/user',
+        method: 'GET',
+        labelJsonPath: 'login',
+      },
     },
   },
 };
@@ -112,7 +133,7 @@ const personalTool = {
   updatedAt: '2030-01-02T00:00:00Z',
 };
 
-it('one-click installs GitHub CLI (gh) from the CLI picker with Settings → Git auth badge', async () => {
+it('one-click installs GitHub CLI (gh) from the CLI picker with API token auth', async () => {
   const api = mockApi({
     'GET /me': admin,
     'GET /cli-presets': [ghPreset, gcxPreset],
@@ -144,7 +165,7 @@ it('one-click installs GitHub CLI (gh) from the CLI picker with Settings → Git
   await userEvent.click(screen.getByRole('button', { name: 'Add CLI' }));
 
   expect(await screen.findByText('GitHub CLI (gh)')).toBeVisible();
-  expect(screen.getByText('Settings → Git')).toBeVisible();
+  expect(screen.getAllByText('API token').length).toBeGreaterThan(0);
 
   await userEvent.click(screen.getByRole('button', { name: 'Install' }));
 
@@ -156,11 +177,17 @@ it('one-click installs GitHub CLI (gh) from the CLI picker with Settings → Git
   ).toMatchObject({
     slug: 'gh',
     name: 'GitHub CLI (gh)',
-    config: { auth: { mode: 'none' } },
+    config: {
+      env: { GH_TOKEN: '{{placeholder}}' },
+      auth: {
+        mode: 'token',
+        egress: { hosts: ['api.github.com', 'uploads.github.com'] },
+      },
+    },
   });
 });
 
-it('shows GitHub account auth preselected when customizing gh and hides MCP fields for CLIs', async () => {
+it('preselects API token auth when customizing gh and hides MCP fields for CLIs', async () => {
   mockApi({
     'GET /me': admin,
     'GET /cli-presets': [ghPreset, gcxPreset],
@@ -185,12 +212,11 @@ it('shows GitHub account auth preselected when customizing gh and hides MCP fiel
   const authSelect = screen.getByLabelText(
     'Authentication method',
   ) as HTMLSelectElement;
-  expect(authSelect.value).toBe('none');
-  expect(
-    within(authSelect).getByRole('option', {
-      name: 'GitHub account (Settings → Git)',
-    }),
-  ).toBeTruthy();
+  expect(authSelect.value).toBe('token');
+  expect(screen.getByLabelText(/API host\(s\)/)).toHaveValue(
+    'api.github.com, uploads.github.com',
+  );
+  expect(screen.getByLabelText('Token env variable')).toHaveValue('GH_TOKEN');
   expect(screen.queryByText('Server connection')).toBeNull();
 });
 

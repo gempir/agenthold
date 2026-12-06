@@ -760,7 +760,7 @@ export const cliPresets: components['schemas']['CLIPreset'][] = [
     id: 'gh',
     name: 'GitHub CLI (gh)',
     description:
-      'Installs the official GitHub CLI (gh). Uses your connected GitHub account from Settings → Git automatically via the egress proxy.',
+      "Installs the official GitHub CLI (gh) and injects users' GitHub tokens via the egress proxy.",
     category: 'Developer Tools',
     slug: 'gh',
     toolName: 'GitHub CLI (gh)',
@@ -772,14 +772,38 @@ export const cliPresets: components['schemas']['CLIPreset'][] = [
           'arch=$(dpkg --print-architecture)\nversion=$(curl -fsSI -o /dev/null -w \'%{redirect_url}\' https://github.com/cli/cli/releases/latest | sed \'s#.*/tag/v##\')\ndest=$([ "$(id -u)" -eq 0 ] && echo /usr/local/bin || echo "$HOME/.local/bin")\nmkdir -p "$dest"\ncurl -fsSL "https://github.com/cli/cli/releases/download/v${version}/gh_${version}_linux_${arch}.tar.gz" | tar -xz --strip-components=2 -C "$dest" "gh_${version}_linux_${arch}/bin/gh"\nchmod +x "$dest/gh"',
       },
       instructions:
-        '`gh` is installed and authenticated automatically through the egress proxy using your GitHub account from Settings → Git. Run `gh auth status` to verify, or `gh --help` for commands.',
+        '`gh` is installed and authenticated for GitHub. Use `gh pr`, `gh issue`, `gh repo`, and `gh run`.',
       env: {
+        GH_TOKEN: '{{placeholder}}',
         GH_PROMPT_DISABLED: '1',
         GH_NO_UPDATE_NOTIFIER: '1',
         GH_NO_EXTENSION_UPDATE_NOTIFIER: '1',
       },
       auth: {
-        mode: 'none',
+        mode: 'token',
+        allowOrgFallback: true,
+        helpText:
+          'Create a GitHub Personal Access Token and paste it below. The token stays in the egress proxy and never enters sandboxes.',
+        helpUrl: 'https://github.com/settings/tokens',
+        fields: [
+          {
+            name: 'token',
+            label: 'Personal Access Token',
+            placeholder: 'ghp_... or github_pat_...',
+            secret: true,
+            required: true,
+          },
+        ],
+        egress: {
+          hosts: ['api.github.com', 'uploads.github.com'],
+          header: 'Authorization',
+          placeholderOnly: true,
+        },
+        verify: {
+          url: 'https://api.github.com/user',
+          method: 'GET',
+          labelJsonPath: 'login',
+        },
       },
     },
   },

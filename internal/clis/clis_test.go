@@ -74,6 +74,9 @@ func TestPresetsValid(t *testing.T) {
 	if presets[0].ID != "gh" || presets[0].Slug != "gh" {
 		t.Fatalf("expected first preset to be gh, got id=%q slug=%q", presets[0].ID, presets[0].Slug)
 	}
+	if presets[0].Config.Auth.Mode != clis.AuthModeToken || presets[0].Config.Env["GH_TOKEN"] != "{{placeholder}}" {
+		t.Fatalf("expected gh preset to use token auth with GH_TOKEN placeholder, got %+v", presets[0].Config)
+	}
 	for _, p := range presets {
 		slug := p.Slug
 		name := p.ToolName

@@ -30,7 +30,6 @@ import { ErrorText, Loading } from '@/components/Spinner';
 import {
   defaultCLIInput,
   defaultMCPInput,
-  isGitHubManagedAuth,
   PresetPickerDialog,
   presetToToolInput,
   ToolEditorDialog,
@@ -362,8 +361,7 @@ function CLICard({
           </Badge>
         )}
         {statusBadge}
-        {(cli.authMode !== 'none' ||
-          isGitHubManagedAuth(cli.slug, cli.authMode)) &&
+        {cli.authMode !== 'none' &&
           (cli.inSandbox ? (
             <Badge
               variant="outline"
@@ -467,19 +465,6 @@ function CLICard({
 
       {cli.description && (
         <p className="text-sm text-muted-foreground">{cli.description}</p>
-      )}
-
-      {isGitHubManagedAuth(cli.slug, cli.authMode) && (
-        <p className="text-xs text-muted-foreground">
-          Uses your connected GitHub account from{' '}
-          <Link
-            to="/settings/git"
-            className="font-medium text-foreground underline underline-offset-4"
-          >
-            Settings → Git
-          </Link>
-          .
-        </p>
       )}
 
       {cli.source === 'user' && (

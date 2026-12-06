@@ -19,7 +19,7 @@ func Presets() []Preset {
 		{
 			ID:              "gh",
 			Name:            "GitHub CLI (gh)",
-			Description:     "Installs the official GitHub CLI (gh). Uses your connected GitHub account from Settings → Git automatically via the egress proxy.",
+			Description:     "Installs the official GitHub CLI (gh) and injects users' GitHub tokens via the egress proxy.",
 			Category:        "Developer Tools",
 			Slug:            "gh",
 			ToolName:        "GitHub CLI (gh)",
@@ -33,14 +33,31 @@ mkdir -p "$dest"
 curl -fsSL "https://github.com/cli/cli/releases/download/v${version}/gh_${version}_linux_${arch}.tar.gz" | tar -xz --strip-components=2 -C "$dest" "gh_${version}_linux_${arch}/bin/gh"
 chmod +x "$dest/gh"`,
 				},
-				Instructions: "`gh` is installed and authenticated automatically through the egress proxy using your GitHub account from Settings → Git. Run `gh auth status` to verify, or `gh --help` for commands.",
+				Instructions: "`gh` is installed and authenticated for GitHub. Use `gh pr`, `gh issue`, `gh repo`, and `gh run`.",
 				Env: map[string]string{
+					"GH_TOKEN":                        "{{placeholder}}",
 					"GH_PROMPT_DISABLED":              "1",
 					"GH_NO_UPDATE_NOTIFIER":           "1",
 					"GH_NO_EXTENSION_UPDATE_NOTIFIER": "1",
 				},
 				Auth: AuthConfig{
-					Mode: AuthModeNone,
+					Mode:             AuthModeToken,
+					AllowOrgFallback: true,
+					HelpText:         "Create a GitHub Personal Access Token and paste it below. The token stays in the egress proxy and never enters sandboxes.",
+					HelpURL:          "https://github.com/settings/tokens",
+					Fields: []FieldSpec{
+						{Name: "token", Label: "Personal Access Token", Placeholder: "ghp_... or github_pat_...", Secret: true, Required: true},
+					},
+					Egress: &EgressAuthConfig{
+						Hosts:           []string{"api.github.com", "uploads.github.com"},
+						Header:          "Authorization",
+						PlaceholderOnly: true,
+					},
+					Verify: &VerifyConfig{
+						URL:           "https://api.github.com/user",
+						Method:        "GET",
+						LabelJSONPath: "login",
+					},
 				},
 			},
 		},

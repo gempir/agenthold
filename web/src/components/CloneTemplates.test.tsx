@@ -116,7 +116,7 @@ it('creates an agent with its own instructions and the chosen default harness', 
   });
   renderDialog();
   await userEvent.type(
-    screen.getByRole('textbox', { name: 'AGENTS.md' }),
+    await screen.findByRole('textbox', { name: 'AGENTS.md' }),
     'Review changes.',
   );
   await userEvent.click(await screen.findByRole('checkbox', { name: 'Codex' }));

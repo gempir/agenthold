@@ -87,6 +87,11 @@ func (m *Manager) interruptedMaxAgeDur() time.Duration {
 	return defaultInterruptedMaxAge
 }
 
+// SetRetryBackoffs overrides the automatic turn retry backoff schedule (used by tests).
+func (m *Manager) SetRetryBackoffs(d []time.Duration) {
+	m.retryBackoffs = d
+}
+
 // RetryState returns the active retry state of sessionID, or nil if the session
 // is not currently retrying.
 func (m *Manager) RetryState(sessionID string) *RetryState {

@@ -372,6 +372,7 @@ func TestExtractTarRefusesEscapes(t *testing.T) {
 }
 
 func TestExec(t *testing.T) {
+	t.Parallel()
 	s, home := setup(t)
 	r, err := s.Exec(t.Context(), []string{"/bin/sh", "-c", "echo out; echo err >&2; pwd; exit 7"}, "", nil, 10, 0)
 	if err != nil {

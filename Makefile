@@ -8,7 +8,7 @@ BUN ?= bun
 
 export CGO_ENABLED := 0
 
-.PHONY: all build build-go web web-deps test test-go test-web test-guest lint lint-go lint-web fmt dev dev-vm dev-vm-shell dev-vm-delete guest-kernel guest-base guest-harnesses runtime clean generate gen-sql gen-go-api gen-api
+.PHONY: all build build-go web web-deps test test-go test-go-race test-web test-guest lint lint-go lint-web fmt dev dev-vm dev-vm-shell dev-vm-delete guest-kernel guest-base guest-harnesses runtime clean generate gen-sql gen-go-api gen-api
 
 all: build
 build: web build-go
@@ -23,7 +23,9 @@ web: web-deps
 
 test: test-go test-web
 test-go:
-	CGO_ENABLED=1 $(GO) test -race ./...
+	$(GO) test -vet=off ./...
+test-go-race:
+	CGO_ENABLED=1 $(GO) test -vet=off -race ./...
 test-web: web-deps
 	cd web && $(BUN) run test
 
@@ -69,11 +71,12 @@ clean:
 
 SQLC_VERSION := v1.31.1
 SQLC ?= CGO_ENABLED=1 $(GO) run github.com/sqlc-dev/sqlc/cmd/sqlc@$(SQLC_VERSION)
+OAPI_CODEGEN ?= $(GO) tool oapi-codegen
 generate: gen-sql gen-go-api gen-api
 gen-sql:
 	$(SQLC) generate
 	$(GO) run ./internal/store/cmd/adaptergen
 gen-go-api:
-	$(GO) generate ./internal/api/gen/
+	cd internal/api/gen && $(OAPI_CODEGEN) -config oapi.yaml ../../../api/openapi.yaml
 gen-api: web-deps
 	cd web && $(BUN) run gen:api

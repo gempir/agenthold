@@ -208,6 +208,7 @@ func TestAgentHarnessesInstallAndConcurrentThreads(t *testing.T) {
 	expect(t, "thread on opencode", alice.do("POST", "/agents/"+ag.Id+"/sessions", map[string]any{"harness": "opencode"}, nil), 201)
 
 	// A clone keeps the installed set.
+	e.sandboxes.Wait()
 	var clone gen.Agent
 	expect(t, "clone", alice.do("POST", "/agents/"+ag.Id+"/clone", map[string]any{"name": "multi2"}, &clone), 201)
 	if len(clone.Harnesses) != 3 {

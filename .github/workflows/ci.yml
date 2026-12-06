@@ -11,6 +11,7 @@ on:
 
 permissions:
   contents: read
+  pull-requests: read
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
@@ -19,28 +20,134 @@ concurrency:
 # Deployment hosts can consume the binaries from a successful push run.
 # Guest assets and publication into the live release stores remain on the hosts.
 jobs:
-  go:
+  changes:
     runs-on: ubuntu-latest
+    outputs:
+      go: ${{ steps.detect.outputs.go }}
+      web: ${{ steps.detect.outputs.web }}
+      generated: ${{ steps.detect.outputs.generated }}
+      deploy_scripts: ${{ steps.detect.outputs.deploy_scripts }}
+    steps:
+      - id: detect
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const allTrue = () => {
+              for (const k of ['go', 'web', 'generated', 'deploy_scripts']) {
+                core.setOutput(k, 'true');
+              }
+            };
+            let files = [];
+            try {
+              if (context.eventName === 'pull_request') {
+                const pr = context.payload.pull_request;
+                const res = await github.rest.pulls.listFiles({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  pull_number: pr.number,
+                  per_page: 100,
+                });
+                if (res.data.length >= 100) {
+                  allTrue();
+                  return;
+                }
+                files = res.data.map((f) => f.filename);
+              } else if (context.eventName === 'push') {
+                const before = context.payload.before;
+                if (!before || /^0+$/.test(before)) {
+                  allTrue();
+                  return;
+                }
+                const res = await github.rest.repos.compareCommitsWithBasehead({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  basehead: `${before}...${context.sha}`,
+                });
+                if (!res.data.files || res.data.files.length >= 300) {
+                  allTrue();
+                  return;
+                }
+                files = res.data.files.map((f) => f.filename);
+              } else {
+                allTrue();
+                return;
+              }
+            } catch (err) {
+              core.warning(`Falling back to running all jobs: ${err.message}`);
+              allTrue();
+              return;
+            }
+            if (files.length === 0) {
+              allTrue();
+              return;
+            }
+            const any = (re) => files.some((f) => re.test(f));
+            const go = any(/(\.go$|^go\.(mod|sum)$|^Makefile$|^\.golangci\.yml$|^\.github\/workflows\/ci\.yml$|^api\/openapi\.yaml$|^sqlc\.yaml$|^internal\/|^cmd\/|^images\/)/);
+            const web = any(/(^web\/|^api\/openapi\.yaml$|^Makefile$|^\.github\/workflows\/ci\.yml$)/);
+            const generated = any(/(^sqlc\.yaml$|^api\/openapi\.yaml$|^internal\/store\/(migrations|queries|cmd\/adaptergen|sqlite|postgres|db)\/|^internal\/store\/postgres_adapter\.gen\.go$|^internal\/api\/gen\/|^web\/src\/api\/schema\.d\.ts$|^Makefile$|^\.github\/workflows\/ci\.yml$)/);
+            const deployScripts = any(/(^scripts\/deploy\/|^\.github\/workflows\/ci\.yml$)/);
+            core.setOutput('go', String(go));
+            core.setOutput('web', String(web));
+            core.setOutput('generated', String(generated));
+            core.setOutput('deploy_scripts', String(deployScripts));
+            core.info(`Changed files (${files.length}): go=${go} web=${web} generated=${generated} deploy_scripts=${deployScripts}`);
+
+  go:
+    needs: changes
+    if: needs.changes.outputs.go == 'true'
+    runs-on: ubuntu-latest
+    env:
+      CGO_ENABLED: "0"
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
       - run: make test-go
+      - name: Build binary
+        if: github.event_name == 'pull_request'
+        run: make build-go
 
   go-lint:
+    needs: changes
+    if: needs.changes.outputs.go == 'true'
     runs-on: ubuntu-latest
+    env:
+      CGO_ENABLED: "0"
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-      - uses: golangci/golangci-lint-action@v9
+      - name: Cache golangci-lint binary
+        id: gl-bin
+        uses: actions/cache@v4
         with:
-          version: v2.12.2
-          args: ./...
+          path: ~/.local/bin/golangci-lint
+          key: golangci-lint-bin-${{ runner.os }}-${{ runner.arch }}-v2.12.2
+      - name: Install golangci-lint
+        if: steps.gl-bin.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          mkdir -p ~/.local/bin
+          arch="$(dpkg --print-architecture)"
+          curl -fsSL "https://github.com/golangci/golangci-lint/releases/download/v2.12.2/golangci-lint-2.12.2-linux-${arch}.tar.gz" |
+            tar -xz -C /tmp
+          mv "/tmp/golangci-lint-2.12.2-linux-${arch}/golangci-lint" ~/.local/bin/golangci-lint
+          chmod +x ~/.local/bin/golangci-lint
+      - name: Cache golangci-lint analysis
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/golangci-lint
+          key: golangci-lint-cache-v2.12.2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.golangci.yml', 'go.sum') }}-${{ github.sha }}
+          restore-keys: |
+            golangci-lint-cache-v2.12.2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.golangci.yml', 'go.sum') }}-
+      - name: Run golangci-lint
+        run: ~/.local/bin/golangci-lint run ./...
 
   web:
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -50,7 +157,11 @@ jobs:
       - run: make lint-web test-web web
 
   generated:
+    needs: changes
+    if: needs.changes.outputs.generated == 'true'
     runs-on: ubuntu-latest
+    env:
+      CGO_ENABLED: "0"
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -59,34 +170,59 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version-file: web/package.json
-      - name: Cache sqlc binary
-        id: sqlc-cache
+      - name: Cache codegen tools
+        id: codegen-cache
         uses: actions/cache@v4
         with:
-          path: ~/.local/bin/sqlc
-          key: sqlc-${{ runner.os }}-${{ runner.arch }}-v1.31.1
-      - name: Install sqlc
-        if: steps.sqlc-cache.outputs.cache-hit != 'true'
+          path: |
+            ~/.local/bin/sqlc
+            ~/.local/bin/oapi-codegen
+          key: codegen-tools-${{ runner.os }}-${{ runner.arch }}-sqlc-v1.31.1-oapi-v2.8.2
+      - name: Install codegen tools
+        if: steps.codegen-cache.outputs.cache-hit != 'true'
         run: |
+          set -euo pipefail
           mkdir -p ~/.local/bin
-          GOBIN=~/.local/bin CGO_ENABLED=1 go install github.com/sqlc-dev/sqlc/cmd/sqlc@v1.31.1
-      - run: make generate SQLC=~/.local/bin/sqlc
+          GOBIN=~/.local/bin CGO_ENABLED=1 go install github.com/sqlc-dev/sqlc/cmd/sqlc@v1.31.1 &
+          p1=$!
+          GOBIN=~/.local/bin CGO_ENABLED=0 go install github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@v2.8.2 &
+          p2=$!
+          wait "$p1"
+          wait "$p2"
+      - run: make generate SQLC=~/.local/bin/sqlc OAPI_CODEGEN=~/.local/bin/oapi-codegen
       - name: Generated code is up to date
         run: git diff --exit-code
 
   deploy-scripts:
+    needs: changes
+    if: needs.changes.outputs.deploy_scripts == 'true'
     name: Deploy script tests
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
-      - name: Run deploy script tests
+      - name: Run deploy script tests in parallel
         run: |
           set -euo pipefail
-          bash scripts/deploy/pull_test.sh
-          bash scripts/deploy/bootstrap_test.sh
-          sudo bash scripts/deploy/build-local_test.sh
+          tmp="$(mktemp -d)"
+          trap 'rm -rf -- "$tmp"' EXIT
+          bash scripts/deploy/pull_test.sh >"$tmp/pull.log" 2>&1 & p_pull=$!
+          bash scripts/deploy/bootstrap_test.sh >"$tmp/boot.log" 2>&1 & p_boot=$!
+          sudo bash scripts/deploy/build-local_test.sh >"$tmp/build.log" 2>&1 & p_build=$!
+          status=0
+          for entry in "pull:$p_pull:$tmp/pull.log" "bootstrap:$p_boot:$tmp/boot.log" "build-local:$p_build:$tmp/build.log"; do
+            IFS=: read -r name pid log <<<"$entry"
+            if wait "$pid"; then
+              cat "$log"
+            else
+              echo "::error::${name} test failed"
+              cat "$log" >&2
+              status=1
+            fi
+          done
+          exit "$status"
 
   native-build:
+    if: github.event_name == 'push'
     name: Native build (${{ matrix.arch }})
     strategy:
       fail-fast: false
@@ -97,6 +233,8 @@ jobs:
           - arch: arm64
             runner: ubuntu-24.04-arm
     runs-on: ${{ matrix.runner }}
+    env:
+      CGO_ENABLED: "0"
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -105,6 +243,11 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version-file: web/package.json
+      - name: Cache Firecracker runtime
+        uses: actions/cache@v4
+        with:
+          path: build/runtime
+          key: runtime-${{ matrix.arch }}-${{ hashFiles('scripts/guest/fetch-runtime.sh', 'images/base/versions.env') }}
       - run: make web
       - name: Build release binary
         env:
@@ -128,4 +271,3 @@ jobs:
           path: out/
           retention-days: 14
           if-no-files-found: error
-

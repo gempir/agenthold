@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import { expect, it } from 'bun:test';
+import { expect, it, vi } from 'bun:test';
 import { ToolCard, formatToolInput, formatToolOutput } from './ToolCard';
 import type { ToolCall } from '@/lib/session';
 
@@ -16,12 +16,19 @@ const call: ToolCall = {
 };
 
 it('folds out the tool input on click and never shows a hover tooltip', async () => {
-  render(<ToolCard tool={call} />);
-  const row = screen.getByTestId('tool-call').firstElementChild!;
-  fireEvent.pointerEnter(row, { pointerType: 'mouse' });
-  await act(() => new Promise((r) => setTimeout(r, 400)));
-  expect(screen.queryByRole('tooltip')).toBeNull();
-  expect(screen.queryByTestId('tool-input')).toBeNull();
+  vi.useFakeTimers();
+  try {
+    render(<ToolCard tool={call} />);
+    const row = screen.getByTestId('tool-call').firstElementChild!;
+    fireEvent.pointerEnter(row, { pointerType: 'mouse' });
+    act(() => {
+      vi.advanceTimersByTime(500);
+    });
+    expect(screen.queryByRole('tooltip')).toBeNull();
+    expect(screen.queryByTestId('tool-input')).toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
 
   const toggle = screen.getByRole('button', {
     name: /mcp__agenthold__schedule_wakeup/,

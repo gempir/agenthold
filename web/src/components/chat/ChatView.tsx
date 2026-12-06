@@ -1157,6 +1157,22 @@ function SessionComposer({
   );
 }
 
+function ReconnectIndicator() {
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setVisible(true), 1000);
+    return () => clearTimeout(timer);
+  }, []);
+
+  if (!visible) return null;
+  return (
+    <p className="material pointer-events-none absolute right-4 bottom-full mb-2 flex items-center gap-2 rounded-full px-3 py-1.5 text-xs text-muted-foreground shadow-sm md:right-8">
+      <Loader2 className="size-3 animate-spin" aria-hidden />
+      Reconnecting…
+    </p>
+  );
+}
+
 export default function ChatView({
   sessionId,
   agentId,
@@ -1556,9 +1572,7 @@ export default function ChatView({
           )}
           {state.items.length === 0 && !running && (
             <p className="py-16 text-center text-sm text-muted-foreground">
-              {connected || hydrated
-                ? 'No messages yet.'
-                : 'Loading conversation…'}
+              {hydrated ? 'No messages yet.' : 'Loading conversation…'}
             </p>
           )}
           {visibleGroups.map((g, i) =>
@@ -1634,12 +1648,7 @@ export default function ChatView({
             <ArrowDown className="size-4" />
           </button>
         )}
-        {!connected && state.items.length > 0 && (
-          <p className="material pointer-events-none absolute right-4 bottom-full mb-2 flex items-center gap-2 rounded-full px-3 py-1.5 text-xs text-muted-foreground shadow-sm md:right-8">
-            <Loader2 className="size-3 animate-spin" aria-hidden />
-            Reconnecting…
-          </p>
-        )}
+        {(!connected || !hydrated) && <ReconnectIndicator key={sessionId} />}
         {notice}
         <GuestRequestCards
           sessionId={sessionId}

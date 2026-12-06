@@ -1023,6 +1023,25 @@ it('resumes from a prefetch that completes during the initial stream handshake',
   expect(screen.getByText('Prefetched answer continued')).toBeInTheDocument();
 });
 
+it('waits before showing reconnecting and clears it when history arrives', async () => {
+  mockApi({});
+  renderChat(true);
+  const socket = FakeSocket.all[0];
+  act(() => socket.onopen?.());
+  expect(screen.getByText('Loading conversation…')).toBeInTheDocument();
+  expect(screen.queryByText('Reconnecting…')).toBeNull();
+
+  expect(
+    await screen.findByText('Reconnecting…', {}, { timeout: 2000 }),
+  ).toBeInTheDocument();
+
+  act(() => {
+    socket.emit({ type: 'backlog', events: [], lastSeq: 0 });
+  });
+  expect(screen.queryByText('Reconnecting…')).toBeNull();
+  expect(screen.getByText('No messages yet.')).toBeInTheDocument();
+});
+
 it('windows long history to the tail and loads earlier local and server messages on demand', async () => {
   mockApi({
     'GET /sessions/s1/history?before=100&limit=80': {

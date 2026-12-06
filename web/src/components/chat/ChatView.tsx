@@ -1279,7 +1279,9 @@ export default function ChatView({
   const hasOpenFile = Boolean(onOpenFile);
   const stableOpenFile = useMemo<OpenFile | undefined>(
     () =>
-      hasOpenFile ? (path, line) => openFileRef.current?.(path, line) : undefined,
+      hasOpenFile
+        ? (path, line) => openFileRef.current?.(path, line)
+        : undefined,
     [hasOpenFile],
   );
   const hasOpenSubthread = Boolean(onOpenSubthread);

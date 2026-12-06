@@ -328,8 +328,7 @@ export const ToolCard = memo(function ToolCard({
   }, [tool.locations, hasDiff, diffContents]);
   const detail = toolDetail(tool);
   const hint = toolHint(tool);
-  const hasInput =
-    hasNonEmptyInput(tool.rawInput, hasDiff) || Boolean(hint);
+  const hasInput = hasNonEmptyInput(tool.rawInput, hasDiff) || Boolean(hint);
   const outputContents = useMemo(
     () =>
       tool.content.filter(

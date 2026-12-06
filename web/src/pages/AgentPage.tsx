@@ -94,7 +94,9 @@ export function AgentPage({
   const q = useQuery({
     ...agentQuery(agentId),
     initialData: () =>
-      qc.getQueryData<Agent[]>(agentsQuery.queryKey)?.find((a) => a.id === agentId),
+      qc
+        .getQueryData<Agent[]>(agentsQuery.queryKey)
+        ?.find((a) => a.id === agentId),
     initialDataUpdatedAt: () =>
       qc.getQueryState(agentsQuery.queryKey)?.dataUpdatedAt,
   });

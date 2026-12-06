@@ -1,4 +1,4 @@
-import { api } from "@/api/client";
+import { api } from '@/api/client';
 import {
   applyEvent,
   applyEvents,
@@ -6,7 +6,7 @@ import {
   initialChatState,
   type ChatState,
   type SessionEvent,
-} from "@/lib/session";
+} from '@/lib/session';
 
 /** Number of compacted events loaded per history page (initial tail & scroll-up). */
 export const SESSION_HISTORY_PAGE_SIZE = 80;
@@ -118,23 +118,23 @@ export function clearSessionCache(): void {
 function textChunkInfo(
   ev: SessionEvent,
 ): { kind: string; text: string } | null {
-  if (ev.type !== "update" || !ev.data || typeof ev.data !== "object") {
+  if (ev.type !== 'update' || !ev.data || typeof ev.data !== 'object') {
     return null;
   }
   const d = ev.data as Record<string, unknown>;
   const kind = d.sessionUpdate;
   if (
-    kind !== "agent_message_chunk" &&
-    kind !== "agent_thought_chunk" &&
-    kind !== "user_message_chunk"
+    kind !== 'agent_message_chunk' &&
+    kind !== 'agent_thought_chunk' &&
+    kind !== 'user_message_chunk'
   ) {
     return null;
   }
   const c = d.content;
-  if (!c || typeof c !== "object") return null;
+  if (!c || typeof c !== 'object') return null;
   const content = c as Record<string, unknown>;
-  if (content.type && content.type !== "text") return null;
-  if (typeof content.text !== "string") return null;
+  if (content.type && content.type !== 'text') return null;
+  if (typeof content.text !== 'string') return null;
   return { kind, text: content.text };
 }
 
@@ -152,7 +152,7 @@ function appendCompactedEvent(
         ...ev,
         data: {
           sessionUpdate: nextChunk.kind,
-          content: { type: "text", text: prevChunk.text + nextChunk.text },
+          content: { type: 'text', text: prevChunk.text + nextChunk.text },
         },
       };
       return [...events.slice(0, -1), merged];
@@ -177,7 +177,7 @@ function appendCompactedEvents(
           ...ev,
           data: {
             sessionUpdate: nextChunk.kind,
-            content: { type: "text", text: prevChunk.text + nextChunk.text },
+            content: { type: 'text', text: prevChunk.text + nextChunk.text },
           },
         };
         continue;
@@ -325,7 +325,7 @@ export function prefetchSessionHistory(
     async () => {
       try {
         const { data, response } = await api.GET(
-          "/sessions/{sessionId}/history",
+          '/sessions/{sessionId}/history',
           {
             params: { path: { sessionId }, query: { limit } },
           },
@@ -388,7 +388,7 @@ export function fetchOlderSessionHistory(
     async () => {
       try {
         const { data, response } = await api.GET(
-          "/sessions/{sessionId}/history",
+          '/sessions/{sessionId}/history',
           {
             params: { path: { sessionId }, query: { before, limit } },
           },

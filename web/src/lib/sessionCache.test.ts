@@ -60,7 +60,10 @@ describe('sessionCache', () => {
     const s2 = recordSessionEvent('s1', chunk(13, '!'));
     expect(s2.lastSeq).toBe(13);
     expect(s2.events).toHaveLength(2);
-    expect(s2.state.items[1]).toMatchObject({ kind: 'agent', text: 'Hi there!' });
+    expect(s2.state.items[1]).toMatchObject({
+      kind: 'agent',
+      text: 'Hi there!',
+    });
 
     // Incremental catch-up ignores duplicate seq <= 13 and applies seq > 13.
     const s3 = recordSessionBacklog('s1', {
@@ -108,10 +111,7 @@ describe('sessionCache', () => {
   it('prepends older history pages while preserving concurrently arriving live events', async () => {
     clearSessionCache();
     recordSessionBacklog('s3', {
-      events: [
-        ev(10, 'prompt', { text: 'turn 2' }),
-        chunk(11, 'answer 2'),
-      ],
+      events: [ev(10, 'prompt', { text: 'turn 2' }), chunk(11, 'answer 2')],
       oldestSeq: 10,
       lastSeq: 11,
       hasMore: true,
@@ -123,10 +123,7 @@ describe('sessionCache', () => {
         recordSessionEvent('s3', chunk(12, ' (live)'));
         return {
           body: {
-            events: [
-              ev(1, 'prompt', { text: 'turn 1' }),
-              chunk(2, 'answer 1'),
-            ],
+            events: [ev(1, 'prompt', { text: 'turn 1' }), chunk(2, 'answer 1')],
             oldestSeq: 1,
             lastSeq: 2,
             hasMore: false,

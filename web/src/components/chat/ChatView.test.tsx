@@ -984,6 +984,45 @@ it('renders prefetched thread history immediately before WebSocket frames arrive
   expect(FakeSocket.all[0].url).toMatch(/batch=1&after=11$/);
 });
 
+it('resumes from a prefetch that completes during the initial stream handshake', async () => {
+  const update = (seq: number, text: string) =>
+    ev(seq, 'update', {
+      sessionUpdate: 'agent_message_chunk',
+      content: { type: 'text', text },
+    });
+  mockApi({
+    'GET /sessions/s1/history?limit=80': {
+      events: [update(11, 'Prefetched answer')],
+      oldestSeq: 11,
+      lastSeq: 11,
+      hasMore: true,
+      running: false,
+    },
+  });
+  renderChat(true);
+  await act(async () => {
+    await prefetchSessionHistory('s1');
+  });
+  act(() => {
+    FakeSocket.all[0].emit({
+      type: 'backlog',
+      events: [update(12, 'Prefetched answer continued')],
+      oldestSeq: 11,
+      lastSeq: 12,
+      hasMore: true,
+    });
+  });
+  expect(FakeSocket.all[1].url).toMatch(/batch=1&after=11$/);
+  act(() => {
+    FakeSocket.all[1].emit({
+      type: 'backlog',
+      events: [update(12, ' continued')],
+      lastSeq: 12,
+    });
+  });
+  expect(screen.getByText('Prefetched answer continued')).toBeInTheDocument();
+});
+
 it('windows long history to the tail and loads earlier local and server messages on demand', async () => {
   mockApi({
     'GET /sessions/s1/history?before=100&limit=80': {
@@ -1031,7 +1070,9 @@ it('windows long history to the tail and loads earlier local and server messages
   await userEvent.click(
     screen.getByRole('button', { name: 'Load earlier messages' }),
   );
-  expect(await screen.findByText('Very first server answer')).toBeInTheDocument();
+  expect(
+    await screen.findByText('Very first server answer'),
+  ).toBeInTheDocument();
   expect(screen.getByText('Message #40')).toBeInTheDocument();
   expect(
     screen.queryByRole('button', { name: 'Load earlier messages' }),

@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import type { GuestRequest, SessionReviewComment } from "@/api/queries";
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { GuestRequest, SessionReviewComment } from '@/api/queries';
 import {
   backoffMs,
   parseStreamMessage,
@@ -7,7 +7,7 @@ import {
   type QueuedMessage,
   type Viewer,
   type ViewerActivity,
-} from "@/lib/session";
+} from '@/lib/session';
 import {
   createEmptyCachedSession,
   fetchOlderSessionHistory,
@@ -19,7 +19,7 @@ import {
   SESSION_HISTORY_PAGE_SIZE,
   subscribeSessionCache,
   type CachedSession,
-} from "@/lib/sessionCache";
+} from '@/lib/sessionCache';
 
 export type SessionStreamCallbacks = {
   onTurnEnd?: () => void;
@@ -104,10 +104,10 @@ export function useSessionStream(
 
   const sendPresence = useCallback((activity: ViewerActivity) => {
     const sock = wsRef.current;
-    if (sock && typeof sock.send === "function") {
+    if (sock && typeof sock.send === 'function') {
       try {
         if (sock.readyState === undefined || sock.readyState === 1) {
-          sock.send(JSON.stringify({ type: "presence_update", activity }));
+          sock.send(JSON.stringify({ type: 'presence_update', activity }));
         }
       } catch {
         // ignore if socket is closing
@@ -153,21 +153,21 @@ export function useSessionStream(
         setConnected(true);
       };
       sock.onmessage = (e: MessageEvent) => {
-        if (cancelled || ws !== sock || typeof e.data !== "string") return;
+        if (cancelled || ws !== sock || typeof e.data !== 'string') return;
         const m = parseStreamMessage(e.data);
         if (!m) return;
-        if (m.type === "status") {
+        if (m.type === 'status') {
           const next = recordSessionStatus(sessionId, m.running);
           setSnap(next);
-        } else if (m.type === "presence") {
+        } else if (m.type === 'presence') {
           setViewers(m.viewers);
-        } else if (m.type === "queue_updated") {
+        } else if (m.type === 'queue_updated') {
           queueHandler.current?.(m.messages);
-        } else if (m.type === "guest_request") {
+        } else if (m.type === 'guest_request') {
           guestHandler.current?.(m.request);
-        } else if (m.type === "review_comments_updated") {
+        } else if (m.type === 'review_comments_updated') {
           reviewHandler.current?.(m.comments);
-        } else if (m.type === "backlog") {
+        } else if (m.type === 'backlog') {
           // A prefetch can land during a cold handshake. Resume from its cursor
           // so an overlapping compacted chunk is never appended twice.
           if (requestedAfter === 0 && lastSeq > 0) {
@@ -191,8 +191,8 @@ export function useSessionStream(
             initialRunningRef.current,
           );
           setSnap(next);
-          if (m.event.type === "turn_end") turnEndHandler.current?.();
-          if (m.event.type === "retry") retryHandler.current?.();
+          if (m.event.type === 'turn_end') turnEndHandler.current?.();
+          if (m.event.type === 'retry') retryHandler.current?.();
         }
       };
       sock.onclose = () => {

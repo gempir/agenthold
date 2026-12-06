@@ -253,6 +253,9 @@ type Querier interface {
 	ListSessionQueuedMessages(ctx context.Context, sessionID string) ([]SessionQueuedMessage, error)
 	ListSessionReviewComments(ctx context.Context, sessionID string) ([]SessionReviewComment, error)
 	ListSessionShares(ctx context.Context, sessionID string) ([]ListSessionSharesRow, error)
+	// Settled threads settled before the cutoff: candidates for the workspace
+	// tidier (which filters to managed project workspaces and sub-thread worktrees).
+	ListSettledWorkspaceSessions(ctx context.Context, cutoff int64) ([]AgentSession, error)
 	ListSharedProjectMemoriesByRepoKey(ctx context.Context, repoKey string) ([]Memory, error)
 	ListSlackCodeChannels(ctx context.Context, teamID string) ([]SlackCodeChannel, error)
 	ListSlackThreadSessions(ctx context.Context) ([]string, error)

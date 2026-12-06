@@ -644,6 +644,7 @@ func (a *API) DeleteSession(ctx context.Context, req gen.DeleteSessionRequestObj
 		return nil, err
 	}
 	a.record(ctx, mustAgent(ctx, a, s.AgentID), audit.SessionDelete, s.ID, map[string]any{"title": s.Title})
+	a.Projects.TidyAsync(ctx, s)
 	return gen.DeleteSession204Response{}, nil
 }
 

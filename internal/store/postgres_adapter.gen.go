@@ -1495,6 +1495,18 @@ func (p postgresQueries) ListSessionShares(ctx context.Context, sessionID string
 	return result, nil
 }
 
+func (p postgresQueries) ListSettledWorkspaceSessions(ctx context.Context, cutoff int64) ([]db.AgentSession, error) {
+	value, err := p.q.ListSettledWorkspaceSessions(ctx, cutoff)
+	if err != nil {
+		return nil, err
+	}
+	result := make([]db.AgentSession, 0, len(value))
+	for _, row := range value {
+		result = append(result, db.AgentSession(row))
+	}
+	return result, nil
+}
+
 func (p postgresQueries) ListSharedProjectMemoriesByRepoKey(ctx context.Context, repoKey string) ([]db.Memory, error) {
 	value, err := p.q.ListSharedProjectMemoriesByRepoKey(ctx, repoKey)
 	if err != nil {

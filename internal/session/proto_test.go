@@ -441,6 +441,12 @@ func TestClaudeProtoClientTracksBackgroundTasks(t *testing.T) {
 	sys("task_notification", "mon", map[string]any{"status": "completed"})
 	want(0)
 
+	// A turn Claude Code starts itself (a task finished) counts until its result.
+	line(map[string]any{"type": "assistant", "message": map[string]any{"content": []any{}}})
+	want(1)
+	line(map[string]any{"type": "result", "subtype": "success"})
+	want(0)
+
 	sys("task_started", "old", nil)
 	cp.mu.Lock()
 	cp.tasks["old"] = time.Now().Add(-maxBackgroundTask - time.Minute)

@@ -48,6 +48,9 @@ SELECT CAST(COALESCE(MAX(seq), 0) AS BIGINT) FROM agent_session_events WHERE ses
 -- name: ListSessionEvents :many
 SELECT * FROM agent_session_events WHERE session_id = $1 AND seq > $2 ORDER BY seq LIMIT CAST(sqlc.arg('limit') AS BIGINT);
 
+-- name: ListSessionEventsBefore :many
+SELECT * FROM agent_session_events WHERE session_id = $1 AND seq < $2 ORDER BY seq DESC LIMIT CAST(sqlc.arg('limit') AS BIGINT);
+
 -- name: SetPermissionPolicy :exec
 UPDATE agents SET permission_policy = $1, updated_at = $2 WHERE id = $3;
 

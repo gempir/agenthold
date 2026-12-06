@@ -370,3 +370,88 @@ func TestPromptWithImages(t *testing.T) {
 		t.Fatalf("prompt event lacks the image: %+v", evs[0])
 	}
 }
+
+func TestSessionHistoryAndBatchedTailStream(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	alice := e.login("alice", "Alice", "a@example.com")
+	bob := e.login("bob", "Bob", "b@example.com")
+	ag := e.fakeAgent(alice, "")
+
+	var sess gen.Session
+	expect(t, "create session", alice.do("POST", "/agents/"+ag.Id+"/sessions", map[string]string{}, &sess), 201)
+
+	st := e.stream(alice, sess.Id, 0)
+	for _, msg := range []string{"slow 6", "slow 6", "slow 6"} {
+		expect(t, "prompt", alice.do("POST", "/sessions/"+sess.Id+"/prompt", map[string]string{"text": msg}, nil), 202)
+		st.until(isType("turn_end"))
+	}
+
+	// Unauthorized caller gets 404 on /history.
+	expect(t, "outsider history", bob.do("GET", "/sessions/"+sess.Id+"/history", nil, nil), 404)
+
+	// Paginated tail history compacts streamed chunks and pages cleanly backwards.
+	var page1 gen.SessionHistoryPage
+	expect(t, "history tail", alice.do("GET", "/sessions/"+sess.Id+"/history?limit=4", nil, &page1), 200)
+	if !page1.HasMore || page1.OldestSeq <= 1 || page1.LastSeq != st.last {
+		t.Fatalf("unexpected page1: oldest=%d last=%d hasMore=%v events=%d", page1.OldestSeq, page1.LastSeq, page1.HasMore, len(page1.Events))
+	}
+	// Walk back to the start.
+	cursor := page1.OldestSeq
+	hasMore := page1.HasMore
+	pages := 1
+	for hasMore {
+		var older gen.SessionHistoryPage
+		expect(t, "history older", alice.do("GET", "/sessions/"+sess.Id+"/history?limit=4&before="+itoa(cursor), nil, &older), 200)
+		if older.LastSeq >= cursor {
+			t.Fatalf("overlap: older.LastSeq=%d >= cursor=%d", older.LastSeq, cursor)
+		}
+		cursor = older.OldestSeq
+		hasMore = older.HasMore
+		pages++
+	}
+	if pages < 2 {
+		t.Fatalf("expected multiple history pages, got %d", pages)
+	}
+
+	// WebSocket with ?batch=1&tail=4&after=0 delivers status + single backlog frame.
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	url := "ws" + strings.TrimPrefix(e.srv.URL, "http") + "/api/v1/sessions/" + sess.Id + "/stream?batch=1&tail=4&after=0"
+	ws, res, err := websocket.Dial(ctx, url, &websocket.DialOptions{HTTPClient: alice.http, HTTPHeader: http.Header{"Origin": {e.srv.URL}}})
+	if res != nil && res.Body != nil {
+		res.Body.Close()
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = ws.CloseNow() }()
+	ws.SetReadLimit(1 << 22)
+
+	var gotBacklog struct {
+		Type      string             `json:"type"`
+		Events    []gen.SessionEvent `json:"events"`
+		OldestSeq int64              `json:"oldestSeq"`
+		LastSeq   int64              `json:"lastSeq"`
+		HasMore   bool               `json:"hasMore"`
+	}
+	for range 5 {
+		_, data, err := ws.Read(ctx)
+		if err != nil {
+			t.Fatalf("ws read: %v", err)
+		}
+		var probe struct {
+			Type string `json:"type"`
+		}
+		_ = json.Unmarshal(data, &probe)
+		if probe.Type == "backlog" {
+			if err := json.Unmarshal(data, &gotBacklog); err != nil {
+				t.Fatal(err)
+			}
+			break
+		}
+	}
+	if gotBacklog.Type != "backlog" || !gotBacklog.HasMore || gotBacklog.LastSeq != st.last || len(gotBacklog.Events) == 0 {
+		t.Fatalf("unexpected backlog frame: %+v", gotBacklog)
+	}
+}

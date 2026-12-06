@@ -672,6 +672,46 @@ func (q *Queries) ListSessionEvents(ctx context.Context, arg ListSessionEventsPa
 	return items, nil
 }
 
+const listSessionEventsBefore = `-- name: ListSessionEventsBefore :many
+SELECT session_id, seq, at, type, user_id, data FROM agent_session_events WHERE session_id = ? AND seq < ? ORDER BY seq DESC LIMIT ?
+`
+
+type ListSessionEventsBeforeParams struct {
+	SessionID string
+	Seq       int64
+	Limit     int64
+}
+
+func (q *Queries) ListSessionEventsBefore(ctx context.Context, arg ListSessionEventsBeforeParams) ([]AgentSessionEvent, error) {
+	rows, err := q.db.QueryContext(ctx, listSessionEventsBefore, arg.SessionID, arg.Seq, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AgentSessionEvent{}
+	for rows.Next() {
+		var i AgentSessionEvent
+		if err := rows.Scan(
+			&i.SessionID,
+			&i.Seq,
+			&i.At,
+			&i.Type,
+			&i.UserID,
+			&i.Data,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listSessionQueuedMessages = `-- name: ListSessionQueuedMessages :many
 SELECT id, session_id, user_id, user_name, text, images_json, steer, created_at FROM session_queued_messages WHERE session_id = ? ORDER BY steer DESC, created_at ASC, id ASC
 `

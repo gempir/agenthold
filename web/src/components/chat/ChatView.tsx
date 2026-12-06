@@ -1,7 +1,6 @@
 import { AGENT_HOME } from '@/lib/files';
 import {
-  lazy,
-  Suspense,
+  memo,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -96,10 +95,12 @@ import {
   type Viewer,
 } from '@/lib/session';
 import { threadLinkHandlers } from '@/components/agent/panelTabs';
-import type { OpenFile } from '@/components/chat/Markdown';
+import Markdown, { type OpenFile } from '@/components/chat/Markdown';
 import { cn } from '@/lib/utils';
 
-const Markdown = lazy(() => import('@/components/chat/Markdown'));
+const INITIAL_VISIBLE_GROUPS = 30;
+const REVEAL_GROUP_STEP = 30;
+const LOAD_OLDER_THRESHOLD_PX = 400;
 
 /** A quiet expandable row: the shape every secondary chat element takes. */
 function Disclosure({
@@ -167,7 +168,7 @@ function workSummary(items: ChatItem[]): string {
 }
 
 /** Consecutive tool calls and thoughts folded into one "Worked" row. */
-function WorkGroup({
+const WorkGroup = memo(function WorkGroup({
   items,
   live,
   sessionId,
@@ -217,9 +218,9 @@ function WorkGroup({
       </div>
     </Disclosure>
   );
-}
+});
 
-function Plan({ entries }: { entries: PlanEntry[] }) {
+const Plan = memo(function Plan({ entries }: { entries: PlanEntry[] }) {
   const [open, setOpen] = useState(true);
   const done = entries.filter((e) => e.status === 'completed').length;
   return (
@@ -262,7 +263,7 @@ function Plan({ entries }: { entries: PlanEntry[] }) {
       </ul>
     </Disclosure>
   );
-}
+});
 
 function Permission({
   item,
@@ -442,7 +443,7 @@ function SubthreadCard({
   );
 }
 
-function Item({
+const Item = memo(function Item({
   item,
   sessionId,
   canUse,
@@ -450,9 +451,10 @@ function Item({
   hasWorktree,
   onRewound,
   myName,
-  subthreads,
+  liveSubthread,
   onOpenFile,
-  ...openers
+  onOpenSubthread,
+  onOpenSubthreadInMain,
 }: {
   item: ChatItem;
   sessionId: string;
@@ -461,7 +463,7 @@ function Item({
   hasWorktree: boolean;
   onRewound: (promptText: string) => void;
   myName?: string;
-  subthreads?: Session[];
+  liveSubthread?: Session;
   onOpenFile?: OpenFile;
 } & ThreadOpeners) {
   switch (item.kind) {
@@ -469,8 +471,9 @@ function Item({
       return (
         <SubthreadCard
           item={item}
-          live={subthreads?.find((s) => s.id === item.sessionId)}
-          {...openers}
+          live={liveSubthread}
+          onOpenSubthread={onOpenSubthread}
+          onOpenSubthreadInMain={onOpenSubthreadInMain}
         />
       );
     case 'user':
@@ -494,11 +497,7 @@ function Item({
     case 'agent':
       return (
         <div data-assistant-message="true" className="min-w-0 text-prose">
-          <Suspense
-            fallback={<p className="whitespace-pre-wrap">{item.text}</p>}
-          >
-            <Markdown text={item.text} onOpenFile={onOpenFile} />
-          </Suspense>
+          <Markdown text={item.text} onOpenFile={onOpenFile} />
         </div>
       );
     case 'thought':
@@ -548,7 +547,7 @@ function Item({
     case 'retry':
       return <RetryBanner item={item} />;
   }
-}
+});
 
 function Presence({ viewers, myId }: { viewers: Viewer[]; myId?: string }) {
   if (!myId) return null;
@@ -1234,28 +1233,74 @@ export default function ChatView({
     },
     [qc, sessionId],
   );
-  const { state, running, connected, viewers, reload, sendPresence } =
-    useSessionStream(sessionId, initialRunning, handleQueueUpdated, {
-      onTurnEnd: () => {
-        if (agentId) {
-          void qc.invalidateQueries({
-            queryKey: modelsQuery(agentId).queryKey,
-          });
-          void qc.invalidateQueries({
-            queryKey: ['agents', agentId, 'sessions'],
-          });
-        }
-      },
-      onRetry: () => {
-        if (agentId) {
-          void qc.invalidateQueries({
-            queryKey: ['agents', agentId, 'sessions'],
-          });
-        }
-      },
-      onGuestRequest: handleGuestRequest,
-      onReviewCommentsUpdated: handleReviewCommentsUpdated,
-    });
+  const {
+    state,
+    running,
+    connected,
+    hydrated,
+    hasMore,
+    loadingOlder,
+    loadOlder,
+    viewers,
+    reload,
+    sendPresence,
+  } = useSessionStream(sessionId, initialRunning, handleQueueUpdated, {
+    onTurnEnd: () => {
+      if (agentId) {
+        void qc.invalidateQueries({
+          queryKey: modelsQuery(agentId).queryKey,
+        });
+        void qc.invalidateQueries({
+          queryKey: ['agents', agentId, 'sessions'],
+        });
+      }
+    },
+    onRetry: () => {
+      if (agentId) {
+        void qc.invalidateQueries({
+          queryKey: ['agents', agentId, 'sessions'],
+        });
+      }
+    },
+    onGuestRequest: handleGuestRequest,
+    onReviewCommentsUpdated: handleReviewCommentsUpdated,
+  });
+
+  // Stabilize callback props so memoized chat rows and Markdown never re-render
+  // when parent wrappers pass fresh inline closures.
+  const openFileRef = useRef(onOpenFile);
+  const openSubthreadRef = useRef(onOpenSubthread);
+  const openSubthreadInMainRef = useRef(onOpenSubthreadInMain);
+  useEffect(() => {
+    openFileRef.current = onOpenFile;
+    openSubthreadRef.current = onOpenSubthread;
+    openSubthreadInMainRef.current = onOpenSubthreadInMain;
+  }, [onOpenFile, onOpenSubthread, onOpenSubthreadInMain]);
+  const hasOpenFile = Boolean(onOpenFile);
+  const stableOpenFile = useMemo<OpenFile | undefined>(
+    () =>
+      hasOpenFile
+        ? (path, line) => openFileRef.current?.(path, line)
+        : undefined,
+    [hasOpenFile],
+  );
+  const hasOpenSubthread = Boolean(onOpenSubthread);
+  const stableOpenSubthread = useMemo(
+    () =>
+      hasOpenSubthread
+        ? (id: string) => openSubthreadRef.current?.(id)
+        : undefined,
+    [hasOpenSubthread],
+  );
+  const hasOpenSubthreadInMain = Boolean(onOpenSubthreadInMain);
+  const stableOpenSubthreadInMain = useMemo(
+    () =>
+      hasOpenSubthreadInMain
+        ? (id: string) => openSubthreadInMainRef.current?.(id)
+        : undefined,
+    [hasOpenSubthreadInMain],
+  );
+
   useEffect(() => {
     const onActivity = (ev: Event) => {
       const detail = (ev as CustomEvent<{ activity?: string }>).detail;
@@ -1283,35 +1328,94 @@ export default function ChatView({
     liveQueue?.sessionId === sessionId
       ? liveQueue.messages
       : (queueQ.data ?? []);
-  const subthreadCount = state.items.filter(
-    (i) => i.kind === 'subthread',
-  ).length;
+  const subthreadCount = useMemo(
+    () => state.items.filter((i) => i.kind === 'subthread').length,
+    [state.items],
+  );
   useEffect(() => {
     if (agentId && subthreadCount > 0) {
       void qc.invalidateQueries({ queryKey: ['agents', agentId, 'sessions'] });
     }
   }, [agentId, subthreadCount, qc]);
+
+  const groups = useMemo(() => groupItems(state.items), [state.items]);
+  const [visibleCount, setVisibleCount] = useState(INITIAL_VISIBLE_GROUPS);
+  const hiddenLocalCount = Math.max(0, groups.length - visibleCount);
+  const visibleGroups = useMemo(
+    () => (hiddenLocalCount > 0 ? groups.slice(hiddenLocalCount) : groups),
+    [groups, hiddenLocalCount],
+  );
+  const hasEarlier = hiddenLocalCount > 0 || hasMore;
+
   const containerRef = useRef<HTMLDivElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
+  const prependAnchorRef = useRef<{
+    scrollHeight: number;
+    scrollTop: number;
+  } | null>(null);
   const [atBottom, setAtBottom] = useState(true);
 
+  // Position at the bottom synchronously before paint on initial load / new
+  // messages, or preserve exact scroll position when prepending older history.
   useLayoutEffect(() => {
     const el = scroller.current;
-    if (el && stick.current) el.scrollTop = el.scrollHeight;
-  }, [state, running]);
+    if (!el) return;
+    const anchor = prependAnchorRef.current;
+    if (anchor) {
+      prependAnchorRef.current = null;
+      const delta = el.scrollHeight - anchor.scrollHeight;
+      if (delta > 0) {
+        el.scrollTop = anchor.scrollTop + delta;
+      }
+      return;
+    }
+    if (stick.current) el.scrollTop = el.scrollHeight;
+  }, [visibleGroups, state.plan, running]);
 
   // Keep the latest message pinned above the composer when the viewport
-  // shrinks (e.g. mobile keyboard opening).
+  // shrinks (e.g. mobile keyboard opening) or content grows (images/cards).
   useEffect(() => {
     const el = scroller.current;
+    const content = contentRef.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
     const ro = new ResizeObserver(() => {
-      if (stick.current) el.scrollTop = el.scrollHeight;
+      if (stick.current && !prependAnchorRef.current) {
+        el.scrollTop = el.scrollHeight;
+      }
     });
     ro.observe(el);
+    if (content) ro.observe(content);
     return () => ro.disconnect();
   }, []);
+
+  const revealOlder = useCallback(() => {
+    const el = scroller.current;
+    if (hiddenLocalCount > 0) {
+      if (el) {
+        prependAnchorRef.current = {
+          scrollHeight: el.scrollHeight,
+          scrollTop: el.scrollTop,
+        };
+      }
+      setVisibleCount((c) => c + REVEAL_GROUP_STEP);
+      return;
+    }
+    if (hasMore && !loadingOlder) {
+      void loadOlder(() => {
+        const cur = scroller.current;
+        if (cur) {
+          prependAnchorRef.current = {
+            scrollHeight: cur.scrollHeight,
+            scrollTop: cur.scrollTop,
+          };
+        }
+        // Expand the local window so newly prepended history renders immediately.
+        setVisibleCount((c) => c + REVEAL_GROUP_STEP);
+      });
+    }
+  }, [hiddenLocalCount, hasMore, loadingOlder, loadOlder]);
 
   const toBottom = () => {
     const el = scroller.current;
@@ -1345,7 +1449,11 @@ export default function ChatView({
     [state.items],
   );
 
-  const groups = groupItems(state.items);
+  const subthreadById = useMemo(() => {
+    if (!subthreads?.length) return undefined;
+    return new Map(subthreads.map((s) => [s.id, s]));
+  }, [subthreads]);
+
   const last = state.items[state.items.length - 1];
   const awaitingPermission =
     last?.kind === 'permission' && !last.resolved && running;
@@ -1410,33 +1518,62 @@ export default function ChatView({
           const bottom = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
           stick.current = bottom;
           if (bottom !== atBottom) setAtBottom(bottom);
+          const scrollable = el.scrollHeight > el.clientHeight + 20;
+          if (
+            scrollable &&
+            !bottom &&
+            el.scrollTop < LOAD_OLDER_THRESHOLD_PX &&
+            hasEarlier
+          ) {
+            revealOlder();
+          }
         }}
-        className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain"
+        className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain [overflow-anchor:none]"
       >
         <div
+          ref={contentRef}
           className={cn(
             'mx-auto flex w-full max-w-3xl flex-col gap-4 pt-6 pr-[max(1rem,var(--safe-right))] pb-10 pl-[max(1rem,var(--safe-left))] md:px-8',
             compact && 'px-3 pt-4 pb-6 md:px-4',
           )}
         >
+          {hasEarlier && (
+            <div className="flex justify-center">
+              <button
+                type="button"
+                disabled={loadingOlder}
+                onClick={revealOlder}
+                className="pressable inline-flex items-center gap-1.5 rounded-full border border-border bg-card/70 px-3 py-1 text-xs text-muted-foreground transition-colors hover:bg-hover hover:text-foreground disabled:opacity-60"
+              >
+                {loadingOlder && (
+                  <Loader2 className="size-3 animate-spin" aria-hidden />
+                )}
+                {loadingOlder
+                  ? 'Loading earlier messages…'
+                  : 'Load earlier messages'}
+              </button>
+            </div>
+          )}
           {state.items.length === 0 && !running && (
             <p className="py-16 text-center text-sm text-muted-foreground">
-              {connected ? 'No messages yet.' : 'Loading conversation…'}
+              {connected || hydrated
+                ? 'No messages yet.'
+                : 'Loading conversation…'}
             </p>
           )}
-          {groups.map((g, i) =>
+          {visibleGroups.map((g, i) =>
             g.kind === 'work' ? (
               <WorkGroup
-                key={`w-${g.items[0].seq}-${i}`}
+                key={`w-${g.items[0].seq}`}
                 items={g.items}
-                live={running && i === groups.length - 1}
+                live={running && i === visibleGroups.length - 1}
                 sessionId={sessionId}
                 canUse={canUse}
                 running={running}
               />
             ) : (
               <Item
-                key={`${g.item.kind}-${g.item.seq}-${i}`}
+                key={`${g.item.kind}-${g.item.seq}`}
                 item={g.item}
                 sessionId={sessionId}
                 canUse={canUse}
@@ -1444,10 +1581,14 @@ export default function ChatView({
                 hasWorktree={hasWorktree}
                 onRewound={handleRewound}
                 myName={me.data?.user.name}
-                subthreads={subthreads}
-                onOpenFile={onOpenFile}
-                onOpenSubthread={onOpenSubthread}
-                onOpenSubthreadInMain={onOpenSubthreadInMain}
+                liveSubthread={
+                  g.item.kind === 'subthread'
+                    ? subthreadById?.get(g.item.sessionId)
+                    : undefined
+                }
+                onOpenFile={stableOpenFile}
+                onOpenSubthread={stableOpenSubthread}
+                onOpenSubthreadInMain={stableOpenSubthreadInMain}
               />
             ),
           )}

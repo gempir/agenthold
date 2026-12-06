@@ -1637,6 +1637,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/sessions/{sessionId}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: components["parameters"]["SessionId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * @description Returns a compacted page of stored events in ascending order, ending
+         *     before `before` (or at the latest event when omitted). Consecutive text
+         *     chunks are coalesced so long threads load quickly from the tail.
+         */
+        get: operations["getSessionHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/sessions/{sessionId}/stream": {
         parameters: {
             query?: never;
@@ -1650,6 +1673,9 @@ export interface paths {
          * @description WebSocket. The server sends every event after `after` as a JSON text
          *     message (a SessionEvent), then live events as they happen. After a
          *     reconnect, pass the last seq received to continue without gaps.
+         *     When `batch=1` is set, the initial backlog is compacted and delivered in
+         *     `{"type":"backlog",...}` frames; when `tail=N` is also set with
+         *     `after=0`, only the latest `N` compacted events are sent initially.
          *     `{"type":"status","running":bool}` messages report whether a turn runs;
          *     `{"type":"presence","viewers":[{id,name,avatarUrl,role}]}` lists who is watching.
          */
@@ -5070,6 +5096,16 @@ export interface components {
             data: {
                 [key: string]: unknown;
             };
+        };
+        SessionHistoryPage: {
+            events: components["schemas"]["SessionEvent"][];
+            /** Format: int64 */
+            oldestSeq: number;
+            /** Format: int64 */
+            lastSeq: number;
+            hasMore: boolean;
+            running: boolean;
+            metaEvents?: components["schemas"]["SessionEvent"][];
         };
         ActivityEntry: {
             /** Format: int64 */
@@ -9201,10 +9237,38 @@ export interface operations {
             404: components["responses"]["Error"];
         };
     };
+    getSessionHistory: {
+        parameters: {
+            query?: {
+                before?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                sessionId: components["parameters"]["SessionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A compacted page of session history. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionHistoryPage"];
+                };
+            };
+            404: components["responses"]["Error"];
+        };
+    };
     streamSession: {
         parameters: {
             query?: {
                 after?: number;
+                tail?: number;
+                batch?: boolean;
             };
             header?: never;
             path: {

@@ -128,6 +128,7 @@ type ListAutoSettleCandidatesRow = sqlite.ListAutoSettleCandidatesRow
 type ListIdentitiesRow = sqlite.ListIdentitiesRow
 type ListImageBuildsByRevParams = sqlite.ListImageBuildsByRevParams
 type ListSandboxSubnetsRow = sqlite.ListSandboxSubnetsRow
+type ListSessionEventsBeforeParams = sqlite.ListSessionEventsBeforeParams
 type ListSessionEventsParams = sqlite.ListSessionEventsParams
 type ListSessionSharesRow = sqlite.ListSessionSharesRow
 type ListUserAgentsRow = sqlite.ListUserAgentsRow

@@ -2077,6 +2077,27 @@ paths:
                 items: { $ref: "#/components/schemas/SessionEvent" }
         "404": { $ref: "#/components/responses/Error" }
 
+  /sessions/{sessionId}/history:
+    parameters:
+      - $ref: "#/components/parameters/SessionId"
+    get:
+      operationId: getSessionHistory
+      tags: [sessions]
+      description: |
+        Returns a compacted page of stored events in ascending order, ending
+        before `before` (or at the latest event when omitted). Consecutive text
+        chunks are coalesced so long threads load quickly from the tail.
+      parameters:
+        - { name: before, in: query, schema: { type: integer, format: int64 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 500 } }
+      responses:
+        "200":
+          description: A compacted page of session history.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SessionHistoryPage" }
+        "404": { $ref: "#/components/responses/Error" }
+
   /sessions/{sessionId}/stream:
     parameters:
       - $ref: "#/components/parameters/SessionId"
@@ -2087,10 +2108,15 @@ paths:
         WebSocket. The server sends every event after `after` as a JSON text
         message (a SessionEvent), then live events as they happen. After a
         reconnect, pass the last seq received to continue without gaps.
+        When `batch=1` is set, the initial backlog is compacted and delivered in
+        `{"type":"backlog",...}` frames; when `tail=N` is also set with
+        `after=0`, only the latest `N` compacted events are sent initially.
         `{"type":"status","running":bool}` messages report whether a turn runs;
         `{"type":"presence","viewers":[{id,name,avatarUrl,role}]}` lists who is watching.
       parameters:
         - { name: after, in: query, schema: { type: integer, format: int64 } }
+        - { name: tail, in: query, schema: { type: integer, minimum: 1, maximum: 500 } }
+        - { name: batch, in: query, schema: { type: boolean } }
       responses:
         "101": { description: Switching to WebSocket. }
         "404": { $ref: "#/components/responses/Error" }
@@ -6070,6 +6096,21 @@ components:
         data:
           type: object
           additionalProperties: true
+
+    SessionHistoryPage:
+      type: object
+      required: [events, oldestSeq, lastSeq, hasMore, running]
+      properties:
+        events:
+          type: array
+          items: { $ref: "#/components/schemas/SessionEvent" }
+        oldestSeq: { type: integer, format: int64 }
+        lastSeq: { type: integer, format: int64 }
+        hasMore: { type: boolean }
+        running: { type: boolean }
+        metaEvents:
+          type: array
+          items: { $ref: "#/components/schemas/SessionEvent" }
 
     ActivityEntry:
       type: object

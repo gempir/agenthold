@@ -1,4 +1,4 @@
-import { useCallback, useId, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Link,
@@ -67,6 +67,7 @@ import { useRename } from '@/hooks/useRename';
 import { UndoToast, type UndoAction } from '@/components/layout/UndoToast';
 import { useSettle } from '@/hooks/useSettle';
 import { getTheme, setTheme, type Theme } from '@/lib/theme';
+import { prefetchSessionHistory } from '@/lib/sessionCache';
 import { agentDraftKey, useDraft, useHasDraft } from '@/lib/drafts';
 import { useDraftImages } from '@/lib/attachments';
 import { effectiveModel, shortModelName } from '@/lib/models';
@@ -204,6 +205,39 @@ export function Sidebar() {
     index.active.map((c) => c.session),
     search.s,
   );
+
+  // Quietly warm the tails of the top active threads in the background so
+  // switching threads (even without hovering, e.g. on touch or via Cmd+K) is instant.
+  const warmKey = index.active
+    .filter((c) => c.session.id !== search.s)
+    .slice(0, 6)
+    .map((c) => `${c.session.id}:${c.session.updatedAt}`)
+    .join(',');
+  useEffect(() => {
+    if (!warmKey) return;
+    if (typeof window === 'undefined' || 'Bun' in globalThis) return;
+    const targets = warmKey.split(',').map((pair) => {
+      const idx = pair.indexOf(':');
+      return { id: pair.slice(0, idx), updatedAt: pair.slice(idx + 1) };
+    });
+    let cancelled = false;
+    const run = async () => {
+      for (let i = 0; i < targets.length && !cancelled; i += 2) {
+        if (document.visibilityState === 'hidden') return;
+        const batch = targets.slice(i, i + 2);
+        await Promise.all(
+          batch.map((t) =>
+            prefetchSessionHistory(t.id, { updatedAt: t.updatedAt }),
+          ),
+        );
+      }
+    };
+    const timer = window.setTimeout(() => void run(), 150);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [warmKey]);
 
   const setScheduledOpen = (o: boolean) => {
     setScheduledOpenState(o);
@@ -976,6 +1010,21 @@ function ThreadCard({
           params={{ agentId: agent.id }}
           search={{ s: session.id }}
           aria-current={active ? 'page' : undefined}
+          onPointerEnter={() =>
+            void prefetchSessionHistory(session.id, {
+              updatedAt: session.updatedAt,
+            })
+          }
+          onFocus={() =>
+            void prefetchSessionHistory(session.id, {
+              updatedAt: session.updatedAt,
+            })
+          }
+          onPointerDown={() =>
+            void prefetchSessionHistory(session.id, {
+              updatedAt: session.updatedAt,
+            })
+          }
           className={cn(
             'grid grid-cols-1 gap-0.5 rounded-lg px-2.5 py-1.5 transition-colors group-hover/thread:bg-hover',
             active && 'bg-selected',
@@ -1264,6 +1313,21 @@ function ThreadCard({
                   search={{ s: sub.id }}
                   aria-current={subActive ? 'page' : undefined}
                   title={subTitle}
+                  onPointerEnter={() =>
+                    void prefetchSessionHistory(sub.id, {
+                      updatedAt: sub.updatedAt,
+                    })
+                  }
+                  onFocus={() =>
+                    void prefetchSessionHistory(sub.id, {
+                      updatedAt: sub.updatedAt,
+                    })
+                  }
+                  onPointerDown={() =>
+                    void prefetchSessionHistory(sub.id, {
+                      updatedAt: sub.updatedAt,
+                    })
+                  }
                   className={cn(
                     'flex h-6.5 items-center gap-1.5 rounded-lg pr-2.5 pl-2 text-xs text-muted-foreground transition-colors hover:bg-hover hover:text-foreground',
                     subActive && 'bg-selected text-foreground',

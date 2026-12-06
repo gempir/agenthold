@@ -1423,6 +1423,18 @@ func (p postgresQueries) ListSessionEvents(ctx context.Context, arg db.ListSessi
 	return result, nil
 }
 
+func (p postgresQueries) ListSessionEventsBefore(ctx context.Context, arg db.ListSessionEventsBeforeParams) ([]db.AgentSessionEvent, error) {
+	value, err := p.q.ListSessionEventsBefore(ctx, postgres.ListSessionEventsBeforeParams(arg))
+	if err != nil {
+		return nil, err
+	}
+	result := make([]db.AgentSessionEvent, 0, len(value))
+	for _, row := range value {
+		result = append(result, db.AgentSessionEvent(row))
+	}
+	return result, nil
+}
+
 func (p postgresQueries) ListSessionGuestLinks(ctx context.Context, sessionID string) ([]db.SessionGuestLink, error) {
 	value, err := p.q.ListSessionGuestLinks(ctx, sessionID)
 	if err != nil {

@@ -120,8 +120,8 @@ func run() error {
 		return nil
 	}
 
-	// Records that name an agent also feed its live activity log (the chat's
-	// "what is happening" view), debug ones included.
+	// Records that name an agent also feed its activity log (what last
+	// happened, reported when a wake fails), debug ones included.
 	activityLog := activity.New()
 	serverLog := activity.NewServerLog()
 	logger := slog.New(activity.Tap(slog.NewJSONHandler(os.Stderr, nil), activityLog, serverLog))
@@ -460,7 +460,7 @@ func run() error {
 		Box: box, Egress: directory, Sessions: sessions, Idle: sleeper, Audit: auditLog, Triggers: runner, Logins: loginSvc, Git: gitSvc, CLIs: cliSvc,
 		Projects: projects, Janitor: janitor, Disks: diskMonitor,
 		Memories: memorySvc,
-		Preview:  previewSvc, Identity: identity, Services: servicesMgr, Images: imageMgr, Activity: activityLog, ServerLog: serverLog,
+		Preview:  previewSvc, Identity: identity, Services: servicesMgr, Images: imageMgr, ServerLog: serverLog,
 		ACPStore: acpCatalog, Harnesses: harnessResolver, HarnessVersions: harnessVersions,
 		ShowTestHarness: cfg.TestHarness || driverName == "fake", UserMaxAgents: cfg.Auth.UserMaxAgents,
 	})

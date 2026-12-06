@@ -85,8 +85,6 @@ type Deps struct {
 	Stats StatsFunc
 	// Slack is the Slack integration; nil disables its endpoints.
 	Slack Slack
-	// Activity is the live per-agent activity log (nil: always empty).
-	Activity *activity.Log
 	// ServerLog is the controller's own log (nil: always empty).
 	ServerLog *activity.ServerLog
 	// ACPStore searches and installs agents from the official ACP Registry.

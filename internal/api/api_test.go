@@ -345,7 +345,7 @@ func newEnvOpts(t *testing.T, configure func(*config.Config), remote bool) *env 
 		Store: st, Auth: authSvc, PublicURL: srv.URL, Sandboxes: e.sandboxes, Node: n, Nodes: nodes, Limits: cfg.Sandbox,
 		Box: box, Egress: e.directory, Sessions: e.sessions, Idle: e.sleeper, Audit: &audit.Log{Store: st}, ShowTestHarness: true,
 		Triggers: &trigger.Runner{Store: st, Sessions: e.sessions, Audit: &audit.Log{Store: st}}, Logins: e.logins, Git: e.git, CLIs: e.clis, Projects: e.projects, Memories: memSvc,
-		Preview: e.preview, Identity: e.identity, Services: e.services, Images: e.images, Activity: e.activity, UserMaxAgents: cfg.Auth.UserMaxAgents,
+		Preview: e.preview, Identity: e.identity, Services: e.services, Images: e.images, UserMaxAgents: cfg.Auth.UserMaxAgents,
 		ACPStore: e.acpStore, Harnesses: resolver, Now: e.clock.Now,
 	})
 	e.api, e.auth, e.box = a, authSvc, box

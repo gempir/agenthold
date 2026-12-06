@@ -8,9 +8,7 @@ import {
   Check,
   Loader2,
   PanelRight,
-  Settings2,
   Share2,
-  Undo2,
 } from 'lucide-react';
 import {
   agentQuery,
@@ -25,7 +23,7 @@ import type { DraftModelTarget } from '@/components/ModelPicker';
 import { DEFAULT_COMPOSER_PLACEHOLDER } from '@/components/chat/Composer';
 import { AgentAvatar } from '@/components/AgentAvatar';
 import { HarnessIcon } from '@/components/HarnessIcon';
-import { ErrorText, Loading } from '@/components/Spinner';
+import { Loading } from '@/components/Spinner';
 import { Button } from '@/components/ui/button';
 import { AgentLoadError } from '@/components/agent/AgentLoadError';
 import { AgentNotice } from '@/components/agent/AgentNotice';
@@ -60,7 +58,6 @@ import { ThreadShareDialog } from '@/components/chat/ThreadShareDialog';
 import { UsageMeter } from '@/components/agent/UsageMeter';
 import { Crumb, CrumbSep, TopBar } from '@/components/layout/TopBar';
 import { readPref, writePref } from '@/components/layout/shell';
-import { useSettle } from '@/hooks/useSettle';
 import { useStartChat } from '@/hooks/useStartChat';
 import { useDraftModel } from '@/hooks/useDraftModel';
 import { cn } from '@/lib/utils';
@@ -107,7 +104,6 @@ export function AgentPage({
   );
   const navigate = useNavigate();
   const start = useStartChat();
-  const settle = useSettle();
   const { draftHarness, draftModel, resolvingModel, pickDraftModel } =
     useDraftModel(q.data, !sessionId);
   const [gitDraft, setGitDraft, resolvingProject] = useGitDraft(cwd);
@@ -209,42 +205,16 @@ export function AgentPage({
                 agentId={a.id}
                 running={a.state === 'running'}
               />
-              {access.canUse && selected && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="text-muted-foreground"
-                  disabled={settle.isPending}
-                  title={
-                    selected.settledAt ? 'Unsettle thread' : 'Settle thread'
-                  }
-                  onClick={() =>
-                    settle.mutate({
-                      session: selected,
-                      settle: !selected.settledAt,
-                    })
-                  }
-                >
-                  {selected.settledAt ? (
-                    <Undo2 className="size-3.5" aria-hidden />
-                  ) : (
-                    <Check className="size-3.5" aria-hidden />
-                  )}
-                  <span className="sr-only @lg/topbar:not-sr-only">
-                    {selected.settledAt ? 'Unsettle' : 'Settle'}
-                  </span>
-                </Button>
-              )}
               {selected && (
                 <Button
                   variant="ghost"
-                  size="sm"
+                  size="icon-sm"
                   className="text-muted-foreground"
+                  aria-label="Share thread"
                   title="Share thread"
                   onClick={() => setShareOpen(true)}
                 >
-                  <Share2 className="size-3.5" aria-hidden />
-                  <span className="sr-only @lg/topbar:not-sr-only">Share</span>
+                  <Share2 className="size-4" aria-hidden />
                 </Button>
               )}
               {selected && (
@@ -270,21 +240,6 @@ export function AgentPage({
                 onClick={() => onPanel(panel ? undefined : 'overview')}
               >
                 <PanelRight className="size-4" />
-              </Button>
-              <Button
-                asChild
-                variant="ghost"
-                size="icon-sm"
-                className="text-muted-foreground"
-              >
-                <Link
-                  to="/a/$agentId/settings"
-                  params={{ agentId }}
-                  aria-label="Agent settings"
-                  title="Agent settings"
-                >
-                  <Settings2 className="size-4" />
-                </Link>
               </Button>
             </>
           }
@@ -338,7 +293,6 @@ export function AgentPage({
           )}
         </TopBar>
 
-        <ErrorText error={settle.error} />
         {isSubthread && selected?.origin && (
           <div
             role="note"
@@ -456,9 +410,6 @@ export function AgentPage({
             agentId={agentId}
             session={selected}
             subthreads={childSessions}
-            onOpenActivity={
-              access.canUse ? () => onPanel('activity') : undefined
-            }
             canUse={access.canUse}
             agentState={a.state}
             initialRunning={selected?.running}
@@ -501,7 +452,7 @@ export function AgentPage({
             }
             sub={
               sessions.data && sessions.data.length > 0
-                ? `${sessions.data.length} earlier ${sessions.data.length === 1 ? 'thread' : 'threads'} in the sidebar and the agent panel.`
+                ? `${sessions.data.length} earlier ${sessions.data.length === 1 ? 'thread' : 'threads'} in the sidebar.`
                 : 'Each thread is its own conversation with the agent; files persist across them.'
             }
             meta={

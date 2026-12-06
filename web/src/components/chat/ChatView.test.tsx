@@ -286,53 +286,6 @@ it('shows presence avatars for other viewers', async () => {
   ).toHaveLength(1);
 });
 
-it('keeps the activity link out of the chat while a turn runs', async () => {
-  mockApi({});
-  render(
-    <QueryClientProvider client={createTestQueryClient()}>
-      <ChatView
-        sessionId="s1"
-        onOpenActivity={vi.fn()}
-        canUse
-        agentState="sleeping"
-      />
-    </QueryClientProvider>,
-  );
-  act(() => {
-    FakeSocket.all[0].emit(
-      ev(1, 'prompt', { text: 'hi', user: { id: 'u', name: 'U' } }),
-    );
-    FakeSocket.all[0].emit({ type: 'status', running: true });
-  });
-  expect(await screen.findByRole('status')).toHaveTextContent('Waking');
-  expect(screen.queryByRole('button', { name: /happening/ })).toBeNull();
-});
-
-it('offers the Activity tab after a failed turn, and nothing without one', async () => {
-  mockApi({});
-  const onOpenActivity = vi.fn();
-  const { rerender } = render(
-    <QueryClientProvider client={createTestQueryClient()}>
-      <ChatView sessionId="s1" onOpenActivity={onOpenActivity} canUse />
-    </QueryClientProvider>,
-  );
-  act(() => {
-    FakeSocket.all[0].emit(ev(1, 'error', { message: 'boom' }));
-  });
-  await userEvent.click(
-    await screen.findByRole('button', { name: 'Show what happened' }),
-  );
-  expect(onOpenActivity).toHaveBeenCalledOnce();
-  rerender(
-    <QueryClientProvider client={createTestQueryClient()}>
-      <ChatView sessionId="s1" canUse />
-    </QueryClientProvider>,
-  );
-  expect(
-    screen.queryByRole('button', { name: 'Show what happened' }),
-  ).toBeNull();
-});
-
 it('renders queued messages from live queue_updated frames with Send now, Edit, Remove, and Option+Up', async () => {
   let queueItems = [
     {

@@ -68,7 +68,6 @@ import { ToolCard } from '@/components/chat/ToolCard';
 import { HtmlRenderCard } from '@/components/chat/HtmlRenderCard';
 import { McpAppCard } from '@/components/chat/McpAppCard';
 import { useSessionStream } from '@/components/chat/useSessionStream';
-import { ActivityLink } from '@/components/chat/LiveLog';
 import {
   harnessesQuery,
   meQuery,
@@ -1178,7 +1177,6 @@ export default function ChatView({
   agentId,
   session,
   subthreads,
-  onOpenActivity,
   canUse,
   initialRunning = false,
   agentState,
@@ -1196,8 +1194,6 @@ export default function ChatView({
   session?: Session;
   /** Child sub-threads of this session, for live running state and titles. */
   subthreads?: Session[];
-  /** Opens the agent's Activity tab: offered while the agent wakes or starts, and after an error. */
-  onOpenActivity?: () => void;
   canUse: boolean;
   agentState?: SandboxState;
   initialRunning?: boolean;
@@ -1623,9 +1619,6 @@ export default function ChatView({
             ),
           )}
           {state.plan && state.plan.length > 0 && <Plan entries={state.plan} />}
-          {!running && onOpenActivity && last?.kind === 'error' && (
-            <ActivityLink onOpen={onOpenActivity} label="Show what happened" />
-          )}
           {!running && session?.backgroundTasks && (
             <BackgroundTasksStatus tasks={session.backgroundTasks} />
           )}

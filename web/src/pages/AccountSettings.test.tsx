@@ -64,7 +64,11 @@ it('lists git settings and no longer lists integrations or secrets', async () =>
     'href',
     '/settings/git',
   );
-  for (const gone of ['Integrations', 'Accounts', 'Tools', 'Secrets'])
+  expect(within(nav).getByRole('link', { name: 'Tools' })).toHaveAttribute(
+    'href',
+    '/settings/clis',
+  );
+  for (const gone of ['Integrations', 'Accounts', 'Secrets'])
     expect(within(nav).queryByRole('link', { name: gone })).toBeNull();
   expect(
     within(nav).getByRole('link', { name: 'Provider logins' }),

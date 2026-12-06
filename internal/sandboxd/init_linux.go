@@ -145,6 +145,12 @@ func (in *initState) setup() error {
 			return err
 		}
 	}
+	// Expose `agenthold` on PATH (for `agenthold tools ...`) pointing at the delivered sandboxd binary.
+	if _, err := os.Stat(SandboxdPath); err == nil {
+		_ = os.MkdirAll("/usr/local/bin", 0o755)
+		_ = os.Remove("/usr/local/bin/agenthold")
+		_ = os.Symlink(SandboxdPath, "/usr/local/bin/agenthold")
+	}
 	enableControllers()
 
 	in.growIfNeeded(in.layout.Overlay, InitDisk)

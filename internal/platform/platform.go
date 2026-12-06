@@ -20,7 +20,9 @@ import (
 	"github.com/gempir/agenthold/internal/apps"
 	"github.com/gempir/agenthold/internal/audit"
 	"github.com/gempir/agenthold/internal/authz"
+	"github.com/gempir/agenthold/internal/clis"
 	"github.com/gempir/agenthold/internal/config"
+	"github.com/gempir/agenthold/internal/images"
 	"github.com/gempir/agenthold/internal/memory"
 	"github.com/gempir/agenthold/internal/preview"
 	"github.com/gempir/agenthold/internal/project"
@@ -54,6 +56,11 @@ type Service struct {
 	Projects *project.Service
 	// Memories manages project and agent memories; their tools are listed when it is set.
 	Memories *memory.Service
+	// CLIs manages personal and org CLI/MCP tools via internal sandbox CLI ops
+	// (not exposed in MCP tools/list to keep session context lean).
+	CLIs *clis.Service
+	// Images manages the shared org CLI layer builds for admin CLI ops.
+	Images *images.Manager
 	// Machine reaches the calling agent's machine for the browser tools
 	// (preview_*), which are listed when it (or Projects.Machine) is set.
 	Machine project.MachineFunc
@@ -180,10 +187,15 @@ func (p *Service) Call(ctx context.Context, callerID, sessionID, tool string, ar
 		return nil, errors.New("platform tools are for agents, not apps")
 	}
 	// An agent acts for its owner: a Disabled owner's agents get nothing.
-	if owner, err := p.Store.GetUser(ctx, caller.OwnerID); err != nil {
+	owner, err := p.Store.GetUser(ctx, caller.OwnerID)
+	if err != nil {
 		return nil, err
-	} else if authz.UserRole(owner) == config.RoleDisabled {
+	}
+	if authz.UserRole(owner) == config.RoleDisabled {
 		return nil, errors.New("this agent's owner has no access to this agenthold")
+	}
+	if isCLIToolOp(tool) {
+		return p.cliToolCall(ctx, caller, owner, tool, args)
 	}
 	if isSubthreadTool(tool) {
 		return p.subthreadCall(ctx, caller, sessionID, tool, args)

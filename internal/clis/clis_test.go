@@ -392,3 +392,116 @@ func TestCLILoginSaveAndRoleFilter(t *testing.T) {
 		t.Fatalf("unexpected status: %+v", st)
 	}
 }
+
+func TestPersonalScopePromoteAndMCPServers(t *testing.T) {
+	svc, st, alice, ag := newTestService(t)
+	ctx := context.Background()
+
+	now := time.Now().Unix()
+	if err := st.CreateUser(ctx, db.CreateUserParams{
+		ID: "usr_bob", Email: "bob@example.com", Name: "Bob",
+		CreatedAt: now, UpdatedAt: now,
+	}); err != nil {
+		t.Fatalf("create bob: %v", err)
+	}
+	_ = st.SetUserRole(ctx, db.SetUserRoleParams{Role: "User", ID: "usr_bob"})
+
+	// Personal tools cannot specify aptPackages.
+	if _, err := svc.CreatePersonalTool(ctx, alice.ID, clis.ToolInput{
+		Slug: "bad-apt",
+		Name: "Bad Apt",
+		Config: clis.ToolConfig{
+			Install: clis.InstallConfig{AptPackages: []string{"jq"}},
+			Auth:    clis.AuthConfig{Mode: clis.AuthModeNone},
+		},
+	}); err == nil {
+		t.Fatal("expected aptPackages validation error for personal tool")
+	}
+
+	// Alice creates a personal HTTP MCP server with token auth + install script.
+	personal, err := svc.CreatePersonalTool(ctx, alice.ID, clis.ToolInput{
+		Slug: "linear",
+		Name: "Linear MCP",
+		Config: clis.ToolConfig{
+			Install: clis.InstallConfig{Script: "echo install-linear"},
+			MCP: &clis.MCPConfig{
+				Transport: clis.MCPTransportHTTP,
+				URL:       "https://mcp.linear.app/mcp",
+				Headers:   map[string]string{"Authorization": "Bearer {{placeholder}}"},
+			},
+			Auth: clis.AuthConfig{
+				Mode:   clis.AuthModeToken,
+				Fields: []clis.FieldSpec{{Name: "token", Label: "API Key", Secret: true, Required: true}},
+				Egress: &clis.EgressAuthConfig{Hosts: []string{"mcp.linear.app"}, Header: "Authorization", PlaceholderOnly: true},
+			},
+		},
+	})
+	if err != nil {
+		t.Fatalf("create personal tool: %v", err)
+	}
+	if personal.Scope() != clis.ScopePersonal || personal.Row.OwnerID != alice.ID {
+		t.Fatalf("unexpected personal tool metadata: %+v", personal)
+	}
+
+	// Personal tools are NOT in the shared org LayerRecipe.
+	_, _, hasInstall, err := svc.LayerRecipe(ctx)
+	if err != nil || hasInstall {
+		t.Fatalf("personal install should not enter org LayerRecipe: hasInstall=%v err=%v", hasInstall, err)
+	}
+
+	// Bob does not see Alice's personal tool.
+	bobList, err := svc.ListForUser(ctx, "usr_bob", "user")
+	if err != nil || len(bobList) != 0 {
+		t.Fatalf("bob should not see alice's personal tool: len=%d err=%v", len(bobList), err)
+	}
+
+	// Unconnected auth-required MCP is NOT attached to Alice's sessions.
+	mcps, err := svc.MCPServers(ctx, ag)
+	if err != nil || len(mcps) != 0 {
+		t.Fatalf("unconnected MCP should not be attached: %+v err=%v", mcps, err)
+	}
+
+	// Connect Alice's token -> MCP is now attached with placeholder header.
+	if _, err := svc.ConnectToken(ctx, alice.ID, "user", personal.Row.ID, map[string]string{"token": "lin_api_secret"}); err != nil {
+		t.Fatalf("connect token: %v", err)
+	}
+	mcps, err = svc.MCPServers(ctx, ag)
+	if err != nil || len(mcps) != 1 {
+		t.Fatalf("expected 1 MCP after connect, got %+v err=%v", mcps, err)
+	}
+	if mcps[0].Slug != "linear" || mcps[0].Transport != clis.MCPTransportHTTP || !strings.Contains(mcps[0].Headers["Authorization"], "agenthold-cli-linear-token") {
+		t.Fatalf("unexpected resolved MCP: %+v", mcps[0])
+	}
+
+	// Admin promotes Alice's personal tool to org-wide.
+	promoted, err := svc.PromoteTool(ctx, "usr_admin", personal.Row.ID, "", []string{"admin", "user"})
+	if err != nil {
+		t.Fatalf("promote tool: %v", err)
+	}
+	if promoted.Scope() != clis.ScopeOrg || promoted.Row.OwnerID != "" {
+		t.Fatalf("expected org scope after promote: %+v", promoted)
+	}
+
+	// Now it IS in the shared org LayerRecipe, Bob sees it, and Alice's credential stayed connected!
+	_, script, hasInstall, err := svc.LayerRecipe(ctx)
+	if err != nil || !hasInstall || !strings.Contains(script, "install-linear") {
+		t.Fatalf("expected promoted tool in LayerRecipe: hasInstall=%v script=%q err=%v", hasInstall, script, err)
+	}
+	bobList, err = svc.ListForUser(ctx, "usr_bob", "user")
+	if err != nil || len(bobList) != 1 || bobList[0].Connected {
+		t.Fatalf("bob should see promoted tool unconnected: %+v err=%v", bobList, err)
+	}
+	aliceList, err := svc.ListForUser(ctx, alice.ID, "user")
+	if err != nil || len(aliceList) != 1 || !aliceList[0].Connected {
+		t.Fatalf("alice should keep her credential after promote: %+v err=%v", aliceList, err)
+	}
+
+	// Alice disables the org tool for herself -> MCP is detached without deleting her credential.
+	if _, err := svc.SetUserPreference(ctx, alice.ID, "user", promoted.Row.ID, false); err != nil {
+		t.Fatalf("disable org tool for alice: %v", err)
+	}
+	mcps, err = svc.MCPServers(ctx, ag)
+	if err != nil || len(mcps) != 0 {
+		t.Fatalf("disabled MCP should not attach: %+v err=%v", mcps, err)
+	}
+}

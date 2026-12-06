@@ -130,6 +130,7 @@ type CliTool struct {
 	CreatedBy                   string
 	CreatedAt                   int64
 	UpdatedAt                   int64
+	OwnerID                     string
 }
 
 type CustomHarness struct {
@@ -593,6 +594,13 @@ type UserCliCredential struct {
 	CreatedAt    int64
 	UpdatedAt    int64
 	LastUsedAt   int64
+}
+
+type UserCliPreference struct {
+	UserID    string
+	CliToolID string
+	Enabled   int64
+	UpdatedAt int64
 }
 
 type UserGitConfig struct {

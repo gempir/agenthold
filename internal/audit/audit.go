@@ -100,6 +100,7 @@ const (
 	CLIToolCreate       = "cli_tool.create"
 	CLIToolUpdate       = "cli_tool.update"
 	CLIToolDelete       = "cli_tool.delete"
+	CLIToolPromote      = "cli_tool.promote"
 	CLIToolOrgCredPut   = "cli_tool.org_credential.put"
 	CLIToolOrgCredDel   = "cli_tool.org_credential.delete"
 	CLICredConnect      = "cli_credential.connect"

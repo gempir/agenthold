@@ -64,6 +64,38 @@ func apiCLIToolConfig(cfg clis.ToolConfig) gen.CLIToolConfig {
 		}
 		out.Files = &m
 	}
+	if cfg.MCP != nil && cfg.MCP.Transport != "" {
+		mc := &gen.CLIMCPConfig{
+			Transport: gen.CLIMCPConfigTransport(cfg.MCP.Transport),
+		}
+		if cfg.MCP.URL != "" {
+			s := cfg.MCP.URL
+			mc.Url = &s
+		}
+		if len(cfg.MCP.Headers) > 0 {
+			m := make(map[string]string, len(cfg.MCP.Headers))
+			for k, v := range cfg.MCP.Headers {
+				m[k] = v
+			}
+			mc.Headers = &m
+		}
+		if cfg.MCP.Command != "" {
+			s := cfg.MCP.Command
+			mc.Command = &s
+		}
+		if len(cfg.MCP.Args) > 0 {
+			args := append([]string{}, cfg.MCP.Args...)
+			mc.Args = &args
+		}
+		if len(cfg.MCP.Env) > 0 {
+			m := make(map[string]string, len(cfg.MCP.Env))
+			for k, v := range cfg.MCP.Env {
+				m[k] = v
+			}
+			mc.Env = &m
+		}
+		out.Mcp = mc
+	}
 	if cfg.Auth.AllowOrgFallback {
 		v := true
 		out.Auth.AllowOrgFallback = &v
@@ -229,6 +261,27 @@ func fromGenCLIToolConfig(in gen.CLIToolConfig) clis.ToolConfig {
 	if in.Files != nil {
 		cfg.Files = *in.Files
 	}
+	if in.Mcp != nil && in.Mcp.Transport != "" {
+		mc := &clis.MCPConfig{
+			Transport: string(in.Mcp.Transport),
+		}
+		if in.Mcp.Url != nil {
+			mc.URL = *in.Mcp.Url
+		}
+		if in.Mcp.Headers != nil {
+			mc.Headers = *in.Mcp.Headers
+		}
+		if in.Mcp.Command != nil {
+			mc.Command = *in.Mcp.Command
+		}
+		if in.Mcp.Args != nil {
+			mc.Args = *in.Mcp.Args
+		}
+		if in.Mcp.Env != nil {
+			mc.Env = *in.Mcp.Env
+		}
+		cfg.MCP = mc
+	}
 	if in.Auth.AllowOrgFallback != nil {
 		cfg.Auth.AllowOrgFallback = *in.Auth.AllowOrgFallback
 	}
@@ -340,14 +393,16 @@ func apiCLITool(s clis.ToolSummary) gen.CLITool {
 	if roles == nil {
 		roles = []string{"admin", "user"}
 	}
-	return gen.CLITool{
+	out := gen.CLITool{
 		Id:                 s.Row.ID,
+		Scope:              gen.CLIToolScope(s.Scope()),
 		Slug:               s.Row.Slug,
 		Name:               s.Row.Name,
 		Description:        s.Row.Description,
 		Config:             apiCLIToolConfig(s.Config),
 		AllowedRoles:       roles,
 		Enabled:            s.Row.Enabled == 1,
+		HasMcp:             s.Config.HasMCP(),
 		HasClientSecret:    s.HasClientSecret,
 		HasOrgCredential:   s.HasOrgCredential,
 		OrgCredentialLabel: s.Row.OrgCredentialLabel,
@@ -356,15 +411,31 @@ func apiCLITool(s clis.ToolSummary) gen.CLITool {
 		CreatedAt:          ts(s.Row.CreatedAt),
 		UpdatedAt:          ts(s.Row.UpdatedAt),
 	}
+	if s.Row.OwnerID != "" {
+		id := s.Row.OwnerID
+		out.OwnerId = &id
+	}
+	if s.OwnerEmail != "" {
+		e := s.OwnerEmail
+		out.OwnerEmail = &e
+	}
+	if s.OwnerName != "" {
+		n := s.OwnerName
+		out.OwnerName = &n
+	}
+	return out
 }
 
 func apiUserCLIStatus(st clis.UserToolStatus) gen.UserCLIStatus {
 	out := gen.UserCLIStatus{
 		Id:               st.Tool.Row.ID,
+		Scope:            gen.UserCLIStatusScope(st.Tool.Scope()),
 		Slug:             st.Tool.Row.Slug,
 		Name:             st.Tool.Row.Name,
 		Description:      st.Tool.Row.Description,
 		AuthMode:         gen.UserCLIStatusAuthMode(st.Tool.Config.Auth.Mode),
+		Enabled:          st.UserEnabled,
+		HasMcp:           st.Tool.Config.HasMCP(),
 		Connected:        st.Connected,
 		Source:           gen.UserCLIStatusSource(st.Source),
 		Label:            st.Label,
@@ -372,6 +443,18 @@ func apiUserCLIStatus(st clis.UserToolStatus) gen.UserCLIStatus {
 		HasOrgFallback:   st.HasOrgFallback,
 		OrgFallbackLabel: st.OrgFallbackLabel,
 		AllowOrgFallback: st.Tool.Config.Auth.AllowOrgFallback,
+	}
+	if st.Tool.Row.OwnerID != "" {
+		id := st.Tool.Row.OwnerID
+		out.OwnerId = &id
+		cfg := apiCLIToolConfig(st.Tool.Config)
+		out.Config = &cfg
+		hs := st.Tool.HasClientSecret
+		out.HasClientSecret = &hs
+	}
+	if st.Tool.Config.HasMCP() {
+		tr := gen.UserCLIStatusMcpTransport(st.Tool.Config.MCP.Transport)
+		out.McpTransport = &tr
 	}
 	if st.Tool.Config.Instructions != "" {
 		s := st.Tool.Config.Instructions
@@ -458,10 +541,7 @@ func (a *API) triggerCLILayerSync(ctx context.Context, userID string) {
 }
 
 // ListCLIPresets implements gen.StrictServerInterface.
-func (a *API) ListCLIPresets(ctx context.Context, _ gen.ListCLIPresetsRequestObject) (gen.ListCLIPresetsResponseObject, error) {
-	if err := a.requireAdmin(ctx); err != nil {
-		return nil, err
-	}
+func (a *API) ListCLIPresets(_ context.Context, _ gen.ListCLIPresetsRequestObject) (gen.ListCLIPresetsResponseObject, error) {
 	presets := clis.Presets()
 	out := make([]gen.CLIPreset, 0, len(presets))
 	for _, p := range presets {
@@ -570,11 +650,41 @@ func (a *API) UpdateCLITool(ctx context.Context, req gen.UpdateCLIToolRequestObj
 	if err != nil {
 		return nil, mapCLIErr(err)
 	}
-	nextPkgs, nextScript, hasInstall, _ := a.CLIs.LayerRecipe(ctx)
-	if hasInstall && (nextScript != prevScript || strings.Join(nextPkgs, ",") != strings.Join(prevPkgs, ",")) {
-		a.triggerCLILayerSync(ctx, me(ctx).ID)
+	if updated.Row.OwnerID == "" {
+		nextPkgs, nextScript, hasInstall, _ := a.CLIs.LayerRecipe(ctx)
+		if hasInstall && (nextScript != prevScript || strings.Join(nextPkgs, ",") != strings.Join(prevPkgs, ",")) {
+			a.triggerCLILayerSync(ctx, me(ctx).ID)
+		}
 	}
 	return gen.UpdateCLITool200JSONResponse(apiCLITool(updated)), nil
+}
+
+// PromoteCLITool implements gen.StrictServerInterface.
+func (a *API) PromoteCLITool(ctx context.Context, req gen.PromoteCLIToolRequestObject) (gen.PromoteCLIToolResponseObject, error) {
+	if err := a.requireAdmin(ctx); err != nil {
+		return nil, err
+	}
+	if a.CLIs == nil {
+		return nil, errNotFound
+	}
+	var newSlug string
+	var roles []string
+	if req.Body != nil {
+		if req.Body.Slug != nil {
+			newSlug = *req.Body.Slug
+		}
+		if req.Body.AllowedRoles != nil {
+			roles = *req.Body.AllowedRoles
+		}
+	}
+	promoted, err := a.CLIs.PromoteTool(ctx, me(ctx).ID, req.ToolId, newSlug, roles)
+	if err != nil {
+		return nil, mapCLIErr(err)
+	}
+	if len(promoted.Config.Install.AptPackages) > 0 || strings.TrimSpace(promoted.Config.Install.Script) != "" {
+		a.triggerCLILayerSync(ctx, me(ctx).ID)
+	}
+	return gen.PromoteCLITool200JSONResponse(apiCLITool(promoted)), nil
 }
 
 // DeleteCLITool implements gen.StrictServerInterface.
@@ -695,6 +805,90 @@ func (a *API) ListMyCLIs(ctx context.Context, _ gen.ListMyCLIsRequestObject) (ge
 	return gen.ListMyCLIs200JSONResponse(out), nil
 }
 
+// CreateMyCLITool implements gen.StrictServerInterface.
+func (a *API) CreateMyCLITool(ctx context.Context, req gen.CreateMyCLIToolRequestObject) (gen.CreateMyCLIToolResponseObject, error) {
+	if a.CLIs == nil || req.Body == nil {
+		return nil, badRequest("CLI tools are not configured")
+	}
+	in := clis.ToolInput{
+		Slug:              req.Body.Slug,
+		Name:              req.Body.Name,
+		Config:            fromGenCLIToolConfig(req.Body.Config),
+		OAuthClientSecret: req.Body.OauthClientSecret,
+		Enabled:           req.Body.Enabled,
+	}
+	if req.Body.Description != nil {
+		in.Description = *req.Body.Description
+	}
+	created, err := a.CLIs.CreatePersonalTool(ctx, me(ctx).ID, in)
+	if err != nil {
+		return nil, mapCLIErr(err)
+	}
+	return gen.CreateMyCLITool201JSONResponse(apiCLITool(created)), nil
+}
+
+// UpdateMyCLITool implements gen.StrictServerInterface.
+func (a *API) UpdateMyCLITool(ctx context.Context, req gen.UpdateMyCLIToolRequestObject) (gen.UpdateMyCLIToolResponseObject, error) {
+	if a.CLIs == nil || req.Body == nil {
+		return nil, errNotFound
+	}
+	u := me(ctx)
+	cur, err := a.CLIs.GetTool(ctx, req.ToolId)
+	if err != nil {
+		return nil, mapCLIErr(err)
+	}
+	if cur.Row.OwnerID == "" || cur.Row.OwnerID != u.ID {
+		return nil, errNotFound
+	}
+	in := clis.ToolInput{
+		Slug:              req.Body.Slug,
+		Name:              req.Body.Name,
+		Config:            fromGenCLIToolConfig(req.Body.Config),
+		OAuthClientSecret: req.Body.OauthClientSecret,
+		Enabled:           req.Body.Enabled,
+	}
+	if req.Body.Description != nil {
+		in.Description = *req.Body.Description
+	}
+	updated, err := a.CLIs.UpdateTool(ctx, u.ID, req.ToolId, in)
+	if err != nil {
+		return nil, mapCLIErr(err)
+	}
+	return gen.UpdateMyCLITool200JSONResponse(apiCLITool(updated)), nil
+}
+
+// DeleteMyCLITool implements gen.StrictServerInterface.
+func (a *API) DeleteMyCLITool(ctx context.Context, req gen.DeleteMyCLIToolRequestObject) (gen.DeleteMyCLIToolResponseObject, error) {
+	if a.CLIs == nil {
+		return nil, errNotFound
+	}
+	u := me(ctx)
+	cur, err := a.CLIs.GetTool(ctx, req.ToolId)
+	if err != nil {
+		return nil, mapCLIErr(err)
+	}
+	if cur.Row.OwnerID == "" || cur.Row.OwnerID != u.ID {
+		return nil, errNotFound
+	}
+	if err := a.CLIs.DeleteTool(ctx, u.ID, req.ToolId); err != nil {
+		return nil, mapCLIErr(err)
+	}
+	return gen.DeleteMyCLITool204Response{}, nil
+}
+
+// SetMyCLIToolEnabled implements gen.StrictServerInterface.
+func (a *API) SetMyCLIToolEnabled(ctx context.Context, req gen.SetMyCLIToolEnabledRequestObject) (gen.SetMyCLIToolEnabledResponseObject, error) {
+	if a.CLIs == nil || req.Body == nil {
+		return nil, errNotFound
+	}
+	u := me(ctx)
+	st, err := a.CLIs.SetUserPreference(ctx, u.ID, string(authz.UserRole(*u)), req.ToolId, req.Body.Enabled)
+	if err != nil {
+		return nil, mapCLIErr(err)
+	}
+	return gen.SetMyCLIToolEnabled200JSONResponse(apiUserCLIStatus(st)), nil
+}
+
 // ConnectCLIToken implements gen.StrictServerInterface.
 func (a *API) ConnectCLIToken(ctx context.Context, req gen.ConnectCLITokenRequestObject) (gen.ConnectCLITokenResponseObject, error) {
 	if a.CLIs == nil || req.Body == nil {
@@ -732,6 +926,9 @@ func (a *API) StartCLIOAuth(ctx context.Context, req gen.StartCLIOAuthRequestObj
 	tool, err := a.CLIs.GetTool(ctx, req.ToolId)
 	if err != nil {
 		return nil, mapCLIErr(err)
+	}
+	if tool.Row.OwnerID != "" && tool.Row.OwnerID != u.ID {
+		return nil, errNotFound
 	}
 	if tool.Config.Auth.Mode != clis.AuthModeOAuth2 || tool.Config.Auth.OAuth == nil {
 		return nil, badRequest("this CLI tool does not use OAuth2")

@@ -774,6 +774,7 @@ export const cliToolsList: components['schemas']['CLIToolsList'] = {
   tools: [
     {
       id: 'cli_gcx',
+      scope: 'org',
       slug: 'gcx',
       name: 'Grafana CLI (gcx)',
       description:
@@ -781,6 +782,7 @@ export const cliToolsList: components['schemas']['CLIToolsList'] = {
       config: cliPresets[0].config,
       allowedRoles: ['admin', 'user'],
       enabled: true,
+      hasMcp: false,
       hasClientSecret: false,
       hasOrgCredential: true,
       orgCredentialLabel: 'readonly-bot@myorg.grafana.net',
@@ -791,12 +793,14 @@ export const cliToolsList: components['schemas']['CLIToolsList'] = {
     },
     {
       id: 'cli_work',
+      scope: 'org',
       slug: 'work-cli',
       name: 'Work CLI',
       description: 'Internal deployment and service inspection CLI.',
       config: cliPresets[1].config,
       allowedRoles: ['admin', 'user'],
       enabled: true,
+      hasMcp: false,
       hasClientSecret: true,
       hasOrgCredential: false,
       orgCredentialLabel: '',
@@ -807,6 +811,7 @@ export const cliToolsList: components['schemas']['CLIToolsList'] = {
     },
     {
       id: 'cli_ops',
+      scope: 'org',
       slug: 'ops-login',
       name: 'Grafana Cloud (gcx login)',
       description: 'Interactive browser login for Grafana Cloud.',
@@ -825,6 +830,7 @@ export const cliToolsList: components['schemas']['CLIToolsList'] = {
       },
       allowedRoles: ['admin'],
       enabled: true,
+      hasMcp: false,
       hasClientSecret: false,
       hasOrgCredential: false,
       orgCredentialLabel: '',
@@ -833,16 +839,117 @@ export const cliToolsList: components['schemas']['CLIToolsList'] = {
       createdAt: '2026-05-25T10:00:00Z',
       updatedAt: '2026-05-25T10:00:00Z',
     },
+    {
+      id: 'cli_linear_personal',
+      scope: 'personal',
+      ownerId: 'u-ada',
+      ownerName: 'Ada Lovelace',
+      ownerEmail: 'ada@example.com',
+      slug: 'linear-mcp',
+      name: 'Linear MCP',
+      description: 'Query and update Linear issues via remote HTTP MCP.',
+      config: {
+        mcp: {
+          transport: 'http',
+          url: 'https://mcp.linear.app/mcp',
+          headers: { Authorization: 'Bearer {{placeholder}}' },
+        },
+        auth: {
+          mode: 'token',
+          fields: [
+            {
+              name: 'token',
+              label: 'Linear API Key',
+              placeholder: 'lin_api_...',
+              secret: true,
+              required: true,
+            },
+          ],
+          egress: {
+            hosts: ['mcp.linear.app'],
+            header: 'Authorization',
+            placeholderOnly: true,
+          },
+        },
+      },
+      allowedRoles: ['admin', 'user'],
+      enabled: true,
+      hasMcp: true,
+      hasClientSecret: false,
+      hasOrgCredential: false,
+      orgCredentialLabel: '',
+      connectedUsers: 1,
+      inSandbox: false,
+      createdAt: '2026-06-02T11:00:00Z',
+      updatedAt: '2026-06-02T11:00:00Z',
+    },
   ],
 };
 
 export const myCLIs: components['schemas']['UserCLIStatus'][] = [
   {
+    id: 'cli_linear_personal',
+    scope: 'personal',
+    ownerId: 'u-ada',
+    slug: 'linear-mcp',
+    name: 'Linear MCP',
+    description: 'Query and update Linear issues via remote HTTP MCP.',
+    enabled: true,
+    hasMcp: true,
+    mcpTransport: 'http',
+    config: {
+      mcp: {
+        transport: 'http',
+        url: 'https://mcp.linear.app/mcp',
+        headers: { Authorization: 'Bearer {{placeholder}}' },
+      },
+      auth: {
+        mode: 'token',
+        fields: [
+          {
+            name: 'token',
+            label: 'Linear API Key',
+            placeholder: 'lin_api_...',
+            secret: true,
+            required: true,
+          },
+        ],
+        egress: {
+          hosts: ['mcp.linear.app'],
+          header: 'Authorization',
+          placeholderOnly: true,
+        },
+      },
+    },
+    authMode: 'token',
+    helpText:
+      'Paste your Linear API key. It stays in the egress proxy and never enters sandboxes.',
+    fields: [
+      {
+        name: 'token',
+        label: 'Linear API Key',
+        placeholder: 'lin_api_...',
+        secret: true,
+        required: true,
+      },
+    ],
+    connected: true,
+    source: 'user',
+    label: 'lin_…9f2a',
+    inSandbox: false,
+    hasOrgFallback: false,
+    orgFallbackLabel: '',
+    allowOrgFallback: false,
+  },
+  {
     id: 'cli_gcx',
+    scope: 'org',
     slug: 'gcx',
     name: 'Grafana CLI (gcx)',
     description:
       'Query Grafana dashboards, alerts, logs, and manage resources as code.',
+    enabled: true,
+    hasMcp: false,
     authMode: 'token',
     helpText:
       'Create a Grafana Service Account token and paste it below. The token stays in the egress proxy.',
@@ -866,9 +973,12 @@ export const myCLIs: components['schemas']['UserCLIStatus'][] = [
   },
   {
     id: 'cli_work',
+    scope: 'org',
     slug: 'work-cli',
     name: 'Work CLI',
     description: 'Internal deployment and service inspection CLI.',
+    enabled: true,
+    hasMcp: false,
     authMode: 'oauth2',
     oauthFlow: 'authorization_code',
     helpText: 'Sign in with your corporate OIDC account.',
@@ -883,9 +993,12 @@ export const myCLIs: components['schemas']['UserCLIStatus'][] = [
   },
   {
     id: 'cli_ops',
+    scope: 'org',
     slug: 'ops-login',
     name: 'Grafana Cloud (gcx login)',
     description: 'Interactive browser login for Grafana Cloud.',
+    enabled: true,
+    hasMcp: false,
     authMode: 'cli_login',
     callbackMode: 'auto',
     helpText:

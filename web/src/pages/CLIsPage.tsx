@@ -7,25 +7,38 @@ import {
   CheckCircle2,
   ExternalLink,
   Loader2,
+  Pencil,
+  Plug,
+  Plus,
   ShieldCheck,
+  Sparkles,
   Terminal,
+  Trash2,
   Unplug,
 } from 'lucide-react';
 import { api, unwrap } from '@/api/client';
 import {
+  cliToolsQuery,
   meQuery,
   myCLIsQuery,
   type CLILoginFlow,
   type CLIOAuthStart,
+  type CLIPreset,
+  type CLIToolInput,
   type UserCLIStatus,
 } from '@/api/queries';
 import { SettingsHeader } from '@/components/layout/SettingsLayout';
 import { ErrorText, Loading } from '@/components/Spinner';
+import {
+  defaultToolInput,
+  PresetPickerDialog,
+  ToolEditorDialog,
+} from '@/components/tools/ToolEditorDialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 
-/** User-level CLI connections: connect each org CLI once for all your agents. */
+/** User-level CLI & MCP tools: connect org tools or create personal tools for all your agents. */
 export function CLIsPage({
   connectedId,
   oauthError,
@@ -35,32 +48,92 @@ export function CLIsPage({
 }) {
   const me = useQuery(meQuery);
   const clis = useQuery(myCLIsQuery);
+  const qc = useQueryClient();
   const isAdmin = !!me.data?.admin;
 
+  const [presetPickerOpen, setPresetPickerOpen] = useState(false);
+  const [editing, setEditing] = useState<{
+    existing?: { id: string; name: string; hasClientSecret?: boolean };
+    initial: CLIToolInput;
+  } | null>(null);
+
+  const refresh = async () => {
+    await qc.invalidateQueries({ queryKey: myCLIsQuery.queryKey });
+    if (isAdmin) {
+      await qc.invalidateQueries({ queryKey: cliToolsQuery.queryKey });
+    }
+  };
+
+  const allTools = clis.data ?? [];
+  const personalTools = allTools.filter((c) => c.scope === 'personal');
+  const orgTools = allTools.filter((c) => c.scope !== 'personal');
+
   const connectedTool = connectedId
-    ? clis.data?.find((c) => c.id === connectedId)
+    ? allTools.find((c) => c.id === connectedId)
     : undefined;
+
+  const openFromPreset = (p: CLIPreset) => {
+    setPresetPickerOpen(false);
+    const cfg = structuredClone(p.config);
+    if (cfg.install?.aptPackages) {
+      delete cfg.install.aptPackages;
+    }
+    cfg.auth.allowOrgFallback = false;
+    setEditing({
+      initial: {
+        slug: p.slug,
+        name: p.toolName,
+        description: p.toolDescription,
+        enabled: true,
+        config: cfg,
+      },
+    });
+  };
+
+  const openEditPersonal = (cli: UserCLIStatus) => {
+    if (!cli.config) return;
+    setEditing({
+      existing: {
+        id: cli.id,
+        name: cli.name,
+        hasClientSecret: cli.hasClientSecret,
+      },
+      initial: {
+        slug: cli.slug,
+        name: cli.name,
+        description: cli.description,
+        enabled: cli.enabled,
+        config: structuredClone(cli.config),
+      },
+    });
+  };
 
   return (
     <>
       <SettingsHeader
-        title="CLIs"
-        description="Connect organization CLI tools once on your account. Every agent you own gets the installed binary, preset config, and your credentials automatically."
+        title="Tools"
+        description="Connect CLIs and MCP servers once on your account, or add personal tools for your agents. You can also ask any agent to configure one with agenthold tools."
       >
-        {isAdmin && (
-          <Button asChild size="sm" variant="outline">
-            <Link to="/settings/cli-tools">Manage CLIs</Link>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button size="sm" onClick={() => setPresetPickerOpen(true)}>
+            <Plus className="size-3.5" />
+            Add tool
           </Button>
-        )}
+          {isAdmin && (
+            <Button asChild size="sm" variant="outline">
+              <Link to="/settings/cli-tools">Manage org tools</Link>
+            </Button>
+          )}
+        </div>
       </SettingsHeader>
 
-      <div className="grid gap-4">
+      <div className="grid gap-5">
         {connectedId && (
           <div className="flex items-center gap-2 rounded-lg border border-success/30 bg-success/10 px-3.5 py-2.5 text-sm text-foreground">
             <CheckCircle2 className="size-4 shrink-0 text-success" />
             <span>
-              Connected {connectedTool ? connectedTool.name : 'CLI'} to your
-              account. Your running agents can use it right away.
+              Connected {connectedTool ? connectedTool.name : 'tool'} to your
+              account. Your agents can use it right away.
             </span>
           </div>
         )}
@@ -74,36 +147,102 @@ export function CLIsPage({
         {clis.isPending && <Loading />}
         <ErrorText error={clis.error} />
 
-        {!clis.isPending && !clis.error && (clis.data?.length ?? 0) === 0 && (
-          <div className="grid gap-2 rounded-lg border border-border bg-card p-6 text-center">
+        {!clis.isPending && !clis.error && allTools.length === 0 && (
+          <div className="grid gap-3 rounded-lg border border-border bg-card p-6 text-center">
             <Terminal className="mx-auto size-6 text-muted-foreground" />
-            <p className="text-sm font-medium">No CLI tools configured yet</p>
-            <p className="text-sm text-muted-foreground">
-              {isAdmin
-                ? 'Add CLIs like Grafana gcx, Sentry CLI, or your internal work CLI under Administration → CLI tools.'
-                : 'Ask an administrator to enable CLI tools for your workspace.'}
-            </p>
-            {isAdmin && (
-              <div className="pt-1">
-                <Button asChild size="sm">
-                  <Link to="/settings/cli-tools">Configure CLI tools</Link>
+            <div className="grid gap-1">
+              <p className="text-sm font-medium">No tools configured yet</p>
+              <p className="mx-auto max-w-md text-sm text-muted-foreground">
+                Add a personal CLI or MCP server for your agents — or ask an
+                agent to set one up with{' '}
+                <code className="font-mono">agenthold tools</code>. Admins can
+                promote personal tools to the whole organization.
+              </p>
+            </div>
+            <div className="flex justify-center gap-2 pt-1">
+              <Button size="sm" onClick={() => setPresetPickerOpen(true)}>
+                <Sparkles className="size-3.5" />
+                Add personal tool
+              </Button>
+              {isAdmin && (
+                <Button asChild size="sm" variant="outline">
+                  <Link to="/settings/cli-tools">Configure org tools</Link>
                 </Button>
-              </div>
-            )}
+              )}
+            </div>
           </div>
         )}
 
-        {clis.data?.map((cli) => (
-          <CLICard key={cli.id} cli={cli} />
-        ))}
+        {personalTools.length > 0 && (
+          <div className="grid gap-3">
+            {orgTools.length > 0 && (
+              <h2 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                My personal tools
+              </h2>
+            )}
+            {personalTools.map((cli) => (
+              <CLICard
+                key={cli.id}
+                cli={cli}
+                onEdit={() => openEditPersonal(cli)}
+                onChanged={refresh}
+              />
+            ))}
+          </div>
+        )}
+
+        {orgTools.length > 0 && (
+          <div className="grid gap-3">
+            {personalTools.length > 0 && (
+              <h2 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                Organization tools
+              </h2>
+            )}
+            {orgTools.map((cli) => (
+              <CLICard key={cli.id} cli={cli} onChanged={refresh} />
+            ))}
+          </div>
+        )}
       </div>
+
+      <PresetPickerDialog
+        open={presetPickerOpen}
+        onOpenChange={setPresetPickerOpen}
+        scope="personal"
+        onPickPreset={openFromPreset}
+        onBlank={() => {
+          setPresetPickerOpen(false);
+          setEditing({ initial: defaultToolInput() });
+        }}
+      />
+
+      {editing && (
+        <ToolEditorDialog
+          scope="personal"
+          existing={editing.existing}
+          initial={editing.initial}
+          onClose={() => setEditing(null)}
+          onSaved={async () => {
+            await refresh();
+            setEditing(null);
+          }}
+        />
+      )}
     </>
   );
 }
 
-function CLICard({ cli }: { cli: UserCLIStatus }) {
-  const qc = useQueryClient();
+function CLICard({
+  cli,
+  onEdit,
+  onChanged,
+}: {
+  cli: UserCLIStatus;
+  onEdit?: () => void;
+  onChanged: () => Promise<void>;
+}) {
   const [expanded, setExpanded] = useState(false);
+  const isPersonal = cli.scope === 'personal';
 
   const disconnect = useMutation({
     mutationFn: () =>
@@ -112,13 +251,34 @@ function CLICard({ cli }: { cli: UserCLIStatus }) {
           params: { path: { toolId: cli.id } },
         }),
       ),
-    onSuccess: () => qc.invalidateQueries({ queryKey: myCLIsQuery.queryKey }),
+    onSuccess: onChanged,
   });
 
-  const refresh = () =>
-    qc.invalidateQueries({ queryKey: myCLIsQuery.queryKey });
+  const toggleEnabled = useMutation({
+    mutationFn: () =>
+      unwrap(
+        api.PUT('/me/clis/{toolId}/enabled', {
+          params: { path: { toolId: cli.id } },
+          body: { enabled: !cli.enabled },
+        }),
+      ),
+    onSuccess: onChanged,
+  });
+
+  const deletePersonal = useMutation({
+    mutationFn: () =>
+      unwrap(
+        api.DELETE('/me/clis/{toolId}/config', {
+          params: { path: { toolId: cli.id } },
+        }),
+      ),
+    onSuccess: onChanged,
+  });
 
   const statusBadge = (() => {
+    if (!cli.enabled) {
+      return <Badge variant="outline">disabled</Badge>;
+    }
     if (cli.authMode === 'none') {
       return (
         <Badge
@@ -166,20 +326,31 @@ function CLICard({ cli }: { cli: UserCLIStatus }) {
   return (
     <section
       aria-label={cli.name}
-      className="grid gap-3 rounded-lg border border-border bg-card p-4"
+      className={`grid gap-3 rounded-lg border border-border bg-card p-4 ${!cli.enabled ? 'opacity-75' : ''}`}
     >
       <div className="flex flex-wrap items-center gap-2">
-        <h2 className="text-sm font-semibold">{cli.name}</h2>
+        <h3 className="text-sm font-semibold">{cli.name}</h3>
         <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-2xs text-muted-foreground">
           {cli.slug}
         </code>
+        {isPersonal && (
+          <Badge variant="outline" className="text-2xs">
+            personal
+          </Badge>
+        )}
+        {cli.hasMcp && (
+          <Badge variant="soft" className="gap-1 text-2xs">
+            <Plug className="size-3" />
+            MCP{cli.mcpTransport ? ` · ${cli.mcpTransport}` : ''}
+          </Badge>
+        )}
         {statusBadge}
         {cli.authMode !== 'none' &&
           (cli.inSandbox ? (
             <Badge
               variant="outline"
               className="gap-1 text-2xs text-muted-foreground"
-              title="Credentials for this CLI are synced into your sandboxes."
+              title="Credentials for this tool are synced into your sandboxes."
             >
               stored in sandbox
             </Badge>
@@ -194,9 +365,9 @@ function CLICard({ cli }: { cli: UserCLIStatus }) {
             </Badge>
           ))}
 
-        {cli.authMode !== 'none' && (
-          <div className="ml-auto flex flex-wrap gap-2">
-            {cli.authMode === 'oauth2' &&
+        <div className="ml-auto flex flex-wrap items-center gap-1.5">
+          {cli.authMode !== 'none' &&
+            (cli.authMode === 'oauth2' &&
             cli.oauthFlow !== 'device' &&
             !expanded ? (
               <OAuthBrowserButton cli={cli} />
@@ -216,28 +387,64 @@ function CLICard({ cli }: { cli: UserCLIStatus }) {
                         ? 'Sign in'
                         : 'Connect'}
               </Button>
-            )}
-            {cli.source === 'user' && (
-              <Button
-                size="sm"
-                variant="ghost"
-                disabled={disconnect.isPending}
-                onClick={() => {
-                  if (
-                    confirm(
-                      `Disconnect ${cli.name}? Your agents will stop using your personal credentials.`,
-                    )
-                  ) {
-                    disconnect.mutate();
-                  }
-                }}
-              >
-                <Unplug className="size-3.5" />
-                Disconnect
-              </Button>
-            )}
-          </div>
-        )}
+            ))}
+          {cli.authMode !== 'none' && cli.source === 'user' && (
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={disconnect.isPending}
+              onClick={() => {
+                if (
+                  confirm(
+                    `Disconnect ${cli.name}? Your agents will stop using your personal credentials.`,
+                  )
+                ) {
+                  disconnect.mutate();
+                }
+              }}
+            >
+              <Unplug className="size-3.5" />
+              Disconnect
+            </Button>
+          )}
+          <Button
+            size="sm"
+            variant="ghost"
+            disabled={toggleEnabled.isPending}
+            onClick={() => toggleEnabled.mutate()}
+          >
+            {cli.enabled ? 'Disable' : 'Enable'}
+          </Button>
+          {isPersonal && onEdit && (
+            <Button
+              size="sm"
+              variant="ghost"
+              aria-label={`Edit ${cli.name}`}
+              onClick={onEdit}
+            >
+              <Pencil className="size-3.5 text-muted-foreground" />
+            </Button>
+          )}
+          {isPersonal && (
+            <Button
+              size="sm"
+              variant="ghost"
+              aria-label={`Delete ${cli.name}`}
+              disabled={deletePersonal.isPending}
+              onClick={() => {
+                if (
+                  confirm(
+                    `Delete personal tool "${cli.name}"? Its configuration and saved credential will be removed.`,
+                  )
+                ) {
+                  deletePersonal.mutate();
+                }
+              }}
+            >
+              <Trash2 className="size-3.5 text-muted-foreground" />
+            </Button>
+          )}
+        </div>
       </div>
 
       {cli.description && (
@@ -264,13 +471,15 @@ function CLICard({ cli }: { cli: UserCLIStatus }) {
           Token refresh failed: {cli.refreshError}
         </p>
       )}
-      <ErrorText error={disconnect.error} />
+      <ErrorText
+        error={disconnect.error ?? toggleEnabled.error ?? deletePersonal.error}
+      />
 
       {expanded && cli.authMode === 'token' && (
         <TokenConnectForm
           cli={cli}
           onDone={async () => {
-            await refresh();
+            await onChanged();
             setExpanded(false);
           }}
         />
@@ -279,7 +488,7 @@ function CLICard({ cli }: { cli: UserCLIStatus }) {
         <OAuthDeviceFlowPanel
           cli={cli}
           onDone={async () => {
-            await refresh();
+            await onChanged();
             setExpanded(false);
           }}
         />
@@ -288,7 +497,7 @@ function CLICard({ cli }: { cli: UserCLIStatus }) {
         <InteractiveCLILoginPanel
           cli={cli}
           onDone={async () => {
-            await refresh();
+            await onChanged();
             setExpanded(false);
           }}
         />
@@ -568,7 +777,6 @@ function InteractiveCLILoginPanel({
   const flowId = flow?.flowId;
   const flowStatus = flow?.status;
 
-  // Poll while waiting so device-code CLIs complete automatically after browser approval.
   useEffect(() => {
     if (!flowId || flowStatus !== 'waiting') return;
     let active = true;

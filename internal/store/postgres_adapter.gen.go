@@ -532,8 +532,8 @@ func (p postgresQueries) GetCLITool(ctx context.Context, id string) (db.CliTool,
 	return db.CliTool(value), err
 }
 
-func (p postgresQueries) GetCLIToolBySlug(ctx context.Context, slug string) (db.CliTool, error) {
-	value, err := p.q.GetCLIToolBySlug(ctx, slug)
+func (p postgresQueries) GetCLIToolByOwnerSlug(ctx context.Context, arg db.GetCLIToolByOwnerSlugParams) (db.CliTool, error) {
+	value, err := p.q.GetCLIToolByOwnerSlug(ctx, postgres.GetCLIToolByOwnerSlugParams(arg))
 	return db.CliTool(value), err
 }
 
@@ -1051,8 +1051,20 @@ func (p postgresQueries) ListCustomHarnessesByOwner(ctx context.Context, ownerID
 	return result, nil
 }
 
-func (p postgresQueries) ListEnabledCLITools(ctx context.Context) ([]db.CliTool, error) {
-	value, err := p.q.ListEnabledCLITools(ctx)
+func (p postgresQueries) ListEnabledCLIToolsForUser(ctx context.Context, ownerID string) ([]db.CliTool, error) {
+	value, err := p.q.ListEnabledCLIToolsForUser(ctx, ownerID)
+	if err != nil {
+		return nil, err
+	}
+	result := make([]db.CliTool, 0, len(value))
+	for _, row := range value {
+		result = append(result, db.CliTool(row))
+	}
+	return result, nil
+}
+
+func (p postgresQueries) ListEnabledOrgCLITools(ctx context.Context) ([]db.CliTool, error) {
+	value, err := p.q.ListEnabledOrgCLITools(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -1219,6 +1231,18 @@ func (p postgresQueries) ListNodes(ctx context.Context) ([]db.Node, error) {
 	return result, nil
 }
 
+func (p postgresQueries) ListOrgCLITools(ctx context.Context) ([]db.CliTool, error) {
+	value, err := p.q.ListOrgCLITools(ctx)
+	if err != nil {
+		return nil, err
+	}
+	result := make([]db.CliTool, 0, len(value))
+	for _, row := range value {
+		result = append(result, db.CliTool(row))
+	}
+	return result, nil
+}
+
 func (p postgresQueries) ListOrgProviderLogins(ctx context.Context) ([]db.OrgProviderLogin, error) {
 	value, err := p.q.ListOrgProviderLogins(ctx)
 	if err != nil {
@@ -1239,6 +1263,18 @@ func (p postgresQueries) ListPendingSessionGuestRequests(ctx context.Context, se
 	result := make([]db.SessionGuestRequest, 0, len(value))
 	for _, row := range value {
 		result = append(result, db.SessionGuestRequest(row))
+	}
+	return result, nil
+}
+
+func (p postgresQueries) ListPersonalCLITools(ctx context.Context, ownerID string) ([]db.CliTool, error) {
+	value, err := p.q.ListPersonalCLITools(ctx, ownerID)
+	if err != nil {
+		return nil, err
+	}
+	result := make([]db.CliTool, 0, len(value))
+	for _, row := range value {
+		result = append(result, db.CliTool(row))
 	}
 	return result, nil
 }
@@ -1555,6 +1591,18 @@ func (p postgresQueries) ListUserCLICredentials(ctx context.Context, userID stri
 	return result, nil
 }
 
+func (p postgresQueries) ListUserCLIPreferences(ctx context.Context, userID string) ([]db.UserCliPreference, error) {
+	value, err := p.q.ListUserCLIPreferences(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	result := make([]db.UserCliPreference, 0, len(value))
+	for _, row := range value {
+		result = append(result, db.UserCliPreference(row))
+	}
+	return result, nil
+}
+
 func (p postgresQueries) ListUserProviderLogins(ctx context.Context, userID string) ([]db.ProviderLogin, error) {
 	value, err := p.q.ListUserProviderLogins(ctx, userID)
 	if err != nil {
@@ -1720,6 +1768,10 @@ func (p postgresQueries) MaxSessionSeq(ctx context.Context, sessionID string) (i
 func (p postgresQueries) PinSession(ctx context.Context, arg db.PinSessionParams) (int64, error) {
 	value, err := p.q.PinSession(ctx, postgres.PinSessionParams(arg))
 	return value, err
+}
+
+func (p postgresQueries) PromoteCLIToolToOrg(ctx context.Context, arg db.PromoteCLIToolToOrgParams) error {
+	return p.q.PromoteCLIToolToOrg(ctx, postgres.PromoteCLIToolToOrgParams(arg))
 }
 
 func (p postgresQueries) PutSlackChannelAgent(ctx context.Context, arg db.PutSlackChannelAgentParams) error {
@@ -2193,6 +2245,10 @@ func (p postgresQueries) UpsertSessionShare(ctx context.Context, arg db.UpsertSe
 
 func (p postgresQueries) UpsertUserCLICredential(ctx context.Context, arg db.UpsertUserCLICredentialParams) error {
 	return p.q.UpsertUserCLICredential(ctx, postgres.UpsertUserCLICredentialParams(arg))
+}
+
+func (p postgresQueries) UpsertUserCLIPreference(ctx context.Context, arg db.UpsertUserCLIPreferenceParams) error {
+	return p.q.UpsertUserCLIPreference(ctx, postgres.UpsertUserCLIPreferenceParams(arg))
 }
 
 func (p postgresQueries) UpsertUserGitConfig(ctx context.Context, arg db.UpsertUserGitConfigParams) error {

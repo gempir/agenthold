@@ -39,13 +39,7 @@ import {
   Workflow,
 } from 'lucide-react';
 import { api, unwrap } from '@/api/client';
-import {
-  appsQuery,
-  meQuery,
-  modelsQuery,
-  type Agent,
-  type SessionGit,
-} from '@/api/queries';
+import { appsQuery, meQuery, type Agent, type SessionGit } from '@/api/queries';
 import { bytes, mib, vcpus } from '@/lib/overview';
 import { ROLE_LABEL } from '@/lib/roles';
 import { AgentStateDot } from '@/components/AgentStateBadge';
@@ -70,7 +64,6 @@ import { getTheme, setTheme, type Theme } from '@/lib/theme';
 import { prefetchSessionHistory } from '@/lib/sessionCache';
 import { agentDraftKey, useDraft, useHasDraft } from '@/lib/drafts';
 import { useDraftImages } from '@/lib/attachments';
-import { effectiveModel, shortModelName } from '@/lib/models';
 import { relTime, untilTime, useNow } from '@/lib/time';
 import { cn } from '@/lib/utils';
 
@@ -917,23 +910,6 @@ function ThreadCard({
   // The agent's own color, so the spinner matches its blob.
   const tint = blobCss(blobFor(agent.name).colors[0]);
 
-  // The model the thread works on, in the timer's quiet style.
-  const catalog = useQuery({
-    ...modelsQuery(
-      agent.id,
-      session.harness && session.harness !== agent.harness
-        ? session.harness
-        : undefined,
-    ),
-    enabled: canManage,
-    staleTime: 5 * 60_000,
-  }).data;
-  const modelId = effectiveModel(
-    catalog,
-    session.model?.model || agent.model || '',
-  );
-  const modelLabel = modelId ? shortModelName(catalog, modelId) : '';
-
   const wakeAt = scheduledWake(session);
   const status = hasDraft ? (
     <span className="flex shrink-0 items-center gap-1 text-2xs font-medium text-warning">
@@ -1098,14 +1074,6 @@ function ThreadCard({
               active={working}
               className="size-4"
             />
-            {modelLabel && (
-              <span
-                className="max-w-[45%] min-w-0 shrink-0 truncate text-subtle-foreground/60"
-                title={modelLabel}
-              >
-                {modelLabel}
-              </span>
-            )}
             {by && (
               <span className="max-w-[45%] min-w-0 shrink-0 truncate text-muted-foreground">
                 {by}
@@ -1120,7 +1088,7 @@ function ThreadCard({
             )}
             <span
               className={cn(
-                'ml-auto flex shrink-0 items-center',
+                'ml-auto flex min-w-0 items-center',
                 canManage &&
                   'group-has-[:focus-visible]/thread:hidden group-hover/thread:hidden',
                 menuOpen && 'hidden',

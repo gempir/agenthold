@@ -1023,6 +1023,35 @@ it('resumes from a prefetch that completes during the initial stream handshake',
   expect(screen.getByText('Prefetched answer continued')).toBeInTheDocument();
 });
 
+it('keeps a reopened thread at the bottom when a resize precedes its scroll event', () => {
+  mockApi({});
+  const first = renderChat(true);
+  act(() => FakeSocket.all[0].emit(ev(1, 'prompt', { text: 'Cached prompt' })));
+  first.unmount();
+  renderChat(true);
+  expect(screen.getByText('Cached prompt')).toBeInTheDocument();
+
+  const scroller = screen.getByTestId('chat-scroll');
+  let height = 2000;
+  Object.defineProperties(scroller, {
+    clientHeight: { value: 500 },
+    scrollHeight: { get: () => height },
+  });
+  scroller.scrollTop = 1500;
+  fireEvent.scroll(scroller);
+
+  height = 2400;
+  fireEvent.scroll(scroller);
+  expect(scroller.scrollTop).toBe(1900);
+  expect(screen.queryByRole('button', { name: 'Scroll to latest' })).toBeNull();
+
+  scroller.scrollTop = 1600;
+  fireEvent.scroll(scroller);
+  fireEvent.click(screen.getByRole('button', { name: 'Scroll to latest' }));
+  expect(scroller.scrollTop).toBe(1900);
+  expect(screen.queryByRole('button', { name: 'Scroll to latest' })).toBeNull();
+});
+
 it('waits before showing reconnecting and clears it when history arrives', async () => {
   mockApi({});
   renderChat(true);

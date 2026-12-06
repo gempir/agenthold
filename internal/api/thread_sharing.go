@@ -681,7 +681,11 @@ func (a *API) streamGuestThread(w http.ResponseWriter, r *http.Request) {
 				_ = wsjson.Write(ctx, ws, map[string]any{"type": "status", "running": running})
 			}
 		case n := <-sub.Notice:
-			if n.Type != "guest_request" {
+			if n.Type == "status" {
+				if r, ok := n.Payload["running"].(bool); ok {
+					running = r
+				}
+			} else if n.Type != "guest_request" {
 				continue
 			}
 			frame := map[string]any{"type": n.Type}

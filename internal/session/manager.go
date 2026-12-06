@@ -338,12 +338,25 @@ func (m *Manager) touch(agentID string) {
 	}
 }
 
-// AgentBusy reports whether any session of the agent has a running turn.
+// AgentBusy reports whether any session of the agent has a running turn
+// (either prompted via the manager or started by the harness on its own).
 func (m *Manager) AgentBusy(agentID string) bool {
 	m.mu.Lock()
-	defer m.mu.Unlock()
 	for _, t := range m.turns {
 		if t.agentID == agentID {
+			m.mu.Unlock()
+			return true
+		}
+	}
+	var conns []*harnessConn
+	for k, c := range m.conns {
+		if k.agentID == agentID {
+			conns = append(conns, c)
+		}
+	}
+	m.mu.Unlock()
+	for _, c := range conns {
+		if c.anySelfTurnRunning() {
 			return true
 		}
 	}
@@ -595,22 +608,56 @@ func (m *Manager) Subscribe(ctx context.Context, sessionID string, after int64, 
 
 // Busy reports whether a turn of the agent is in progress.
 func (m *Manager) Busy(agentID string) bool {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	for _, t := range m.turns {
-		if t.agentID == agentID {
-			return true
-		}
-	}
-	return false
+	return m.AgentBusy(agentID)
 }
 
-// Running reports whether a turn is in progress.
+// selfTurnConn returns the connection and native session id if sessionID is
+// currently running a turn the harness started on its own.
+func (m *Manager) selfTurnConn(sessionID string) (*harnessConn, string) {
+	m.mu.Lock()
+	conns := make([]*harnessConn, 0, len(m.conns))
+	for _, c := range m.conns {
+		conns = append(conns, c)
+	}
+	m.mu.Unlock()
+	for _, c := range conns {
+		var acpIDs []string
+		c.mu.Lock()
+		for acpID, sid := range c.sessions {
+			if sid == sessionID {
+				acpIDs = append(acpIDs, acpID)
+			}
+		}
+		c.mu.Unlock()
+		for _, acpID := range acpIDs {
+			if c.selfTurnRunning(acpID) {
+				return c, acpID
+			}
+		}
+	}
+	return nil, ""
+}
+
+// onSelfTurnChange reacts when a harness starts or finishes a turn on its own.
+func (m *Manager) onSelfTurnChange(agentID, sessionID string, running bool) {
+	m.touch(agentID)
+	m.BroadcastNotice(sessionID, "status", map[string]any{"running": running})
+	if !running && m.store != nil && m.ctx != nil {
+		go m.drainQueue(m.ctx, sessionID)
+	}
+}
+
+// Running reports whether a turn is in progress (either prompted via the
+// manager or started by the harness on its own).
 func (m *Manager) Running(sessionID string) bool {
 	m.mu.Lock()
-	defer m.mu.Unlock()
 	_, ok := m.turns[sessionID]
-	return ok
+	m.mu.Unlock()
+	if ok {
+		return true
+	}
+	c, _ := m.selfTurnConn(sessionID)
+	return c != nil
 }
 
 // BackgroundTasks lists the background tasks (Monitors, background shells,
@@ -712,6 +759,9 @@ func (m *Manager) PromptWith(ctx context.Context, sessionID, userID, userName, t
 	}
 	if err != nil {
 		return err
+	}
+	if c, _ := m.selfTurnConn(sessionID); c != nil {
+		return ErrBusy
 	}
 	m.mu.Lock()
 	if _, busy := m.turns[sessionID]; busy {
@@ -1666,6 +1716,9 @@ func (m *Manager) Cancel(ctx context.Context, sessionID string) error {
 	t, ok := m.turns[sessionID]
 	if !ok || t.finished {
 		m.mu.Unlock()
+		if c, acpID := m.selfTurnConn(sessionID); c != nil {
+			return c.proto.Cancel(ctx, acpID)
+		}
 		return ErrNoTurn
 	}
 	again := t.cancelled

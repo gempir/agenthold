@@ -30,6 +30,9 @@ func TestCLIToolsAdminAndTokenFlow(t *testing.T) {
 	if len(presets) < 3 {
 		t.Fatalf("expected built-in presets, got %d", len(presets))
 	}
+	if presets[0].Id != "gh" || presets[0].Slug != "gh" {
+		t.Fatalf("expected gh to be the first preset, got id=%q slug=%q", presets[0].Id, presets[0].Slug)
+	}
 
 	// Mock Grafana API for token verification.
 	grafana := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

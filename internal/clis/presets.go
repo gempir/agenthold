@@ -17,6 +17,34 @@ type Preset struct {
 func Presets() []Preset {
 	return []Preset{
 		{
+			ID:              "gh",
+			Name:            "GitHub CLI (gh)",
+			Description:     "Installs the official GitHub CLI (gh). Uses your connected GitHub account from Settings → Git automatically via the egress proxy.",
+			Category:        "Developer Tools",
+			Slug:            "gh",
+			ToolName:        "GitHub CLI (gh)",
+			ToolDescription: "Work with GitHub repositories, pull requests, issues, releases, and Actions from the terminal.",
+			Config: ToolConfig{
+				Install: InstallConfig{
+					Script: `arch=$(dpkg --print-architecture)
+version=$(curl -fsSI -o /dev/null -w '%{redirect_url}' https://github.com/cli/cli/releases/latest | sed 's#.*/tag/v##')
+dest=$([ "$(id -u)" -eq 0 ] && echo /usr/local/bin || echo "$HOME/.local/bin")
+mkdir -p "$dest"
+curl -fsSL "https://github.com/cli/cli/releases/download/v${version}/gh_${version}_linux_${arch}.tar.gz" | tar -xz --strip-components=2 -C "$dest" "gh_${version}_linux_${arch}/bin/gh"
+chmod +x "$dest/gh"`,
+				},
+				Instructions: "`gh` is installed and authenticated automatically through the egress proxy using your GitHub account from Settings → Git. Run `gh auth status` to verify, or `gh --help` for commands.",
+				Env: map[string]string{
+					"GH_PROMPT_DISABLED":              "1",
+					"GH_NO_UPDATE_NOTIFIER":           "1",
+					"GH_NO_EXTENSION_UPDATE_NOTIFIER": "1",
+				},
+				Auth: AuthConfig{
+					Mode: AuthModeNone,
+				},
+			},
+		},
+		{
 			ID:              "gcx",
 			Name:            "Grafana CLI (gcx) — Service Account Token",
 			Description:     "Pre-configures gcx with your Grafana server and injects users' service account tokens through the egress proxy.",

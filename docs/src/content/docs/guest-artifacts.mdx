@@ -40,12 +40,11 @@ The scripts cache verified downloads and the provisioned rootfs tree in
 
 | Input | Pin |
 | --- | --- |
-| Base version | `2026.11.23-1` |
+| Base version | `2026.12.06-1` |
 | Debian | `trixie`, snapshot `20261110T000000Z`, including updates and security |
 | Debian archive keyring | `2025.1`, downloaded package checked by sha256 |
 | Bun | `1.4.5`, official architecture-specific ZIP archives checked by SHA-256 |
 | Go | `1.26.11`, official `linux-arm64` and `linux-amd64` archives from go.dev checked by sha256 (`scripts/guest/install-go.sh`), unpacked into `/usr/local/go` |
-| GitHub CLI | Debian's `gh` package from the same snapshot |
 | Harnesses | `@anthropic-ai/claude-code`, `@openai/codex` and `opencode-ai`, versions in `images/harnesses/package.json` (built as their own read-only ext4 layer) |
 | Antigravity CLI | `1.5.21`, Google's architecture-specific release tarballs checked by sha256 in `images/harnesses/versions.env` (built into the harnesses layer) |
 | Linux | `6.1.188`, upstream tarball checked by sha256 |
@@ -60,7 +59,7 @@ packages for each architecture, and the pinned Antigravity CLI tarball is verifi
 in their own layer (`scripts/guest/harnesses-key.sh`), bumping Claude Code, Codex, OpenCode, or Antigravity rebuilds
 only the harnesses ext4 in seconds without rebuilding the Debian base image. The runtime apt sources use the live
 Debian archive so the agent can install updates. The base image includes Chromium, Python, Bun, Go, a compiler
-toolchain, Git and the GitHub CLI, enough for an agent to [develop agenthold itself](/self-development/). The `node` command points to Bun so npm registry packages with a Node shebang can start.
+toolchain and Git, enough for an agent to [develop agenthold itself](/self-development/). The `node` command points to Bun so npm registry packages with a Node shebang can start.
 Docker is installed only by the optional boot test, rather than in the base.
 
 The builds fix filesystem UUID/hash seed, kernel build metadata and Go paths, and pin every

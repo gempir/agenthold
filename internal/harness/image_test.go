@@ -141,7 +141,7 @@ func TestBaseImageIncludesGit(t *testing.T) {
 		}
 		have[line] = true
 	}
-	for _, p := range []string{"git", "git-lfs", "gh", "build-essential", "make"} {
+	for _, p := range []string{"git", "git-lfs", "build-essential", "make"} {
 		if !have[p] {
 			t.Errorf("images/base/packages.txt does not install %s", p)
 		}

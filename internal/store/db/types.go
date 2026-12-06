@@ -120,6 +120,7 @@ type ImageBuild = sqlite.ImageBuild
 type InsertAuditParams = sqlite.InsertAuditParams
 type InsertSessionEventParams = sqlite.InsertSessionEventParams
 type IsSharedWithParams = sqlite.IsSharedWithParams
+type LatestSessionPromptBeforeParams = sqlite.LatestSessionPromptBeforeParams
 type LinkedSessionsParams = sqlite.LinkedSessionsParams
 type ListAgentAuditParams = sqlite.ListAgentAuditParams
 type ListAgentSharesRow = sqlite.ListAgentSharesRow

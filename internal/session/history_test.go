@@ -226,3 +226,51 @@ func TestSubscribeTailReceivesLiveEventsWithoutGap(t *testing.T) {
 		t.Fatal("timed out waiting for live event")
 	}
 }
+
+func TestHistoryTailMidTurnCarriesPrompt(t *testing.T) {
+	t.Parallel()
+	st, err := store.Open(context.Background(), ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	sid := seedTestSession(t, st)
+	l := newLog(st)
+	ctx := context.Background()
+
+	if err := l.append(ctx, sid, EventPrompt, "u1", map[string]any{"text": "long task"}); err != nil {
+		t.Fatal(err)
+	}
+	// A turn far longer than the page: the tail starts mid-turn.
+	for i := 1; i <= 60; i++ {
+		if err := l.append(ctx, sid, EventUpdate, "", map[string]any{
+			"sessionUpdate": "tool_call", "toolCallId": fmt.Sprintf("tc-%d", i), "status": "completed",
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tail, err := l.historyPage(ctx, sid, 0, 20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !tail.HasMore || tail.Events[0].Type == EventPrompt {
+		t.Fatalf("expected a truncated tail starting mid-turn, got %+v", tail.Events[0])
+	}
+	if len(tail.MetaEvents) != 1 || tail.MetaEvents[0].Type != EventPrompt || tail.MetaEvents[0].Seq != 1 {
+		t.Fatalf("expected the turn's prompt in MetaEvents, got %+v", tail.MetaEvents)
+	}
+
+	// Once the turn ended inside the page, no prompt is carried.
+	if err := l.append(ctx, sid, EventTurnEnd, "", map[string]any{"stopReason": "end_turn"}); err != nil {
+		t.Fatal(err)
+	}
+	tail, err = l.historyPage(ctx, sid, 0, 20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, ev := range tail.MetaEvents {
+		if ev.Type == EventPrompt {
+			t.Fatalf("unexpected prompt in MetaEvents after turn_end: %+v", tail.MetaEvents)
+		}
+	}
+}

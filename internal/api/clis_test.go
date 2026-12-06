@@ -440,7 +440,11 @@ func TestCLIAlternativeMethodsFileConnect(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := e.clis.Prepare(t.Context(), agRow, node.Client(e.api.Node, ag.Id)); err != nil {
+	sess, err := e.api.Wake(t.Context(), ag.Id, func(string) {})
+	if err != nil {
+		t.Fatalf("wake agent: %v", err)
+	}
+	if err := e.clis.Prepare(t.Context(), agRow, sess); err != nil {
 		t.Fatalf("prepare cli files: %v", err)
 	}
 	if got, _ := e.readHome(ag.Id, ".config/gh/hosts.yml"); !strings.Contains(got, "gho_pasted") {

@@ -1,12 +1,12 @@
-import { useCallback, useEffect, useId, useState, type ReactNode } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useId, useState, type ReactNode } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Link,
   useNavigate,
   useParams,
   useRouterState,
   useSearch,
-} from "@tanstack/react-router";
+} from '@tanstack/react-router';
 import {
   AlarmClock,
   AlertCircle,
@@ -37,46 +37,46 @@ import {
   UserRound,
   Users,
   Workflow,
-} from "lucide-react";
-import { api, unwrap } from "@/api/client";
-import { appsQuery, meQuery, type Agent, type SessionGit } from "@/api/queries";
-import { bytes, mib, vcpus } from "@/lib/overview";
-import { ROLE_LABEL } from "@/lib/roles";
-import { AgentStateDot } from "@/components/AgentStateBadge";
-import { AgentAvatar, blobCss, blobFor } from "@/components/AgentAvatar";
-import { Avatar } from "@/components/Avatar";
-import { HarnessIcon } from "@/components/HarnessIcon";
-import { ErrorText } from "@/components/Spinner";
-import { Menu, MenuItem, MenuSeparator } from "@/components/ui/menu";
+} from 'lucide-react';
+import { api, unwrap } from '@/api/client';
+import { appsQuery, meQuery, type Agent, type SessionGit } from '@/api/queries';
+import { bytes, mib, vcpus } from '@/lib/overview';
+import { ROLE_LABEL } from '@/lib/roles';
+import { AgentStateDot } from '@/components/AgentStateBadge';
+import { AgentAvatar, blobCss, blobFor } from '@/components/AgentAvatar';
+import { Avatar } from '@/components/Avatar';
+import { HarnessIcon } from '@/components/HarnessIcon';
+import { ErrorText } from '@/components/Spinner';
+import { Menu, MenuItem, MenuSeparator } from '@/components/ui/menu';
 import {
   readPref,
   useShell,
   writePref,
   type SidebarView,
-} from "@/components/layout/shell";
-import { useChatIndex, type ChatEntry } from "@/hooks/useChatIndex";
-import { useJustFinished } from "@/hooks/useJustFinished";
-import { useLogout } from "@/hooks/useLogout";
-import { useRename } from "@/hooks/useRename";
-import { UndoToast, type UndoAction } from "@/components/layout/UndoToast";
-import { useSettle } from "@/hooks/useSettle";
-import { getTheme, setTheme, type Theme } from "@/lib/theme";
-import { prefetchSessionHistory } from "@/lib/sessionCache";
-import { agentDraftKey, useDraft, useHasDraft } from "@/lib/drafts";
-import { useDraftImages } from "@/lib/attachments";
-import { relTime, untilTime, useNow } from "@/lib/time";
-import { cn } from "@/lib/utils";
+} from '@/components/layout/shell';
+import { useChatIndex, type ChatEntry } from '@/hooks/useChatIndex';
+import { useJustFinished } from '@/hooks/useJustFinished';
+import { useLogout } from '@/hooks/useLogout';
+import { useRename } from '@/hooks/useRename';
+import { UndoToast, type UndoAction } from '@/components/layout/UndoToast';
+import { useSettle } from '@/hooks/useSettle';
+import { getTheme, setTheme, type Theme } from '@/lib/theme';
+import { prefetchSessionHistory } from '@/lib/sessionCache';
+import { agentDraftKey, useDraft, useHasDraft } from '@/lib/drafts';
+import { useDraftImages } from '@/lib/attachments';
+import { relTime, untilTime, useNow } from '@/lib/time';
+import { cn } from '@/lib/utils';
 
 const SETTLED_PREVIEW = 10;
 const SETTLED_PAGE = 50;
 /** localStorage key (agenthold.<key>) of the Settled section's fold. */
-export const SETTLED_OPEN_PREF = "sidebar.settledOpen";
+export const SETTLED_OPEN_PREF = 'sidebar.settledOpen';
 /** localStorage key (agenthold.<key>) of the Scheduled section's fold. */
-export const SCHEDULED_OPEN_PREF = "sidebar.scheduledOpen";
+export const SCHEDULED_OPEN_PREF = 'sidebar.scheduledOpen';
 
 /** When the server continues an idle thread with its agent's scheduled
  * wake-up (a due one runs within seconds). */
-export function scheduledWake(session: ChatEntry["session"]) {
+export function scheduledWake(session: ChatEntry['session']) {
   if (session.snoozed || session.running || !session.wakesAt) return undefined;
   const at = new Date(session.wakesAt).getTime();
   return Number.isFinite(at) ? at : undefined;
@@ -84,20 +84,20 @@ export function scheduledWake(session: ChatEntry["session"]) {
 
 /** The command palette's shortcut, as shown in the search field. */
 const SEARCH_KEYS = /mac|iphone|ipad/i.test(
-  globalThis.navigator?.platform ?? "",
+  globalThis.navigator?.platform ?? '',
 )
-  ? "⌘K"
-  : "Ctrl K";
+  ? '⌘K'
+  : 'Ctrl K';
 
 /** Who may settle: whoever may send prompts to the agent. */
 const canUse = (c: ChatEntry) =>
-  c.agent.role === "owner" || c.agent.role === "shared";
+  c.agent.role === 'owner' || c.agent.role === 'shared';
 
 const SNOOZE_OPTIONS = [
-  { label: "1 hour", hours: 1 },
-  { label: "3 hours", hours: 3 },
-  { label: "Tomorrow 9:00 AM", tomorrow: true },
-  { label: "Indefinitely", indefinite: true },
+  { label: '1 hour', hours: 1 },
+  { label: '3 hours', hours: 3 },
+  { label: 'Tomorrow 9:00 AM', tomorrow: true },
+  { label: 'Indefinitely', indefinite: true },
 ] as const;
 
 export function Sidebar() {
@@ -110,16 +110,16 @@ export function Sidebar() {
   };
   const search = useSearch({ strict: false }) as { s?: string };
   const { sidebarView: view, setSidebarView: setView } = useShell();
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState('');
   const [settledLimit, setSettledLimit] = useState(SETTLED_PREVIEW);
   // Project groups are open unless folded here.
   const [foldedGroups, setFoldedGroups] = useState<Set<string>>(new Set());
   const [settledOpen, setSettledOpenState] = useState(
-    () => readPref(SETTLED_OPEN_PREF, "1") === "1",
+    () => readPref(SETTLED_OPEN_PREF, '1') === '1',
   );
   const [snoozedOpen, setSnoozedOpen] = useState(true);
   const [scheduledOpen, setScheduledOpenState] = useState(
-    () => readPref(SCHEDULED_OPEN_PREF, "1") === "1",
+    () => readPref(SCHEDULED_OPEN_PREF, '1') === '1',
   );
   const settle = useSettle();
   const qc = useQueryClient();
@@ -127,50 +127,50 @@ export function Sidebar() {
   const closeUndo = useCallback(() => setUndo(null), []);
   const change = async (
     c: ChatEntry,
-    action: "pin" | "unpin" | "snooze" | "unsnooze",
+    action: 'pin' | 'unpin' | 'snooze' | 'unsnooze',
     until?: string,
     record = true,
   ) => {
     try {
       const params = { path: { sessionId: c.session.id } };
       const result =
-        action === "snooze"
+        action === 'snooze'
           ? await unwrap(
-              api.POST("/sessions/{sessionId}/snooze", {
+              api.POST('/sessions/{sessionId}/snooze', {
                 params,
                 body: { until },
               }),
             )
           : await unwrap(
               api.POST(
-                action === "pin"
-                  ? "/sessions/{sessionId}/pin"
-                  : action === "unpin"
-                    ? "/sessions/{sessionId}/unpin"
-                    : "/sessions/{sessionId}/unsnooze",
+                action === 'pin'
+                  ? '/sessions/{sessionId}/pin'
+                  : action === 'unpin'
+                    ? '/sessions/{sessionId}/unpin'
+                    : '/sessions/{sessionId}/unsnooze',
                 { params },
               ),
             );
-      qc.setQueryData<ChatEntry["session"][]>(
-        ["agents", c.agent.id, "sessions"],
+      qc.setQueryData<ChatEntry['session'][]>(
+        ['agents', c.agent.id, 'sessions'],
         (list) => list?.map((s) => (s.id === result.id ? result : s)),
       );
       await qc.invalidateQueries({
-        queryKey: ["agents", c.agent.id, "sessions"],
+        queryKey: ['agents', c.agent.id, 'sessions'],
       });
       if (record)
         setUndo({
-          label: "Thread updated",
+          label: 'Thread updated',
           undo: () => {
             void change(
               c,
-              action === "pin"
-                ? "unpin"
-                : action === "unpin"
-                  ? "pin"
+              action === 'pin'
+                ? 'unpin'
+                : action === 'unpin'
+                  ? 'pin'
                   : c.session.snoozed
-                    ? "snooze"
-                    : "unsnooze",
+                    ? 'snooze'
+                    : 'unsnooze',
               c.session.snoozedUntil,
               false,
             );
@@ -187,7 +187,7 @@ export function Sidebar() {
       {
         onSuccess: () =>
           setUndo({
-            label: value ? "Thread settled" : "Thread unsettled",
+            label: value ? 'Thread settled' : 'Thread unsettled',
             undo: () => settle.mutate({ session: c.session, settle: !value }),
           }),
       },
@@ -205,18 +205,18 @@ export function Sidebar() {
     .filter((c) => c.session.id !== search.s)
     .slice(0, 6)
     .map((c) => `${c.session.id}:${c.session.updatedAt}`)
-    .join(",");
+    .join(',');
   useEffect(() => {
     if (!warmKey) return;
-    if (typeof window === "undefined" || "Bun" in globalThis) return;
-    const targets = warmKey.split(",").map((pair) => {
-      const idx = pair.indexOf(":");
+    if (typeof window === 'undefined' || 'Bun' in globalThis) return;
+    const targets = warmKey.split(',').map((pair) => {
+      const idx = pair.indexOf(':');
       return { id: pair.slice(0, idx), updatedAt: pair.slice(idx + 1) };
     });
     let cancelled = false;
     const run = async () => {
       for (let i = 0; i < targets.length && !cancelled; i += 2) {
-        if (document.visibilityState === "hidden") return;
+        if (document.visibilityState === 'hidden') return;
         const batch = targets.slice(i, i + 2);
         await Promise.all(
           batch.map((t) =>
@@ -234,11 +234,11 @@ export function Sidebar() {
 
   const setScheduledOpen = (o: boolean) => {
     setScheduledOpenState(o);
-    writePref(SCHEDULED_OPEN_PREF, o ? "1" : "0");
+    writePref(SCHEDULED_OPEN_PREF, o ? '1' : '0');
   };
   const setSettledOpen = (o: boolean) => {
     setSettledOpenState(o);
-    writePref(SETTLED_OPEN_PREF, o ? "1" : "0");
+    writePref(SETTLED_OPEN_PREF, o ? '1' : '0');
   };
 
   const q = query.trim().toLowerCase();
@@ -252,9 +252,9 @@ export function Sidebar() {
     matches(
       session.title,
       agent.name,
-      session.git?.project ?? "",
-      session.git?.branch ?? "",
-      session.project?.name ?? "",
+      session.git?.project ?? '',
+      session.git?.branch ?? '',
+      session.project?.name ?? '',
     );
   const allSnoozed = index.active.filter((c) => c.session.snoozed);
   const snoozed = allSnoozed.filter(threadMatches);
@@ -300,7 +300,7 @@ export function Sidebar() {
   // Active threads group under their project, in order of first appearance.
   const groups: { name: string; chats: ChatEntry[] }[] = [];
   for (const c of topActive) {
-    const name = gitOf(c.session)?.project || "No project";
+    const name = gitOf(c.session)?.project || 'No project';
     let g = groups.find((x) => x.name === name);
     if (!g) groups.push((g = { name, chats: [] }));
     g.chats.push(c);
@@ -331,13 +331,13 @@ export function Sidebar() {
         onSettle={canUse(c) ? () => settleThread(c, true) : undefined}
         onTogglePin={
           canUse(c)
-            ? () => void change(c, c.session.pinnedAt ? "unpin" : "pin")
+            ? () => void change(c, c.session.pinnedAt ? 'unpin' : 'pin')
             : undefined
         }
         onSnooze={
-          canUse(c) ? (until) => void change(c, "snooze", until) : undefined
+          canUse(c) ? (until) => void change(c, 'snooze', until) : undefined
         }
-        onWake={canUse(c) ? () => void change(c, "unsnooze") : undefined}
+        onWake={canUse(c) ? () => void change(c, 'unsnooze') : undefined}
         settling={settle.isPending}
       />
     </li>
@@ -353,7 +353,7 @@ export function Sidebar() {
           to="/"
           aria-label="agenthold"
           title="agenthold"
-          onClick={() => setView("threads")}
+          onClick={() => setView('threads')}
           className="pressable shrink-0 rounded-lg focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
         >
           <span
@@ -367,7 +367,7 @@ export function Sidebar() {
           <button
             type="button"
             aria-label="Open command palette"
-            onClick={() => window.dispatchEvent(new Event("agenthold:search"))}
+            onClick={() => window.dispatchEvent(new Event('agenthold:search'))}
             className="cursor-pointer hover:text-foreground"
           >
             <Search className="size-3.5 shrink-0" aria-hidden />
@@ -390,14 +390,14 @@ export function Sidebar() {
         <NewThreadLink />
       </div>
 
-      {view === "threads" && (
+      {view === 'threads' && (
         <>
           <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pt-1 pb-2">
             <ErrorText error={index.error ?? settle.error} />
             <ErrorText error={actionError} />
             <ul aria-label="Threads" className="grid grid-cols-1 gap-px">
               {index.agents.map(({ agent }) =>
-                agent.role === "owner" || agent.role === "shared" ? (
+                agent.role === 'owner' || agent.role === 'shared' ? (
                   <DraftRow key={agent.id} agent={agent} query={q} />
                 ) : null,
               )}
@@ -490,8 +490,8 @@ export function Sidebar() {
                         onClick={() => setSettledLimit((l) => l + SETTLED_PAGE)}
                         className="cursor-pointer px-2.5 py-1 text-xs text-muted-foreground hover:text-foreground"
                       >
-                        Show{" "}
-                        {Math.min(settled.length - settledLimit, SETTLED_PAGE)}{" "}
+                        Show{' '}
+                        {Math.min(settled.length - settledLimit, SETTLED_PAGE)}{' '}
                         more
                       </button>
                     </li>
@@ -503,19 +503,19 @@ export function Sidebar() {
         </>
       )}
 
-      {view === "agents" && (
+      {view === 'agents' && (
         <AgentsSidebarView
           agents={agents}
           loading={index.loading}
           error={index.error}
           query={q}
           currentAgentId={params.agentId}
-          onBack={() => setView("threads")}
+          onBack={() => setView('threads')}
         />
       )}
 
-      {view === "apps" && (
-        <AppsSidebarView query={q} onBack={() => setView("threads")} />
+      {view === 'apps' && (
+        <AppsSidebarView query={q} onBack={() => setView('threads')} />
       )}
 
       <UndoToast action={undo} onClose={closeUndo} />
@@ -533,10 +533,10 @@ function DraftRow({ agent, query }: { agent: Agent; query: string }) {
   const draftKey = agentDraftKey(agent.id);
   const [text] = useDraft(draftKey);
   const images = useDraftImages(draftKey);
-  const preview = text.trim().replace(/\s+/g, " ") || images[0]?.name;
+  const preview = text.trim().replace(/\s+/g, ' ') || images[0]?.name;
   if (
     !preview ||
-    ![preview, agent.name, "Draft"].some((value) =>
+    ![preview, agent.name, 'Draft'].some((value) =>
       value.toLowerCase().includes(query),
     )
   )
@@ -548,7 +548,7 @@ function DraftRow({ agent, query }: { agent: Agent; query: string }) {
         to="/new"
         search={{ agent: agent.id }}
         activeOptions={{ exact: true }}
-        activeProps={{ className: "bg-selected" }}
+        activeProps={{ className: 'bg-selected' }}
         title={`Draft · ${agent.name}`}
         className="flex min-w-0 items-center gap-2 rounded-lg px-2.5 py-1.5 hover:bg-hover"
       >
@@ -593,18 +593,18 @@ function ThreadSection({
         <ChevronRight
           aria-hidden
           className={cn(
-            "ml-auto size-3.5 transition-[rotate] duration-300 ease-(--ease-spring)",
-            open && "rotate-90",
+            'ml-auto size-3.5 transition-[rotate] duration-300 ease-(--ease-spring)',
+            open && 'rotate-90',
           )}
         />
       </button>
       <ul
         id={listId}
-        aria-label={label + " threads"}
+        aria-label={label + ' threads'}
         hidden={!open}
         className={cn(
-          "space-y-px pb-1",
-          !unbounded && "max-h-[40vh] overflow-y-auto",
+          'space-y-px pb-1',
+          !unbounded && 'max-h-[40vh] overflow-y-auto',
         )}
       >
         {open && children}
@@ -621,7 +621,7 @@ function AgentsSidebarView({
   currentAgentId,
   onBack,
 }: {
-  agents: ReturnType<typeof useChatIndex>["agents"];
+  agents: ReturnType<typeof useChatIndex>['agents'];
   loading: boolean;
   error: unknown;
   query: string;
@@ -657,7 +657,7 @@ function AgentsSidebarView({
           {loading && agents.length === 0 && <SkeletonRows n={3} />}
           {!loading && agents.length === 0 && (
             <li className="px-2.5 py-2 text-xs text-subtle-foreground">
-              {q ? "No matching agents." : "No agents yet."}
+              {q ? 'No matching agents.' : 'No agents yet.'}
             </li>
           )}
           {agents.map(({ agent }) => {
@@ -675,10 +675,10 @@ function AgentsSidebarView({
                 <Link
                   to="/a/$agentId/settings"
                   params={{ agentId: agent.id }}
-                  aria-current={current ? "page" : undefined}
+                  aria-current={current ? 'page' : undefined}
                   className={cn(
-                    "flex flex-col rounded-lg py-1.5 pr-8 pl-2.5 transition-colors hover:bg-hover",
-                    current && "bg-selected",
+                    'flex flex-col rounded-lg py-1.5 pr-8 pl-2.5 transition-colors hover:bg-hover',
+                    current && 'bg-selected',
                   )}
                 >
                   <span className="flex min-w-0 items-center gap-2">
@@ -688,11 +688,11 @@ function AgentsSidebarView({
                       className="size-5"
                     />
                     <span
-                      className={cn("min-w-0 flex-1 truncate", "font-medium")}
+                      className={cn('min-w-0 flex-1 truncate', 'font-medium')}
                     >
                       {agent.name}
                     </span>
-                    {agent.role === "shared" && (
+                    {agent.role === 'shared' && (
                       <Users
                         className="size-3.5 shrink-0 text-subtle-foreground"
                         aria-label={`shared by ${agent.owner.name}`}
@@ -706,7 +706,7 @@ function AgentsSidebarView({
                     <span className="grid gap-1 pl-5">
                       <span className="truncate text-xs text-muted-foreground">
                         Moving to {move.toNodeName}
-                        {move.state === "copying" && ` · ${pct}%`}
+                        {move.state === 'copying' && ` · ${pct}%`}
                       </span>
                       <span
                         role="progressbar"
@@ -751,7 +751,7 @@ export function agentMeta(a: Agent): string {
     a.nodeName,
   ]
     .filter(Boolean)
-    .join(" · ");
+    .join(' · ');
 }
 
 /** Apps: machines without a harness, reached at their URLs. */
@@ -767,16 +767,16 @@ function AppsSidebarView({
   const params = useParams({ strict: false }) as { appId?: string };
   const apps = useQuery(appsQuery);
   const create = useMutation({
-    mutationFn: (name: string) => unwrap(api.POST("/apps", { body: { name } })),
+    mutationFn: (name: string) => unwrap(api.POST('/apps', { body: { name } })),
     onSuccess: async (app) => {
       await qc.invalidateQueries({ queryKey: appsQuery.queryKey });
-      await navigate({ to: "/apps/$appId", params: { appId: app.id } });
+      await navigate({ to: '/apps/$appId', params: { appId: app.id } });
     },
   });
   const all = apps.data ?? [];
   const list = all.filter((a) => !q || a.name.toLowerCase().includes(q));
   const promptNewApp = () => {
-    const name = globalThis.prompt?.("Name of the new app")?.trim();
+    const name = globalThis.prompt?.('Name of the new app')?.trim();
     if (name) create.mutate(name);
   };
   return (
@@ -809,8 +809,8 @@ function AppsSidebarView({
           {apps.isSuccess && list.length === 0 && (
             <li className="px-2.5 py-2 text-xs text-subtle-foreground">
               {q
-                ? "No matching apps."
-                : "No apps yet. Agents create them with deploy_app."}
+                ? 'No matching apps.'
+                : 'No apps yet. Agents create them with deploy_app.'}
             </li>
           )}
           {list.map((a) => (
@@ -818,11 +818,11 @@ function AppsSidebarView({
               <Link
                 to="/apps/$appId"
                 params={{ appId: a.id }}
-                aria-current={params.appId === a.id ? "page" : undefined}
+                aria-current={params.appId === a.id ? 'page' : undefined}
                 title={a.url || a.name}
                 className={cn(
-                  "grid grid-cols-1 rounded-lg px-2.5 py-1.5 transition-colors hover:bg-hover",
-                  params.appId === a.id && "bg-selected",
+                  'grid grid-cols-1 rounded-lg px-2.5 py-1.5 transition-colors hover:bg-hover',
+                  params.appId === a.id && 'bg-selected',
                 )}
               >
                 <span className="flex min-w-0 items-center gap-2">
@@ -833,7 +833,7 @@ function AppsSidebarView({
                 </span>
                 {a.url && (
                   <span className="truncate pl-5 text-2xs text-subtle-foreground">
-                    {a.url.replace(/^https?:\/\//, "").replace(/\/$/, "")}
+                    {a.url.replace(/^https?:\/\//, '').replace(/\/$/, '')}
                   </span>
                 )}
               </Link>
@@ -884,13 +884,13 @@ function ThreadCard({
   const [menuOpen, setMenuOpen] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const rename = useRename();
-  const title = session.title || "New thread";
+  const title = session.title || 'New thread';
   const hasDraft = useHasDraft(session.id);
   const pinned = Boolean(session.pinnedAt);
   const by =
     session.origin != null
       ? session.origin.agentId === agent.id
-        ? "sub-thread"
+        ? 'sub-thread'
         : `from ${session.origin.agentName}`
       : me && session.createdBy.id !== me
         ? `by ${session.createdBy.name}`
@@ -932,16 +932,16 @@ function ThreadCard({
     <span
       className="flex min-w-0 items-center gap-1 text-2xs font-medium text-info"
       title={tasks
-        .map((t) => t.description?.trim() || "Background task")
-        .join("\n")}
+        .map((t) => t.description?.trim() || 'Background task')
+        .join('\n')}
     >
       <Radar className="size-3 shrink-0" aria-hidden />
       <span className="truncate">
         Watching
         {tasks[0]?.description?.trim()
           ? ` · ${tasks[0].description.trim()}`
-          : ""}
-        {tasks.length > 1 ? ` +${tasks.length - 1}` : ""}
+          : ''}
+        {tasks.length > 1 ? ` +${tasks.length - 1}` : ''}
       </span>
     </span>
   ) : wakeAt !== undefined ? (
@@ -976,16 +976,16 @@ function ThreadCard({
   };
 
   const actionBtn =
-    "pressable flex size-6 items-center justify-center rounded-[7px] text-muted-foreground hover:bg-selected hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50";
+    'pressable flex size-6 items-center justify-center rounded-[7px] text-muted-foreground hover:bg-selected hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50';
 
   return (
     <div>
-      <div className={cn("group/thread relative", menuOpen && "z-20")}>
+      <div className={cn('group/thread relative', menuOpen && 'z-20')}>
         <Link
           to="/a/$agentId"
           params={{ agentId: agent.id }}
           search={{ s: session.id }}
-          aria-current={active ? "page" : undefined}
+          aria-current={active ? 'page' : undefined}
           onPointerEnter={() =>
             void prefetchSessionHistory(session.id, {
               updatedAt: session.updatedAt,
@@ -1002,14 +1002,14 @@ function ThreadCard({
             })
           }
           className={cn(
-            "grid grid-cols-1 gap-0.5 rounded-lg px-2.5 py-1.5 transition-colors group-hover/thread:bg-hover",
-            active && "bg-selected",
-            menuOpen && "bg-hover",
+            'grid grid-cols-1 gap-0.5 rounded-lg px-2.5 py-1.5 transition-colors group-hover/thread:bg-hover',
+            active && 'bg-selected',
+            menuOpen && 'bg-hover',
           )}
         >
           <span
             className={cn(
-              "flex min-w-0 items-center gap-1.5 text-sm leading-5 font-medium text-foreground",
+              'flex min-w-0 items-center gap-1.5 text-sm leading-5 font-medium text-foreground',
             )}
           >
             {pinned && (
@@ -1029,8 +1029,8 @@ function ThreadCard({
                 onClick={(e) => e.preventDefault()}
                 onBlur={(e) => saveRename(e.currentTarget.value)}
                 onKeyDown={(e) => {
-                  if (e.key === "Enter") saveRename(e.currentTarget.value);
-                  if (e.key === "Escape") setRenaming(false);
+                  if (e.key === 'Enter') saveRename(e.currentTarget.value);
+                  if (e.key === 'Escape') setRenaming(false);
                 }}
                 className="min-w-0 flex-1 rounded border border-border bg-background px-1 py-0 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring"
               />
@@ -1038,21 +1038,21 @@ function ThreadCard({
               <span className="min-w-0 flex-1 truncate">{title}</span>
             )}
             {working && (
-              <span className={cn("ml-1 flex shrink-0 items-center")}>
+              <span className={cn('ml-1 flex shrink-0 items-center')}>
                 <Loader2
                   role="img"
                   aria-label={
                     session.running
-                      ? "running"
+                      ? 'running'
                       : watching
-                        ? "watching in the background"
-                        : "waiting"
+                        ? 'watching in the background'
+                        : 'waiting'
                   }
                   style={{ color: tint }}
                   className={cn(
-                    "size-3.5 shrink-0",
-                    session.running && "animate-spin",
-                    watching && "animate-[spin_3s_linear_infinite]",
+                    'size-3.5 shrink-0',
+                    session.running && 'animate-spin',
+                    watching && 'animate-[spin_3s_linear_infinite]',
                   )}
                 />
               </span>
@@ -1060,12 +1060,12 @@ function ThreadCard({
           </span>
           <span
             className={cn(
-              "flex h-4 min-w-0 items-center gap-1.5 text-2xs text-subtle-foreground",
+              'flex h-4 min-w-0 items-center gap-1.5 text-2xs text-subtle-foreground',
               canManage &&
                 (session.snoozed
-                  ? "group-has-[:focus-visible]/thread:pr-24 group-hover/thread:pr-24 [@media(hover:none)]:pr-24"
-                  : "group-has-[:focus-visible]/thread:pr-26 group-hover/thread:pr-26 [@media(hover:none)]:pr-9"),
-              menuOpen && (session.snoozed ? "pr-24" : "pr-26"),
+                  ? 'group-has-[:focus-visible]/thread:pr-24 group-hover/thread:pr-24 [@media(hover:none)]:pr-24'
+                  : 'group-has-[:focus-visible]/thread:pr-26 group-hover/thread:pr-26 [@media(hover:none)]:pr-9'),
+              menuOpen && (session.snoozed ? 'pr-24' : 'pr-26'),
             )}
           >
             <AgentAvatar
@@ -1080,7 +1080,7 @@ function ThreadCard({
               </span>
             )}
             {session.origin && <Bot className="size-3 shrink-0" aria-hidden />}
-            {agent.role === "shared" && (
+            {agent.role === 'shared' && (
               <Users
                 className="size-3 shrink-0"
                 aria-label={`shared by ${agent.owner.name}`}
@@ -1088,10 +1088,10 @@ function ThreadCard({
             )}
             <span
               className={cn(
-                "ml-auto flex min-w-0 items-center",
+                'ml-auto flex min-w-0 items-center',
                 canManage &&
-                  "group-has-[:focus-visible]/thread:hidden group-hover/thread:hidden",
-                menuOpen && "hidden",
+                  'group-has-[:focus-visible]/thread:hidden group-hover/thread:hidden',
+                menuOpen && 'hidden',
               )}
             >
               {status}
@@ -1102,20 +1102,20 @@ function ThreadCard({
         {canManage && (
           <div
             className={cn(
-              "absolute top-[23px] right-0.5 flex items-center rounded-lg bg-popover p-px opacity-0 shadow-control transition-opacity duration-100 [@media(hover:none)]:bg-transparent [@media(hover:none)]:shadow-none group-has-[:focus-visible]/thread:opacity-100 group-hover/thread:opacity-100 [@media(hover:none)]:opacity-100",
-              menuOpen && "z-10 opacity-100",
+              'absolute top-[23px] right-0.5 flex items-center rounded-lg bg-popover p-px opacity-0 shadow-control transition-opacity duration-100 [@media(hover:none)]:bg-transparent [@media(hover:none)]:shadow-none group-has-[:focus-visible]/thread:opacity-100 group-hover/thread:opacity-100 [@media(hover:none)]:opacity-100',
+              menuOpen && 'z-10 opacity-100',
             )}
           >
             {onTogglePin && (
               <button
                 type="button"
-                aria-label={pinned ? "Unpin" : "Pin"}
-                title={pinned ? "Unpin" : "Pin"}
+                aria-label={pinned ? 'Unpin' : 'Pin'}
+                title={pinned ? 'Unpin' : 'Pin'}
                 onClick={onTogglePin}
                 className={cn(
                   actionBtn,
-                  !session.snoozed && "[@media(hover:none)]:hidden",
-                  pinned && "text-foreground",
+                  !session.snoozed && '[@media(hover:none)]:hidden',
+                  pinned && 'text-foreground',
                 )}
               >
                 {pinned ? (
@@ -1148,7 +1148,7 @@ function ThreadCard({
                       type="button"
                       className={cn(
                         actionBtn,
-                        open && "bg-selected text-foreground",
+                        open && 'bg-selected text-foreground',
                       )}
                       aria-label={`Actions for ${title}`}
                       aria-haspopup="menu"
@@ -1180,7 +1180,7 @@ function ThreadCard({
                               aria-hidden
                             />
                           )}
-                          {pinned ? "Unpin" : "Pin"}
+                          {pinned ? 'Unpin' : 'Pin'}
                         </MenuItem>
                       )}
                       <MenuItem
@@ -1221,9 +1221,9 @@ function ThreadCard({
                               key={opt.label}
                               className="pl-7.5"
                               onClick={() => {
-                                if ("indefinite" in opt) {
+                                if ('indefinite' in opt) {
                                   onSnooze(undefined);
-                                } else if ("tomorrow" in opt) {
+                                } else if ('tomorrow' in opt) {
                                   const tomorrow = new Date();
                                   tomorrow.setDate(tomorrow.getDate() + 1);
                                   tomorrow.setHours(9, 0, 0, 0);
@@ -1272,14 +1272,14 @@ function ThreadCard({
           {subthreads.map(({ session: sub, agent: subAgent }) => {
             const subActive = activeSessionId === sub.id;
             const subDone = doneIds.has(sub.id);
-            const subTitle = sub.title || "Sub-thread";
+            const subTitle = sub.title || 'Sub-thread';
             return (
               <li key={sub.id}>
                 <Link
                   to="/a/$agentId"
                   params={{ agentId: subAgent.id }}
                   search={{ s: sub.id }}
-                  aria-current={subActive ? "page" : undefined}
+                  aria-current={subActive ? 'page' : undefined}
                   title={subTitle}
                   onPointerEnter={() =>
                     void prefetchSessionHistory(sub.id, {
@@ -1297,8 +1297,8 @@ function ThreadCard({
                     })
                   }
                   className={cn(
-                    "flex h-6.5 items-center gap-1.5 rounded-lg pr-2.5 pl-2 text-xs text-muted-foreground transition-colors hover:bg-hover hover:text-foreground",
-                    subActive && "bg-selected text-foreground",
+                    'flex h-6.5 items-center gap-1.5 rounded-lg pr-2.5 pl-2 text-xs text-muted-foreground transition-colors hover:bg-hover hover:text-foreground',
+                    subActive && 'bg-selected text-foreground',
                   )}
                 >
                   <HarnessIcon
@@ -1362,7 +1362,7 @@ function SettledRow({
   active: boolean;
   onUnsettle?: () => void;
 }) {
-  const title = session.title || "New thread";
+  const title = session.title || 'New thread';
   const hasDraft = useHasDraft(session.id);
   return (
     <li className="group relative">
@@ -1370,13 +1370,13 @@ function SettledRow({
         to="/a/$agentId"
         params={{ agentId: agent.id }}
         search={{ s: session.id }}
-        aria-current={active ? "page" : undefined}
+        aria-current={active ? 'page' : undefined}
         title={[title, agent.name, session.git?.project, session.git?.branch]
           .filter(Boolean)
-          .join(" · ")}
+          .join(' · ')}
         className={cn(
-          "flex h-7 items-center gap-2 rounded-lg px-2.5 transition-colors hover:bg-hover",
-          active && "bg-selected",
+          'flex h-7 items-center gap-2 rounded-lg px-2.5 transition-colors hover:bg-hover',
+          active && 'bg-selected',
         )}
       >
         <AgentAvatar name={agent.name} state={agent.state} className="size-4" />
@@ -1385,9 +1385,9 @@ function SettledRow({
         </span>
         <span
           className={cn(
-            "shrink-0 text-2xs text-subtle-foreground/60 tabular-nums",
+            'shrink-0 text-2xs text-subtle-foreground/60 tabular-nums',
             onUnsettle &&
-              "group-focus-within:invisible group-hover:invisible [@media(hover:none)]:invisible",
+              'group-focus-within:invisible group-hover:invisible [@media(hover:none)]:invisible',
           )}
         >
           {hasDraft ? (
@@ -1417,9 +1417,9 @@ function SettledRow({
 
 /** Where a thread works: its repository, or for a project thread the
  * project and the thread's branch. */
-const gitOf = (s: ChatEntry["session"]): SessionGit | undefined =>
+const gitOf = (s: ChatEntry['session']): SessionGit | undefined =>
   s.git ??
-  (s.project && { project: s.project.name, branch: s.project.branch ?? "" });
+  (s.project && { project: s.project.name, branch: s.project.branch ?? '' });
 
 function SkeletonRows({ n, tall }: { n: number; tall?: boolean }) {
   return (
@@ -1429,8 +1429,8 @@ function SkeletonRows({ n, tall }: { n: number; tall?: boolean }) {
           key={i}
           aria-hidden
           className={cn(
-            "mx-2 my-1 animate-pulse rounded-lg bg-hover",
-            tall ? "h-9" : "h-6",
+            'mx-2 my-1 animate-pulse rounded-lg bg-hover',
+            tall ? 'h-9' : 'h-6',
           )}
         />
       ))}
@@ -1457,23 +1457,23 @@ function Footer({
   const logout = useLogout();
   const [theme, setThemeState] = useState<Theme>(getTheme);
   const user = me.data?.user;
-  const inSettings = pathname.startsWith("/settings");
-  const inWorkflows = pathname.startsWith("/workflows");
+  const inSettings = pathname.startsWith('/settings');
+  const inWorkflows = pathname.startsWith('/workflows');
 
   const iconNavCls = (active: boolean) =>
     cn(
-      "pressable flex size-8 shrink-0 items-center justify-center rounded-lg focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+      'pressable flex size-8 shrink-0 items-center justify-center rounded-lg focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
       active
-        ? "bg-selected text-foreground"
-        : "text-muted-foreground hover:bg-hover hover:text-foreground",
+        ? 'bg-selected text-foreground'
+        : 'text-muted-foreground hover:bg-hover hover:text-foreground',
     );
 
   const countNavCls = (active: boolean) =>
     cn(
-      "pressable flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2 text-xs font-medium focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+      'pressable flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2 text-xs font-medium focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
       active
-        ? "bg-selected text-foreground"
-        : "text-muted-foreground hover:bg-hover hover:text-foreground",
+        ? 'bg-selected text-foreground'
+        : 'text-muted-foreground hover:bg-hover hover:text-foreground',
     );
 
   return (
@@ -1488,7 +1488,7 @@ function Footer({
               aria-haspopup="menu"
               aria-expanded={open}
               aria-label="Account menu"
-              title={user?.name ?? "Account"}
+              title={user?.name ?? 'Account'}
               onClick={toggle}
               className={iconNavCls(open)}
             >
@@ -1532,7 +1532,7 @@ function Footer({
               <MenuItem
                 onClick={() => {
                   close();
-                  void navigate({ to: "/settings/profile" });
+                  void navigate({ to: '/settings/profile' });
                 }}
               >
                 <UserRound
@@ -1543,17 +1543,17 @@ function Footer({
               </MenuItem>
               <MenuItem
                 onClick={() => {
-                  const next = theme === "dark" ? "light" : "dark";
+                  const next = theme === 'dark' ? 'light' : 'dark';
                   setTheme(next);
                   setThemeState(next);
                 }}
               >
-                {theme === "dark" ? (
+                {theme === 'dark' ? (
                   <Sun className="size-4 text-muted-foreground" aria-hidden />
                 ) : (
                   <Moon className="size-4 text-muted-foreground" aria-hidden />
                 )}
-                {theme === "dark" ? "Light theme" : "Dark theme"}
+                {theme === 'dark' ? 'Light theme' : 'Dark theme'}
               </MenuItem>
               <MenuSeparator />
               <MenuItem
@@ -1573,7 +1573,7 @@ function Footer({
           to="/settings"
           aria-label="Settings"
           title="Settings"
-          aria-current={inSettings ? "page" : undefined}
+          aria-current={inSettings ? 'page' : undefined}
           className={iconNavCls(inSettings)}
         >
           <Settings className="size-4" aria-hidden />
@@ -1583,7 +1583,7 @@ function Footer({
           to="/workflows"
           aria-label="Workflows"
           title="Workflows"
-          aria-current={inWorkflows ? "page" : undefined}
+          aria-current={inWorkflows ? 'page' : undefined}
           className={iconNavCls(inWorkflows)}
         >
           <Workflow className="size-4" aria-hidden />
@@ -1592,11 +1592,11 @@ function Footer({
         <div className="ml-auto flex items-center gap-1">
           <button
             type="button"
-            aria-pressed={view === "agents"}
+            aria-pressed={view === 'agents'}
             aria-label={`Agents (${agentsCount})`}
             title="Agents"
-            onClick={() => onView(view === "agents" ? "threads" : "agents")}
-            className={countNavCls(view === "agents")}
+            onClick={() => onView(view === 'agents' ? 'threads' : 'agents')}
+            className={countNavCls(view === 'agents')}
           >
             <Bot className="size-4 shrink-0" aria-hidden />
             <span className="text-2xs tabular-nums">{agentsCount}</span>
@@ -1605,11 +1605,11 @@ function Footer({
           {appsCount > 0 && (
             <button
               type="button"
-              aria-pressed={view === "apps"}
+              aria-pressed={view === 'apps'}
               aria-label={`Apps (${appsCount})`}
               title="Apps"
-              onClick={() => onView(view === "apps" ? "threads" : "apps")}
-              className={countNavCls(view === "apps")}
+              onClick={() => onView(view === 'apps' ? 'threads' : 'apps')}
+              className={countNavCls(view === 'apps')}
             >
               <AppWindow className="size-4 shrink-0" aria-hidden />
               <span className="text-2xs tabular-nums">{appsCount}</span>

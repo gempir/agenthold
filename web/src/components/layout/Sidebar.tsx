@@ -1013,11 +1013,7 @@ function ThreadCard({
               <span className="min-w-0 flex-1 truncate">{title}</span>
             )}
             {working && (
-              <span
-                className={cn(
-                  'ml-1 flex shrink-0 items-center',
-                )}
-              >
+              <span className={cn('ml-1 flex shrink-0 items-center')}>
                 <Loader2
                   role="img"
                   aria-label={

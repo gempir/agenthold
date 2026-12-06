@@ -80,10 +80,6 @@ func (s *Service) log() *slog.Logger {
 	return slog.Default()
 }
 
-func (s *Service) client() *http.Client {
-	return s.clientForOwner("")
-}
-
 func (s *Service) clientForOwner(ownerID string) *http.Client {
 	if s.HTTP != nil {
 		return s.HTTP

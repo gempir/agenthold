@@ -91,7 +91,7 @@ func (cp *claudeProc) publishSubagent(child *claudeSubagent, status string) {
 	m := conn.m
 	if err := m.RecordSubthread(context.WithoutCancel(m.ctx), child.parent, map[string]any{
 		"sessionId": child.id, "agentId": conn.agentID, "title": child.title,
-		"harness": conn.adapter.ID, "status": status,
+		"harness": conn.adapter.ID, "status": status, "parentKind": db.ClaudeSubagent,
 	}); err != nil {
 		m.lg.Warn("publish Claude subagent", "session", child.id, "err", err)
 	}

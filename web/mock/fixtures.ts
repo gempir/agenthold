@@ -719,6 +719,7 @@ export const conversation: Event[] = [
       title: 'Trace project sorting',
       harness: 'claude-code',
       status: 'completed',
+      parentKind: 'claude_subagent',
     },
   },
 ];

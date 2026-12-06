@@ -365,6 +365,8 @@ function SubthreadCard({
         ? 'idle'
         : 'completed';
   const branch = live?.git?.branch || item.branch;
+  const nativeSubagent =
+    (live?.parentKind ?? item.parentKind) === 'claude_subagent';
 
   return (
     <div
@@ -424,8 +426,7 @@ function SubthreadCard({
       <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-muted-foreground">
         {harnessName && (
           <span>
-            {harnessName}{' '}
-            {live?.parentKind === 'claude_subagent' ? 'subagent' : 'sub-thread'}
+            {harnessName} {nativeSubagent ? 'subagent' : 'sub-thread'}
           </span>
         )}
         {item.model && <span className="font-mono">{item.model}</span>}
@@ -435,7 +436,7 @@ function SubthreadCard({
             {branch}
           </span>
         ) : (
-          <span>Shared worktree</span>
+          !nativeSubagent && <span>Shared worktree</span>
         )}
       </div>
       {item.summary && status !== 'running' && (

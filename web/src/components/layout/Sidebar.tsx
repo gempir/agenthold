@@ -39,12 +39,19 @@ import {
   Workflow,
 } from 'lucide-react';
 import { api, unwrap } from '@/api/client';
-import { meQuery, type Agent, type SessionGit } from '@/api/queries';
+import {
+  harnessesQuery,
+  meQuery,
+  modelsQuery,
+  type Agent,
+  type HarnessType,
+  type SessionGit,
+} from '@/api/queries';
 import { bytes, mib, vcpus } from '@/lib/overview';
 import { ROLE_LABEL } from '@/lib/roles';
 import { AgentAvatar, blobCss, blobFor } from '@/components/AgentAvatar';
 import { Avatar } from '@/components/Avatar';
-import { HarnessIcon } from '@/components/HarnessIcon';
+import { BrandIcon, HarnessIcon } from '@/components/HarnessIcon';
 import { ErrorText } from '@/components/Spinner';
 import { Menu, MenuItem, MenuSeparator } from '@/components/ui/menu';
 import {
@@ -63,6 +70,8 @@ import { getTheme, setTheme, type Theme } from '@/lib/theme';
 import { prefetchSessionHistory } from '@/lib/sessionCache';
 import { agentDraftKey, useDraft, useHasDraft } from '@/lib/drafts';
 import { useDraftImages } from '@/lib/attachments';
+import { harnessLabel, providerBrand } from '@/lib/harnesses';
+import { effectiveModel, shortModelName } from '@/lib/models';
 import { relTime, untilTime, useNow } from '@/lib/time';
 import { cn } from '@/lib/utils';
 
@@ -101,6 +110,7 @@ const SNOOZE_OPTIONS = [
 
 export function Sidebar() {
   const me = useQuery(meQuery);
+  const harnesses = useQuery(harnessesQuery);
   const index = useChatIndex();
   const params = useParams({ strict: false }) as {
     agentId?: string;
@@ -317,6 +327,9 @@ export function Sidebar() {
     <li key={c.session.id}>
       <ThreadCard
         chat={c}
+        harnessMeta={harnesses.data?.find(
+          (h) => h.id === (c.session.harness || c.agent.harness),
+        )}
         subthreads={childrenByParent.get(c.session.id)}
         activeSessionId={search.s}
         now={now}
@@ -751,12 +764,11 @@ export function agentMeta(a: Agent): string {
 }
 
 /**
- * A thread row: crisp two-line layout with zero extra vertical gap, and an
- * inline hover/focus action strip (Pin, Settle / Wake, and More menu for Snooze)
- * anchored cleanly in the top-right slot where the timestamp lives.
+ * A thread row with the title and status above the model logo and action strip.
  */
 function ThreadCard({
   chat: { session, agent },
+  harnessMeta,
   subthreads,
   activeSessionId,
   now,
@@ -772,6 +784,7 @@ function ThreadCard({
   settling,
 }: {
   chat: ChatEntry;
+  harnessMeta?: HarnessType;
   subthreads?: ChatEntry[];
   activeSessionId?: string;
   now: number;
@@ -812,8 +825,25 @@ function ThreadCard({
   const watching = tasks.length > 0;
 
   const working = session.running || waiting || watching;
-  // The agent's own color, so the spinner matches its blob.
+  // Keep the spinner tinted with the agent's color.
   const tint = blobCss(blobFor(agent.name).colors[0]);
+
+  const harness = session.harness || agent.harness;
+  const ownHarness = harness === agent.harness;
+  const catalog = useQuery({
+    ...modelsQuery(agent.id, ownHarness ? undefined : harness),
+    enabled: canManage,
+    staleTime: 5 * 60_000,
+  }).data;
+  const modelId = effectiveModel(
+    catalog,
+    session.model?.model ?? (ownHarness ? agent.model : ''),
+  );
+  const modelLabel = shortModelName(catalog, modelId);
+  const model = catalog?.models.find((m) => m.id === modelId);
+  const brand = providerBrand(model?.group, modelId, modelLabel);
+  const harnessName = harnessMeta?.name ?? harnessLabel(harness);
+  const logoLabel = modelId ? modelLabel : harnessName;
 
   const wakeAt = scheduledWake(session);
   const status = hasDraft ? (
@@ -867,10 +897,13 @@ function ThreadCard({
       <Check className="size-3" aria-hidden />
       Done
     </span>
-  ) : (
-    <span className="shrink-0 text-2xs text-subtle-foreground/60 tabular-nums">
+  ) : working ? null : (
+    <time
+      dateTime={session.updatedAt}
+      className="shrink-0 text-2xs text-subtle-foreground/60 tabular-nums"
+    >
       {relTime(session.updatedAt, now)}
-    </span>
+    </time>
   );
 
   const saveRename = (value: string) => {
@@ -891,6 +924,14 @@ function ThreadCard({
           params={{ agentId: agent.id }}
           search={{ s: session.id }}
           aria-current={active ? 'page' : undefined}
+          title={[
+            title,
+            agent.name,
+            by,
+            agent.role === 'shared' && `shared by ${agent.owner.name}`,
+          ]
+            .filter(Boolean)
+            .join(' · ')}
           onPointerEnter={() =>
             void prefetchSessionHistory(session.id, {
               updatedAt: session.updatedAt,
@@ -912,11 +953,7 @@ function ThreadCard({
             menuOpen && 'bg-hover',
           )}
         >
-          <span
-            className={cn(
-              'flex min-w-0 items-center gap-1.5 text-sm leading-5 font-medium text-foreground',
-            )}
-          >
+          <span className="flex min-w-0 items-center gap-1.5 text-sm leading-5 font-medium text-foreground">
             {pinned && (
               <Pin
                 role="img"
@@ -942,55 +979,45 @@ function ThreadCard({
             ) : (
               <span className="min-w-0 flex-1 truncate">{title}</span>
             )}
-            {working && (
-              <span className={cn('ml-1 flex shrink-0 items-center')}>
-                <Loader2
-                  role="img"
-                  aria-label={
-                    session.running
-                      ? 'running'
-                      : watching
-                        ? 'watching in the background'
-                        : 'waiting'
-                  }
-                  style={{ color: tint }}
-                  className={cn(
-                    'size-3.5 shrink-0',
-                    session.running && 'animate-spin',
-                    watching && 'animate-[spin_3s_linear_infinite]',
-                  )}
-                />
+            {(status || working) && (
+              <span className="flex min-w-0 max-w-[55%] items-center gap-1">
+                {status}
+                {working && (
+                  <Loader2
+                    role="img"
+                    aria-label={
+                      session.running
+                        ? 'running'
+                        : watching
+                          ? 'watching in the background'
+                          : 'waiting'
+                    }
+                    style={{ color: tint }}
+                    className={cn(
+                      'size-3.5 shrink-0',
+                      session.running && 'animate-spin',
+                      watching && 'animate-[spin_3s_linear_infinite]',
+                    )}
+                  />
+                )}
               </span>
             )}
           </span>
           <span
-            className={cn(
-              'flex h-4 min-w-0 items-center gap-1.5 text-2xs text-subtle-foreground',
-              canManage &&
-                (session.snoozed
-                  ? '[@media(hover:none)]:pr-24'
-                  : '[@media(hover:none)]:pr-9'),
-            )}
+            role="img"
+            aria-label={logoLabel}
+            title={logoLabel}
+            className="flex h-4 w-fit items-center text-muted-foreground"
           >
-            <AgentAvatar
-              name={agent.name}
-              state={agent.state}
-              active={working}
-              className="size-4"
-            />
-            {by && (
-              <span className="max-w-[45%] min-w-0 shrink-0 truncate text-muted-foreground">
-                {by}
-              </span>
-            )}
-            {session.origin && <Bot className="size-3 shrink-0" aria-hidden />}
-            {agent.role === 'shared' && (
-              <Users
-                className="size-3 shrink-0"
-                aria-label={`shared by ${agent.owner.name}`}
+            {brand ? (
+              <BrandIcon brand={brand} className="size-3.5" />
+            ) : (
+              <HarnessIcon
+                harness={harness}
+                iconUrl={harnessMeta?.iconUrl}
+                className="size-3.5"
               />
             )}
-            <span className="ml-auto flex min-w-0 items-center">{status}</span>
           </span>
         </Link>
 

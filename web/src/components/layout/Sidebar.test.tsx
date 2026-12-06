@@ -158,15 +158,19 @@ it('lists an image-only draft and restores the image after switching chats', asy
 });
 
 it('shows active threads as cards and settles one from its hover button', async () => {
-  const { calls } = setup([session(), settled(0)]);
+  const updatedAt = new Date().toISOString();
+  const { calls } = setup([session({ updatedAt }), settled(0)]);
   renderApp('/settings/threads');
   const threads = await screen.findByRole('list', { name: 'Threads' });
   const card = (await within(threads).findByText('Fix the build')).closest(
     'li',
   )!;
   expect(within(card).queryByText('web-dev')).toBeNull();
-  // The agent shows as its blob instead of its name.
-  expect(card.querySelector('svg.agent-avatar')).toBeInTheDocument();
+  const link = within(card).getByRole('link');
+  const timestamp = within(link).getByText('now', { selector: 'time' });
+  expect(timestamp).toHaveAttribute('datetime', updatedAt);
+  expect(link.firstElementChild).toContainElement(timestamp);
+  expect(within(link).getByRole('img', { name: 'Claude Code' })).toBeVisible();
   const settle = within(card).getByRole('button', {
     name: 'Settle thread Fix the build',
   });
@@ -375,12 +379,31 @@ it('nests active sub-threads under their parent thread in the sidebar', async ()
   expect(within(link).getByRole('img', { name: 'running' })).toBeVisible();
 });
 
-it('shows a static waiting icon and animates the agent for an idle thread with queued messages', async () => {
+it('shows a static waiting icon for an idle thread with queued messages', async () => {
   setup([session({ queuedCount: 2 })]);
   renderApp('/settings/threads');
   const link = await screen.findByRole('link', { name: /Fix the build/ });
   expect(within(link).getByRole('img', { name: 'waiting' })).toBeVisible();
-  expect(link.querySelector('.agent-avatar[data-active]')).not.toBeNull();
+  expect(link.querySelector('time')).toBeNull();
+});
+
+it('shows the running thread’s model logo and hides its timestamp', async () => {
+  setup([
+    session({
+      running: true,
+      harness: 'opencode',
+      model: { model: 'openai/gpt-5.5', options: {} },
+    }),
+  ]);
+  renderApp('/settings/threads');
+  const link = await screen.findByRole('link', { name: /Fix the build/ });
+  expect(within(link).getByRole('img', { name: 'running' })).toBeVisible();
+  expect(link.querySelector('time')).toBeNull();
+  const logo = within(link).getByRole('img', { name: 'openai/gpt-5.5' });
+  expect(link.lastElementChild).toBe(logo);
+  expect(logo.querySelector('path')).toHaveAttribute('fill', 'currentColor');
+  expect(logo.querySelectorAll('path')).toHaveLength(1);
+  expect(logo.textContent).toBe('');
 });
 
 it('puts pinned threads first and shows Snoozed above Settled', async () => {
@@ -559,7 +582,7 @@ it('lists threads with a scheduled wake-up in an open Scheduled section above Se
   expect(localStorage.getItem('agenthold.sidebar.scheduledOpen')).toBe('0');
 });
 
-it('reflects offline and sleeping agent states on sidebar thread avatars', async () => {
+it('reflects offline and sleeping agent states on settled thread avatars', async () => {
   localStorage.setItem(`agenthold.${SETTLED_OPEN_PREF}`, '1');
   const sleeping = agent({ id: 'a1', name: 'web-dev', state: 'sleeping' });
   const offline = agent({
@@ -573,12 +596,8 @@ it('reflects offline and sleeping agent states on sidebar thread avatars', async
     'GET /agents': [sleeping, offline],
     'GET /agents/a1': sleeping,
     'GET /agents/a2': offline,
-    'GET /agents/a1/sessions': [
-      session({ id: 's1', agentId: 'a1', title: 'Asleep active thread' }),
-      settled(0),
-    ],
+    'GET /agents/a1/sessions': [settled(0)],
     'GET /agents/a2/sessions': [
-      session({ id: 's2', agentId: 'a2', title: 'Offline active thread' }),
       session({
         id: 'old1',
         agentId: 'a2',
@@ -590,23 +609,9 @@ it('reflects offline and sleeping agent states on sidebar thread avatars', async
     ],
   });
   renderApp('/settings/threads');
-  const threads = await screen.findByRole('list', { name: 'Threads' });
-  const asleepCard = (
-    await within(threads).findByText('Asleep active thread')
-  ).closest('li')!;
-  expect(asleepCard.querySelector('svg.agent-avatar')).toHaveAttribute(
-    'data-mood',
-    'asleep',
-  );
-  const offlineCard = within(threads)
-    .getByText('Offline active thread')
-    .closest('li')!;
-  expect(offlineCard.querySelector('svg.agent-avatar')).toHaveAttribute(
-    'data-mood',
-    'offline',
-  );
-
-  const settledList = screen.getByRole('list', { name: 'Settled threads' });
+  const settledList = await screen.findByRole('list', {
+    name: 'Settled threads',
+  });
   const asleepSettled = within(settledList)
     .getByText('Old thread 0')
     .closest('li')!;

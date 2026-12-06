@@ -86,9 +86,20 @@ Remove a credential with `DELETE /api/v1/me/git/credentials/{credentialId}`.
 
 `gh` is managed separately from **Settings → Git** as a CLI tool. Install it from the **GitHub CLI (gh)**
 starter template in **Settings → Tools** (for your own agents) or **Settings → Admin → Tools** (for your
-organization), then connect a GitHub Personal Access Token for it under **Settings → Tools**. The egress proxy
-swaps the `GH_TOKEN` placeholder on requests to `api.github.com` and `uploads.github.com`, keeping the token
-out of sandboxes.
+organization), then sign in under **Settings → Tools** with one of three methods:
+
+- **Sign in with browser** (default): runs `gh auth login --web` for GitHub.com over HTTPS in a throwaway home on
+  one of your sandboxes. Copy the one-time code, open `github.com/login/device`, and approve; the resulting
+  `~/.config/gh/hosts.yml` is stored encrypted and synced into your sandboxes.
+- **Personal access token**: the link opens GitHub's new-token page with the name `agenthold` and the usual
+  scopes pre-filled. The egress proxy swaps the `GH_TOKEN` placeholder on requests to `api.github.com` and
+  `uploads.github.com`, keeping the token out of sandboxes.
+- **Credentials file**: paste `~/.config/gh/hosts.yml` from a machine where you are signed in (it only holds
+  the token if you signed in with `--insecure-storage`).
+
+Other tools can offer several sign-in methods the same way: `auth` is the default method and
+`auth.alternatives` lists the others (one per mode: `token`, `oauth2`, `cli_login`, or `file`). Each method can
+set its own `env`, applied only while it is in use.
 
 ## Who can use your credentials
 

@@ -209,6 +209,7 @@ func (a *API) StartCLILogin(ctx context.Context, req gen.StartCLILoginRequestObj
 			return nil, errStatus(http.StatusForbidden, clis.ErrNotAllowed.Error())
 		}
 	}
+	tool.Config = tool.Config.ForMode(clis.AuthModeCLILogin)
 	if tool.Config.Auth.Mode != clis.AuthModeCLILogin || tool.Config.Auth.CLILogin == nil {
 		return nil, badRequest("this CLI tool does not use interactive CLI login")
 	}

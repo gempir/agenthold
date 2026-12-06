@@ -772,37 +772,111 @@ export const cliPresets: components['schemas']['CLIPreset'][] = [
           'arch=$(dpkg --print-architecture)\nversion=$(curl -fsSI -o /dev/null -w \'%{redirect_url}\' https://github.com/cli/cli/releases/latest | sed \'s#.*/tag/v##\')\ndest=$([ "$(id -u)" -eq 0 ] && echo /usr/local/bin || echo "$HOME/.local/bin")\nmkdir -p "$dest"\ncurl -fsSL "https://github.com/cli/cli/releases/download/v${version}/gh_${version}_linux_${arch}.tar.gz" | tar -xz --strip-components=2 -C "$dest" "gh_${version}_linux_${arch}/bin/gh"\nchmod +x "$dest/gh"',
       },
       instructions:
-        '`gh` is installed and authenticated for GitHub. Use `gh pr`, `gh issue`, `gh repo`, and `gh run`.',
+        '`gh` is installed and authenticated for GitHub. Use `gh pr`, `gh issue`, `gh repo`, and `gh run`. Run `gh auth status` to check the sign-in.',
       env: {
-        GH_TOKEN: '{{placeholder}}',
-        GH_PROMPT_DISABLED: '1',
-        GH_NO_UPDATE_NOTIFIER: '1',
         GH_NO_EXTENSION_UPDATE_NOTIFIER: '1',
+        GH_NO_UPDATE_NOTIFIER: '1',
+        GH_PROMPT_DISABLED: '1',
       },
       auth: {
-        mode: 'token',
+        mode: 'cli_login',
+        label: 'Sign in with browser',
         allowOrgFallback: true,
         helpText:
-          'Create a GitHub Personal Access Token and paste it below. The token stays in the egress proxy and never enters sandboxes.',
-        helpUrl: 'https://github.com/settings/tokens',
-        fields: [
+          'Runs `gh auth login` for GitHub.com over HTTPS. Copy the one-time code shown below, open github.com/login/device, and paste the code to authorize GitHub CLI.',
+        helpUrl: 'https://github.com/login/device',
+        cliLogin: {
+          command:
+            'gh auth login --hostname github.com --git-protocol https --web --insecure-storage',
+          credentialPaths: ['.config/gh/hosts.yml'],
+          urlPattern: 'https://github\\.com/login/device\\S*',
+          callbackMode: 'poll',
+        },
+        alternatives: [
           {
-            name: 'token',
-            label: 'Personal Access Token',
-            placeholder: 'ghp_... or github_pat_...',
-            secret: true,
-            required: true,
+            mode: 'token',
+            label: 'Personal access token',
+            helpText:
+              'Create a token (the link pre-fills the name "agenthold" and the repo, read:org, workflow, and gist scopes) and paste it below. The token stays in the egress proxy and never enters sandboxes.',
+            helpUrl:
+              'https://github.com/settings/tokens/new?description=agenthold&scopes=repo,read:org,workflow,gist',
+            env: {
+              GH_TOKEN: '{{placeholder}}',
+            },
+            fields: [
+              {
+                name: 'token',
+                label: 'Personal Access Token',
+                placeholder: 'ghp_... or github_pat_...',
+                secret: true,
+                required: true,
+              },
+            ],
+            egress: {
+              hosts: ['api.github.com', 'uploads.github.com'],
+              header: 'Authorization',
+              placeholderOnly: true,
+            },
+            verify: {
+              url: 'https://api.github.com/user',
+              method: 'GET',
+              labelJsonPath: 'login',
+            },
+          },
+          {
+            mode: 'file',
+            label: 'Credentials file',
+            helpText:
+              'Paste ~/.config/gh/hosts.yml from a machine where you are signed in to gh. It only holds the token if you signed in with `gh auth login --insecure-storage` (otherwise the token lives in your OS keychain).',
+            file: {
+              paths: ['.config/gh/hosts.yml'],
+            },
           },
         ],
-        egress: {
-          hosts: ['api.github.com', 'uploads.github.com'],
-          header: 'Authorization',
-          placeholderOnly: true,
-        },
-        verify: {
-          url: 'https://api.github.com/user',
-          method: 'GET',
-          labelJsonPath: 'login',
+      },
+    },
+  },
+  {
+    id: 'twg',
+    name: 'Atlassian CLI (twg) — Jira & Bitbucket Cloud',
+    description:
+      'Installs the Atlassian Teamwork Graph CLI (twg) for Jira, Bitbucket Cloud, Confluence, and Atlassian Cloud with interactive browser sign-in.',
+    category: 'Developer Tools',
+    slug: 'twg',
+    toolName: 'Atlassian CLI (twg)',
+    toolDescription:
+      'Work with Jira issues, sprints, boards, Bitbucket Cloud repos, PRs, pipelines, and Confluence from the terminal.',
+    config: {
+      install: {
+        script:
+          'dest=$([ "$(id -u)" -eq 0 ] && echo /usr/local/bin || echo "$HOME/.local/bin")\nmkdir -p "$dest"\ncurl -fsSL --retry 2 https://teamwork-graph.atlassian.com/cli/install | bash -s -- --install-dir "$dest" --skip-login --skip-skills --yes',
+      },
+      instructions:
+        '`twg` (Atlassian Teamwork Graph CLI) is installed for Jira and Bitbucket Cloud. Use `twg jira ...` for work items, sprints, and boards, and `twg bb ...` for Bitbucket Cloud repos, pull requests, and pipelines. Prefer `-o json` for structured output and run `twg help <terms>` or `twg help describe <command>` to inspect flags. Run `twg doctor` to check auth status.',
+      env: {
+        TWG_AGENT_DEFAULTS: '1',
+        TWG_SECRET_STORE: 'file',
+        TWG_BACKGROUND_UPDATE_CHECK: '0',
+      },
+      auth: {
+        mode: 'cli_login',
+        inSandbox: true,
+        helpText:
+          'Click Start sign-in to run `twg setup` for Atlassian OAuth (Jira & Cloud) and optional Bitbucket Cloud token setup. Open the sign-in link in your browser and answer prompts below (send `n` to skip launching a local browser).',
+        helpUrl: 'https://developer.atlassian.com/cloud/twg-cli/',
+        cliLogin: {
+          command: 'twg setup --force-auth',
+          credentialPaths: [
+            '.config/twg/auth.conf',
+            '.config/twg/consent.json',
+          ],
+          env: {
+            TWG_SECRET_STORE: 'file',
+            TWG_PLAIN_TUI: '1',
+            TWG_BACKGROUND_UPDATE_CHECK: '0',
+          },
+          urlPattern: 'https://auth\\.atlassian\\.com/\\S+',
+          callbackMode: 'auto',
         },
       },
     },
@@ -1168,6 +1242,62 @@ export const myCLIs: components['schemas']['UserCLIStatus'][] = [
     hasOrgFallback: false,
     orgFallbackLabel: '',
     allowOrgFallback: false,
+  },
+  {
+    id: 'cli_gh',
+    scope: 'org',
+    slug: 'gh',
+    name: 'GitHub CLI (gh)',
+    description:
+      'Work with GitHub repositories, pull requests, issues, releases, and Actions from the terminal.',
+    enabled: true,
+    hasMcp: false,
+    authMode: 'cli_login',
+    callbackMode: 'poll',
+    helpText:
+      'Runs `gh auth login` for GitHub.com over HTTPS. Copy the one-time code shown below, open github.com/login/device, and paste the code to authorize GitHub CLI.',
+    helpUrl: 'https://github.com/login/device',
+    methods: [
+      {
+        mode: 'cli_login',
+        label: 'Sign in with browser',
+        helpText:
+          'Runs `gh auth login` for GitHub.com over HTTPS. Copy the one-time code shown below, open github.com/login/device, and paste the code to authorize GitHub CLI.',
+        helpUrl: 'https://github.com/login/device',
+        callbackMode: 'poll',
+      },
+      {
+        mode: 'token',
+        label: 'Personal access token',
+        helpText:
+          'Create a token (the link pre-fills the name "agenthold" and the repo, read:org, workflow, and gist scopes) and paste it below. The token stays in the egress proxy and never enters sandboxes.',
+        helpUrl:
+          'https://github.com/settings/tokens/new?description=agenthold&scopes=repo,read:org,workflow,gist',
+        fields: [
+          {
+            name: 'token',
+            label: 'Personal Access Token',
+            placeholder: 'ghp_... or github_pat_...',
+            secret: true,
+            required: true,
+          },
+        ],
+      },
+      {
+        mode: 'file',
+        label: 'Credentials file',
+        helpText:
+          'Paste ~/.config/gh/hosts.yml from a machine where you are signed in to gh. It only holds the token if you signed in with `gh auth login --insecure-storage` (otherwise the token lives in your OS keychain).',
+        filePaths: ['.config/gh/hosts.yml'],
+      },
+    ],
+    connected: false,
+    source: 'none',
+    label: '',
+    inSandbox: true,
+    hasOrgFallback: false,
+    orgFallbackLabel: '',
+    allowOrgFallback: true,
   },
   {
     id: 'cli_gcx',

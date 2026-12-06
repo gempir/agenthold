@@ -4698,6 +4698,29 @@ paths:
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
 
+  /me/clis/{toolId}/files:
+    parameters:
+      - { name: toolId, in: path, required: true, schema: { type: string } }
+    put:
+      operationId: connectCLIFiles
+      tags: [clis]
+      description: Connects toolId by storing pasted credential files (the file sign-in method).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CLIFilesConnectInput" }
+      responses:
+        "200":
+          description: Updated connection status.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UserCLIStatus" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+
   /me/clis/{toolId}/oauth/start:
     parameters:
       - { name: toolId, in: path, required: true, schema: { type: string } }
@@ -7304,17 +7327,31 @@ components:
           type: string
           enum: [auto, stdin, localhost_replay, poll]
 
+    CLIFileAuthConfig:
+      type: object
+      required: [paths]
+      properties:
+        paths:
+          type: array
+          items: { type: string }
+
     CLIAuthConfig:
       type: object
       required: [mode]
+      description: The tool's default sign-in method; alternatives lists further methods users can pick instead (each with a different mode).
       properties:
         mode:
           type: string
-          enum: [none, token, oauth2, cli_login]
+          enum: [none, token, oauth2, cli_login, file]
+        label: { type: string }
         allowOrgFallback: { type: boolean }
         helpText: { type: string }
         helpUrl: { type: string }
         inSandbox: { type: boolean }
+        env:
+          type: object
+          description: Sandbox environment variables set only while this sign-in method is in use.
+          additionalProperties: { type: string }
         fields:
           type: array
           items: { $ref: "#/components/schemas/CLIFieldSpec" }
@@ -7322,6 +7359,10 @@ components:
         verify: { $ref: "#/components/schemas/CLIVerifyConfig" }
         oauth: { $ref: "#/components/schemas/CLIOAuth2Config" }
         cliLogin: { $ref: "#/components/schemas/CLILoginConfig" }
+        file: { $ref: "#/components/schemas/CLIFileAuthConfig" }
+        alternatives:
+          type: array
+          items: { $ref: "#/components/schemas/CLIAuthConfig" }
 
     CLIMCPConfig:
       type: object
@@ -7460,6 +7501,38 @@ components:
           type: object
           additionalProperties: { type: string }
 
+    CLIFilesConnectInput:
+      type: object
+      required: [files]
+      properties:
+        files:
+          type: object
+          description: Credential file contents keyed by home-relative path.
+          additionalProperties: { type: string }
+
+    UserCLIAuthMethod:
+      type: object
+      required: [mode, label]
+      properties:
+        mode:
+          type: string
+          enum: [token, oauth2, cli_login, file]
+        label: { type: string }
+        helpText: { type: string }
+        helpUrl: { type: string }
+        fields:
+          type: array
+          items: { $ref: "#/components/schemas/CLIFieldSpec" }
+        oauthFlow:
+          type: string
+          enum: [authorization_code, device]
+        callbackMode:
+          type: string
+          enum: [auto, stdin, localhost_replay, poll]
+        filePaths:
+          type: array
+          items: { type: string }
+
     UserCLIStatus:
       type: object
       required: [id, scope, slug, name, description, authMode, connected, source, label, inSandbox, enabled, hasMcp, hasOrgFallback, orgFallbackLabel, allowOrgFallback]
@@ -7482,7 +7555,14 @@ components:
         hasClientSecret: { type: boolean }
         authMode:
           type: string
-          enum: [none, token, oauth2, cli_login]
+          enum: [none, token, oauth2, cli_login, file]
+        methods:
+          type: array
+          description: Sign-in methods the user can pick from, default first.
+          items: { $ref: "#/components/schemas/UserCLIAuthMethod" }
+        connectedMode:
+          type: string
+          description: Auth mode of the credential in use, when connected.
         oauthFlow:
           type: string
           enum: [authorization_code, device]

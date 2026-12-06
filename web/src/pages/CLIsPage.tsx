@@ -38,6 +38,7 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
 
 /** User-level CLI & MCP tools: connect org tools or create personal tools for all your agents. */
 export function CLIsPage({
@@ -291,6 +292,19 @@ function CLICard({
     onSuccess: onChanged,
   });
 
+  const methods = cli.methods?.length
+    ? cli.methods
+    : cli.authMode === 'none'
+      ? []
+      : [methodOf(cli)];
+  const [methodMode, setMethodMode] = useState<string | undefined>(undefined);
+  const selected =
+    methods.find((m) => m.mode === methodMode) ??
+    methods.find((m) => m.mode === cli.connectedMode) ??
+    methods[0];
+  const methodCli = selected ? withMethod(cli, selected) : cli;
+  const firstMode = methods[0]?.mode ?? cli.authMode;
+
   const statusBadge = (() => {
     if (!cli.enabled) {
       return <Badge variant="outline">disabled</Badge>;
@@ -383,7 +397,8 @@ function CLICard({
 
         <div className="ml-auto flex flex-wrap items-center gap-1.5">
           {cli.authMode !== 'none' &&
-            (cli.authMode === 'oauth2' &&
+            (methods.length === 1 &&
+            cli.authMode === 'oauth2' &&
             cli.oauthFlow !== 'device' &&
             !expanded ? (
               <OAuthBrowserButton cli={cli} />
@@ -399,7 +414,7 @@ function CLICard({
                     ? 'Reconnect'
                     : cli.source === 'org_fallback'
                       ? 'Use my own'
-                      : cli.authMode === 'cli_login'
+                      : firstMode === 'cli_login' || firstMode === 'oauth2'
                         ? 'Sign in'
                         : 'Connect'}
               </Button>
@@ -491,34 +506,189 @@ function CLICard({
         error={disconnect.error ?? toggleEnabled.error ?? deletePersonal.error}
       />
 
-      {expanded && cli.authMode === 'token' && (
-        <TokenConnectForm
-          cli={cli}
-          onDone={async () => {
-            await onChanged();
-            setExpanded(false);
-          }}
-        />
-      )}
-      {expanded && cli.authMode === 'oauth2' && cli.oauthFlow === 'device' && (
-        <OAuthDeviceFlowPanel
-          cli={cli}
-          onDone={async () => {
-            await onChanged();
-            setExpanded(false);
-          }}
-        />
-      )}
-      {expanded && cli.authMode === 'cli_login' && (
-        <InteractiveCLILoginPanel
-          cli={cli}
-          onDone={async () => {
-            await onChanged();
-            setExpanded(false);
-          }}
-        />
+      {expanded && cli.authMode !== 'none' && (
+        <div className="grid gap-2">
+          {methods.length > 1 && (
+            <div
+              role="radiogroup"
+              aria-label="Sign-in method"
+              className="flex w-fit flex-wrap gap-1 rounded-lg bg-muted p-1"
+            >
+              {methods.map((m) => (
+                <button
+                  key={m.mode}
+                  type="button"
+                  role="radio"
+                  aria-checked={m.mode === methodCli.authMode}
+                  onClick={() => setMethodMode(m.mode)}
+                  className={`pressable rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+                    m.mode === methodCli.authMode
+                      ? 'bg-background text-foreground shadow-sm'
+                      : 'text-muted-foreground hover:text-foreground'
+                  }`}
+                >
+                  {m.label}
+                  {m.mode === methods[0].mode && (
+                    <span className="ml-1 font-normal text-muted-foreground">
+                      · default
+                    </span>
+                  )}
+                </button>
+              ))}
+            </div>
+          )}
+          <MethodPanel
+            key={methodCli.authMode}
+            cli={methodCli}
+            onDone={async () => {
+              await onChanged();
+              setExpanded(false);
+            }}
+          />
+        </div>
       )}
     </section>
+  );
+}
+
+type AuthMethod = NonNullable<UserCLIStatus['methods']>[number];
+
+/** The sign-in method described by a status' top-level (default) fields. */
+function methodOf(cli: UserCLIStatus): AuthMethod {
+  return {
+    mode: cli.authMode as AuthMethod['mode'],
+    label: cli.authMode,
+    helpText: cli.helpText,
+    helpUrl: cli.helpUrl,
+    fields: cli.fields,
+    oauthFlow: cli.oauthFlow,
+    callbackMode: cli.callbackMode,
+  };
+}
+
+/** cli narrowed to one sign-in method, so the connect panels read that method's settings. */
+function withMethod(
+  cli: UserCLIStatus,
+  m: AuthMethod,
+): UserCLIStatus & {
+  filePaths?: string[];
+} {
+  return {
+    ...cli,
+    authMode: m.mode,
+    helpText: m.helpText,
+    helpUrl: m.helpUrl,
+    fields: m.fields,
+    oauthFlow: m.oauthFlow,
+    callbackMode: m.callbackMode,
+    filePaths: m.filePaths,
+  };
+}
+
+function MethodPanel({
+  cli,
+  onDone,
+}: {
+  cli: UserCLIStatus & { filePaths?: string[] };
+  onDone: () => Promise<void>;
+}) {
+  switch (cli.authMode) {
+    case 'token':
+      return <TokenConnectForm cli={cli} onDone={onDone} />;
+    case 'oauth2':
+      return cli.oauthFlow === 'device' ? (
+        <OAuthDeviceFlowPanel cli={cli} onDone={onDone} />
+      ) : (
+        <div className="grid gap-3 rounded-md border border-border/70 bg-muted/30 p-3">
+          {cli.helpText && (
+            <p className="text-xs text-muted-foreground">{cli.helpText}</p>
+          )}
+          <OAuthBrowserButton cli={cli} />
+        </div>
+      );
+    case 'cli_login':
+      return <InteractiveCLILoginPanel cli={cli} onDone={onDone} />;
+    case 'file':
+      return (
+        <FileConnectForm
+          cli={cli}
+          paths={cli.filePaths ?? []}
+          onDone={onDone}
+        />
+      );
+    default:
+      return null;
+  }
+}
+
+function FileConnectForm({
+  cli,
+  paths,
+  onDone,
+}: {
+  cli: UserCLIStatus;
+  paths: string[];
+  onDone: () => Promise<void>;
+}) {
+  const [values, setValues] = useState<Record<string, string>>({});
+
+  const connect = useMutation({
+    mutationFn: () =>
+      unwrap(
+        api.PUT('/me/clis/{toolId}/files', {
+          params: { path: { toolId: cli.id } },
+          body: { files: values },
+        }),
+      ),
+    onSuccess: () => onDone(),
+  });
+
+  return (
+    <form
+      className="grid gap-3 rounded-md border border-border/70 bg-muted/30 p-3"
+      onSubmit={(e) => {
+        e.preventDefault();
+        connect.mutate();
+      }}
+    >
+      {cli.helpText && (
+        <p className="text-xs text-muted-foreground">{cli.helpText}</p>
+      )}
+      <div className="grid gap-2.5">
+        {paths.map((p) => (
+          <label key={p} className="grid gap-1 text-xs">
+            <code className="font-mono font-medium text-foreground">~/{p}</code>
+            <Textarea
+              spellCheck={false}
+              autoComplete="off"
+              rows={6}
+              placeholder={`Paste the contents of ~/${p}`}
+              value={values[p] ?? ''}
+              onChange={(e) =>
+                setValues((prev) => ({ ...prev, [p]: e.target.value }))
+              }
+              className="font-mono text-xs md:text-xs"
+            />
+          </label>
+        ))}
+      </div>
+      <p className="text-xs text-muted-foreground">
+        Saved encrypted and written into your sandboxes as-is.
+      </p>
+      <ErrorText error={connect.error} />
+      <div className="flex justify-end gap-2">
+        <Button
+          size="sm"
+          type="submit"
+          disabled={
+            connect.isPending || !Object.values(values).some((v) => v.trim())
+          }
+        >
+          {connect.isPending && <Loader2 className="size-3.5 animate-spin" />}
+          Save &amp; connect
+        </Button>
+      </div>
+    </form>
   );
 }
 

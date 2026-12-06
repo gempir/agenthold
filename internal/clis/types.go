@@ -33,6 +33,7 @@ const (
 	AuthModeToken    = "token"
 	AuthModeOAuth2   = "oauth2"
 	AuthModeCLILogin = "cli_login"
+	AuthModeFile     = "file"
 
 	OAuthFlowAuthCode = "authorization_code"
 	OAuthFlowDevice   = "device"
@@ -138,18 +139,102 @@ type InstallConfig struct {
 }
 
 // AuthConfig describes how users authenticate to the CLI and how credentials
-// are delivered to sandboxes.
+// are delivered to sandboxes. It is the tool's default sign-in method;
+// Alternatives lists further methods users can pick instead (one per mode).
 type AuthConfig struct {
 	Mode             string            `json:"mode"`
+	Label            string            `json:"label,omitempty"`
 	AllowOrgFallback bool              `json:"allowOrgFallback,omitempty"`
 	HelpText         string            `json:"helpText,omitempty"`
 	HelpURL          string            `json:"helpUrl,omitempty"`
 	InSandbox        bool              `json:"inSandbox,omitempty"`
+	Env              map[string]string `json:"env,omitempty"`
 	Fields           []FieldSpec       `json:"fields,omitempty"`
 	Egress           *EgressAuthConfig `json:"egress,omitempty"`
 	Verify           *VerifyConfig     `json:"verify,omitempty"`
 	OAuth            *OAuth2Config     `json:"oauth,omitempty"`
 	CLILogin         *CLILoginConfig   `json:"cliLogin,omitempty"`
+	File             *FileAuthConfig   `json:"file,omitempty"`
+	Alternatives     []AuthConfig      `json:"alternatives,omitempty"`
+}
+
+// FileAuthConfig configures the file sign-in method: users paste the
+// credential files a CLI writes on their own machine (for example
+// ~/.config/gh/hosts.yml), and they are written into sandboxes as-is.
+type FileAuthConfig struct {
+	Paths []string `json:"paths"`
+}
+
+// Methods returns every sign-in method of a: the default first, then the
+// alternatives. Returned methods carry no alternatives of their own.
+func (a AuthConfig) Methods() []AuthConfig {
+	out := make([]AuthConfig, 0, 1+len(a.Alternatives))
+	primary := a
+	primary.Alternatives = nil
+	out = append(out, primary)
+	for _, alt := range a.Alternatives {
+		alt.Alternatives = nil
+		alt.AllowOrgFallback = false
+		out = append(out, alt)
+	}
+	return out
+}
+
+// Method returns the sign-in method using mode, if the tool offers one.
+func (a AuthConfig) Method(mode string) (AuthConfig, bool) {
+	for _, m := range a.Methods() {
+		if m.Mode == mode {
+			return m, true
+		}
+	}
+	return AuthConfig{}, false
+}
+
+// MethodLabel is the display name of a sign-in method.
+func MethodLabel(m AuthConfig) string {
+	if strings.TrimSpace(m.Label) != "" {
+		return m.Label
+	}
+	switch m.Mode {
+	case AuthModeToken:
+		return "Token"
+	case AuthModeOAuth2:
+		return "OAuth sign-in"
+	case AuthModeCLILogin:
+		return "CLI sign-in"
+	case AuthModeFile:
+		return "Credential file"
+	default:
+		return "None"
+	}
+}
+
+// ForMode returns cfg narrowed to the sign-in method using mode: Auth becomes
+// that method (without alternatives) and the method's env is merged over the
+// tool's env. The default method is used when mode is empty or not offered.
+func (c ToolConfig) ForMode(mode string) ToolConfig {
+	m, ok := c.Auth.Method(mode)
+	if !ok {
+		m = c.Auth.Methods()[0]
+	}
+	if m.Mode == AuthModeToken {
+		m.AllowOrgFallback = c.Auth.AllowOrgFallback
+	} else {
+		m.AllowOrgFallback = false
+	}
+	out := c
+	out.Auth = m
+	if len(m.Env) > 0 {
+		env := make(map[string]string, len(c.Env)+len(m.Env))
+		for k, v := range c.Env {
+			env[k] = v
+		}
+		for k, v := range m.Env {
+			env[k] = v
+		}
+		out.Env = env
+	}
+	return out
 }
 
 // FieldSpec defines one input field for token/API-key/basic-auth credentials.
@@ -249,6 +334,7 @@ type UserToolStatus struct {
 	Tool             ToolSummary
 	Connected        bool
 	Source           string // user | org_fallback | none
+	Mode             string // auth mode of the credential in use ("" when not connected)
 	Label            string
 	InSandbox        bool
 	UserEnabled      bool
@@ -271,7 +357,7 @@ func Placeholder(slug string, eg *EgressAuthConfig) string {
 // IsInSandbox reports whether credentials for cfg must live inside the sandbox.
 func IsInSandbox(cfg ToolConfig) bool {
 	switch cfg.Auth.Mode {
-	case AuthModeCLILogin:
+	case AuthModeCLILogin, AuthModeFile:
 		return true
 	case AuthModeToken:
 		return cfg.Auth.InSandbox || cfg.Auth.Egress == nil || len(cfg.Auth.Egress.Hosts) == 0
@@ -517,12 +603,67 @@ func validateMCPConfig(m *MCPConfig) error {
 }
 
 func validateAuthConfig(a *AuthConfig) error {
+	alts := a.Alternatives
+	a.Alternatives = nil
+	if err := validateAuthMethod(a); err != nil {
+		return err
+	}
+	if len(alts) == 0 {
+		return nil
+	}
+	if a.Mode == AuthModeNone {
+		return fmt.Errorf("%w: a tool without authentication cannot have alternative sign-in methods", ErrValidation)
+	}
+	seen := map[string]bool{a.Mode: true}
+	for i := range alts {
+		alt := &alts[i]
+		if len(alt.Alternatives) > 0 {
+			return fmt.Errorf("%w: alternative sign-in methods cannot have alternatives", ErrValidation)
+		}
+		alt.AllowOrgFallback = false
+		if err := validateAuthMethod(alt); err != nil {
+			return fmt.Errorf("alternative %d: %w", i+1, err)
+		}
+		if alt.Mode == AuthModeNone {
+			return fmt.Errorf("%w: alternative sign-in methods need an auth mode", ErrValidation)
+		}
+		if seen[alt.Mode] {
+			return fmt.Errorf("%w: each sign-in method needs a different auth mode (%q is used twice)", ErrValidation, alt.Mode)
+		}
+		seen[alt.Mode] = true
+	}
+	a.Alternatives = alts
+	if a.AllowOrgFallback && !seen[AuthModeToken] {
+		a.AllowOrgFallback = false
+	}
+	return nil
+}
+
+func validateAuthMethod(a *AuthConfig) error {
 	a.Mode = strings.ToLower(strings.TrimSpace(a.Mode))
 	if a.Mode == "" {
 		a.Mode = AuthModeNone
 	}
+	a.Label = strings.TrimSpace(a.Label)
 	a.HelpText = strings.TrimSpace(a.HelpText)
 	a.HelpURL = strings.TrimSpace(a.HelpURL)
+	if len(a.Env) > MaxEnvPerTool {
+		return fmt.Errorf("%w: at most %d auth env variables", ErrValidation, MaxEnvPerTool)
+	}
+	if len(a.Env) > 0 {
+		cleanEnv := make(map[string]string, len(a.Env))
+		for k, v := range a.Env {
+			k = strings.TrimSpace(k)
+			if !envKeyRe.MatchString(k) {
+				return fmt.Errorf("%w: invalid auth env key %q", ErrValidation, k)
+			}
+			if strings.ContainsAny(v, "\x00\r\n") {
+				return fmt.Errorf("%w: auth env %q must be single-line", ErrValidation, k)
+			}
+			cleanEnv[k] = v
+		}
+		a.Env = cleanEnv
+	}
 	if a.HelpURL != "" {
 		if err := validateHTTPURL(a.HelpURL); err != nil {
 			return fmt.Errorf("%w: helpUrl: %w", ErrValidation, err)
@@ -679,6 +820,28 @@ func validateAuthConfig(a *AuthConfig) error {
 		}
 		cl.Env = cleanEnv
 		a.InSandbox = true
+		return nil
+
+	case AuthModeFile:
+		if a.File == nil || len(a.File.Paths) == 0 {
+			return fmt.Errorf("%w: file mode requires at least one file path", ErrValidation)
+		}
+		cleanPaths := make([]string, 0, len(a.File.Paths))
+		for _, p := range a.File.Paths {
+			cp, err := CleanRelPath(p)
+			if err != nil {
+				return fmt.Errorf("%w: file.paths %q: %w", ErrValidation, p, err)
+			}
+			if !slices.Contains(cleanPaths, cp) {
+				cleanPaths = append(cleanPaths, cp)
+			}
+		}
+		if len(cleanPaths) > MaxFilesPerTool {
+			return fmt.Errorf("%w: at most %d credential files", ErrValidation, MaxFilesPerTool)
+		}
+		a.File.Paths = cleanPaths
+		a.InSandbox = true
+		a.AllowOrgFallback = false
 		return nil
 
 	default:

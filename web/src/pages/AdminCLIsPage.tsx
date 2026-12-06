@@ -435,7 +435,8 @@ function AdminToolCard({
           )}
           {!isPersonal &&
             onOrgCred &&
-            tool.config.auth.mode === 'token' &&
+            (tool.config.auth.mode === 'token' ||
+              tool.config.auth.alternatives?.some((a) => a.mode === 'token')) &&
             tool.config.auth.allowOrgFallback && (
               <Button size="sm" variant="outline" onClick={onOrgCred}>
                 <KeyRound className="size-3.5" />

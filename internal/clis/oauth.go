@@ -192,6 +192,7 @@ func (s *Service) StartOAuthAuthCode(ctx context.Context, userID, userRole, tool
 	if err != nil {
 		return "", err
 	}
+	cfg = cfg.ForMode(AuthModeOAuth2)
 	if cfg.Auth.Mode != AuthModeOAuth2 || cfg.Auth.OAuth == nil {
 		return "", fmt.Errorf("%w: tool does not use OAuth2 authentication", ErrValidation)
 	}
@@ -266,6 +267,7 @@ func (s *Service) FinishOAuthAuthCode(ctx context.Context, userID, state, code s
 		return "", "", err
 	}
 	cfg, _, err := ParseToolConfig(row)
+	cfg = cfg.ForMode(AuthModeOAuth2)
 	if err != nil || cfg.Auth.OAuth == nil {
 		return "", "", fmt.Errorf("%w: tool OAuth2 config unavailable", ErrValidation)
 	}
@@ -305,6 +307,7 @@ func (s *Service) StartOAuthDeviceFlow(ctx context.Context, userID, userRole, to
 	if err != nil {
 		return DeviceFlowStart{}, err
 	}
+	cfg = cfg.ForMode(AuthModeOAuth2)
 	if cfg.Auth.Mode != AuthModeOAuth2 || cfg.Auth.OAuth == nil {
 		return DeviceFlowStart{}, fmt.Errorf("%w: tool does not use OAuth2 authentication", ErrValidation)
 	}
@@ -416,6 +419,7 @@ func (s *Service) PollOAuthDeviceFlow(ctx context.Context, userID, toolID, flowI
 		return DeviceFlowPoll{}, err
 	}
 	cfg, _, err := ParseToolConfig(row)
+	cfg = cfg.ForMode(AuthModeOAuth2)
 	if err != nil || cfg.Auth.OAuth == nil {
 		return DeviceFlowPoll{}, fmt.Errorf("%w: tool OAuth2 config unavailable", ErrValidation)
 	}
@@ -624,6 +628,7 @@ func (s *Service) refreshOAuthCredential(ctx context.Context, cred db.UserCliCre
 	}
 
 	cfg, _, err := ParseToolConfig(tool)
+	cfg = cfg.ForMode(AuthModeOAuth2)
 	if err != nil || cfg.Auth.OAuth == nil {
 		return payload, nil
 	}

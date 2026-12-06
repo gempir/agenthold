@@ -33,30 +33,94 @@ mkdir -p "$dest"
 curl -fsSL "https://github.com/cli/cli/releases/download/v${version}/gh_${version}_linux_${arch}.tar.gz" | tar -xz --strip-components=2 -C "$dest" "gh_${version}_linux_${arch}/bin/gh"
 chmod +x "$dest/gh"`,
 				},
-				Instructions: "`gh` is installed and authenticated for GitHub. Use `gh pr`, `gh issue`, `gh repo`, and `gh run`.",
+				Instructions: "`gh` is installed and authenticated for GitHub. Use `gh pr`, `gh issue`, `gh repo`, and `gh run`. Run `gh auth status` to check the sign-in.",
 				Env: map[string]string{
-					"GH_TOKEN":                        "{{placeholder}}",
 					"GH_PROMPT_DISABLED":              "1",
 					"GH_NO_UPDATE_NOTIFIER":           "1",
 					"GH_NO_EXTENSION_UPDATE_NOTIFIER": "1",
 				},
 				Auth: AuthConfig{
-					Mode:             AuthModeToken,
+					Mode:             AuthModeCLILogin,
+					Label:            "Sign in with browser",
 					AllowOrgFallback: true,
-					HelpText:         "Create a GitHub Personal Access Token and paste it below. The token stays in the egress proxy and never enters sandboxes.",
-					HelpURL:          "https://github.com/settings/tokens",
-					Fields: []FieldSpec{
-						{Name: "token", Label: "Personal Access Token", Placeholder: "ghp_... or github_pat_...", Secret: true, Required: true},
+					HelpText:         "Runs `gh auth login` for GitHub.com over HTTPS. Copy the one-time code shown below, open github.com/login/device, and paste the code to authorize GitHub CLI.",
+					HelpURL:          "https://github.com/login/device",
+					CLILogin: &CLILoginConfig{
+						Command:         "gh auth login --hostname github.com --git-protocol https --web --insecure-storage",
+						CredentialPaths: []string{".config/gh/hosts.yml"},
+						URLPattern:      `https://github\.com/login/device\S*`,
+						CallbackMode:    CLILoginCallbackPoll,
 					},
-					Egress: &EgressAuthConfig{
-						Hosts:           []string{"api.github.com", "uploads.github.com"},
-						Header:          "Authorization",
-						PlaceholderOnly: true,
+					Alternatives: []AuthConfig{
+						{
+							Mode:     AuthModeToken,
+							Label:    "Personal access token",
+							HelpText: "Create a token (the link pre-fills the name \"agenthold\" and the repo, read:org, workflow, and gist scopes) and paste it below. The token stays in the egress proxy and never enters sandboxes.",
+							HelpURL:  "https://github.com/settings/tokens/new?description=agenthold&scopes=repo,read:org,workflow,gist",
+							Env: map[string]string{
+								"GH_TOKEN": "{{placeholder}}",
+							},
+							Fields: []FieldSpec{
+								{Name: "token", Label: "Personal Access Token", Placeholder: "ghp_... or github_pat_...", Secret: true, Required: true},
+							},
+							Egress: &EgressAuthConfig{
+								Hosts:           []string{"api.github.com", "uploads.github.com"},
+								Header:          "Authorization",
+								PlaceholderOnly: true,
+							},
+							Verify: &VerifyConfig{
+								URL:           "https://api.github.com/user",
+								Method:        "GET",
+								LabelJSONPath: "login",
+							},
+						},
+						{
+							Mode:     AuthModeFile,
+							Label:    "Credentials file",
+							HelpText: "Paste ~/.config/gh/hosts.yml from a machine where you are signed in to gh. It only holds the token if you signed in with `gh auth login --insecure-storage` (otherwise the token lives in your OS keychain).",
+							File: &FileAuthConfig{
+								Paths: []string{".config/gh/hosts.yml"},
+							},
+						},
 					},
-					Verify: &VerifyConfig{
-						URL:           "https://api.github.com/user",
-						Method:        "GET",
-						LabelJSONPath: "login",
+				},
+			},
+		},
+		{
+			ID:              "twg",
+			Name:            "Atlassian CLI (twg) — Jira & Bitbucket Cloud",
+			Description:     "Installs the Atlassian Teamwork Graph CLI (twg) for Jira, Bitbucket Cloud, Confluence, and Atlassian Cloud with interactive browser sign-in.",
+			Category:        "Developer Tools",
+			Slug:            "twg",
+			ToolName:        "Atlassian CLI (twg)",
+			ToolDescription: "Work with Jira issues, sprints, boards, Bitbucket Cloud repos, PRs, pipelines, and Confluence from the terminal.",
+			Config: ToolConfig{
+				Install: InstallConfig{
+					Script: `dest=$([ "$(id -u)" -eq 0 ] && echo /usr/local/bin || echo "$HOME/.local/bin")
+mkdir -p "$dest"
+curl -fsSL --retry 2 https://teamwork-graph.atlassian.com/cli/install | bash -s -- --install-dir "$dest" --skip-login --skip-skills --yes`,
+				},
+				Instructions: "`twg` (Atlassian Teamwork Graph CLI) is installed for Jira and Bitbucket Cloud. Use `twg jira ...` for work items, sprints, and boards, and `twg bb ...` for Bitbucket Cloud repos, pull requests, and pipelines. Prefer `-o json` for structured output and run `twg help <terms>` or `twg help describe <command>` to inspect flags. Run `twg doctor` to check auth status.",
+				Env: map[string]string{
+					"TWG_AGENT_DEFAULTS":          "1",
+					"TWG_SECRET_STORE":            "file",
+					"TWG_BACKGROUND_UPDATE_CHECK": "0",
+				},
+				Auth: AuthConfig{
+					Mode:      AuthModeCLILogin,
+					InSandbox: true,
+					HelpText:  "Click Start sign-in to run `twg setup` for Atlassian OAuth (Jira & Cloud) and optional Bitbucket Cloud token setup. Open the sign-in link in your browser and answer prompts below (send `n` to skip launching a local browser).",
+					HelpURL:   "https://developer.atlassian.com/cloud/twg-cli/",
+					CLILogin: &CLILoginConfig{
+						Command:         "twg setup --force-auth",
+						CredentialPaths: []string{".config/twg/auth.conf", ".config/twg/consent.json"},
+						Env: map[string]string{
+							"TWG_SECRET_STORE":            "file",
+							"TWG_PLAIN_TUI":               "1",
+							"TWG_BACKGROUND_UPDATE_CHECK": "0",
+						},
+						URLPattern:   `https://auth\.atlassian\.com/\S+`,
+						CallbackMode: CLILoginCallbackAuto,
 					},
 				},
 			},

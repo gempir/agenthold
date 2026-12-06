@@ -512,9 +512,10 @@ func (s *Service) SetOrgCredential(ctx context.Context, userID, toolID string, f
 	if err != nil {
 		return ToolSummary{}, err
 	}
-	if cfg.Auth.Mode != AuthModeToken {
+	if _, ok := cfg.Auth.Method(AuthModeToken); !ok {
 		return ToolSummary{}, fmt.Errorf("%w: org fallback credentials are only supported for token auth mode", ErrValidation)
 	}
+	cfg = cfg.ForMode(AuthModeToken)
 	clean, label, err := s.validateAndVerifyTokenFields(ctx, row.OwnerID, row.Slug, cfg, fields)
 	if err != nil {
 		return ToolSummary{}, err
@@ -728,12 +729,13 @@ func (s *Service) ListForUser(ctx context.Context, userID, userRole string) ([]U
 			HasClientSecret:  len(r.OauthClientSecretCiphertext) > 0,
 			HasOrgCredential: len(r.OrgCredentialCiphertext) > 0,
 		}
-		hasOrg := r.OwnerID == "" && cfg.Auth.AllowOrgFallback && len(r.OrgCredentialCiphertext) > 0
+		hasOrg := hasOrgFallback(r, cfg)
+		cred := byTool[r.ID]
 		userEnabled := r.Enabled == 1 && (r.OwnerID != "" || prefEnabled(prefs, r.ID))
 		st := UserToolStatus{
 			Tool:             sum,
 			Source:           CredSourceNone,
-			InSandbox:        IsInSandbox(cfg),
+			InSandbox:        IsInSandbox(effectiveConfig(r, cfg, cred)),
 			UserEnabled:      userEnabled,
 			HasOrgFallback:   hasOrg,
 			OrgFallbackLabel: r.OrgCredentialLabel,
@@ -741,9 +743,11 @@ func (s *Service) ListForUser(ctx context.Context, userID, userRole string) ([]U
 		if cfg.Auth.Mode == AuthModeNone {
 			st.Connected = true
 			st.Source = CredSourceNone
-		} else if c, ok := byTool[r.ID]; ok {
+		} else if _, offered := cfg.Auth.Method(cred.Mode); cred.ID != "" && offered {
+			c := cred
 			st.Connected = true
 			st.Source = CredSourceUser
+			st.Mode = c.Mode
 			st.Label = c.Label
 			st.ExpiresAt = c.ExpiresAt
 			st.LastUsedAt = c.LastUsedAt
@@ -751,6 +755,7 @@ func (s *Service) ListForUser(ctx context.Context, userID, userRole string) ([]U
 		} else if hasOrg {
 			st.Connected = true
 			st.Source = CredSourceOrgFallback
+			st.Mode = AuthModeToken
 			st.Label = r.OrgCredentialLabel
 		}
 		out = append(out, st)
@@ -795,9 +800,10 @@ func (s *Service) ConnectToken(ctx context.Context, userID, userRole, toolID str
 	if err != nil {
 		return UserToolStatus{}, err
 	}
-	if cfg.Auth.Mode != AuthModeToken {
+	if _, ok := cfg.Auth.Method(AuthModeToken); !ok {
 		return UserToolStatus{}, fmt.Errorf("%w: tool does not use token authentication", ErrValidation)
 	}
+	cfg = cfg.ForMode(AuthModeToken)
 	clean, label, err := s.validateAndVerifyTokenFields(ctx, row.OwnerID, row.Slug, cfg, fields)
 	if err != nil {
 		return UserToolStatus{}, err
@@ -842,12 +848,51 @@ func (s *Service) SaveCLILoginFiles(ctx context.Context, userID, userRole, toolI
 	if err != nil {
 		return UserToolStatus{}, err
 	}
-	if cfg.Auth.Mode != AuthModeCLILogin {
+	if _, ok := cfg.Auth.Method(AuthModeCLILogin); !ok {
 		return UserToolStatus{}, fmt.Errorf("%w: tool does not use interactive CLI login", ErrValidation)
 	}
 	if len(files) == 0 {
 		return UserToolStatus{}, fmt.Errorf("%w: login finished without writing any credential files", ErrValidation)
 	}
+	if strings.TrimSpace(label) == "" {
+		label = fmt.Sprintf("Signed in (%d file%s)", len(files), pluralS(len(files)))
+	}
+	return s.saveCredentialFiles(ctx, userID, userRole, row, AuthModeCLILogin, files, label)
+}
+
+// SaveCredentialFiles stores credential files a user pasted for the file
+// sign-in method. Only the tool's configured paths are accepted; empty files are skipped.
+func (s *Service) SaveCredentialFiles(ctx context.Context, userID, userRole, toolID string, files map[string]string) (UserToolStatus, error) {
+	row, cfg, err := s.loadAllowedTool(ctx, userID, userRole, toolID)
+	if err != nil {
+		return UserToolStatus{}, err
+	}
+	m, ok := cfg.Auth.Method(AuthModeFile)
+	if !ok || m.File == nil {
+		return UserToolStatus{}, fmt.Errorf("%w: tool does not accept credential files", ErrValidation)
+	}
+	clean := make(map[string][]byte, len(files))
+	for p, body := range files {
+		cp, err := CleanRelPath(p)
+		if err != nil || !slices.Contains(m.File.Paths, cp) {
+			return UserToolStatus{}, fmt.Errorf("%w: %q is not a credential file of this tool", ErrValidation, p)
+		}
+		if strings.TrimSpace(body) == "" {
+			continue
+		}
+		if !strings.HasSuffix(body, "\n") {
+			body += "\n"
+		}
+		clean[cp] = []byte(body)
+	}
+	if len(clean) == 0 {
+		return UserToolStatus{}, fmt.Errorf("%w: paste the contents of at least one credential file", ErrValidation)
+	}
+	label := fmt.Sprintf("Credential file%s", pluralS(len(clean)))
+	return s.saveCredentialFiles(ctx, userID, userRole, row, AuthModeFile, clean, label)
+}
+
+func (s *Service) saveCredentialFiles(ctx context.Context, userID, userRole string, row db.CliTool, mode string, files map[string][]byte, label string) (UserToolStatus, error) {
 	clean := make(map[string][]byte, len(files))
 	var total int
 	for p, data := range files {
@@ -864,9 +909,6 @@ func (s *Service) SaveCLILoginFiles(ctx context.Context, userID, userRole, toolI
 		}
 		clean[cp] = data
 	}
-	if strings.TrimSpace(label) == "" {
-		label = fmt.Sprintf("Signed in (%d file%s)", len(clean), pluralS(len(clean)))
-	}
 	raw, err := json.Marshal(CLILoginPayload{Files: clean})
 	if err != nil {
 		return UserToolStatus{}, err
@@ -878,7 +920,7 @@ func (s *Service) SaveCLILoginFiles(ctx context.Context, userID, userRole, toolI
 	}
 	now := s.now().Unix()
 	if err := s.Store.UpsertUserCLICredential(ctx, db.UpsertUserCLICredentialParams{
-		ID: credID, UserID: userID, CliToolID: row.ID, Mode: AuthModeCLILogin,
+		ID: credID, UserID: userID, CliToolID: row.ID, Mode: mode,
 		Ciphertext: ct, Label: label, ExpiresAt: 0, RefreshError: "",
 		CreatedAt: now, UpdatedAt: now, LastUsedAt: 0,
 	}); err != nil {
@@ -886,7 +928,7 @@ func (s *Service) SaveCLILoginFiles(ctx context.Context, userID, userRole, toolI
 	}
 	s.Audit.Record(ctx, audit.Entry{
 		UserID: userID, Action: audit.CLICredConnect, Target: row.Slug,
-		Details: map[string]any{"mode": AuthModeCLILogin, "files": len(clean)},
+		Details: map[string]any{"mode": mode, "files": len(clean)},
 	})
 	s.changed(ctx, userID)
 	list, err := s.ListForUser(ctx, userID, userRole)
@@ -1160,6 +1202,31 @@ func buildOAuthInjection(secretID, slug string, cfg ToolConfig, accessToken stri
 // activeToolsForOwner returns the enabled org + personal tools active for owner
 // (filtered by role and per-user preference). When a personal tool shares a slug
 // with an org tool, both are returned with org first so personal overrides org.
+// hasOrgFallback reports whether r has a usable org-fallback token credential.
+func hasOrgFallback(r db.CliTool, cfg ToolConfig) bool {
+	return r.OwnerID == "" && cfg.Auth.AllowOrgFallback && len(r.OrgCredentialCiphertext) > 0
+}
+
+// effectiveConfig narrows cfg to the sign-in method in use: the method of the
+// user's credential, the token method when an org fallback applies, else the default.
+func effectiveConfig(r db.CliTool, cfg ToolConfig, cred db.UserCliCredential) ToolConfig {
+	switch {
+	case cred.ID != "":
+		if _, ok := cfg.Auth.Method(cred.Mode); ok {
+			return cfg.ForMode(cred.Mode)
+		}
+		// The method was removed from the tool: fall back like an unconnected user.
+		if hasOrgFallback(r, cfg) {
+			return cfg.ForMode(AuthModeToken)
+		}
+		return cfg.ForMode("")
+	case hasOrgFallback(r, cfg):
+		return cfg.ForMode(AuthModeToken)
+	default:
+		return cfg.ForMode("")
+	}
+}
+
 func (s *Service) activeToolsForOwner(ctx context.Context, owner db.User) ([]db.CliTool, error) {
 	rows, err := s.Store.ListEnabledCLIToolsForUser(ctx, owner.ID)
 	if err != nil {
@@ -1211,6 +1278,7 @@ func (s *Service) Egress(ctx context.Context, ag db.Agent) ([]secrets.Injection,
 			errs = append(errs, err)
 			continue
 		}
+		cfg = effectiveConfig(r, cfg, byTool[r.ID])
 		if cfg.Auth.Egress == nil || len(cfg.Auth.Egress.Hosts) == 0 || cfg.Auth.InSandbox {
 			continue
 		}
@@ -1218,7 +1286,7 @@ func (s *Service) Egress(ctx context.Context, ag db.Agent) ([]secrets.Injection,
 		case AuthModeToken:
 			var payload TokenPayload
 			var secretID string
-			if c, ok := byTool[r.ID]; ok {
+			if c, ok := byTool[r.ID]; ok && c.Mode == AuthModeToken {
 				raw, err := s.Box.Open(c.Ciphertext, userCredAAD(c.ID))
 				if err != nil {
 					errs = append(errs, fmt.Errorf("cli %s cred: %w", r.Slug, err))
@@ -1229,7 +1297,7 @@ func (s *Service) Egress(ctx context.Context, ag db.Agent) ([]secrets.Injection,
 					continue
 				}
 				secretID = "cli:" + c.ID
-			} else if r.OwnerID == "" && cfg.Auth.AllowOrgFallback && len(r.OrgCredentialCiphertext) > 0 {
+			} else if hasOrgFallback(r, cfg) {
 				raw, err := s.Box.Open(r.OrgCredentialCiphertext, orgCredAAD(r.ID))
 				if err != nil {
 					errs = append(errs, fmt.Errorf("cli %s org cred: %w", r.Slug, err))
@@ -1254,7 +1322,7 @@ func (s *Service) Egress(ctx context.Context, ag db.Agent) ([]secrets.Injection,
 
 		case AuthModeOAuth2:
 			c, ok := byTool[r.ID]
-			if !ok {
+			if !ok || c.Mode != AuthModeOAuth2 {
 				resps = append(resps, unconnectedResponders(r.Name, r.Slug, cfg.Auth.Egress)...)
 				continue
 			}
@@ -1354,6 +1422,7 @@ func (s *Service) Env(ctx context.Context, ag db.Agent) map[string]string {
 		if err != nil {
 			continue
 		}
+		cfg = effectiveConfig(r, cfg, byTool[r.ID])
 		vars := s.templateVars(owner, r, cfg, byTool[r.ID])
 		for k, v := range cfg.Env {
 			env[k] = RenderSimpleTemplate(v, vars)
@@ -1391,10 +1460,10 @@ func (s *Service) MCPServers(ctx context.Context, ag db.Agent) ([]ResolvedMCPSer
 			continue
 		}
 		c := byTool[r.ID]
-		hasOrg := r.OwnerID == "" && cfg.Auth.AllowOrgFallback && len(r.OrgCredentialCiphertext) > 0
-		if cfg.Auth.Mode != AuthModeNone && c.ID == "" && !hasOrg {
+		if cfg.Auth.Mode != AuthModeNone && c.ID == "" && !hasOrgFallback(r, cfg) {
 			continue
 		}
+		cfg = effectiveConfig(r, cfg, c)
 		vars := s.templateVars(owner, r, cfg, c)
 		srv := ResolvedMCPServer{
 			Slug:      r.Slug,
@@ -1451,14 +1520,14 @@ func (s *Service) templateVars(owner db.User, row db.CliTool, cfg ToolConfig, cr
 	}
 	if cfg.Auth.Mode == AuthModeToken {
 		var fields map[string]string
-		if cred.ID != "" {
+		if cred.ID != "" && cred.Mode == AuthModeToken {
 			if raw, err := s.Box.Open(cred.Ciphertext, userCredAAD(cred.ID)); err == nil {
 				var p TokenPayload
 				if json.Unmarshal(raw, &p) == nil {
 					fields = p.Fields
 				}
 			}
-		} else if row.OwnerID == "" && cfg.Auth.AllowOrgFallback && len(row.OrgCredentialCiphertext) > 0 {
+		} else if hasOrgFallback(row, cfg) {
 			if raw, err := s.Box.Open(row.OrgCredentialCiphertext, orgCredAAD(row.ID)); err == nil {
 				var p TokenPayload
 				if json.Unmarshal(raw, &p) == nil {
@@ -1518,6 +1587,7 @@ func (s *Service) Prepare(ctx context.Context, ag db.Agent, ts *tunnel.Session) 
 			continue
 		}
 		c := byTool[r.ID]
+		cfg = effectiveConfig(r, cfg, c)
 		vars := s.templateVars(owner, r, cfg, c)
 		for p, body := range cfg.Files {
 			desired[p] = []byte(RenderSimpleTemplate(body, vars))
@@ -1533,13 +1603,13 @@ func (s *Service) Prepare(ctx context.Context, ag db.Agent, ts *tunnel.Session) 
 				})
 			}
 		}
-		if cfg.Auth.Mode == AuthModeToken && cfg.Auth.InSandbox && (c.ID != "" || (r.OwnerID == "" && cfg.Auth.AllowOrgFallback && len(r.OrgCredentialCiphertext) > 0)) {
+		if cfg.Auth.Mode == AuthModeToken && cfg.Auth.InSandbox && (c.ID != "" || hasOrgFallback(r, cfg)) {
 			inSandboxDelivered = true
 		}
-		if cfg.Auth.Mode == AuthModeCLILogin && c.ID != "" {
+		if (cfg.Auth.Mode == AuthModeCLILogin || cfg.Auth.Mode == AuthModeFile) && c.ID != "" && c.Mode == cfg.Auth.Mode {
 			raw, err := s.Box.Open(c.Ciphertext, userCredAAD(c.ID))
 			if err != nil {
-				s.log().Warn("clis: open cli_login files", "tool", r.Slug, "err", err)
+				s.log().Warn("clis: open credential files", "tool", r.Slug, "err", err)
 				continue
 			}
 			var payload CLILoginPayload

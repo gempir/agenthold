@@ -170,7 +170,9 @@ it('shows active threads as cards and settles one from its hover button', async 
   const timestamp = within(link).getByText('now', { selector: 'time' });
   expect(timestamp).toHaveAttribute('datetime', updatedAt);
   expect(link.firstElementChild).toContainElement(timestamp);
-  expect(within(link).getByRole('img', { name: 'Claude Code' })).toBeVisible();
+  const logo = within(link).getByRole('img', { name: 'Claude Code' });
+  expect(link.lastElementChild?.firstElementChild).toHaveClass('agent-avatar');
+  expect(link.lastElementChild?.lastElementChild).toBe(logo);
   const settle = within(card).getByRole('button', {
     name: 'Settle thread Fix the build',
   });
@@ -400,7 +402,11 @@ it('shows the running thread’s model logo and hides its timestamp', async () =
   expect(within(link).getByRole('img', { name: 'running' })).toBeVisible();
   expect(link.querySelector('time')).toBeNull();
   const logo = within(link).getByRole('img', { name: 'openai/gpt-5.5' });
-  expect(link.lastElementChild).toBe(logo);
+  expect(link.lastElementChild?.firstElementChild).toHaveAttribute(
+    'data-active',
+    'true',
+  );
+  expect(link.lastElementChild?.lastElementChild).toBe(logo);
   expect(logo.querySelector('path')).toHaveAttribute('fill', 'currentColor');
   expect(logo.querySelectorAll('path')).toHaveLength(1);
   expect(logo.textContent).toBe('');

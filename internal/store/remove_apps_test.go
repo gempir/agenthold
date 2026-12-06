@@ -2,6 +2,7 @@ package store
 
 import (
 	"database/sql"
+	"errors"
 	"slices"
 	"testing"
 
@@ -47,7 +48,7 @@ func TestRemoveAppsMigration(t *testing.T) {
 		t.Fatal(err)
 	}
 	q := sqlite.New(conn)
-	if _, err := q.GetAgent(ctx, "ap"); err != sql.ErrNoRows {
+	if _, err := q.GetAgent(ctx, "ap"); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatalf("removed app lookup: %v", err)
 	}
 	if rows, err := q.ListServices(ctx, "ap"); err != nil || len(rows) != 0 {

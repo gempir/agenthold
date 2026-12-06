@@ -34,14 +34,7 @@ export function percent(part: number, whole: number | undefined) {
 }
 
 export type SortKey =
-  | 'name'
-  | 'owner'
-  | 'node'
-  | 'state'
-  | 'size'
-  | 'cpu'
-  | 'memory'
-  | 'active';
+  'name' | 'owner' | 'node' | 'state' | 'size' | 'cpu' | 'memory' | 'active';
 export type SortDir = 'asc' | 'desc';
 
 /** The value a column sorts by; undefined sorts last in either direction. */

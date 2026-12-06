@@ -1,14 +1,98 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
-import { Search } from 'lucide-react';
+import { Loader2, Search } from 'lucide-react';
 import { api, unwrap } from '@/api/client';
+import { AgentAvatar, blobCss, blobFor } from '@/components/AgentAvatar';
+import { HarnessIcon } from '@/components/HarnessIcon';
+import { effectiveModel, shortModelName } from '@/lib/models';
+import { relTime, useNow } from '@/lib/time';
 import { ACCOUNT_SETTINGS_NAV } from '@/pages/AccountSettings';
-import { projectsQuery } from '@/api/queries';
+import {
+  modelsQuery,
+  projectsQuery,
+  type Agent,
+  type Session,
+} from '@/api/queries';
 import { useChatIndex } from '@/hooks/useChatIndex';
 import { useShell } from './shell';
 import { getTheme, setTheme } from '@/lib/theme';
 import { cn } from '@/lib/utils';
+
+/** Threads shown at once, and other results (projects, actions) after them. */
+const MAX_THREADS = 6;
+const MAX_OTHER = 5;
+
+type ThreadRef = { session: Session; agent: Agent };
+
+/** A thread result: the agent's blob (alive while it works), the title, and
+ * the harness, model and time since last activity as in the sidebar. */
+function ThreadRow({
+  session,
+  agent,
+  snippet,
+}: ThreadRef & { snippet?: string }) {
+  const now = useNow(30_000);
+  const working =
+    session.running ||
+    (session.queuedCount ?? 0) > 0 ||
+    (session.backgroundTasks ?? []).length > 0;
+  const harness = session.harness || agent.harness;
+  const catalog = useQuery({
+    ...modelsQuery(
+      agent.id,
+      session.harness && session.harness !== agent.harness
+        ? session.harness
+        : undefined,
+    ),
+    staleTime: 5 * 60_000,
+  }).data;
+  const modelId = effectiveModel(
+    catalog,
+    session.model?.model || agent.model || '',
+  );
+  const model = modelId ? shortModelName(catalog, modelId) : '';
+  const title = session.title || 'New thread';
+  return (
+    <span className="flex min-w-0 items-center gap-2.5">
+      <AgentAvatar
+        name={agent.name}
+        state={agent.state}
+        active={working}
+        className="size-5"
+      />
+      <span className="min-w-0 flex-1">
+        <span className="flex items-center gap-1.5">
+          <span className="min-w-0 truncate" title={title}>
+            {title}
+          </span>
+          {working && (
+            <Loader2
+              role="img"
+              aria-label="running"
+              style={{ color: blobCss(blobFor(agent.name).colors[0]) }}
+              className={cn('size-3.5 shrink-0', 'animate-spin')}
+            />
+          )}
+        </span>
+        {snippet && (
+          <span className="mt-0.5 block truncate text-xs font-normal text-muted-foreground">
+            {snippet}
+          </span>
+        )}
+      </span>
+      <span className="flex shrink-0 items-center gap-1.5 text-2xs font-normal text-subtle-foreground">
+        <HarnessIcon harness={harness} className="size-3.5" />
+        {model && (
+          <span className="hidden max-w-32 truncate sm:inline">{model}</span>
+        )}
+        <span className="min-w-6 text-right tabular-nums">
+          {relTime(session.updatedAt, now)}
+        </span>
+      </span>
+    </span>
+  );
+}
 
 export function CommandPalette() {
   const [open, setOpen] = useState(false);
@@ -74,10 +158,11 @@ export function CommandPalette() {
     setQuery('');
     previousFocus.current?.focus();
   };
-  const items: {
+  const all: {
     id: string;
     label: string;
     snippet?: string;
+    thread?: ThreadRef;
     run: () => void;
   }[] = [];
   const match = (s: string) => s.toLowerCase().includes(query.toLowerCase());
@@ -93,9 +178,10 @@ export function CommandPalette() {
         ].join(' '),
       )
     )
-      items.push({
+      all.push({
         id: session.id,
         label: session.title || 'New thread',
+        thread: { session, agent },
         run: () => {
           void navigate({
             to: '/a/$agentId',
@@ -105,13 +191,17 @@ export function CommandPalette() {
         },
       });
   for (const result of search.data ?? []) {
-    const found = items.find((i) => i.id === result.session.id);
+    const found = all.find((i) => i.id === result.session.id);
     if (found) found.snippet = result.snippet;
-    else
-      items.push({
+    else {
+      const agent = index.agents.find(
+        (a) => a.agent.id === result.session.agentId,
+      )?.agent;
+      all.push({
         id: result.session.id,
         label: result.session.title,
         snippet: result.snippet,
+        thread: agent ? { session: result.session, agent } : undefined,
         run: () => {
           void navigate({
             to: '/a/$agentId',
@@ -120,10 +210,12 @@ export function CommandPalette() {
           });
         },
       });
+    }
   }
+  const threadCount = all.length;
   for (const p of projects.data ?? [])
     if (match(p.name)) {
-      items.push({
+      all.push({
         id: 'project-' + p.id,
         label: 'Project: ' + p.name,
         run: () => {
@@ -133,7 +225,7 @@ export function CommandPalette() {
           });
         },
       });
-      items.push({
+      all.push({
         id: 'new-' + p.id,
         label: 'New thread in ' + p.name,
         run: () => {
@@ -146,7 +238,7 @@ export function CommandPalette() {
     }
   for (const { agent } of index.agents)
     if (match(agent.name))
-      items.push({
+      all.push({
         id: 'agent-' + agent.id,
         label: 'Environment: ' + agent.name,
         run: () => {
@@ -172,16 +264,20 @@ export function CommandPalette() {
       },
     ],
   ] as [string, () => void][])
-    if (match(label)) items.push({ id: label, label, run });
+    if (match(label)) all.push({ id: label, label, run });
   for (const page of ACCOUNT_SETTINGS_NAV.filter((p) => !p.admin))
     if (match('Settings ' + page.label))
-      items.push({
+      all.push({
         id: page.to,
         label: 'Settings: ' + page.label,
         run: () => {
           void navigate({ to: page.to });
         },
       });
+  const items = [
+    ...all.slice(0, Math.min(threadCount, MAX_THREADS)),
+    ...all.slice(threadCount, threadCount + MAX_OTHER),
+  ];
   if (!open) return null;
   const current = Math.min(selected, Math.max(0, items.length - 1));
   return (
@@ -262,11 +358,17 @@ export function CommandPalette() {
                 close();
               }}
             >
-              <span>{item.label}</span>
-              {item.snippet && (
-                <p className="mt-0.5 truncate text-xs font-normal text-muted-foreground">
-                  {item.snippet}
-                </p>
+              {item.thread ? (
+                <ThreadRow {...item.thread} snippet={item.snippet} />
+              ) : (
+                <>
+                  <span className="block truncate">{item.label}</span>
+                  {item.snippet && (
+                    <span className="mt-0.5 block truncate text-xs font-normal text-muted-foreground">
+                      {item.snippet}
+                    </span>
+                  )}
+                </>
               )}
             </button>
           ))}

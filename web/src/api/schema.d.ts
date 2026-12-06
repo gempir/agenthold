@@ -4897,7 +4897,7 @@ export interface components {
                 /** @description The parent session's title */
                 sessionTitle?: string;
             };
-            /** @description Relationship to origin session ('subthread', 'side_chat', 'a2a', or empty/absent for root threads). */
+            /** @description Relationship to origin session ('subthread', 'side_chat', 'a2a', 'claude_subagent', or empty/absent for root threads). */
             parentKind?: components["schemas"]["SessionParentKind"];
             /** @description The effective harness this session runs on (pinned per-thread override or the agent's default harness). */
             harness?: string;
@@ -4959,7 +4959,7 @@ export interface components {
         /** @enum {string} */
         PermissionMode: "full-access" | "auto-accept-edits" | "supervised" | "plan";
         /** @enum {string} */
-        SessionParentKind: "" | "subthread" | "side_chat" | "a2a";
+        SessionParentKind: "" | "subthread" | "side_chat" | "a2a" | "claude_subagent";
         SessionModelInput: {
             /** @description Optional harness id to switch this session to without mutating the parent agent. */
             harness?: string;

@@ -5818,7 +5818,7 @@ components:
             sessionTitle: { type: string, description: The parent session's title, if known. }
         parentKind:
           $ref: "#/components/schemas/SessionParentKind"
-          description: Relationship to origin session ('subthread', 'side_chat', 'a2a', or empty/absent for root threads).
+          description: Relationship to origin session ('subthread', 'side_chat', 'a2a', 'claude_subagent', or empty/absent for root threads).
         harness:
           type: string
           description: "The effective harness this session runs on (pinned per-thread override or the agent's default harness)."
@@ -5891,7 +5891,7 @@ components:
 
     SessionParentKind:
       type: string
-      enum: ["", subthread, side_chat, a2a]
+      enum: ["", subthread, side_chat, a2a, claude_subagent]
 
     SessionModelInput:
       type: object

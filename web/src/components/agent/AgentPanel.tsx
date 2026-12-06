@@ -402,8 +402,13 @@ function ThreadTab({
         <ChatView
           sessionId={sessionId}
           agentId={agent.id}
+          session={s}
           subthreads={children}
-          canUse={access.canUse}
+          canUse={
+            access.canUse &&
+            s?.shareRole !== 'viewer' &&
+            s?.parentKind !== 'claude_subagent'
+          }
           agentState={agent.state}
           initialRunning={s?.running}
           compact

@@ -133,6 +133,11 @@ export const sessions: S['Session'][] = [
     harness: 'codex',
   }),
   session('s1b', 'a1', 'Check mobile layout', 2, childOf('s1')),
+  session('s1c', 'a1', 'Trace project sorting', 1, {
+    ...childOf('s1'),
+    parentKind: 'claude_subagent',
+    shareRole: 'viewer',
+  }),
   session('s2', 'a1', 'Improve pasting of big text blobs', 5, {
     project: project('agenthold', 'agenthold/rj9m1605bf'),
   }),
@@ -595,6 +600,16 @@ const bash = (command: string, status = 'completed', output = ''): Event =>
       : [],
   );
 
+export const claudeSubagentConversation: Event[] = [
+  update({
+    sessionUpdate: 'user_message_chunk',
+    content: { type: 'text', text: 'Trace how the sidebar orders projects.' },
+  }),
+  tool('Grep', 'search', 'completed', { pattern: 'sortProjects' }),
+  say('Project order is recomputed when the active draft changes.'),
+  turnEnd,
+];
+
 export const conversation: Event[] = [
   update({
     sessionUpdate: 'available_commands_update',
@@ -696,6 +711,17 @@ export const conversation: Event[] = [
     'git commit -qm "Remember projects when a thread starts"',
     'in_progress',
   ),
+  {
+    type: 'subthread',
+    data: {
+      sessionId: 's1c',
+      agentId: 'a1',
+      title: 'Trace project sorting',
+      harness: 'claude-code',
+      status: 'completed',
+      parentKind: 'claude_subagent',
+    },
+  },
 ];
 
 export const retryConversation: Event[] = [

@@ -295,6 +295,23 @@ func (a *API) ListSessions(ctx context.Context, req gen.ListSessionsRequestObjec
 			}
 			out = append(out, s)
 		}
+		// Native transcripts inherit read access from the thread that ran them.
+		for i := 0; i < len(out); i++ {
+			children, err := a.Store.ListChildSessions(ctx, out[i].Id)
+			if err != nil {
+				return nil, err
+			}
+			for _, child := range children {
+				if child.ParentKind != db.ClaudeSubagent || child.AgentID != req.AgentId {
+					continue
+				}
+				s, err := a.apiSessionWith(ctx, child, ag.Harness, 0)
+				if err != nil {
+					return nil, err
+				}
+				out = append(out, s)
+			}
+		}
 		return out, nil
 	}
 	rows, err := a.Store.ListAgentSessions(ctx, req.AgentId)

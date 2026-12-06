@@ -83,6 +83,7 @@ export interface PlanEntry {
 
 export interface SubthreadItem {
   kind: 'subthread';
+  parentKind?: 'claude_subagent';
   seq: number;
   sessionId: string;
   agentId: string;
@@ -762,6 +763,9 @@ export function applyEvent(s: ChatState, ev: SessionEvent): ChatState {
       } else {
         const entry: SubthreadItem = {
           kind: 'subthread',
+          ...(d.parentKind === 'claude_subagent' && {
+            parentKind: d.parentKind,
+          }),
           seq: ev.seq,
           sessionId,
           agentId: str(d.agentId),

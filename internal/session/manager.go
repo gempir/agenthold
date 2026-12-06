@@ -31,6 +31,7 @@ import (
 var (
 	ErrBusy              = errors.New("a turn is already running in this session")
 	ErrNotFound          = errors.New("session not found")
+	ErrReadOnly          = errors.New("this session is read-only")
 	ErrEventNotFound     = errors.New("event not found")
 	ErrNoTurn            = errors.New("no turn is running")
 	ErrUnknownPermission = errors.New("permission request not found or already answered")
@@ -121,7 +122,8 @@ type Manager struct {
 	probe      bool       // describe unknown models after turns (SetModelProbe)
 	// commandsLogged: session id -> the slash commands last logged for it
 	// (see publishCommands).
-	commandsLogged sync.Map
+	commandsLogged         sync.Map
+	claudeSubagentsRunning sync.Map // IDs of live read-only Claude Code transcripts
 
 	// Optional per-Manager overrides (tests); zero uses the package default.
 	openTimeout       time.Duration
@@ -645,6 +647,9 @@ func (m *Manager) onSelfTurnChange(agentID, sessionID string, running bool) {
 // Running reports whether a turn is in progress (either prompted via the
 // manager or started by the harness on its own).
 func (m *Manager) Running(sessionID string) bool {
+	if _, ok := m.claudeSubagentsRunning.Load(sessionID); ok {
+		return true
+	}
 	m.mu.Lock()
 	_, ok := m.turns[sessionID]
 	m.mu.Unlock()
@@ -754,6 +759,9 @@ func (m *Manager) PromptWith(ctx context.Context, sessionID, userID, userName, t
 	}
 	if err != nil {
 		return err
+	}
+	if sess.ParentKind == db.ClaudeSubagent {
+		return ErrReadOnly
 	}
 	if c, _ := m.selfTurnConn(sessionID); c != nil {
 		return ErrBusy
@@ -1789,7 +1797,9 @@ func (m *Manager) Delete(ctx context.Context, sessionID string) error {
 	if m.Running(sessionID) {
 		return ErrBusy
 	}
-	return m.store.DeleteAgentSession(ctx, sessionID)
+	return m.store.Tx(ctx, func(q *db.Queries) error {
+		return deleteSessionWithClaudeSubagents(ctx, q, sessionID)
+	})
 }
 
 // HarnessInfo is what the UI shows about an agent's harness.

@@ -812,7 +812,7 @@ export function agentMeta(a: Agent): string {
 }
 
 /**
- * A thread row with the title and status above the model logo and action strip.
+ * A thread row with the title and status above the agent avatar and model logo.
  */
 function ThreadCard({
   chat: { session, agent },
@@ -1052,28 +1052,36 @@ function ThreadCard({
               </span>
             )}
           </span>
-          <span
-            role="img"
-            aria-label={logoLabel}
-            title={logoLabel}
-            className="flex h-4 w-fit items-center text-muted-foreground"
-          >
-            {brand ? (
-              <BrandIcon brand={brand} className="size-3.5" />
-            ) : (
-              <HarnessIcon
-                harness={harness}
-                iconUrl={harnessMeta?.iconUrl}
-                className="size-3.5"
-              />
-            )}
+          <span className="flex h-4 items-center justify-between">
+            <AgentAvatar
+              name={agent.name}
+              state={agent.state}
+              active={working}
+              className="size-4"
+            />
+            <span
+              role="img"
+              aria-label={logoLabel}
+              title={logoLabel}
+              className="text-muted-foreground"
+            >
+              {brand ? (
+                <BrandIcon brand={brand} className="size-3.5" />
+              ) : (
+                <HarnessIcon
+                  harness={harness}
+                  iconUrl={harnessMeta?.iconUrl}
+                  className="size-3.5"
+                />
+              )}
+            </span>
           </span>
         </Link>
 
         {canManage && (
           <div
             className={cn(
-              'absolute top-[23px] right-0.5 flex items-center rounded-lg bg-popover p-px opacity-0 shadow-control transition-opacity duration-100 [@media(hover:none)]:bg-transparent [@media(hover:none)]:shadow-none group-has-[:focus-visible]/thread:opacity-100 group-hover/thread:opacity-100 [@media(hover:none)]:opacity-100',
+              'absolute top-[23px] right-7 flex items-center rounded-lg bg-popover p-px opacity-0 shadow-control transition-opacity duration-100 [@media(hover:none)]:bg-transparent [@media(hover:none)]:shadow-none group-has-[:focus-visible]/thread:opacity-100 group-hover/thread:opacity-100 [@media(hover:none)]:opacity-100',
               menuOpen && 'z-10 opacity-100',
             )}
           >

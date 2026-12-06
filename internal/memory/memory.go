@@ -534,6 +534,20 @@ type ImportResult struct {
 
 // ImportAgent copies memories from SourceAgentID to TargetAgentID.
 func (s *Service) ImportAgent(ctx context.Context, in ImportAgentParams) (ImportResult, error) {
+	var res ImportResult
+	err := s.Store.Tx(ctx, func(q *db.Queries) error {
+		var err error
+		res, err = s.ImportAgentTx(ctx, q, in)
+		return err
+	})
+	if err != nil {
+		return ImportResult{}, err
+	}
+	return res, nil
+}
+
+// ImportAgentTx copies memories within the caller's transaction.
+func (s *Service) ImportAgentTx(ctx context.Context, q *db.Queries, in ImportAgentParams) (ImportResult, error) {
 	if in.TargetAgentID == "" || in.SourceAgentID == "" {
 		return ImportResult{}, invalid("source and target agent are required")
 	}
@@ -550,7 +564,7 @@ func (s *Service) ImportAgent(ctx context.Context, in ImportAgentParams) (Import
 		return ImportResult{}, invalid("mode must be %q, %q or %q", ImportModeSkip, ImportModeOverwrite, ImportModeDuplicate)
 	}
 
-	source, err := s.Store.ListMemoriesByAgent(ctx, in.SourceAgentID)
+	source, err := q.ListMemoriesByAgent(ctx, in.SourceAgentID)
 	if err != nil {
 		return ImportResult{}, err
 	}
@@ -567,7 +581,7 @@ func (s *Service) ImportAgent(ctx context.Context, in ImportAgentParams) (Import
 			}
 		}
 	}
-	existing, err := s.Store.ListMemoriesByAgent(ctx, in.TargetAgentID)
+	existing, err := q.ListMemoriesByAgent(ctx, in.TargetAgentID)
 	if err != nil {
 		return ImportResult{}, err
 	}
@@ -578,80 +592,64 @@ func (s *Service) ImportAgent(ctx context.Context, in ImportAgentParams) (Import
 
 	now := s.now().Unix()
 	res := ImportResult{Memories: []db.Memory{}}
-	err = s.Store.Tx(ctx, func(q *db.Queries) error {
-		for _, src := range selected {
-			key := strings.ToLower(strings.TrimSpace(src.Title))
-			if cur, exists := byTitle[key]; exists {
-				switch mode {
-				case ImportModeSkip:
-					res.Skipped++
-					continue
-				case ImportModeOverwrite:
-					if err := q.UpdateMemory(ctx, db.UpdateMemoryParams{
-						Title:     src.Title,
-						Content:   src.Content,
-						Tags:      src.Tags,
-						Pinned:    src.Pinned,
-						Shared:    0,
-						UpdatedAt: now,
-						ID:        cur.ID,
-					}); err != nil {
-						return err
-					}
-					cur.Title, cur.Content, cur.Tags, cur.Pinned, cur.UpdatedAt = src.Title, src.Content, src.Tags, src.Pinned, now
-					byTitle[key] = cur
-					res.Updated++
-					res.Memories = append(res.Memories, cur)
-					continue
+	for _, src := range selected {
+		key := strings.ToLower(strings.TrimSpace(src.Title))
+		if cur, exists := byTitle[key]; exists {
+			switch mode {
+			case ImportModeSkip:
+				res.Skipped++
+				continue
+			case ImportModeOverwrite:
+				if err := q.UpdateMemory(ctx, db.UpdateMemoryParams{
+					Title:     src.Title,
+					Content:   src.Content,
+					Tags:      src.Tags,
+					Pinned:    src.Pinned,
+					Shared:    0,
+					UpdatedAt: now,
+					ID:        cur.ID,
+				}); err != nil {
+					return ImportResult{}, err
 				}
+				cur.Title, cur.Content, cur.Tags, cur.Pinned, cur.UpdatedAt = src.Title, src.Content, src.Tags, src.Pinned, now
+				byTitle[key] = cur
+				res.Updated++
+				res.Memories = append(res.Memories, cur)
+				continue
 			}
-			author := src.CreatedBy
-			authorName := src.CreatedByName
-			if in.ActorID != "" {
-				author = in.ActorID
-			}
-			if in.ActorName != "" {
-				authorName = in.ActorName
-			}
-			copied := db.Memory{
-				ID:              id.New("mem"),
-				Scope:           ScopeAgent,
-				ProjectID:       "",
-				AgentID:         in.TargetAgentID,
-				Title:           src.Title,
-				Content:         src.Content,
-				Tags:            src.Tags,
-				Pinned:          src.Pinned,
-				Shared:          0,
-				SourceSessionID: src.SourceSessionID,
-				CreatedBy:       author,
-				CreatedByName:   authorName,
-				CreatedAt:       now,
-				UpdatedAt:       now,
-			}
-			if err := q.CreateMemory(ctx, db.CreateMemoryParams(copied)); err != nil {
-				return err
-			}
-			byTitle[key] = copied
-			res.Imported++
-			res.Memories = append(res.Memories, copied)
 		}
-		return nil
-	})
-	if err != nil {
-		return ImportResult{}, err
+		author := src.CreatedBy
+		authorName := src.CreatedByName
+		if in.ActorID != "" {
+			author = in.ActorID
+		}
+		if in.ActorName != "" {
+			authorName = in.ActorName
+		}
+		copied := db.Memory{
+			ID:              id.New("mem"),
+			Scope:           ScopeAgent,
+			ProjectID:       "",
+			AgentID:         in.TargetAgentID,
+			Title:           src.Title,
+			Content:         src.Content,
+			Tags:            src.Tags,
+			Pinned:          src.Pinned,
+			Shared:          0,
+			SourceSessionID: src.SourceSessionID,
+			CreatedBy:       author,
+			CreatedByName:   authorName,
+			CreatedAt:       now,
+			UpdatedAt:       now,
+		}
+		if err := q.CreateMemory(ctx, db.CreateMemoryParams(copied)); err != nil {
+			return ImportResult{}, err
+		}
+		byTitle[key] = copied
+		res.Imported++
+		res.Memories = append(res.Memories, copied)
 	}
 	return res, nil
-}
-
-// CloneAgent copies all agent memories from sourceAgentID to targetAgentID.
-func (s *Service) CloneAgent(ctx context.Context, targetAgentID, sourceAgentID string) error {
-	_, err := s.ImportAgent(ctx, ImportAgentParams{
-		TargetAgentID: targetAgentID,
-		SourceAgentID: sourceAgentID,
-		Mode:          ImportModeDuplicate,
-	})
-	return err
 }
 
 // SyncProjectRepos links all current repository keys of projectID onto its memories.

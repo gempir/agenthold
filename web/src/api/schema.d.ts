@@ -4419,6 +4419,8 @@ export interface components {
             name: string;
             /** @description Markdown instructions (AGENTS.md) applied across the agent’s threads. */
             instructions?: string;
+            /** @description Copy all saved agent memories from an agent you own or that is shared with you. */
+            memorySourceAgentId?: string;
             cpus?: number;
             /** Format: int64 */
             memoryMb?: number;
@@ -4485,6 +4487,8 @@ export interface components {
             instructions?: string;
             /** @description Create the clone as a template instead of a machine. */
             asTemplate?: boolean;
+            /** @description Copy all saved agent memories from an additional agent you own or that is shared with you. */
+            memorySourceAgentId?: string;
         };
         AgentPatch: {
             /**
@@ -7142,6 +7146,7 @@ export interface operations {
             };
             400: components["responses"]["Error"];
             403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
             409: components["responses"]["Error"];
             503: components["responses"]["Error"];
         };

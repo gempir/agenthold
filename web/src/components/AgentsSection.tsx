@@ -149,6 +149,7 @@ export function NewAgentDialog({ onClose }: { onClose: () => void }) {
   const primaryHarness = installs.includes(harnessPick)
     ? harnessPick
     : installs[0];
+  const agents = useQuery(agentsQuery).data ?? [];
   const toggleHarness = (id: string, on: boolean) =>
     setPickedHarnesses(
       on ? [...installs, id] : installs.filter((x) => x !== id),
@@ -177,9 +178,19 @@ export function NewAgentDialog({ onClose }: { onClose: () => void }) {
   const [idleHours, setIdleHours] = useState('24');
   // '' is a blank agent; otherwise the id of the template to clone. Only
   // templates you own can be cloned.
-  const templates = (useQuery(templatesQuery).data ?? []).filter(isOwner);
+  const allTemplates = useQuery(templatesQuery).data ?? [];
+  const templates = allTemplates.filter(isOwner);
   const [templateId, setTemplateId] = useState('');
   const template = templates.find((t) => t.id === templateId);
+  const [memorySourcePick, setMemorySourcePick] = useState('');
+  const memorySources = [...agents, ...allTemplates].filter(
+    (a) => a.id !== template?.id,
+  );
+  const memorySourceAgentId =
+    memorySourcePick === template?.id ? '' : memorySourcePick;
+  const sourceUnavailable =
+    !!memorySourceAgentId &&
+    !memorySources.some((a) => a.id === memorySourceAgentId);
   const [instructionDrafts, setInstructionDrafts] = useState<
     Record<string, string>
   >({});
@@ -210,6 +221,7 @@ export function NewAgentDialog({ onClose }: { onClose: () => void }) {
               params: { path: { agentId: template.id } },
               body: {
                 name: name.trim(),
+                ...(memorySourceAgentId && { memorySourceAgentId }),
                 ...(instructionDraft !== undefined && {
                   instructions: instructionDraft,
                 }),
@@ -220,6 +232,7 @@ export function NewAgentDialog({ onClose }: { onClose: () => void }) {
             api.POST('/agents', {
               body: {
                 name: name.trim(),
+                ...(memorySourceAgentId && { memorySourceAgentId }),
                 cpus: cpusN,
                 memoryMb: memN,
                 diskGb: Number(disk),
@@ -297,6 +310,31 @@ export function NewAgentDialog({ onClose }: { onClose: () => void }) {
               }))
             }
           />
+          {(memorySources.length > 0 || sourceUnavailable) && (
+            <label className="grid gap-1 text-sm">
+              Import memories from
+              <Select
+                value={memorySourceAgentId}
+                onChange={(e) => setMemorySourcePick(e.target.value)}
+              >
+                <option value="">
+                  {template ? 'Template only' : 'No import'}
+                </option>
+                {sourceUnavailable && (
+                  <option value={memorySourceAgentId} disabled>
+                    Source agent unavailable
+                  </option>
+                )}
+                {memorySources.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.name}
+                    {a.isTemplate ? ' (template)' : ''}
+                    {a.role === 'shared' ? ` (shared by ${a.owner.name})` : ''}
+                  </option>
+                ))}
+              </Select>
+            </label>
+          )}
           {template ? (
             <p className="text-sm text-muted-foreground">
               A copy of {template.name}: its files, {template.cpus} CPUs,{' '}
@@ -475,6 +513,7 @@ export function NewAgentDialog({ onClose }: { onClose: () => void }) {
               disabled={
                 !name.trim() ||
                 full ||
+                sourceUnavailable ||
                 (!template && !resourcesValid) ||
                 (!template &&
                   !!harnesses.data?.length &&

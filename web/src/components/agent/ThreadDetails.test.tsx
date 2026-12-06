@@ -9,7 +9,7 @@ import {
 } from '@tanstack/react-router';
 import { expect, it, vi } from 'bun:test';
 import type { Agent, ProjectScript, Session } from '@/api/queries';
-import { ThreadDetailsCard } from '@/components/agent/ThreadDetailsCard';
+import { ThreadDetails } from '@/components/agent/ThreadDetails';
 import { createTestQueryClient, mockApi } from '@/test-utils';
 
 const me = { id: 'u1', email: 'a@x.io', name: 'Alice', avatarUrl: '' };
@@ -136,12 +136,7 @@ function renderCard(
   // useAgentActions needs a router (it navigates after a delete).
   const root = createRootRoute({
     component: () => (
-      <ThreadDetailsCard
-        agent={a}
-        session={sess}
-        canUse
-        onOpenDiff={onOpenDiff}
-      />
+      <ThreadDetails agent={a} session={sess} canUse onOpenDiff={onOpenDiff} />
     ),
   });
   const router = createRouter({
@@ -156,15 +151,10 @@ function renderCard(
   return { ...api, onOpenDiff };
 }
 
-it('shows the environment, branch, changes, scripts and servers', async () => {
+it('shows the branch, changes, scripts and servers', async () => {
   const { onOpenDiff } = renderCard(agent());
-  await userEvent.click(
-    await screen.findByRole('button', { name: 'Thread details' }),
-  );
-  const card = screen.getByRole('dialog', { name: 'Thread details' });
-  expect(card).toHaveTextContent('builder');
+  const card = await screen.findByTestId('thread-details');
   expect(card).toHaveTextContent('feat/login');
-  expect(within(card).getByRole('button', { name: 'Sleep' })).toBeVisible();
   const stats = await within(card).findByRole('button', { name: 'Open diff' });
   expect(stats).toHaveTextContent('+5 −2');
   const dev = (await within(card).findByText('Dev')).closest('li')!;
@@ -177,7 +167,6 @@ it('shows the environment, branch, changes, scripts and servers', async () => {
   ).toHaveAttribute('href', 'https://web.example.com');
   await userEvent.click(stats);
   expect(onOpenDiff).toHaveBeenCalled();
-  expect(screen.queryByRole('dialog', { name: 'Thread details' })).toBeNull();
 });
 
 it('runs a project script and shows what it did', async () => {
@@ -195,9 +184,6 @@ it('runs a project script and shows what it did', async () => {
     },
   });
   await userEvent.click(
-    await screen.findByRole('button', { name: 'Thread details' }),
-  );
-  await userEvent.click(
     await screen.findByRole('button', { name: 'Run Test' }),
   );
   await waitFor(() =>
@@ -213,23 +199,13 @@ it('runs a project script and shows what it did', async () => {
   expect(result).toHaveTextContent('12 pass');
 });
 
-it('offers to wake a sleeping agent and closes on Escape', async () => {
-  const { calls } = renderCard(agent({ state: 'sleeping' }), {
-    'POST /agents/a1/start': agent({ state: 'starting' }),
-  });
-  await userEvent.click(
-    await screen.findByRole('button', { name: 'Thread details' }),
-  );
-  const card = screen.getByRole('dialog', { name: 'Thread details' });
-  expect(card).toHaveTextContent('Wake the agent to see');
-  await userEvent.click(within(card).getByRole('button', { name: 'Wake' }));
-  await waitFor(() =>
-    expect(calls.some((c) => c.key === 'POST /agents/a1/start')).toBe(true),
+it('asks nothing of a sleeping agent', async () => {
+  const { calls } = renderCard(agent({ state: 'sleeping' }));
+  expect(await screen.findByTestId('thread-details')).toHaveTextContent(
+    'Wake the agent to see',
   );
   // Nothing is asked of a sleeping machine.
   expect(calls.some((c) => c.key.startsWith('GET /agents/a1/scripts'))).toBe(
     false,
   );
-  await userEvent.keyboard('{Escape}');
-  expect(screen.queryByRole('dialog', { name: 'Thread details' })).toBeNull();
 });

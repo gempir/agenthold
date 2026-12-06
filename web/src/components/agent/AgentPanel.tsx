@@ -10,6 +10,7 @@ import {
   MessagesSquare,
   Minimize2,
   Settings2,
+  Share2,
   X,
 } from 'lucide-react';
 import { sessionsQuery, type Agent, type Session } from '@/api/queries';
@@ -17,6 +18,8 @@ import { FilesTab } from '@/components/FilesTab';
 import { GitTab } from '@/components/GitTab';
 import { ErrorText, Loading } from '@/components/Spinner';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import { ThreadDetails } from '@/components/agent/ThreadDetails';
 import { AgentControls, AgentDetails } from '@/components/agent/AgentControls';
 import { AGENT_SECTIONS, type Access } from '@/components/agent/sections';
 import {
@@ -74,6 +77,9 @@ export function AgentPanel({
   onWide,
   onClose,
   actions,
+  onShare,
+  showUsage,
+  onShowUsage,
 }: {
   agent: Agent;
   access: Access;
@@ -84,6 +90,11 @@ export function AgentPanel({
   onWide: (w: boolean) => void;
   onClose: () => void;
   actions: PanelActions;
+  /** Opens the open thread's share dialog. */
+  onShare?: () => void;
+  /** Whether the top bar shows the machine's CPU, memory and disk. */
+  showUsage: boolean;
+  onShowUsage: (show: boolean) => void;
 }) {
   const tabs: { id: BuiltinTab; label: string }[] = [
     { id: 'overview', label: 'Overview' },
@@ -142,6 +153,18 @@ export function AgentPanel({
                 </button>
               ))}
             </div>
+            {onShare && (
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                className="text-muted-foreground"
+                aria-label="Share thread"
+                title="Share thread"
+                onClick={onShare}
+              >
+                <Share2 className="size-4" />
+              </Button>
+            )}
             <Button
               variant="ghost"
               size="icon-sm"
@@ -191,7 +214,16 @@ export function AgentPanel({
               fills ? 'flex flex-col overflow-hidden' : 'overflow-y-auto p-4',
             )}
           >
-            {tab === 'overview' && <Overview agent={agent} access={access} />}
+            {tab === 'overview' && (
+              <Overview
+                agent={agent}
+                access={access}
+                session={session}
+                onOpenDiff={() => onTab('diff')}
+                showUsage={showUsage}
+                onShowUsage={onShowUsage}
+              />
+            )}
             {tab === 'diff' && (
               <PanelDiff
                 agent={agent}
@@ -488,12 +520,45 @@ function Block({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-function Overview({ agent: a, access }: { agent: Agent; access: Access }) {
+function Overview({
+  agent: a,
+  access,
+  session,
+  onOpenDiff,
+  showUsage,
+  onShowUsage,
+}: {
+  agent: Agent;
+  access: Access;
+  session?: Session;
+  onOpenDiff: () => void;
+  showUsage: boolean;
+  onShowUsage: (show: boolean) => void;
+}) {
   return (
     <div className="grid gap-4">
       <Block title="Status">
         <AgentControls agent={a} canUse={access.canUse} compact />
+        <label
+          title="CPU, memory and disk of the machine"
+          className="flex w-fit cursor-pointer items-center gap-2 text-sm"
+        >
+          <Checkbox
+            checked={showUsage}
+            onChange={(e) => onShowUsage(e.target.checked)}
+          />
+          Show resources in the top bar
+        </label>
       </Block>
+
+      {session && (
+        <ThreadDetails
+          agent={a}
+          session={session}
+          canUse={access.canUse}
+          onOpenDiff={onOpenDiff}
+        />
+      )}
 
       <Block title="Sandbox">
         <AgentDetails agent={a} />

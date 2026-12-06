@@ -498,6 +498,42 @@ it('shows the workspace tabs in the panel', async () => {
   expect(screen.queryByRole('button', { name: /settle/i })).toBeNull();
 });
 
+it('shares the thread and shows resources from the panel', async () => {
+  stubGlobal('WebSocket', FakeSocket);
+  localStorage.removeItem('agenthold.usageMeter');
+  mockApi({
+    'GET /me': me,
+    'GET /harnesses': [],
+    'GET /agents/a1': agent({ role: 'owner', state: 'running' }),
+    'GET /agents/a1/sessions': [session()],
+    'GET /agents/a1/usage': {
+      usage: { cpuPercent: 12, sampledAt: '2030-01-01T00:00:00Z' },
+    },
+  });
+  renderApp('/a/a1?s=s1&panel=overview');
+  const panel = await screen.findByRole('complementary', {
+    name: 'Agent panel',
+  });
+  // The top bar keeps only the panel toggle.
+  expect(screen.getAllByRole('button', { name: 'Share thread' })).toHaveLength(
+    1,
+  );
+  expect(screen.queryByRole('button', { name: 'Thread details' })).toBeNull();
+  // Resources are off by default; the panel turns them on.
+  expect(screen.queryByTestId('usage-meter')).toBeNull();
+  const toggle = within(panel).getByRole('checkbox', { name: /resources/ });
+  expect(toggle).not.toBeChecked();
+  await userEvent.click(toggle);
+  expect(await screen.findByTestId('usage-meter')).toBeInTheDocument();
+  expect(localStorage.getItem('agenthold.usageMeter')).toBe('1');
+  await userEvent.click(toggle);
+  expect(screen.queryByTestId('usage-meter')).toBeNull();
+  await userEvent.click(
+    within(panel).getByRole('button', { name: 'Share thread' }),
+  );
+  expect(await screen.findByRole('dialog')).toBeVisible();
+});
+
 const harnessTypes = [
   { id: 'claude-code', name: 'Claude Code', default: true },
   { id: 'codex', name: 'Codex', default: false },

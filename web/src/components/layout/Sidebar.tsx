@@ -968,9 +968,8 @@ function ThreadCard({
               'flex h-4 min-w-0 items-center gap-1.5 text-2xs text-subtle-foreground',
               canManage &&
                 (session.snoozed
-                  ? 'group-has-[:focus-visible]/thread:pr-24 group-hover/thread:pr-24 [@media(hover:none)]:pr-24'
-                  : 'group-has-[:focus-visible]/thread:pr-26 group-hover/thread:pr-26 [@media(hover:none)]:pr-9'),
-              menuOpen && (session.snoozed ? 'pr-24' : 'pr-26'),
+                  ? '[@media(hover:none)]:pr-24'
+                  : '[@media(hover:none)]:pr-9'),
             )}
           >
             <AgentAvatar
@@ -991,16 +990,7 @@ function ThreadCard({
                 aria-label={`shared by ${agent.owner.name}`}
               />
             )}
-            <span
-              className={cn(
-                'ml-auto flex min-w-0 items-center',
-                canManage &&
-                  'group-has-[:focus-visible]/thread:hidden group-hover/thread:hidden',
-                menuOpen && 'hidden',
-              )}
-            >
-              {status}
-            </span>
+            <span className="ml-auto flex min-w-0 items-center">{status}</span>
           </span>
         </Link>
 

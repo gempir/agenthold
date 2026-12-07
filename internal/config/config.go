@@ -27,10 +27,9 @@ import (
 
 // Config is the complete server configuration.
 type Config struct {
-	Listen    string   `yaml:"listen"`
-	PublicURL string   `yaml:"public_url"`
-	DataDir   string   `yaml:"data_dir"`
-	Database  Database `yaml:"database"`
+	Listen    string `yaml:"listen"`
+	PublicURL string `yaml:"public_url"`
+	DataDir   string `yaml:"data_dir"`
 	// DevProxy is the Vite dev server URL used in development.
 	DevProxy string `yaml:"dev_proxy"`
 	// TestHarness offers the scripted test harness (development and tests;
@@ -52,7 +51,15 @@ type Config struct {
 	Executor   yaml.Node `yaml:"executor"`
 	Org        yaml.Node `yaml:"org"`
 	LegacyApps yaml.Node `yaml:"apps"`
+	// LegacyDatabase is the retired database.url: the database is always
+	// <data_dir>/agenthold.db. Validate rejects a url pointing elsewhere.
+	LegacyDatabase struct {
+		URL string `yaml:"url"`
+	} `yaml:"database"`
 }
+
+// DatabasePath is the SQLite database file.
+func (c *Config) DatabasePath() string { return filepath.Join(c.DataDir, "agenthold.db") }
 
 // Git configures account-level git integrations.
 type Git struct {
@@ -203,12 +210,6 @@ type Node struct {
 	// StateFile holds the node's identity and pinned controller. Default
 	// <data_dir>/node/state.json.
 	StateFile string `yaml:"state_file"`
-}
-
-// Database selects SQLite (the default) or an operator-managed PostgreSQL database.
-type Database struct {
-	// URL is sqlite:<path>, postgres://..., or postgresql://... .
-	URL string `yaml:"url"`
 }
 
 // Egress configures the proxy that is the sandboxes' only way out.
@@ -519,7 +520,7 @@ func applyEnv(cfg *Config) {
 	set(&cfg.Listen, "AGENTHOLD_LISTEN")
 	set(&cfg.PublicURL, "AGENTHOLD_PUBLIC_URL")
 	set(&cfg.DataDir, "AGENTHOLD_DATA_DIR")
-	set(&cfg.Database.URL, "AGENTHOLD_DATABASE_URL")
+	set(&cfg.LegacyDatabase.URL, "AGENTHOLD_DATABASE_URL")
 	set(&cfg.DevProxy, "AGENTHOLD_DEV_PROXY")
 	set(&cfg.Preview.HostSuffix, "AGENTHOLD_PREVIEW_HOST_SUFFIX")
 	set(&cfg.Sandbox.Firecracker.BaseURL, "AGENTHOLD_FIRECRACKER_BASE_URL")
@@ -540,9 +541,6 @@ func ApplyDefaults(cfg *Config) {
 	cfg.PublicURL = strings.TrimRight(cfg.PublicURL, "/")
 	if cfg.DataDir == "" {
 		cfg.DataDir = "data"
-	}
-	if cfg.Database.URL == "" {
-		cfg.Database.URL = "sqlite:" + filepath.Join(cfg.DataDir, "agenthold.db")
 	}
 
 	sb := &cfg.Sandbox
@@ -699,22 +697,8 @@ func (c *Config) Validate() error {
 	} else if sb.DefaultCPUs > sb.MaxCPUs {
 		errs = append(errs, errors.New("sandbox.default_cpus: must not exceed max_cpus"))
 	}
-	databaseURL, parseErr := url.Parse(c.Database.URL)
-	if parseErr != nil {
-		errs = append(errs, errors.New("database.url: invalid URL"))
-	} else {
-		switch databaseURL.Scheme {
-		case "sqlite":
-			if databaseURL.Host != "" || databaseURL.User != nil || databaseURL.Fragment != "" || databaseURL.RawQuery != "" || databaseURL.Opaque == "" && databaseURL.Path == "" {
-				errs = append(errs, errors.New("database.url: want sqlite:<path> without query parameters"))
-			}
-		case "postgres", "postgresql":
-			if databaseURL.Opaque != "" || databaseURL.Fragment != "" {
-				errs = append(errs, errors.New("database.url: invalid PostgreSQL URL"))
-			}
-		default:
-			errs = append(errs, errors.New("database.url: scheme must be sqlite, postgres, or postgresql"))
-		}
+	if u := c.LegacyDatabase.URL; u != "" && u != c.DatabasePath() && u != "sqlite:"+c.DatabasePath() {
+		errs = append(errs, fmt.Errorf("database.url (AGENTHOLD_DATABASE_URL) was removed: the database is %s; move it there and remove the setting", c.DatabasePath()))
 	}
 	if u, err := url.Parse(c.PublicURL); err != nil {
 		errs = append(errs, fmt.Errorf("public_url: %w", err))

@@ -84,7 +84,7 @@ jobs:
             const any = (re) => files.some((f) => re.test(f));
             const go = any(/(\.go$|^go\.(mod|sum)$|^Makefile$|^\.golangci\.yml$|^\.github\/workflows\/ci\.yml$|^api\/openapi\.yaml$|^sqlc\.yaml$|^internal\/|^cmd\/|^images\/)/);
             const web = any(/(^web\/|^api\/openapi\.yaml$|^Makefile$|^\.github\/workflows\/ci\.yml$)/);
-            const generated = any(/(^sqlc\.yaml$|^api\/openapi\.yaml$|^internal\/store\/(migrations|queries|cmd\/adaptergen|sqlite|postgres|db)\/|^internal\/store\/postgres_adapter\.gen\.go$|^internal\/api\/gen\/|^web\/src\/api\/schema\.d\.ts$|^Makefile$|^\.github\/workflows\/ci\.yml$)/);
+            const generated = any(/(^sqlc\.yaml$|^api\/openapi\.yaml$|^internal\/store\/(migrations|queries|db)\/|^internal\/api\/gen\/|^web\/src\/api\/schema\.d\.ts$|^Makefile$|^\.github\/workflows\/ci\.yml$)/);
             const deployScripts = any(/(^scripts\/deploy\/|^\.github\/workflows\/ci\.yml$)/);
             core.setOutput('go', String(go));
             core.setOutput('web', String(web));

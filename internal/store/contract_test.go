@@ -142,17 +142,14 @@ func TestEngineContract(t *testing.T) {
 	}
 }
 
-func TestSQLiteURLAndSnapshot(t *testing.T) {
+func TestSQLitePathAndSnapshot(t *testing.T) {
 	t.Chdir(t.TempDir())
-	encoded := "sqlite:database%20%23%3F.db"
+	encoded := "database #?.db"
 	s, err := Open(t.Context(), encoded)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer s.Close()
-	if s.Engine() != SQLite {
-		t.Fatal(s.Engine())
-	}
 	if _, err = os.Stat("database #?.db"); err != nil {
 		t.Fatal(err)
 	}
@@ -163,7 +160,7 @@ func TestSQLiteURLAndSnapshot(t *testing.T) {
 	if err = s.Snapshot(t.Context(), snapshot); err != nil {
 		t.Fatal(err)
 	}
-	copy, err := Open(t.Context(), "sqlite:"+snapshot)
+	copy, err := Open(t.Context(), snapshot)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -177,21 +174,7 @@ func TestSQLiteURLAndSnapshot(t *testing.T) {
 	}
 }
 
-func TestDatabaseLocations(t *testing.T) {
-	t.Parallel()
-	for _, input := range []string{"", "mysql://localhost/db", "postgres:malformed", "sqlite:", "sqlite://remote/db", "sqlite:file.db?mode=ro"} {
-		if _, _, err := parseLocation(input); err == nil {
-			t.Errorf("accepted %q", input)
-		}
-	}
-	for _, input := range []string{":memory:", "sqlite::memory:", "relative.db", "sqlite:relative.db", "sqlite:///tmp/db", "postgres://localhost/db", "postgresql:///db?host=/run/postgresql"} {
-		if _, _, err := parseLocation(input); err != nil {
-			t.Errorf("%s: %v", input, err)
-		}
-	}
-}
-
-// The role columns (migration 00008) and their queries, on both engines.
+// The role columns (migration 00008) and their queries.
 func TestRoleColumnsContract(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
@@ -223,9 +206,6 @@ func TestRoleColumnsContract(t *testing.T) {
 		if err := s.CreateAgent(ctx, db.CreateAgentParams{ID: id, OwnerID: "u1", Name: id, Image: "base", Cpus: 1, MemoryMb: 512}); err != nil {
 			t.Fatal(err)
 		}
-	}
-	if err := s.Tx(ctx, func(q *db.Queries) error { return q.LockUser(ctx, "u1") }); err != nil {
-		t.Fatalf("LockUser: %v", err)
 	}
 	if n, err := s.CountOwnedAgents(ctx, "u1"); err != nil || n != 2 {
 		t.Fatalf("CountOwnedAgents = %d, %v", n, err)

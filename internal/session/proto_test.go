@@ -405,7 +405,8 @@ func TestClaudeProtoClientTracksBackgroundTasks(t *testing.T) {
 	p := &claudeProtoClient{procs: map[string]*claudeProc{}, cfg: map[string]*claudeSessionCfg{}, done: make(chan struct{})}
 	cli, srv := net.Pipe()
 	defer srv.Close()
-	cp := &claudeProc{parent: p, sessionID: "s1", rw: cli, pending: map[string]chan claudeControlResponse{}, done: make(chan struct{})}
+	cp := &claudeProc{parent: p, sessionID: "s1", done: make(chan struct{})}
+	cp.rw = cli
 	p.procs["s1"] = cp
 	line := func(v map[string]any) {
 		b, _ := json.Marshal(v)
@@ -525,10 +526,9 @@ func TestManagerSelfTurnRunningAndCancel(t *testing.T) {
 	cp := &claudeProc{
 		parent:    p,
 		sessionID: "cl_1",
-		rw:        cli,
-		pending:   map[string]chan claudeControlResponse{},
 		done:      make(chan struct{}),
 	}
+	cp.rw = cli
 	p.procs["cl_1"] = cp
 	c.proto = p
 	m.conns[connKey{agentID: "ag_1", harness: "claude-code"}] = c

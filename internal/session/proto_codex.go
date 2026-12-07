@@ -1,7 +1,6 @@
 package session
 
 import (
-	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
@@ -10,7 +9,6 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"sync/atomic"
 
 	acp "github.com/coder/acp-go-sdk"
 
@@ -22,13 +20,10 @@ import (
 // protocol (`codex app-server`) directly over NDJSON stdio, matching T3 Code's
 // effect-codex-app-server + CodexAdapterV2.
 type codexProtoClient struct {
+	stdioRPC[int64, jsonRPCMessage]
 	conn *harnessConn
-	rw   io.ReadWriteCloser
 
-	wmu     sync.Mutex
-	nextID  atomic.Int64
 	mu      sync.Mutex
-	pending map[int64]chan jsonRPCMessage
 	turns   map[string]*codexActiveTurn // threadId -> active turn
 	state   map[string]*codexThreadCfg  // threadId -> chosen model/effort/fast
 	catalog []ConfigOption
@@ -99,13 +94,12 @@ func (p *procRWC) Close() error {
 
 func newCodexProtoClientRW(c *harnessConn, rw io.ReadWriteCloser) *codexProtoClient {
 	p := &codexProtoClient{
-		conn:    c,
-		rw:      rw,
-		pending: map[int64]chan jsonRPCMessage{},
-		turns:   map[string]*codexActiveTurn{},
-		state:   map[string]*codexThreadCfg{},
-		done:    make(chan struct{}),
+		conn:  c,
+		turns: map[string]*codexActiveTurn{},
+		state: map[string]*codexThreadCfg{},
+		done:  make(chan struct{}),
 	}
+	p.rw = rw
 	go p.readLoop()
 	return p
 }
@@ -119,12 +113,9 @@ func (p *codexProtoClient) Close() {
 }
 
 func (p *codexProtoClient) failPending(err error) {
+	p.failAll(jsonRPCMessage{Error: &jsonRPCError{Code: -32001, Message: err.Error()}})
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	for id, ch := range p.pending {
-		ch <- jsonRPCMessage{Error: &jsonRPCError{Code: -32001, Message: err.Error()}}
-		delete(p.pending, id)
-	}
 	for tid, t := range p.turns {
 		select {
 		case t.done <- codexTurnResult{err: err}:
@@ -134,69 +125,27 @@ func (p *codexProtoClient) failPending(err error) {
 	}
 }
 
-func (p *codexProtoClient) writeLine(v any) error {
-	b, err := json.Marshal(v)
-	if err != nil {
-		return err
-	}
-	b = append(b, '\n')
-	p.wmu.Lock()
-	defer p.wmu.Unlock()
-	_, err = p.rw.Write(b)
-	return err
-}
-
 func (p *codexProtoClient) request(ctx context.Context, method string, params any) (json.RawMessage, error) {
-	id := p.nextID.Add(1)
-	ch := make(chan jsonRPCMessage, 1)
-	p.mu.Lock()
-	select {
-	case <-p.done:
-		p.mu.Unlock()
-		return nil, errors.New("codex app-server connection closed")
-	default:
-	}
-	p.pending[id] = ch
-	p.mu.Unlock()
-
-	idRaw, _ := json.Marshal(id)
 	var paramsRaw json.RawMessage
 	if params != nil {
 		var err error
 		paramsRaw, err = json.Marshal(params)
 		if err != nil {
-			p.mu.Lock()
-			delete(p.pending, id)
-			p.mu.Unlock()
 			return nil, err
 		}
 	}
-	if err := p.writeLine(jsonRPCMessage{
-		JSONRPC: "2.0",
-		ID:      idRaw,
-		Method:  method,
-		Params:  paramsRaw,
-	}); err != nil {
-		p.mu.Lock()
-		delete(p.pending, id)
-		p.mu.Unlock()
+	id := p.nextID.Add(1)
+	idRaw, _ := json.Marshal(id)
+	msg, err := p.call(ctx, id, p.done, func() error {
+		return p.writeLine(jsonRPCMessage{JSONRPC: "2.0", ID: idRaw, Method: method, Params: paramsRaw})
+	}, "codex app-server connection closed", "codex app-server exited")
+	if err != nil {
 		return nil, err
 	}
-
-	select {
-	case msg := <-ch:
-		if msg.Error != nil {
-			return nil, &acp.RequestError{Code: msg.Error.Code, Message: msg.Error.Message, Data: msg.Error.Data}
-		}
-		return msg.Result, nil
-	case <-ctx.Done():
-		p.mu.Lock()
-		delete(p.pending, id)
-		p.mu.Unlock()
-		return nil, ctx.Err()
-	case <-p.done:
-		return nil, errors.New("codex app-server exited")
+	if msg.Error != nil {
+		return nil, &acp.RequestError{Code: msg.Error.Code, Message: msg.Error.Message, Data: msg.Error.Data}
 	}
+	return msg.Result, nil
 }
 
 func (p *codexProtoClient) notify(method string, params any) error {
@@ -213,22 +162,12 @@ func (p *codexProtoClient) notify(method string, params any) error {
 
 func (p *codexProtoClient) readLoop() {
 	defer p.Close()
-	br := bufio.NewReaderSize(p.rw, 64*1024)
-	for {
-		line, err := br.ReadBytes('\n')
-		if len(line) > 0 {
-			if p.conn != nil {
-				p.conn.alive()
-			}
-			var msg jsonRPCMessage
-			if json.Unmarshal(line, &msg) == nil {
-				p.dispatch(msg)
-			}
+	p.readLines(p.conn, func(line []byte) {
+		var msg jsonRPCMessage
+		if json.Unmarshal(line, &msg) == nil {
+			p.dispatch(msg)
 		}
-		if err != nil {
-			return
-		}
-	}
+	})
 }
 
 func (p *codexProtoClient) dispatch(msg jsonRPCMessage) {
@@ -236,13 +175,7 @@ func (p *codexProtoClient) dispatch(msg jsonRPCMessage) {
 	if msg.Method == "" && len(msg.ID) > 0 {
 		var id int64
 		if json.Unmarshal(msg.ID, &id) == nil {
-			p.mu.Lock()
-			ch := p.pending[id]
-			delete(p.pending, id)
-			p.mu.Unlock()
-			if ch != nil {
-				ch <- msg
-			}
+			p.resolve(id, msg)
 		}
 		return
 	}
@@ -1052,14 +985,7 @@ func (p *codexProtoClient) compactTrigger(threadID string) string {
 }
 
 func (p *codexProtoClient) emitRawUpdate(threadID string, update map[string]any) {
-	if p.conn == nil {
-		return
-	}
-	raw, err := json.Marshal(update)
-	if err != nil {
-		return
-	}
-	p.conn.emitRawUpdate(threadID, raw)
+	emitUpdate(p.conn, threadID, update)
 }
 
 func capitalize(s string) string {

@@ -56,7 +56,6 @@ import (
 	"github.com/gempir/agenthold/internal/server"
 	"github.com/gempir/agenthold/internal/services"
 	"github.com/gempir/agenthold/internal/session"
-	slackapp "github.com/gempir/agenthold/internal/slack"
 	"github.com/gempir/agenthold/internal/storage"
 	"github.com/gempir/agenthold/internal/store"
 	"github.com/gempir/agenthold/internal/store/db"
@@ -465,15 +464,6 @@ func run() error {
 	})
 	sessions.SetWaker(apiSrv.Wake)
 	sandboxes.SetBusy(sessions.AgentBusy)
-	// Slack acts through the API's handlers, as the linked users.
-	slackSvc := slackapp.New(slackapp.Options{
-		Store: st, Box: box, API: apiSrv, Auth: authSvc, Sessions: sessions, PublicURL: cfg.PublicURL, Log: logger,
-	})
-	apiSrv.Slack = slackSvc
-	if err := slackSvc.Start(ctx); err != nil {
-		logger.Error("start slack", "err", err)
-	}
-	defer slackSvc.Close()
 	sessions.ResumeInterrupted()
 
 	srvCfg := server.Config{Web: web.Dist(), Logger: logger, API: apiSrv.Mount, DL: downloads}

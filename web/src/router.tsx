@@ -37,8 +37,6 @@ import {
 } from '@/pages/ProjectPage';
 import { ProjectsPage } from '@/pages/ProjectsPage';
 import { ProvidersPage } from '@/pages/ProvidersPage';
-import { SlackLinkPage } from '@/pages/SlackLinkPage';
-import { SlackPage } from '@/pages/SlackPage';
 import { ThreadsSettingsPage } from '@/pages/ThreadsSettingsPage';
 import { AgentsSettingsPage } from '@/pages/LibraryPages';
 
@@ -183,19 +181,6 @@ const pullsRedirectRoute = createRoute({
   },
 });
 
-// Where the Slack bot's "Connect your agenthold account" link lands.
-const slackLinkRoute = createRoute({
-  getParentRoute: () => appRoute,
-  path: '/slack/link',
-  validateSearch: (s: Record<string, unknown>): { code?: string } => ({
-    ...(str(s.code) && { code: str(s.code) }),
-  }),
-  component: function SlackLink() {
-    const { code } = slackLinkRoute.useSearch();
-    return <SlackLinkPage code={code} />;
-  },
-});
-
 // Account settings: /settings/<page>, framed by AccountSettings' nav.
 const settingsRoute = createRoute({
   getParentRoute: () => appRoute,
@@ -295,12 +280,6 @@ const integrationsRedirectRoute = createRoute({
   },
 });
 
-const slackRoute = createRoute({
-  getParentRoute: () => settingsRoute,
-  path: '/slack',
-  component: SlackPage,
-});
-
 const threadsSettingsRoute = createRoute({
   getParentRoute: () => settingsRoute,
   path: '/threads',
@@ -334,7 +313,6 @@ const routeTree = rootRoute.addChildren([
     projectRoute,
     pullsRedirectRoute,
     overviewRedirectRoute,
-    slackLinkRoute,
     settingsRoute.addChildren([
       settingsIndexRoute,
       profileRoute,
@@ -345,7 +323,6 @@ const routeTree = rootRoute.addChildren([
       agentsSettingsRoute,
       integrationsRedirectRoute,
       tokensRoute,
-      slackRoute,
       gitRoute,
       providersRoute,
       clisRoute,

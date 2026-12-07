@@ -142,7 +142,7 @@ func run() error {
 	}
 	driverName := cfg.Sandbox.LocalDriver(firecracker.KVMPresent())
 	cfg.Sandbox.Driver = driverName
-	st, err := store.Open(ctx, cfg.Database.URL)
+	st, err := store.Open(ctx, cfg.DatabasePath())
 	if err != nil {
 		return err
 	}

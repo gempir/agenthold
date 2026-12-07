@@ -1,24 +1,12 @@
 version: "2"
 sql:
   - engine: sqlite
-    schema: internal/store/migrations/sqlite
-    queries: internal/store/queries/sqlite
+    schema: internal/store/migrations
+    queries: internal/store/queries
     gen:
       go:
-        package: sqlite
-        out: internal/store/sqlite
-        emit_json_tags: false
-        emit_empty_slices: true
-        emit_interface: true
-  - engine: postgresql
-    schema: internal/store/migrations/postgres
-    queries: internal/store/queries/postgres
-    gen:
-      go:
-        package: postgres
-        out: internal/store/postgres
-        sql_package: database/sql
-        sql_driver: github.com/jackc/pgx/v5
+        package: db
+        out: internal/store/db
         emit_json_tags: false
         emit_empty_slices: true
         emit_interface: true

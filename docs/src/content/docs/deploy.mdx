@@ -7,7 +7,7 @@ description: "Deploy the native binary behind your own HTTPS proxy or tunnel, an
 
 The demo at `https://demo.agenthold.dev` runs in the Lima VM `agenthold` on `scarif.local` (arm64, `/dev/kvm`).
 It prepares and deploys new `main` commits and is the project's arm64 asset source.
-The builder initiates its GitHub requests, and Cloudflare Tunnel carries the demo traffic. GitHub Actions runs what needs no KVM (`ci.yml`: unit tests on SQLite and PostgreSQL, lint,
+The builder initiates its GitHub requests, and Cloudflare Tunnel carries the demo traffic. GitHub Actions runs what needs no KVM (`ci.yml`: unit tests, lint,
 generated code, web, deploy script tests and native `amd64`/`arm64` release builds uploaded as workflow
 artifacts `release-amd64` and `release-arm64`). Official GitHub releases are published only for semver tags
 (`release.yml`: `v0.1.0` and later, with `agenthold-linux-amd64` and `-arm64`); `main` commits are not

@@ -8,7 +8,7 @@ import (
 
 	"github.com/pressly/goose/v3"
 
-	"github.com/gempir/agenthold/internal/store/sqlite"
+	"github.com/gempir/agenthold/internal/store/db"
 )
 
 func TestRemoveAppsMigration(t *testing.T) {
@@ -20,7 +20,7 @@ func TestRemoveAppsMigration(t *testing.T) {
 	}
 	defer conn.Close()
 	conn.SetMaxOpenConns(1)
-	migrator, err := goose.NewProvider(goose.DialectSQLite3, conn, mustSub(migrations, "migrations/sqlite"))
+	migrator, err := goose.NewProvider(goose.DialectSQLite3, conn, mustSub(migrations, "migrations"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -47,7 +47,7 @@ func TestRemoveAppsMigration(t *testing.T) {
 	if _, err := migrator.Up(ctx); err != nil {
 		t.Fatal(err)
 	}
-	q := sqlite.New(conn)
+	q := db.New(conn)
 	if _, err := q.GetAgent(ctx, "ap"); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatalf("removed app lookup: %v", err)
 	}

@@ -75,7 +75,6 @@ OAPI_CODEGEN ?= $(GO) tool oapi-codegen
 generate: gen-sql gen-go-api gen-api
 gen-sql:
 	$(SQLC) generate
-	$(GO) run ./internal/store/cmd/adaptergen
 gen-go-api:
 	cd internal/api/gen && $(OAPI_CODEGEN) -config oapi.yaml ../../../api/openapi.yaml
 gen-api: web-deps

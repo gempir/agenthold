@@ -29,7 +29,21 @@ import { harnessLabel, providerBrand } from '@/lib/harnesses';
 import { effectiveModel, shortModelName } from '@/lib/models';
 import { relTime, untilTime } from '@/lib/time';
 import { cn } from '@/lib/utils';
-import { SNOOZE_OPTIONS, scheduledWake } from './Sidebar';
+
+/** When the server continues an idle thread with its agent's scheduled
+ * wake-up (a due one runs within seconds). */
+export function scheduledWake(session: ChatEntry['session']) {
+  if (session.snoozed || session.running || !session.wakesAt) return undefined;
+  const at = new Date(session.wakesAt).getTime();
+  return Number.isFinite(at) ? at : undefined;
+}
+
+export const SNOOZE_OPTIONS = [
+  { label: '1 hour', hours: 1 },
+  { label: '3 hours', hours: 3 },
+  { label: 'Tomorrow 9:00 AM', tomorrow: true },
+  { label: 'Indefinitely', indefinite: true },
+] as const;
 
 /**
  * A thread row with the title and status above the agent avatar and model logo.

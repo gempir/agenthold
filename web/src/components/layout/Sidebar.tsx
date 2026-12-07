@@ -16,7 +16,13 @@ import { useDraftImages } from '@/lib/attachments';
 import { useNow } from '@/lib/time';
 import { cn } from '@/lib/utils';
 import { AgentsSidebarView } from './SidebarAgents';
-import { SettledRow, SubthreadRows, ThreadCard, gitOf } from './ThreadCard';
+import {
+  SettledRow,
+  SubthreadRows,
+  ThreadCard,
+  gitOf,
+  scheduledWake,
+} from './ThreadCard';
 import { Footer, NewThreadLink } from './SidebarFooter';
 
 const SETTLED_PREVIEW = 10;
@@ -25,14 +31,6 @@ const SETTLED_PAGE = 50;
 export const SETTLED_OPEN_PREF = 'sidebar.settledOpen';
 /** localStorage key (agenthold.<key>) of the Scheduled section's fold. */
 export const SCHEDULED_OPEN_PREF = 'sidebar.scheduledOpen';
-
-/** When the server continues an idle thread with its agent's scheduled
- * wake-up (a due one runs within seconds). */
-export function scheduledWake(session: ChatEntry['session']) {
-  if (session.snoozed || session.running || !session.wakesAt) return undefined;
-  const at = new Date(session.wakesAt).getTime();
-  return Number.isFinite(at) ? at : undefined;
-}
 
 /** The command palette's shortcut, as shown in the search field. */
 const SEARCH_KEYS = /mac|iphone|ipad/i.test(
@@ -45,13 +43,6 @@ const SEARCH_KEYS = /mac|iphone|ipad/i.test(
 const canUse = (c: ChatEntry) =>
   c.session.parentKind !== 'claude_subagent' &&
   (c.agent.role === 'owner' || c.agent.role === 'shared');
-
-export const SNOOZE_OPTIONS = [
-  { label: '1 hour', hours: 1 },
-  { label: '3 hours', hours: 3 },
-  { label: 'Tomorrow 9:00 AM', tomorrow: true },
-  { label: 'Indefinitely', indefinite: true },
-] as const;
 
 export function Sidebar() {
   const me = useQuery(meQuery);

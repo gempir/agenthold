@@ -144,8 +144,10 @@ function CLILoginSession({
   useEffect(() => {
     if (!hostEl) return;
     const el = hostEl;
+    let closed = false;
+    let settled = false;
 
-    const bg = getComputedStyle(el).backgroundColor;
+    const bg = getComputedStyle(el.parentElement ?? el).backgroundColor;
     let term: Terminal | null = null;
     let fit: FitAddon | null = null;
     let dataSub: { dispose(): void } | undefined;
@@ -174,6 +176,15 @@ function CLILoginSession({
         // hidden or non-layout container (e.g. unit tests)
       }
       requestAnimationFrame(() => {
+        if (closed) return;
+        try {
+          fit?.fit();
+        } catch {
+          // ignore
+        }
+      });
+      void document.fonts?.ready?.then(() => {
+        if (closed) return;
         try {
           fit?.fit();
         } catch {
@@ -224,8 +235,6 @@ function CLILoginSession({
     wsRef.current = ws;
 
     const enc = new TextEncoder();
-    let closed = false;
-    let settled = false;
 
     ws.onopen = () => {
       if (closed) return;
@@ -408,13 +417,13 @@ function CLILoginSession({
       )}
 
       <div
-        className="relative min-w-0 overflow-hidden rounded-lg border border-border bg-terminal"
+        className="relative h-[46vh] min-h-[260px] max-h-[500px] min-w-0 overflow-hidden rounded-lg border border-border bg-terminal p-2.5"
         onClick={() => termRef.current?.focus()}
       >
         <div
           ref={setHostEl}
           data-testid="cli-login-terminal"
-          className="h-[46vh] min-h-[260px] max-h-[500px] w-full overflow-hidden p-2.5"
+          className="h-full w-full"
         />
         {(status.kind === 'connecting' || status.kind === 'status') && (
           <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center gap-2 bg-terminal/90 px-3 py-2 text-xs text-muted-foreground backdrop-blur-xs">

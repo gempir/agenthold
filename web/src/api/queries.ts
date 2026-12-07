@@ -159,12 +159,6 @@ export const sessionQueueQuery = (sessionId: string) =>
     retry: false,
   });
 
-export const mySharedThreadsQuery = queryOptions({
-  queryKey: ['me', 'shared-threads'],
-  queryFn: () => unwrap(api.GET('/me/shared-threads')),
-  retry: false,
-});
-
 export const sessionSharesQuery = (sessionId: string) =>
   queryOptions({
     queryKey: ['sessions', sessionId, 'shares'],

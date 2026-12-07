@@ -215,10 +215,6 @@ export function defaultMCPInput(
   };
 }
 
-export function defaultToolInput(): CLIToolInput {
-  return defaultCLIInput();
-}
-
 export function PresetPickerDialog({
   open,
   onOpenChange,

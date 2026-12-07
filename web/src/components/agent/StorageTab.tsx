@@ -2,11 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { RotateCw } from 'lucide-react';
 import { api, unwrap } from '@/api/client';
-import {
-  agentStorageQuery,
-  type AgentDiskUsage,
-  type StorageWorkspace,
-} from '@/api/queries';
+import { agentStorageQuery, type StorageWorkspace } from '@/api/queries';
 import { ErrorText, Loading } from '@/components/Spinner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -16,17 +12,6 @@ import { cn } from '@/lib/utils';
 /** Bar colour by fill: calm, then warning, then danger. */
 export const diskTone = (pct: number) =>
   pct >= 90 ? 'bg-destructive' : pct >= 75 ? 'bg-warning' : 'bg-primary';
-
-/** The fuller of an agent's two disks, in percent. */
-export function diskPercent(d: AgentDiskUsage): number {
-  const f = (used: number, total: number) => (total > 0 ? used / total : 0);
-  return (
-    Math.max(
-      f(d.homeUsedBytes, d.homeTotalBytes),
-      f(d.rootUsedBytes, d.rootTotalBytes),
-    ) * 100
-  );
-}
 
 function DiskBar({
   label,

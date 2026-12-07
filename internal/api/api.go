@@ -114,8 +114,7 @@ type API struct {
 	usage *usageCache
 	wakes
 	agentLocks keyedLocks
-	authFlows  *harnessAuthManager
-	cliLogins  *cliLoginManager
+	signIns    *signInManager
 }
 
 var _ gen.StrictServerInterface = (*API)(nil)
@@ -144,11 +143,10 @@ func New(d Deps) *API {
 		d.Memories = &memory.Service{Store: d.Store, Now: d.Now}
 	}
 	a := &API{
-		Deps:      d,
-		authz:     authz.Checker{Q: d.Store.Queries},
-		wakes:     wakes{pending: map[string]*wakeCall{}, visitorWake: map[string]time.Time{}, slots: map[string]chan struct{}{}},
-		authFlows: newHarnessAuthManager(),
-		cliLogins: newCLILoginManager(),
+		Deps:    d,
+		authz:   authz.Checker{Q: d.Store.Queries},
+		wakes:   wakes{pending: map[string]*wakeCall{}, visitorWake: map[string]time.Time{}, slots: map[string]chan struct{}{}},
+		signIns: newSignInManager(),
 	}
 	a.usage = newUsageCache(a.machineStats, time.Now)
 	return a

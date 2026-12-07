@@ -37,7 +37,7 @@ import {
 import { ProjectsPage } from '@/pages/ProjectsPage';
 import { ProvidersPage } from '@/pages/ProvidersPage';
 import { ThreadsSettingsPage } from '@/pages/ThreadsSettingsPage';
-import { AgentsSettingsPage } from '@/pages/LibraryPages';
+import { AgentsSettingsPage } from '@/pages/AgentsSettingsPage';
 
 const str = (v: unknown) => (v == null || v === '' ? undefined : String(v));
 

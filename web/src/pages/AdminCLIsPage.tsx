@@ -34,11 +34,11 @@ import {
   authModeLabel,
   defaultCLIInput,
   defaultMCPInput,
-  PresetPickerDialog,
   presetToToolInput,
-  ToolEditorDialog,
   type ToolKind,
-} from '@/components/tools/ToolEditorDialog';
+} from '@/components/tools/toolInput';
+import { PresetPickerDialog } from '@/components/tools/PresetPickerDialog';
+import { ToolEditorDialog } from '@/components/tools/ToolEditorDialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {

@@ -588,7 +588,7 @@ func (m *Manager) RecordNotice(ctx context.Context, sessionID, userID string, da
 	return m.log.append(ctx, sessionID, EventNotice, userID, data)
 }
 
-// BroadcastNotice sends an ephemeral real-time frame (such as guest_request or
+// BroadcastNotice sends an ephemeral real-time frame (such as
 // review_comments_updated) to every live subscriber of sessionID.
 func (m *Manager) BroadcastNotice(sessionID, typ string, payload map[string]any) {
 	if sessionID == "" {

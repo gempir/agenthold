@@ -122,7 +122,7 @@ func activityRank(a string) int {
 }
 
 // StreamNotice is an ephemeral real-time frame broadcast to session subscribers
-// (e.g. guest_request, review_comments_updated).
+// (e.g. review_comments_updated).
 type StreamNotice struct {
 	Type    string
 	Payload map[string]any
@@ -135,7 +135,7 @@ type Subscription struct {
 	Presence chan []Viewer
 	// Queue receives the full queued message list whenever the queue changes.
 	Queue chan QueueUpdate
-	// Notice receives ephemeral real-time notifications (guest requests, review comments).
+	// Notice receives ephemeral real-time notifications (review comments).
 	Notice  chan StreamNotice
 	viewer  *Viewer
 	l       *log

@@ -131,10 +131,6 @@ export type SessionAccessRole = components['schemas']['SessionAccessRole'];
 export type SessionShare = components['schemas']['SessionShare'];
 export type SessionAccessList = components['schemas']['SessionAccessList'];
 export type SharedThread = components['schemas']['SharedThread'];
-export type GuestLink = components['schemas']['GuestLink'];
-export type GuestLinkCreated = components['schemas']['GuestLinkCreated'];
-export type GuestRequest = components['schemas']['GuestRequest'];
-export type GuestThreadView = components['schemas']['GuestThreadView'];
 export type SessionReviewComment =
   components['schemas']['SessionReviewComment'];
 export type ReviewCommentSide = components['schemas']['ReviewCommentSide'];
@@ -175,30 +171,6 @@ export const sessionSharesQuery = (sessionId: string) =>
     queryFn: () =>
       unwrap(
         api.GET('/sessions/{sessionId}/shares', {
-          params: { path: { sessionId } },
-        }),
-      ),
-    retry: false,
-  });
-
-export const sessionGuestLinksQuery = (sessionId: string) =>
-  queryOptions({
-    queryKey: ['sessions', sessionId, 'guest-links'],
-    queryFn: () =>
-      unwrap(
-        api.GET('/sessions/{sessionId}/guest-links', {
-          params: { path: { sessionId } },
-        }),
-      ),
-    retry: false,
-  });
-
-export const sessionGuestRequestsQuery = (sessionId: string) =>
-  queryOptions({
-    queryKey: ['sessions', sessionId, 'guest-requests'],
-    queryFn: () =>
-      unwrap(
-        api.GET('/sessions/{sessionId}/guest-requests', {
           params: { path: { sessionId } },
         }),
       ),

@@ -84,15 +84,11 @@ const (
 	// StorageCacheClear: caches in a machine's home were cleared.
 	StorageCacheClear = "storage.cache_clear"
 
-	OrgProviderPut      = "org.provider.put"
-	OrgProviderDelete   = "org.provider.delete"
-	SessionShareAdd     = "session.share.add"
-	SessionShareRemove  = "session.share.remove"
-	GuestLinkCreate     = "session.guest_link.create"
-	GuestLinkRevoke     = "session.guest_link.revoke"
-	GuestRequestApprove = "session.guest_request.approve"
-	GuestRequestDismiss = "session.guest_request.dismiss"
-	SessionHandoff      = "session.handoff"
+	OrgProviderPut     = "org.provider.put"
+	OrgProviderDelete  = "org.provider.delete"
+	SessionShareAdd    = "session.share.add"
+	SessionShareRemove = "session.share.remove"
+	SessionHandoff     = "session.handoff"
 
 	CLIToolCreate       = "cli_tool.create"
 	CLIToolUpdate       = "cli_tool.update"

@@ -85,50 +85,6 @@ func TestThreadSharingQueries(t *testing.T) {
 		t.Fatalf("delete share: n=%d err=%v", n, err)
 	}
 
-	// Guest links & guest requests.
-	if err := s.CreateSessionGuestLink(ctx, db.CreateSessionGuestLinkParams{
-		ID: "gl1", SessionID: "ses1", TokenHash: "hash-abc", CreatedBy: "u1", ExpiresAt: 2000, CreatedAt: 1000,
-	}); err != nil {
-		t.Fatal(err)
-	}
-	gl, err := s.GetSessionGuestLinkByTokenHash(ctx, "hash-abc")
-	if err != nil || gl.ID != "gl1" || gl.RevokedAt.Valid {
-		t.Fatalf("get guest link by hash: %+v err=%v", gl, err)
-	}
-	links, err := s.ListSessionGuestLinks(ctx, "ses1")
-	if err != nil || len(links) != 1 {
-		t.Fatalf("list guest links: %+v err=%v", links, err)
-	}
-	if err := s.CreateSessionGuestRequest(ctx, db.CreateSessionGuestRequestParams{
-		ID: "greq1", SessionID: "ses1", GuestLinkID: "gl1", GuestName: "External", Text: "Please check tests", CreatedAt: 1100,
-	}); err != nil {
-		t.Fatal(err)
-	}
-	pending, err := s.ListPendingSessionGuestRequests(ctx, "ses1")
-	if err != nil || len(pending) != 1 || pending[0].GuestName != "External" {
-		t.Fatalf("list pending guest requests: %+v err=%v", pending, err)
-	}
-	n, err := s.ResolveSessionGuestRequest(ctx, db.ResolveSessionGuestRequestParams{
-		Status: "approved", ResolvedBy: sql.NullString{String: "u1", Valid: true}, ResolvedAt: sql.NullInt64{Int64: 1200, Valid: true},
-		ID: "greq1", SessionID: "ses1",
-	})
-	if err != nil || n != 1 {
-		t.Fatalf("resolve guest request: n=%d err=%v", n, err)
-	}
-	// Resolving again is a no-op because status is no longer pending.
-	n, err = s.ResolveSessionGuestRequest(ctx, db.ResolveSessionGuestRequestParams{
-		Status: "dismissed", ResolvedBy: sql.NullString{String: "u1", Valid: true}, ResolvedAt: sql.NullInt64{Int64: 1201, Valid: true},
-		ID: "greq1", SessionID: "ses1",
-	})
-	if err != nil || n != 0 {
-		t.Fatalf("double resolve should be 0, got n=%d err=%v", n, err)
-	}
-	if n, err := s.RevokeSessionGuestLink(ctx, db.RevokeSessionGuestLinkParams{
-		RevokedAt: sql.NullInt64{Int64: 1300, Valid: true}, ID: "gl1", SessionID: "ses1",
-	}); err != nil || n != 1 {
-		t.Fatalf("revoke guest link: n=%d err=%v", n, err)
-	}
-
 	// Collaborative diff review comments.
 	if err := s.CreateSessionReviewComment(ctx, db.CreateSessionReviewCommentParams{
 		ID: "rc1", SessionID: "ses1", UserID: "u2", UserName: "Bob",

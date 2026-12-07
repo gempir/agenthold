@@ -1,14 +1,12 @@
 package api
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"net/http"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/gempir/agenthold/internal/api/gen"
@@ -36,115 +34,11 @@ import (
 const (
 	authFlowURLTimeout    = 25 * time.Second
 	authFlowSubmitTimeout = 30 * time.Second
-	authFlowTTL           = 10 * time.Minute
-	// signInHomes holds the throwaway homes of account sign-ins, relative
-	// to the home of the sandbox that runs them.
-	signInHomes = ".cache/agenthold-sign-in"
 )
-
-type activeHarnessAuth struct {
-	id string
-	// key identifies what the flow signs in (an agent, or a user's account
-	// login); at most one flow per key is active.
-	key     string
-	authURL antigravity.AuthorizationURL
-	proc    *tunnel.Process
-	cancel  context.CancelFunc
-	timer   *time.Timer
-	// finish runs once agy exited successfully; it returns the message to
-	// show.
-	finish func(ctx context.Context) (string, error)
-	// cleanup runs when the flow ends, however it ends.
-	cleanup func()
-
-	mu         sync.Mutex
-	lastOutput string
-	closeOnce  sync.Once
-}
-
-func (f *activeHarnessAuth) noteOutput(line string) {
-	line = strings.TrimSpace(line)
-	if line == "" {
-		return
-	}
-	f.mu.Lock()
-	f.lastOutput = line
-	f.mu.Unlock()
-}
-
-func (f *activeHarnessAuth) output() string {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return f.lastOutput
-}
-
-func (f *activeHarnessAuth) close() {
-	f.closeOnce.Do(func() {
-		if f.timer != nil {
-			f.timer.Stop()
-		}
-		if f.proc != nil {
-			_ = f.proc.Close()
-		}
-		if f.cancel != nil {
-			f.cancel()
-		}
-		if f.cleanup != nil {
-			f.cleanup()
-		}
-	})
-}
-
-type harnessAuthManager struct {
-	mu    sync.Mutex
-	flows map[string]*activeHarnessAuth // by key
-}
-
-func newHarnessAuthManager() *harnessAuthManager {
-	return &harnessAuthManager{flows: map[string]*activeHarnessAuth{}}
-}
-
-func (m *harnessAuthManager) put(flow *activeHarnessAuth) {
-	m.mu.Lock()
-	prev := m.flows[flow.key]
-	m.flows[flow.key] = flow
-	m.mu.Unlock()
-	if prev != nil && prev != flow {
-		prev.close()
-	}
-}
-
-func (m *harnessAuthManager) take(key, flowID string) *activeHarnessAuth {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	f := m.flows[key]
-	if f == nil || (flowID != "" && f.id != flowID) {
-		return nil
-	}
-	delete(m.flows, key)
-	if f.timer != nil {
-		f.timer.Stop()
-	}
-	return f
-}
-
-func (m *harnessAuthManager) cancel(key, flowID string) {
-	if f := m.take(key, flowID); f != nil {
-		f.close()
-	}
-}
 
 func agentFlowKey(agentID string) string { return "agent:" + agentID }
 
 func accountFlowKey(userID, provider string) string { return "login:" + userID + "/" + provider }
-
-// keep (re)registers a flow waiting for its code and arms its expiry.
-func (a *API) keep(flow *activeHarnessAuth) {
-	flow.timer = time.AfterFunc(authFlowTTL, func() {
-		a.authFlows.cancel(flow.key, flow.id)
-	})
-	a.authFlows.put(flow)
-}
 
 // agyLoginCmd is the command of agy's terminal-auth login.
 func (a *API) agyLoginCmd() []string {
@@ -154,84 +48,72 @@ func (a *API) agyLoginCmd() []string {
 	return []string{"agy", "acp", "--disable-telemetry", "--login"}
 }
 
-// startAgyLogin runs cmd in ts and waits for Google's sign-in URL. The flow
-// is kept waiting for the code, or finished if agy exited successfully
-// without asking for one.
-func (a *API) startAgyLogin(ctx context.Context, ts *tunnel.Session, cmd []string, env map[string]string, flow *activeHarnessAuth) (gen.HarnessAuthFlow, error) {
-	// A detached context: the sign-in outlives this request (also across
-	// remote edge nodes, where streams end with their opener's context).
-	procCtx, procCancel := context.WithTimeout(context.Background(), authFlowTTL+time.Minute)
-	flow.cancel = procCancel
-	urlCh := make(chan antigravity.AuthorizationURL, 1)
-	inspectLine := func(line string) {
-		flow.noteOutput(line)
-		if parsed, ok := antigravity.ExtractAuthorizationURL(line); ok {
-			select {
-			case urlCh <- parsed:
-			default:
-			}
-		}
+// startAgyLogin runs agy's login in ts (in a throwaway home under homes,
+// if not empty) and waits for Google's sign-in URL. The flow under key is
+// kept waiting for the code, or finished if agy exited successfully without
+// asking for one; finish persists the sign-in and returns the message to
+// show.
+func (a *API) startAgyLogin(ctx context.Context, ts *tunnel.Session, key, homes string, env map[string]string, finish func(context.Context, *signInFlow) (string, error)) (gen.HarnessAuthFlow, error) {
+	flowID := id.New("af")
+	home := ""
+	if homes != "" {
+		home = homes + "/" + flowID
 	}
-
-	proc, err := ts.StartHarness(procCtx, cmd, env, inspectLine)
-	if err != nil {
-		flow.close()
+	flow := newSignInFlow(flowID, key, ts, home)
+	flow.matchURL = func(line string) (string, bool) {
+		parsed, ok := antigravity.ExtractAuthorizationURL(line)
+		return parsed.URL, ok
+	}
+	flow.finish = finish
+	// agy's last output line, or what failed.
+	flow.exitMessage = func(code int, err error) string {
+		st := flow.state()
+		if st.lastLine != "" {
+			return st.lastLine
+		}
+		if err != nil {
+			return err.Error()
+		}
+		what := "Antigravity sign-in failed"
+		if st.url == "" {
+			what = "sign-in exited before producing a login URL"
+		}
+		return fmt.Sprintf("%s (exit code %d)", what, code)
+	}
+	if err := flow.start(ctx, a.agyLoginCmd(), env); err != nil {
 		return gen.HarnessAuthFlow{}, errStatus(http.StatusConflict, fmt.Sprintf("could not start Antigravity sign-in: %v", err))
 	}
-	flow.proc = proc
-
-	// Drain stdout so agy never blocks on the pipe, looking for the URL.
-	go func() {
-		sc := bufio.NewScanner(proc.Stdout)
-		sc.Buffer(make([]byte, 4096), 256*1024)
-		for sc.Scan() {
-			inspectLine(sc.Text())
-		}
-	}()
 
 	waitCtx, cancel := context.WithTimeout(ctx, authFlowURLTimeout)
 	defer cancel()
 
 	select {
-	case parsed := <-urlCh:
-		flow.authURL = parsed
-		a.keep(flow)
-		u := parsed.URL
+	case <-flow.urlFound:
+		a.signIns.keep(flow)
+		u := flow.state().url
 		return gen.HarnessAuthFlow{FlowId: flow.id, Status: gen.HarnessAuthFlowStatusWaitingForCode, AuthorizationUrl: &u}, nil
 
-	case <-proc.Done():
+	case <-flow.done:
 		defer flow.close()
-		if code, procErr := proc.ExitCode(); procErr == nil && code == 0 {
-			msg, err := flow.finish(context.WithoutCancel(ctx))
-			if err != nil {
-				return gen.HarnessAuthFlow{}, err
-			}
-			return gen.HarnessAuthFlow{FlowId: flow.id, Status: gen.HarnessAuthFlowStatusCompleted, Message: &msg}, nil
+		st := flow.state()
+		if st.completed {
+			return gen.HarnessAuthFlow{FlowId: flow.id, Status: gen.HarnessAuthFlowStatusCompleted, Message: &st.value}, nil
 		}
-		return gen.HarnessAuthFlow{}, errStatus(http.StatusConflict, flow.failure("sign-in exited before producing a login URL"))
+		if st.err != nil {
+			return gen.HarnessAuthFlow{}, st.err
+		}
+		return gen.HarnessAuthFlow{}, errStatus(http.StatusConflict, st.failed)
 
 	case <-waitCtx.Done():
 		flow.close()
 		if errors.Is(ctx.Err(), context.Canceled) {
 			return gen.HarnessAuthFlow{}, ctx.Err()
 		}
-		if out := flow.output(); out != "" {
+		if out := flow.state().lastLine; out != "" {
 			return gen.HarnessAuthFlow{}, errStatus(http.StatusGatewayTimeout, "timed out waiting for Google sign-in URL: "+out)
 		}
 		return gen.HarnessAuthFlow{}, errStatus(http.StatusGatewayTimeout, "timed out waiting for Antigravity to print a Google sign-in URL")
 	}
-}
-
-// failure describes why agy failed: its last output line, or what.
-func (f *activeHarnessAuth) failure(what string) string {
-	if out := f.output(); out != "" {
-		return out
-	}
-	code, err := f.proc.ExitCode()
-	if err != nil {
-		return err.Error()
-	}
-	return fmt.Sprintf("%s (exit code %d)", what, code)
 }
 
 // submitAgyLogin hands the user's code to the flow under key and waits for
@@ -240,14 +122,18 @@ func (a *API) submitAgyLogin(ctx context.Context, key, flowID, code string) (gen
 	if strings.TrimSpace(flowID) == "" {
 		return gen.HarnessAuthFlow{}, badRequest("flowId is required")
 	}
-	flow := a.authFlows.take(key, flowID)
+	flow := a.signIns.take(key, flowID)
 	if flow == nil {
 		return gen.HarnessAuthFlow{}, errStatus(http.StatusNotFound, "sign-in session expired or not found; start sign-in again")
 	}
-	validated, err := antigravity.ValidateLoginResponse(flow.authURL, code)
+	pending, err := antigravity.ParseAuthorizationURL(flow.state().url)
+	validated := ""
+	if err == nil {
+		validated, err = antigravity.ValidateLoginResponse(pending, code)
+	}
 	if err != nil {
 		// Keep the flow so the user can fix a typo without starting over.
-		a.keep(flow)
+		a.signIns.keep(flow)
 		return gen.HarnessAuthFlow{}, badRequest(err.Error())
 	}
 	defer flow.close()
@@ -255,28 +141,25 @@ func (a *API) submitAgyLogin(ctx context.Context, key, flowID, code string) (gen
 		return gen.HarnessAuthFlow{FlowId: flow.id, Status: gen.HarnessAuthFlowStatusFailed, Message: &msg}
 	}
 
-	if _, err := flow.proc.Write([]byte(validated + "\n")); err != nil {
+	if err := flow.write(validated); err != nil {
 		return failed(fmt.Sprintf("could not deliver code to Antigravity: %v", err)), nil
 	}
 	waitCtx, cancel := context.WithTimeout(ctx, authFlowSubmitTimeout)
 	defer cancel()
 	select {
-	case <-flow.proc.Done():
-		if code, procErr := flow.proc.ExitCode(); procErr != nil || code != 0 {
-			return failed(flow.failure("Antigravity sign-in failed")), nil
+	case <-flow.done:
+		st := flow.state()
+		if st.completed {
+			return gen.HarnessAuthFlow{FlowId: flow.id, Status: gen.HarnessAuthFlowStatusCompleted, Message: &st.value}, nil
 		}
-		msg, err := flow.finish(context.WithoutCancel(ctx))
-		if err != nil {
-			var in *logins.InputError
-			if errors.As(err, &in) {
-				return failed(in.Error()), nil
-			}
-			return gen.HarnessAuthFlow{}, err
+		var in *logins.InputError
+		if st.err != nil && !errors.As(st.err, &in) {
+			return gen.HarnessAuthFlow{}, st.err
 		}
-		return gen.HarnessAuthFlow{FlowId: flow.id, Status: gen.HarnessAuthFlowStatusCompleted, Message: &msg}, nil
+		return failed(st.failed), nil
 	case <-waitCtx.Done():
 		msg := "timed out waiting for Antigravity to finish signing in"
-		if out := flow.output(); out != "" {
+		if out := flow.state().lastLine; out != "" {
 			msg += ": " + out
 		}
 		return failed(msg), nil
@@ -303,14 +186,13 @@ func (a *API) StartHarnessAuth(ctx context.Context, req gen.StartHarnessAuthRequ
 	if err != nil {
 		return nil, err
 	}
-	flow := &activeHarnessAuth{id: id.New("af"), key: agentFlowKey(ag.ID)}
-	flow.finish = func(ctx context.Context) (string, error) {
+	finish := func(ctx context.Context, _ *signInFlow) (string, error) {
 		_ = a.Store.MarkCredentialsInSandbox(ctx, ag.ID)
 		a.Sessions.Disconnect(ag.ID)
 		a.record(ctx, ag, audit.HarnessLogin, "oauth-personal", nil)
 		return "Signed in to Antigravity.", nil
 	}
-	out, err := a.startAgyLogin(ctx, ts, a.agyLoginCmd(), ad.Environment(harness.Config{Model: ag.Model}), flow)
+	out, err := a.startAgyLogin(ctx, ts, agentFlowKey(ag.ID), "", ad.Environment(harness.Config{Model: ag.Model}), finish)
 	if err != nil {
 		return nil, err
 	}
@@ -341,7 +223,7 @@ func (a *API) CancelHarnessAuth(ctx context.Context, req gen.CancelHarnessAuthRe
 	if req.Body != nil && req.Body.FlowId != nil {
 		flowID = *req.Body.FlowId
 	}
-	a.authFlows.cancel(agentFlowKey(req.AgentId), flowID)
+	a.signIns.cancel(agentFlowKey(req.AgentId), flowID)
 	return gen.CancelHarnessAuth204Response{}, nil
 }
 
@@ -421,16 +303,11 @@ func (a *API) StartProviderSignIn(ctx context.Context, req gen.StartProviderSign
 		return nil, err
 	}
 
-	flow := &activeHarnessAuth{id: id.New("af"), key: accountFlowKey(u.ID, ad.ID)}
-	home := signInHomes + "/" + flow.id
-	flow.cleanup = func() {
-		rctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-		defer cancel()
-		_ = ts.Remove(rctx, home, true)
-	}
-	flow.finish = func(ctx context.Context) (string, error) {
+	// agy runs in a throwaway home: it keeps the sign-in there, not in the
+	// agent's own home, and the home is removed when the flow ends.
+	finish := func(ctx context.Context, f *signInFlow) (string, error) {
 		var buf bytes.Buffer
-		if err := ts.ReadFile(ctx, home+"/"+antigravity.TokenFile, nil, &limitedWriter{w: &buf, n: 64 * 1024}); err != nil {
+		if err := ts.ReadFile(ctx, f.home+"/"+antigravity.TokenFile, nil, &limitedWriter{w: &buf, n: 64 * 1024}); err != nil {
 			return "", &logins.InputError{Err: errors.New("the Antigravity login finished without storing a Google sign-in")}
 		}
 		l, err := a.Logins.Connect(ctx, u.ID, ad.ID, kind.ID, buf.String())
@@ -439,10 +316,7 @@ func (a *API) StartProviderSignIn(ctx context.Context, req gen.StartProviderSign
 		}
 		return "Connected " + l.Label + ".", nil
 	}
-	// The throwaway home: agy keeps the sign-in there, not in the agent's
-	// own home, and it is removed when the flow ends.
-	cmd := append([]string{"/bin/sh", "-c", `HOME="$HOME/$0" && export HOME && mkdir -p "$HOME" && exec "$@"`, home}, a.agyLoginCmd()...)
-	out, err := a.startAgyLogin(ctx, ts, cmd, ad.Environment(harness.Config{}), flow)
+	out, err := a.startAgyLogin(ctx, ts, accountFlowKey(u.ID, ad.ID), signInHomes, ad.Environment(harness.Config{}), finish)
 	if err != nil {
 		return nil, err
 	}
@@ -473,20 +347,6 @@ func (a *API) CancelProviderSignIn(ctx context.Context, req gen.CancelProviderSi
 	if req.Body != nil && req.Body.FlowId != nil {
 		flowID = *req.Body.FlowId
 	}
-	a.authFlows.cancel(accountFlowKey(me(ctx).ID, req.Provider), flowID)
+	a.signIns.cancel(accountFlowKey(me(ctx).ID, req.Provider), flowID)
 	return gen.CancelProviderSignIn204Response{}, nil
-}
-
-// limitedWriter fails once more than n bytes were written.
-type limitedWriter struct {
-	w interface{ Write([]byte) (int, error) }
-	n int
-}
-
-func (l *limitedWriter) Write(p []byte) (int, error) {
-	if len(p) > l.n {
-		return 0, errors.New("file too large")
-	}
-	l.n -= len(p)
-	return l.w.Write(p)
 }

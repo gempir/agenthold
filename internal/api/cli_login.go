@@ -1,7 +1,6 @@
 package api
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"errors"
@@ -11,7 +10,6 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/gempir/agenthold/internal/api/gen"
@@ -25,157 +23,59 @@ import (
 const (
 	cliLoginStartTimeout  = 15 * time.Second
 	cliLoginSubmitTimeout = 30 * time.Second
-	cliLoginTTL           = 10 * time.Minute
-	cliLoginHomes         = ".cache/agenthold-cli-sign-in"
-	cliLoginMaxOutput     = 16 * 1024
 )
 
 var defaultLoginURLRe = regexp.MustCompile(`https?://[^\s"'<>]+`)
 
-type activeCLILogin struct {
-	id           string
-	key          string
-	userID       string
-	userRole     string
-	toolID       string
-	home         string
-	callbackMode string
-	ts           *tunnel.Session
-	proc         *tunnel.Process
-	cancel       context.CancelFunc
-	timer        *time.Timer
-	credPaths    []string
-
-	mu        sync.Mutex
-	authURL   string
-	output    strings.Builder
-	completed bool
-	failed    string
-	label     string
-	closeOnce sync.Once
-	doneCh    chan struct{}
-}
-
-func (f *activeCLILogin) noteLine(line string, urlRe *regexp.Regexp) bool {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if f.output.Len() < cliLoginMaxOutput {
-		f.output.WriteString(line)
-		f.output.WriteByte('\n')
-	}
-	if f.authURL == "" && urlRe != nil {
-		if m := urlRe.FindString(line); m != "" {
-			cleaned := strings.TrimRight(m, ".,;)]}")
-			if u, err := url.Parse(cleaned); err == nil && (u.Scheme == "https" || u.Scheme == "http") && u.Host != "" {
-				// Skip localhost listener URLs when looking for the browser sign-in URL.
-				host := strings.ToLower(u.Hostname())
-				if host != "localhost" && host != "127.0.0.1" && host != "::1" {
-					f.authURL = cleaned
-					return true
-				}
-			}
+// cliLoginURLMatcher finds the browser sign-in URL with re, skipping the
+// CLI's localhost listener URLs.
+func cliLoginURLMatcher(re *regexp.Regexp) func(string) (string, bool) {
+	return func(line string) (string, bool) {
+		m := re.FindString(line)
+		if m == "" {
+			return "", false
 		}
+		cleaned := strings.TrimRight(m, ".,;)]}")
+		u, err := url.Parse(cleaned)
+		if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
+			return "", false
+		}
+		switch strings.ToLower(u.Hostname()) {
+		case "localhost", "127.0.0.1", "::1":
+			return "", false
+		}
+		return cleaned, true
 	}
-	return false
 }
 
-func (f *activeCLILogin) snapshot() gen.CLILoginFlow {
-	f.mu.Lock()
-	defer f.mu.Unlock()
+// cliLoginSnapshot is what the UI sees of a CLI login flow.
+func cliLoginSnapshot(f *signInFlow) gen.CLILoginFlow {
+	st := f.state()
 	out := gen.CLILoginFlow{
 		FlowId:       f.id,
 		Status:       gen.CLILoginFlowStatusWaiting,
 		CallbackMode: ptrStr(f.callbackMode),
 	}
-	if f.authURL != "" {
-		out.AuthorizationUrl = ptrStr(f.authURL)
+	if st.url != "" {
+		out.AuthorizationUrl = ptrStr(st.url)
 	}
-	if s := strings.TrimSpace(f.output.String()); s != "" {
-		out.Output = &s
+	if st.output != "" {
+		out.Output = ptrStr(st.output)
 	}
-	if f.completed {
+	if st.completed {
 		out.Status = gen.CLILoginFlowStatusCompleted
-		if f.label != "" {
-			out.Label = ptrStr(f.label)
-			msg := "Connected " + f.label + "."
-			out.Message = &msg
+		if st.value != "" {
+			out.Label = ptrStr(st.value)
+			out.Message = ptrStr("Connected " + st.value + ".")
 		}
-	} else if f.failed != "" {
+	} else if st.failed != "" {
 		out.Status = gen.CLILoginFlowStatusFailed
-		out.Message = ptrStr(f.failed)
+		out.Message = ptrStr(st.failed)
 	}
 	return out
 }
 
-func (f *activeCLILogin) close() {
-	f.closeOnce.Do(func() {
-		if f.timer != nil {
-			f.timer.Stop()
-		}
-		if f.proc != nil {
-			_ = f.proc.Close()
-		}
-		if f.cancel != nil {
-			f.cancel()
-		}
-		if f.ts != nil && f.home != "" {
-			rctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-			defer cancel()
-			_ = f.ts.Remove(rctx, f.home, true)
-		}
-	})
-}
-
-type cliLoginManager struct {
-	mu    sync.Mutex
-	flows map[string]*activeCLILogin
-}
-
-func newCLILoginManager() *cliLoginManager {
-	return &cliLoginManager{flows: map[string]*activeCLILogin{}}
-}
-
 func cliFlowKey(userID, toolID string) string { return "cli:" + userID + "/" + toolID }
-
-func (m *cliLoginManager) put(f *activeCLILogin) {
-	m.mu.Lock()
-	prev := m.flows[f.key]
-	m.flows[f.key] = f
-	m.mu.Unlock()
-	if prev != nil && prev != f {
-		prev.close()
-	}
-}
-
-func (m *cliLoginManager) get(key, flowID string) *activeCLILogin {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	f := m.flows[key]
-	if f == nil || (flowID != "" && f.id != flowID) {
-		return nil
-	}
-	return f
-}
-
-func (m *cliLoginManager) take(key, flowID string) *activeCLILogin {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	f := m.flows[key]
-	if f == nil || (flowID != "" && f.id != flowID) {
-		return nil
-	}
-	delete(m.flows, key)
-	if f.timer != nil {
-		f.timer.Stop()
-	}
-	return f
-}
-
-func (m *cliLoginManager) cancel(key, flowID string) {
-	if f := m.take(key, flowID); f != nil {
-		f.close()
-	}
-}
 
 func ptrStr(s string) *string { return &s }
 
@@ -234,17 +134,17 @@ func (a *API) StartCLILogin(ctx context.Context, req gen.StartCLILoginRequestObj
 
 	flowID := id.New("cliflow")
 	home := cliLoginHomes + "/" + flowID
-	flow := &activeCLILogin{
-		id:           flowID,
-		key:          cliFlowKey(u.ID, tool.Row.ID),
-		userID:       u.ID,
-		userRole:     role,
-		toolID:       tool.Row.ID,
-		home:         home,
-		callbackMode: cl.CallbackMode,
-		ts:           ts,
-		credPaths:    cl.CredentialPaths,
-		doneCh:       make(chan struct{}),
+	flow := newSignInFlow(flowID, cliFlowKey(u.ID, tool.Row.ID), ts, home)
+	flow.callbackMode = cl.CallbackMode
+	toolID, credPaths := tool.Row.ID, cl.CredentialPaths
+	flow.finish = func(ctx context.Context, f *signInFlow) (string, error) {
+		return a.captureCLILoginFiles(ctx, f, u.ID, role, toolID, credPaths)
+	}
+	flow.exitMessage = func(code int, err error) string {
+		if err != nil {
+			return err.Error()
+		}
+		return cliLoginExitMessage(code, cl.Command, agentName)
 	}
 
 	// Seed any preset config files into the throwaway home first (e.g. gcx keychain: off).
@@ -271,6 +171,7 @@ func (a *API) StartCLILogin(ctx context.Context, req gen.StartCLILoginRequestObj
 			urlRe = compiled
 		}
 	}
+	flow.matchURL = cliLoginURLMatcher(urlRe)
 
 	env := map[string]string{
 		"BROWSER":  "echo",
@@ -284,109 +185,48 @@ func (a *API) StartCLILogin(ctx context.Context, req gen.StartCLILoginRequestObj
 		env[k] = v
 	}
 
-	procCtx, procCancel := context.WithTimeout(context.Background(), cliLoginTTL+time.Minute)
-	flow.cancel = procCancel
-
-	urlFound := make(chan struct{}, 1)
-	inspect := func(line string) {
-		if flow.noteLine(line, urlRe) {
-			select {
-			case urlFound <- struct{}{}:
-			default:
-			}
-		}
-	}
-
-	cmd := []string{
-		"/bin/sh", "-c",
-		`HOME="$HOME/$1" && XDG_CONFIG_HOME="$HOME/.config" && XDG_DATA_HOME="$HOME/.local/share" && export HOME XDG_CONFIG_HOME XDG_DATA_HOME && mkdir -p "$HOME" && exec /bin/sh -c "$2"`,
-		"cli-login", home, cl.Command,
-	}
-	proc, err := ts.StartHarness(procCtx, cmd, env, inspect)
-	if err != nil {
-		flow.close()
+	// The flow finishes by itself once the command exits (device-code and
+	// auto-completing CLIs), or after the user's input.
+	if err := flow.start(ctx, []string{"/bin/sh", "-c", cl.Command}, env); err != nil {
 		return nil, errStatus(http.StatusConflict, fmt.Sprintf("could not start CLI login: %v", err))
 	}
-	flow.proc = proc
-
-	go func() {
-		sc := bufio.NewScanner(proc.Stdout)
-		sc.Buffer(make([]byte, 4096), 256*1024)
-		for sc.Scan() {
-			inspect(sc.Text())
-		}
-	}()
-
-	// Watch for process completion in background (handles device-code and auto-completing CLIs).
-	go func() {
-		defer close(flow.doneCh)
-		<-proc.Done()
-		code, procErr := proc.ExitCode()
-		if procErr != nil || code != 0 {
-			msg := cliLoginExitMessage(code, cl.Command, agentName)
-			if procErr != nil {
-				msg = procErr.Error()
-			}
-			flow.mu.Lock()
-			if !flow.completed && flow.failed == "" {
-				flow.failed = msg
-			}
-			flow.mu.Unlock()
-			return
-		}
-		saveCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-		defer cancel()
-		label, err := a.captureCLILoginFiles(saveCtx, flow)
-		flow.mu.Lock()
-		if err != nil {
-			flow.failed = err.Error()
-		} else {
-			flow.completed = true
-			flow.label = label
-		}
-		flow.mu.Unlock()
-	}()
-
-	flow.timer = time.AfterFunc(cliLoginTTL, func() {
-		a.cliLogins.cancel(flow.key, flow.id)
-	})
-	a.cliLogins.put(flow)
+	a.signIns.keep(flow)
 
 	// Wait briefly for either a browser URL, completion, or initial output.
 	waitCtx, cancel := context.WithTimeout(ctx, cliLoginStartTimeout)
 	defer cancel()
 	select {
-	case <-urlFound:
+	case <-flow.urlFound:
 		// Give a brief 250ms grace for companion device code / prompt lines.
 		select {
-		case <-flow.doneCh:
+		case <-flow.done:
 		case <-time.After(250 * time.Millisecond):
 		}
-	case <-flow.doneCh:
-		snap := flow.snapshot()
-		a.cliLogins.cancel(flow.key, flow.id)
+	case <-flow.done:
+		snap := cliLoginSnapshot(flow)
+		a.signIns.cancel(flow.key, flow.id)
 		return gen.StartCLILogin200JSONResponse(snap), nil
 	case <-waitCtx.Done():
 		if errors.Is(ctx.Err(), context.Canceled) {
-			a.cliLogins.cancel(flow.key, flow.id)
+			a.signIns.cancel(flow.key, flow.id)
 			return nil, ctx.Err()
 		}
 		// Keep flow alive — some CLIs print a prompt without a URL or take longer.
 	}
 
-	return gen.StartCLILogin200JSONResponse(flow.snapshot()), nil
+	return gen.StartCLILogin200JSONResponse(cliLoginSnapshot(flow)), nil
 }
 
 // PollCLILogin implements gen.StrictServerInterface.
 func (a *API) PollCLILogin(ctx context.Context, req gen.PollCLILoginRequestObject) (gen.PollCLILoginResponseObject, error) {
 	key := cliFlowKey(me(ctx).ID, req.ToolId)
-	flow := a.cliLogins.get(key, req.FlowId)
+	flow := a.signIns.get(key, req.FlowId)
 	if flow == nil {
 		return nil, errStatus(http.StatusNotFound, clis.ErrFlowNotFound.Error())
 	}
-	snap := flow.snapshot()
+	snap := cliLoginSnapshot(flow)
 	if snap.Status != gen.CLILoginFlowStatusWaiting {
-		a.cliLogins.cancel(key, req.FlowId)
+		a.signIns.cancel(key, req.FlowId)
 	}
 	return gen.PollCLILogin200JSONResponse(snap), nil
 }
@@ -405,7 +245,7 @@ func (a *API) SubmitCLILogin(ctx context.Context, req gen.SubmitCLILoginRequestO
 		return nil, badRequest("input is required")
 	}
 	key := cliFlowKey(me(ctx).ID, req.ToolId)
-	flow := a.cliLogins.get(key, req.Body.FlowId)
+	flow := a.signIns.get(key, req.Body.FlowId)
 	if flow == nil {
 		return nil, errStatus(http.StatusNotFound, clis.ErrFlowNotFound.Error())
 	}
@@ -415,7 +255,7 @@ func (a *API) SubmitCLILogin(ctx context.Context, req gen.SubmitCLILoginRequestO
 			return nil, badRequest(fmt.Sprintf("could not deliver localhost callback inside sandbox: %v", err))
 		}
 	} else {
-		if _, err := flow.proc.Write([]byte(input + "\n")); err != nil {
+		if err := flow.write(input); err != nil {
 			return nil, errStatus(http.StatusConflict, fmt.Sprintf("could not write to CLI login process: %v", err))
 		}
 	}
@@ -423,12 +263,12 @@ func (a *API) SubmitCLILogin(ctx context.Context, req gen.SubmitCLILoginRequestO
 	waitCtx, cancel := context.WithTimeout(ctx, cliLoginSubmitTimeout)
 	defer cancel()
 	select {
-	case <-flow.doneCh:
-		snap := flow.snapshot()
-		a.cliLogins.cancel(key, flow.id)
+	case <-flow.done:
+		snap := cliLoginSnapshot(flow)
+		a.signIns.cancel(key, flow.id)
 		return gen.SubmitCLILogin200JSONResponse(snap), nil
 	case <-waitCtx.Done():
-		return gen.SubmitCLILogin200JSONResponse(flow.snapshot()), nil
+		return gen.SubmitCLILogin200JSONResponse(cliLoginSnapshot(flow)), nil
 	}
 }
 
@@ -438,13 +278,13 @@ func (a *API) CancelCLILogin(ctx context.Context, req gen.CancelCLILoginRequestO
 	if req.Body != nil {
 		flowID = req.Body.FlowId
 	}
-	a.cliLogins.cancel(cliFlowKey(me(ctx).ID, req.ToolId), flowID)
+	a.signIns.cancel(cliFlowKey(me(ctx).ID, req.ToolId), flowID)
 	return gen.CancelCLILogin204Response{}, nil
 }
 
-func (a *API) captureCLILoginFiles(ctx context.Context, flow *activeCLILogin) (string, error) {
-	captured := make(map[string][]byte, len(flow.credPaths))
-	for _, rel := range flow.credPaths {
+func (a *API) captureCLILoginFiles(ctx context.Context, flow *signInFlow, userID, role, toolID string, credPaths []string) (string, error) {
+	captured := make(map[string][]byte, len(credPaths))
+	for _, rel := range credPaths {
 		var buf bytes.Buffer
 		if err := flow.ts.ReadFile(ctx, flow.home+"/"+rel, nil, &limitedWriter{w: &buf, n: clis.MaxCapturedFileBytes}); err != nil {
 			continue
@@ -456,7 +296,7 @@ func (a *API) captureCLILoginFiles(ctx context.Context, flow *activeCLILogin) (s
 	if len(captured) == 0 {
 		return "", errors.New("CLI login finished without writing any of the configured credential files")
 	}
-	st, err := a.CLIs.SaveCLILoginFiles(ctx, flow.userID, flow.userRole, flow.toolID, captured, "")
+	st, err := a.CLIs.SaveCLILoginFiles(ctx, userID, role, toolID, captured, "")
 	if err != nil {
 		return "", err
 	}

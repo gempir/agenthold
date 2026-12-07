@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import {
@@ -922,6 +922,7 @@ function InteractiveCLILoginPanel({
 }) {
   const [flow, setFlow] = useState<CLILoginFlow | null>(null);
   const [input, setInput] = useState('');
+  const replyForm = useRef<HTMLFormElement>(null);
 
   const start = useMutation({
     mutationFn: () =>
@@ -972,6 +973,12 @@ function InteractiveCLILoginPanel({
 
   const flowId = flow?.flowId;
   const flowStatus = flow?.status;
+
+  useEffect(() => {
+    if (flowId && flowStatus === 'waiting') {
+      replyForm.current?.scrollIntoView?.({ block: 'nearest' });
+    }
+  }, [flowId, flowStatus]);
 
   useEffect(() => {
     if (!flowId || flowStatus !== 'waiting') return;
@@ -1053,6 +1060,7 @@ function InteractiveCLILoginPanel({
 
           {(flow.callbackMode ?? cli.callbackMode) !== 'poll' && (
             <form
+              ref={replyForm}
               className="grid gap-2"
               onSubmit={(e) => {
                 e.preventDefault();

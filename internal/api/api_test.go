@@ -61,7 +61,6 @@ import (
 	"github.com/gempir/agenthold/internal/tools"
 	"github.com/gempir/agenthold/internal/trigger"
 	"github.com/gempir/agenthold/internal/tunnel"
-	"github.com/gempir/agenthold/internal/workflows"
 )
 
 type env struct {
@@ -87,13 +86,12 @@ type env struct {
 	// edge is set when AGENTHOLD_TEST_NODE=remote.
 	edge *edgeNode
 	// Previews are served at <name>.apps.test on the test server.
-	preview   *preview.Service
-	identity  *preview.Signer
-	platform  *platform.Service
-	services  *services.Manager
-	images    *images.Manager
-	acpStore  *acpstore.Catalog
-	workflows *workflows.Engine
+	preview  *preview.Service
+	identity *preview.Signer
+	platform *platform.Service
+	services *services.Manager
+	images   *images.Manager
+	acpStore *acpstore.Catalog
 
 	// api, auth and box are the in-process API and its services (the Slack
 	// integration calls the handlers directly).
@@ -350,14 +348,6 @@ func newEnvOpts(t *testing.T, configure func(*config.Config), remote bool) *env 
 	})
 	e.api, e.auth, e.box = a, authSvc, box
 	e.sessions.SetWaker(a.Wake)
-	e.workflows = workflows.NewEngine(workflows.Config{
-		Store:  st,
-		Agents: &workflows.SessionAgentRunner{Store: st, Sessions: e.sessions},
-		Shell:  &workflows.TunnelShellRunner{Store: st, Wake: a.Wake},
-		Now:    e.clock.Now,
-	})
-	a.Workflows = e.workflows
-	t.Cleanup(e.workflows.Close)
 	e.sandboxes.SetBusy(e.sessions.AgentBusy)
 	e.scheduler.Runner = a.Triggers
 	e.sandboxes.OnChange(func(agentID string, p sandbox.Phase) {

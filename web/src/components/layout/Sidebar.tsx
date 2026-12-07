@@ -36,7 +36,6 @@ import {
   Undo2,
   UserRound,
   Users,
-  Workflow,
 } from 'lucide-react';
 import { api, unwrap } from '@/api/client';
 import {
@@ -1448,7 +1447,7 @@ function SkeletonRows({ n, tall }: { n: number; tall?: boolean }) {
   );
 }
 
-/** Bottom menu bar: profile icon, settings button, workflows, and Agents switcher. */
+/** Bottom menu bar: profile icon, settings button and Agents switcher. */
 function Footer({
   view,
   onView,
@@ -1466,7 +1465,6 @@ function Footer({
   const [theme, setThemeState] = useState<Theme>(getTheme);
   const user = me.data?.user;
   const inSettings = pathname.startsWith('/settings');
-  const inWorkflows = pathname.startsWith('/workflows');
 
   const iconNavCls = (active: boolean) =>
     cn(
@@ -1585,16 +1583,6 @@ function Footer({
           className={iconNavCls(inSettings)}
         >
           <Settings className="size-4" aria-hidden />
-        </Link>
-
-        <Link
-          to="/workflows"
-          aria-label="Workflows"
-          title="Workflows"
-          aria-current={inWorkflows ? 'page' : undefined}
-          className={iconNavCls(inWorkflows)}
-        >
-          <Workflow className="size-4" aria-hidden />
         </Link>
 
         <div className="ml-auto flex items-center gap-1">

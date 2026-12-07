@@ -38,7 +38,6 @@ import (
 	"github.com/gempir/agenthold/internal/store"
 	"github.com/gempir/agenthold/internal/store/db"
 	"github.com/gempir/agenthold/internal/trigger"
-	"github.com/gempir/agenthold/internal/workflows"
 )
 
 // Deps are the services the API needs.
@@ -94,8 +93,6 @@ type Deps struct {
 	// HarnessVersions manages the built-in harnesses' versions (nil: the
 	// image's versions only).
 	HarnessVersions *harnessupdate.Service
-	// Workflows runs always-on durable multi-stage pipelines.
-	Workflows *workflows.Engine
 	// AntigravityLoginCmd overrides the command launched by StartHarnessAuth (tests).
 	AntigravityLoginCmd []string
 	// ShowTestHarness lists the scripted test harness (development).
@@ -181,7 +178,6 @@ func (a *API) Mount(r chi.Router) {
 		r.Get("/guest/{token}", a.getGuestThread)
 		r.Post("/guest/{token}/requests", a.createGuestRequest)
 		r.Get("/guest/{token}/stream", a.streamGuestThread)
-		r.Post("/workflow-hooks/{token}", a.deliverWorkflowHook)
 		r.Get("/openapi.yaml", openAPI)
 		r.Group(func(r chi.Router) { a.mountAuthenticated(r) })
 	})

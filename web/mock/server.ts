@@ -140,7 +140,7 @@ const json = (body: unknown, status = 200) => Response.json(body, { status });
 
 /** Lists whose fixtures are simply empty. */
 const EMPTY =
-  /\/(queue|guest-requests|review-comments|guest-links|schedules|webhooks|audit|providers|harnesses|shared-threads|repos|tokens|workflows|workflow-runs|search|commits)$/;
+  /\/(queue|guest-requests|review-comments|guest-links|schedules|webhooks|audit|providers|harnesses|shared-threads|repos|tokens|search|commits)$/;
 
 async function handle(req: Request): Promise<Response> {
   const url = new URL(req.url);

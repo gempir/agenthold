@@ -22,7 +22,6 @@ type Querier interface {
 	// Single use: only one caller can move used_at away from zero.
 	ConsumeNodeJoinToken(ctx context.Context, arg ConsumeNodeJoinTokenParams) (string, error)
 	CopyServices(ctx context.Context, arg CopyServicesParams) error
-	CountActiveRunsForWorkflow(ctx context.Context, workflowID string) (int64, error)
 	CountAgentQueuedMessages(ctx context.Context, agentID string) ([]CountAgentQueuedMessagesRow, error)
 	CountAgentsByHarness(ctx context.Context, harness string) (int64, error)
 	CountExposures(ctx context.Context, agentID string) (int64, error)
@@ -68,9 +67,6 @@ type Querier interface {
 	CreateSlackThread(ctx context.Context, arg CreateSlackThreadParams) error
 	CreateUser(ctx context.Context, arg CreateUserParams) error
 	CreateWebhook(ctx context.Context, arg CreateWebhookParams) error
-	CreateWorkflow(ctx context.Context, arg CreateWorkflowParams) error
-	CreateWorkflowRun(ctx context.Context, arg CreateWorkflowRunParams) error
-	CreateWorkflowStep(ctx context.Context, arg CreateWorkflowStepParams) error
 	DeleteAPIToken(ctx context.Context, arg DeleteAPITokenParams) (int64, error)
 	DeleteAgent(ctx context.Context, id string) error
 	DeleteAgentMemories(ctx context.Context, agentID string) error
@@ -114,7 +110,6 @@ type Querier interface {
 	DeleteUserPreviewSessions(ctx context.Context, userID string) error
 	DeleteUserSessions(ctx context.Context, userID string) error
 	DeleteWebhook(ctx context.Context, id string) error
-	DeleteWorkflow(ctx context.Context, id string) (int64, error)
 	DetachProjectMemoriesWithRepos(ctx context.Context, projectID string) error
 	DisableAgentSchedules(ctx context.Context, arg DisableAgentSchedulesParams) error
 	DisableAgentWebhooks(ctx context.Context, arg DisableAgentWebhooksParams) error
@@ -179,9 +174,6 @@ type Querier interface {
 	GetUserGitConfig(ctx context.Context, userID string) (UserGitConfig, error)
 	GetWebhook(ctx context.Context, id string) (Webhook, error)
 	GetWebhookByToken(ctx context.Context, tokenHash string) (Webhook, error)
-	GetWorkflow(ctx context.Context, id string) (Workflow, error)
-	GetWorkflowRun(ctx context.Context, id string) (WorkflowRun, error)
-	GetWorkflowStep(ctx context.Context, id string) (WorkflowStep, error)
 	HasAgentHarness(ctx context.Context, arg HasAgentHarnessParams) (int64, error)
 	HasAnySessionShareOnAgent(ctx context.Context, arg HasAnySessionShareOnAgentParams) (int64, error)
 	HasPreviewConsent(ctx context.Context, arg HasPreviewConsentParams) (int64, error)
@@ -193,7 +185,6 @@ type Querier interface {
 	// Sessions of an agent that another agent started, newest first.
 	LinkedSessions(ctx context.Context, arg LinkedSessionsParams) ([]AgentSession, error)
 	ListAPITokens(ctx context.Context, userID string) ([]ApiToken, error)
-	ListActiveWorkflowRuns(ctx context.Context) ([]WorkflowRun, error)
 	ListAgentAudit(ctx context.Context, arg ListAgentAuditParams) ([]AuditLog, error)
 	ListAgentHarnesses(ctx context.Context, agentID string) ([]string, error)
 	ListAgentSchedules(ctx context.Context, agentID string) ([]Schedule, error)
@@ -214,7 +205,6 @@ type Querier interface {
 	ListCustomHarnessesByOwner(ctx context.Context, ownerID string) ([]CustomHarness, error)
 	ListEnabledCLIToolsForUser(ctx context.Context, ownerID string) ([]CliTool, error)
 	ListEnabledOrgCLITools(ctx context.Context) ([]CliTool, error)
-	ListEnabledWorkflows(ctx context.Context) ([]Workflow, error)
 	ListExposures(ctx context.Context, agentID string) ([]Exposure, error)
 	ListGitCredentials(ctx context.Context, userID string) ([]GitCredential, error)
 	ListHarnessVersions(ctx context.Context) ([]HarnessVersion, error)
@@ -237,7 +227,6 @@ type Querier interface {
 	ListProjects(ctx context.Context, ownerID string) ([]Project, error)
 	ListProviderLogins(ctx context.Context) ([]ProviderLogin, error)
 	ListPushSubscriptions(ctx context.Context, userID string) ([]PushSubscription, error)
-	ListQueuedRunsForWorkflow(ctx context.Context, workflowID string) ([]WorkflowRun, error)
 	ListRefreshableGitCredentials(ctx context.Context, expiresAt int64) ([]GitCredential, error)
 	ListRefreshableUserCLICredentials(ctx context.Context, expiresAt int64) ([]UserCliCredential, error)
 	ListRetiredSandboxes(ctx context.Context, nodeID string) ([]string, error)
@@ -270,16 +259,11 @@ type Querier interface {
 	ListUserSharedSessions(ctx context.Context, userID string) ([]ListUserSharedSessionsRow, error)
 	ListUserSharedSessionsForAgent(ctx context.Context, arg ListUserSharedSessionsForAgentParams) ([]ListUserSharedSessionsForAgentRow, error)
 	ListUserSlackUsers(ctx context.Context, userID string) ([]SlackUser, error)
-	ListUserWorkflowRuns(ctx context.Context, arg ListUserWorkflowRunsParams) ([]WorkflowRun, error)
-	ListUserWorkflowRunsByStatus(ctx context.Context, arg ListUserWorkflowRunsByStatusParams) ([]WorkflowRun, error)
-	ListUserWorkflows(ctx context.Context, ownerID string) ([]Workflow, error)
 	// Users with this verified email, for sharing. Emails are compared case-insensitively.
 	ListUsersByVerifiedEmail(ctx context.Context, lower string) ([]User, error)
 	// The admin users list: every user, the provider and username they signed
 	// in with (the oldest identity) and how many agents they own.
 	ListUsersWithIdentity(ctx context.Context) ([]ListUsersWithIdentityRow, error)
-	ListWorkflowRunsByWorkflow(ctx context.Context, arg ListWorkflowRunsByWorkflowParams) ([]WorkflowRun, error)
-	ListWorkflowSteps(ctx context.Context, runID string) ([]WorkflowStep, error)
 	MarkCredentialsInSandbox(ctx context.Context, id string) error
 	// A new turn is activity: it also unsettles and wakes a snoozed session.
 	MarkSessionRunning(ctx context.Context, arg MarkSessionRunningParams) error
@@ -395,9 +379,6 @@ type Querier interface {
 	UpdateSessionQueuedMessage(ctx context.Context, arg UpdateSessionQueuedMessageParams) (int64, error)
 	UpdateUserProfile(ctx context.Context, arg UpdateUserProfileParams) error
 	UpdateWebhook(ctx context.Context, arg UpdateWebhookParams) error
-	UpdateWorkflow(ctx context.Context, arg UpdateWorkflowParams) error
-	UpdateWorkflowRunState(ctx context.Context, arg UpdateWorkflowRunStateParams) error
-	UpdateWorkflowStep(ctx context.Context, arg UpdateWorkflowStepParams) error
 	UpsertHarnessModelCatalog(ctx context.Context, arg UpsertHarnessModelCatalogParams) error
 	UpsertHarnessVersion(ctx context.Context, arg UpsertHarnessVersionParams) error
 	UpsertLocalNode(ctx context.Context, arg UpsertLocalNodeParams) error

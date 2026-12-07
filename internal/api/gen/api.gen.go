@@ -4167,51 +4167,6 @@ type SharedThread struct {
 	SharedAt  time.Time        `json:"sharedAt"`
 }
 
-// SlackIdentity defines model for SlackIdentity.
-type SlackIdentity struct {
-	CreatedAt     time.Time `json:"createdAt"`
-	SlackUserId   string    `json:"slackUserId"`
-	SlackUserName string    `json:"slackUserName"`
-	TeamId        string    `json:"teamId"`
-	TeamName      string    `json:"teamName"`
-}
-
-// SlackLinkPreview defines model for SlackLinkPreview.
-type SlackLinkPreview struct {
-	ExpiresAt     time.Time `json:"expiresAt"`
-	SlackUserId   string    `json:"slackUserId"`
-	SlackUserName string    `json:"slackUserName"`
-	TeamId        string    `json:"teamId"`
-	TeamName      string    `json:"teamName"`
-}
-
-// SlackSettings defines model for SlackSettings.
-type SlackSettings struct {
-	BotUserId *string `json:"botUserId,omitempty"`
-
-	// Configured Tokens are stored.
-	Configured bool `json:"configured"`
-
-	// Connected The Socket Mode connection is up.
-	Connected bool `json:"connected"`
-	Enabled   bool `json:"enabled"`
-
-	// LastError Why the connection last failed.
-	LastError *string    `json:"lastError,omitempty"`
-	TeamId    *string    `json:"teamId,omitempty"`
-	TeamName  *string    `json:"teamName,omitempty"`
-	UpdatedAt *time.Time `json:"updatedAt,omitempty"`
-}
-
-// SlackTokens defines model for SlackTokens.
-type SlackTokens struct {
-	// AppToken App-level token with connections:write (xapp-…).
-	AppToken string `json:"appToken"`
-
-	// BotToken Bot User OAuth Token (xoxb-…).
-	BotToken string `json:"botToken"`
-}
-
 // StorageCache defines model for StorageCache.
 type StorageCache struct {
 	Id        string `json:"id"`
@@ -4801,11 +4756,6 @@ type SubmitProviderSignInJSONBody struct {
 	FlowId string `json:"flowId"`
 }
 
-// LinkSlackJSONBody defines parameters for LinkSlack.
-type LinkSlackJSONBody struct {
-	Code string `json:"code"`
-}
-
 // CreateTokenJSONBody defines parameters for CreateToken.
 type CreateTokenJSONBody struct {
 	ExpiresInDays *int   `json:"expiresInDays,omitempty"`
@@ -4946,9 +4896,6 @@ type GetSessionVisualParams struct {
 
 // UpdateHarnessVersionSettingsJSONRequestBody defines body for UpdateHarnessVersionSettings for application/json ContentType.
 type UpdateHarnessVersionSettingsJSONRequestBody UpdateHarnessVersionSettingsJSONBody
-
-// ConfigureSlackJSONRequestBody defines body for ConfigureSlack for application/json ContentType.
-type ConfigureSlackJSONRequestBody = SlackTokens
 
 // SetUserRoleOverrideJSONRequestBody defines body for SetUserRoleOverride for application/json ContentType.
 type SetUserRoleOverrideJSONRequestBody SetUserRoleOverrideJSONBody
@@ -5124,9 +5071,6 @@ type RegisterPushSubscriptionJSONRequestBody = PushSubscriptionInput
 // UpdateMySettingsJSONRequestBody defines body for UpdateMySettings for application/json ContentType.
 type UpdateMySettingsJSONRequestBody = UserSettingsUpdate
 
-// LinkSlackJSONRequestBody defines body for LinkSlack for application/json ContentType.
-type LinkSlackJSONRequestBody LinkSlackJSONBody
-
 // CreateTokenJSONRequestBody defines body for CreateToken for application/json ContentType.
 type CreateTokenJSONRequestBody CreateTokenJSONBody
 
@@ -5234,18 +5178,6 @@ type ServerInterface interface {
 
 	// (GET /admin/overview)
 	GetAdminOverview(w http.ResponseWriter, r *http.Request)
-
-	// (DELETE /admin/slack)
-	DeleteSlack(w http.ResponseWriter, r *http.Request)
-
-	// (GET /admin/slack)
-	GetSlackSettings(w http.ResponseWriter, r *http.Request)
-
-	// (PUT /admin/slack)
-	ConfigureSlack(w http.ResponseWriter, r *http.Request)
-
-	// (GET /admin/slack/manifest)
-	GetSlackManifest(w http.ResponseWriter, r *http.Request)
 
 	// (GET /admin/users)
 	ListAdminUsers(w http.ResponseWriter, r *http.Request)
@@ -5676,18 +5608,6 @@ type ServerInterface interface {
 	// (GET /me/shared-threads)
 	ListMySharedThreads(w http.ResponseWriter, r *http.Request)
 
-	// (GET /me/slack)
-	ListSlackLinks(w http.ResponseWriter, r *http.Request)
-
-	// (POST /me/slack/links)
-	LinkSlack(w http.ResponseWriter, r *http.Request)
-
-	// (GET /me/slack/links/{code})
-	GetSlackLink(w http.ResponseWriter, r *http.Request, code string)
-
-	// (DELETE /me/slack/{teamId}/{slackUserId})
-	UnlinkSlack(w http.ResponseWriter, r *http.Request, teamId string, slackUserId string)
-
 	// (GET /me/tokens)
 	ListTokens(w http.ResponseWriter, r *http.Request)
 
@@ -5949,26 +5869,6 @@ func (_ Unimplemented) GetAdminLogs(w http.ResponseWriter, r *http.Request, para
 
 // (GET /admin/overview)
 func (_ Unimplemented) GetAdminOverview(w http.ResponseWriter, r *http.Request) {
-	w.WriteHeader(http.StatusNotImplemented)
-}
-
-// (DELETE /admin/slack)
-func (_ Unimplemented) DeleteSlack(w http.ResponseWriter, r *http.Request) {
-	w.WriteHeader(http.StatusNotImplemented)
-}
-
-// (GET /admin/slack)
-func (_ Unimplemented) GetSlackSettings(w http.ResponseWriter, r *http.Request) {
-	w.WriteHeader(http.StatusNotImplemented)
-}
-
-// (PUT /admin/slack)
-func (_ Unimplemented) ConfigureSlack(w http.ResponseWriter, r *http.Request) {
-	w.WriteHeader(http.StatusNotImplemented)
-}
-
-// (GET /admin/slack/manifest)
-func (_ Unimplemented) GetSlackManifest(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -6687,26 +6587,6 @@ func (_ Unimplemented) ListMySharedThreads(w http.ResponseWriter, r *http.Reques
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
-// (GET /me/slack)
-func (_ Unimplemented) ListSlackLinks(w http.ResponseWriter, r *http.Request) {
-	w.WriteHeader(http.StatusNotImplemented)
-}
-
-// (POST /me/slack/links)
-func (_ Unimplemented) LinkSlack(w http.ResponseWriter, r *http.Request) {
-	w.WriteHeader(http.StatusNotImplemented)
-}
-
-// (GET /me/slack/links/{code})
-func (_ Unimplemented) GetSlackLink(w http.ResponseWriter, r *http.Request, code string) {
-	w.WriteHeader(http.StatusNotImplemented)
-}
-
-// (DELETE /me/slack/{teamId}/{slackUserId})
-func (_ Unimplemented) UnlinkSlack(w http.ResponseWriter, r *http.Request, teamId string, slackUserId string) {
-	w.WriteHeader(http.StatusNotImplemented)
-}
-
 // (GET /me/tokens)
 func (_ Unimplemented) ListTokens(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
@@ -7355,62 +7235,6 @@ func (siw *ServerInterfaceWrapper) GetAdminOverview(w http.ResponseWriter, r *ht
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetAdminOverview(w, r)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// DeleteSlack operation middleware
-func (siw *ServerInterfaceWrapper) DeleteSlack(w http.ResponseWriter, r *http.Request) {
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.DeleteSlack(w, r)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// GetSlackSettings operation middleware
-func (siw *ServerInterfaceWrapper) GetSlackSettings(w http.ResponseWriter, r *http.Request) {
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.GetSlackSettings(w, r)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// ConfigureSlack operation middleware
-func (siw *ServerInterfaceWrapper) ConfigureSlack(w http.ResponseWriter, r *http.Request) {
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ConfigureSlack(w, r)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// GetSlackManifest operation middleware
-func (siw *ServerInterfaceWrapper) GetSlackManifest(w http.ResponseWriter, r *http.Request) {
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.GetSlackManifest(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -11360,95 +11184,6 @@ func (siw *ServerInterfaceWrapper) ListMySharedThreads(w http.ResponseWriter, r 
 	handler.ServeHTTP(w, r)
 }
 
-// ListSlackLinks operation middleware
-func (siw *ServerInterfaceWrapper) ListSlackLinks(w http.ResponseWriter, r *http.Request) {
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ListSlackLinks(w, r)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// LinkSlack operation middleware
-func (siw *ServerInterfaceWrapper) LinkSlack(w http.ResponseWriter, r *http.Request) {
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.LinkSlack(w, r)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// GetSlackLink operation middleware
-func (siw *ServerInterfaceWrapper) GetSlackLink(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "code" -------------
-	var code string
-
-	err = runtime.BindStyledParameterWithOptions("simple", "code", chi.URLParam(r, "code"), &code, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "code", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.GetSlackLink(w, r, code)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// UnlinkSlack operation middleware
-func (siw *ServerInterfaceWrapper) UnlinkSlack(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "teamId" -------------
-	var teamId string
-
-	err = runtime.BindStyledParameterWithOptions("simple", "teamId", chi.URLParam(r, "teamId"), &teamId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "teamId", Err: err})
-		return
-	}
-
-	// ------------- Path parameter "slackUserId" -------------
-	var slackUserId string
-
-	err = runtime.BindStyledParameterWithOptions("simple", "slackUserId", chi.URLParam(r, "slackUserId"), &slackUserId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "slackUserId", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.UnlinkSlack(w, r, teamId, slackUserId)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
 // ListTokens operation middleware
 func (siw *ServerInterfaceWrapper) ListTokens(w http.ResponseWriter, r *http.Request) {
 
@@ -13654,18 +13389,6 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Get(options.BaseURL+"/admin/logs", wrapper.GetAdminLogs)
 	})
 	r.Group(func(r chi.Router) {
-		r.Delete(options.BaseURL+"/admin/slack", wrapper.DeleteSlack)
-	})
-	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/admin/slack", wrapper.GetSlackSettings)
-	})
-	r.Group(func(r chi.Router) {
-		r.Put(options.BaseURL+"/admin/slack", wrapper.ConfigureSlack)
-	})
-	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/admin/slack/manifest", wrapper.GetSlackManifest)
-	})
-	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/nodes/join-tokens", wrapper.CreateNodeJoinToken)
 	})
 	r.Group(func(r chi.Router) {
@@ -13979,18 +13702,6 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/me/provider-logins/{provider}/sign-in/cancel", wrapper.CancelProviderSignIn)
-	})
-	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/me/slack", wrapper.ListSlackLinks)
-	})
-	r.Group(func(r chi.Router) {
-		r.Post(options.BaseURL+"/me/slack/links", wrapper.LinkSlack)
-	})
-	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/me/slack/links/{code}", wrapper.GetSlackLink)
-	})
-	r.Group(func(r chi.Router) {
-		r.Delete(options.BaseURL+"/me/slack/{teamId}/{slackUserId}", wrapper.UnlinkSlack)
 	})
 	r.Group(func(r chi.Router) {
 		r.Delete(options.BaseURL+"/agents/{agentId}/login", wrapper.StopUsingLogins)
@@ -14764,267 +14475,6 @@ func (response GetAdminOverview403JSONResponse) VisitGetAdminOverviewResponse(w 
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(403)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type DeleteSlackRequestObject struct {
-}
-
-type DeleteSlackResponseObject interface {
-	VisitDeleteSlackResponse(w http.ResponseWriter) error
-}
-
-type DeleteSlack204Response struct {
-}
-
-func (response DeleteSlack204Response) VisitDeleteSlackResponse(w http.ResponseWriter) error {
-	w.WriteHeader(204)
-	return nil
-}
-
-type DeleteSlack401JSONResponse struct{ ErrorJSONResponse }
-
-func (response DeleteSlack401JSONResponse) VisitDeleteSlackResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(401)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type DeleteSlack403JSONResponse Error
-
-func (response DeleteSlack403JSONResponse) VisitDeleteSlackResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(403)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type DeleteSlack404JSONResponse Error
-
-func (response DeleteSlack404JSONResponse) VisitDeleteSlackResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(404)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type GetSlackSettingsRequestObject struct {
-}
-
-type GetSlackSettingsResponseObject interface {
-	VisitGetSlackSettingsResponse(w http.ResponseWriter) error
-}
-
-type GetSlackSettings200JSONResponse SlackSettings
-
-func (response GetSlackSettings200JSONResponse) VisitGetSlackSettingsResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(200)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type GetSlackSettings401JSONResponse struct{ ErrorJSONResponse }
-
-func (response GetSlackSettings401JSONResponse) VisitGetSlackSettingsResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(401)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type GetSlackSettings403JSONResponse Error
-
-func (response GetSlackSettings403JSONResponse) VisitGetSlackSettingsResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(403)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type GetSlackSettings404JSONResponse Error
-
-func (response GetSlackSettings404JSONResponse) VisitGetSlackSettingsResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(404)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type ConfigureSlackRequestObject struct {
-	Body *ConfigureSlackJSONRequestBody
-}
-
-type ConfigureSlackResponseObject interface {
-	VisitConfigureSlackResponse(w http.ResponseWriter) error
-}
-
-type ConfigureSlack200JSONResponse SlackSettings
-
-func (response ConfigureSlack200JSONResponse) VisitConfigureSlackResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(200)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type ConfigureSlack400JSONResponse struct{ ErrorJSONResponse }
-
-func (response ConfigureSlack400JSONResponse) VisitConfigureSlackResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(400)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type ConfigureSlack401JSONResponse Error
-
-func (response ConfigureSlack401JSONResponse) VisitConfigureSlackResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(401)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type ConfigureSlack403JSONResponse Error
-
-func (response ConfigureSlack403JSONResponse) VisitConfigureSlackResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(403)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type ConfigureSlack404JSONResponse Error
-
-func (response ConfigureSlack404JSONResponse) VisitConfigureSlackResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(404)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type GetSlackManifestRequestObject struct {
-}
-
-type GetSlackManifestResponseObject interface {
-	VisitGetSlackManifestResponse(w http.ResponseWriter) error
-}
-
-type GetSlackManifest200JSONResponse map[string]interface{}
-
-func (response GetSlackManifest200JSONResponse) VisitGetSlackManifestResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(200)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type GetSlackManifest401JSONResponse struct{ ErrorJSONResponse }
-
-func (response GetSlackManifest401JSONResponse) VisitGetSlackManifestResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(401)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type GetSlackManifest403JSONResponse Error
-
-func (response GetSlackManifest403JSONResponse) VisitGetSlackManifestResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(403)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type GetSlackManifest404JSONResponse Error
-
-func (response GetSlackManifest404JSONResponse) VisitGetSlackManifestResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(404)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -23220,172 +22670,6 @@ func (response ListMySharedThreads200JSONResponse) VisitListMySharedThreadsRespo
 	return err
 }
 
-type ListSlackLinksRequestObject struct {
-}
-
-type ListSlackLinksResponseObject interface {
-	VisitListSlackLinksResponse(w http.ResponseWriter) error
-}
-
-type ListSlackLinks200JSONResponse []SlackIdentity
-
-func (response ListSlackLinks200JSONResponse) VisitListSlackLinksResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(200)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type ListSlackLinks404JSONResponse struct{ ErrorJSONResponse }
-
-func (response ListSlackLinks404JSONResponse) VisitListSlackLinksResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(404)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type LinkSlackRequestObject struct {
-	Body *LinkSlackJSONRequestBody
-}
-
-type LinkSlackResponseObject interface {
-	VisitLinkSlackResponse(w http.ResponseWriter) error
-}
-
-type LinkSlack200JSONResponse SlackIdentity
-
-func (response LinkSlack200JSONResponse) VisitLinkSlackResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(200)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type LinkSlack400JSONResponse struct{ ErrorJSONResponse }
-
-func (response LinkSlack400JSONResponse) VisitLinkSlackResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(400)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type LinkSlack403JSONResponse Error
-
-func (response LinkSlack403JSONResponse) VisitLinkSlackResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(403)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type LinkSlack404JSONResponse Error
-
-func (response LinkSlack404JSONResponse) VisitLinkSlackResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(404)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type GetSlackLinkRequestObject struct {
-	Code string `json:"code"`
-}
-
-type GetSlackLinkResponseObject interface {
-	VisitGetSlackLinkResponse(w http.ResponseWriter) error
-}
-
-type GetSlackLink200JSONResponse SlackLinkPreview
-
-func (response GetSlackLink200JSONResponse) VisitGetSlackLinkResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(200)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type GetSlackLink404JSONResponse struct{ ErrorJSONResponse }
-
-func (response GetSlackLink404JSONResponse) VisitGetSlackLinkResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(404)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type UnlinkSlackRequestObject struct {
-	TeamId      string `json:"teamId"`
-	SlackUserId string `json:"slackUserId"`
-}
-
-type UnlinkSlackResponseObject interface {
-	VisitUnlinkSlackResponse(w http.ResponseWriter) error
-}
-
-type UnlinkSlack204Response struct {
-}
-
-func (response UnlinkSlack204Response) VisitUnlinkSlackResponse(w http.ResponseWriter) error {
-	w.WriteHeader(204)
-	return nil
-}
-
-type UnlinkSlack404JSONResponse struct{ ErrorJSONResponse }
-
-func (response UnlinkSlack404JSONResponse) VisitUnlinkSlackResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(404)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
 type ListTokensRequestObject struct {
 }
 
@@ -27234,18 +26518,6 @@ type StrictServerInterface interface {
 	// (GET /admin/overview)
 	GetAdminOverview(ctx context.Context, request GetAdminOverviewRequestObject) (GetAdminOverviewResponseObject, error)
 
-	// (DELETE /admin/slack)
-	DeleteSlack(ctx context.Context, request DeleteSlackRequestObject) (DeleteSlackResponseObject, error)
-
-	// (GET /admin/slack)
-	GetSlackSettings(ctx context.Context, request GetSlackSettingsRequestObject) (GetSlackSettingsResponseObject, error)
-
-	// (PUT /admin/slack)
-	ConfigureSlack(ctx context.Context, request ConfigureSlackRequestObject) (ConfigureSlackResponseObject, error)
-
-	// (GET /admin/slack/manifest)
-	GetSlackManifest(ctx context.Context, request GetSlackManifestRequestObject) (GetSlackManifestResponseObject, error)
-
 	// (GET /admin/users)
 	ListAdminUsers(ctx context.Context, request ListAdminUsersRequestObject) (ListAdminUsersResponseObject, error)
 
@@ -27674,18 +26946,6 @@ type StrictServerInterface interface {
 
 	// (GET /me/shared-threads)
 	ListMySharedThreads(ctx context.Context, request ListMySharedThreadsRequestObject) (ListMySharedThreadsResponseObject, error)
-
-	// (GET /me/slack)
-	ListSlackLinks(ctx context.Context, request ListSlackLinksRequestObject) (ListSlackLinksResponseObject, error)
-
-	// (POST /me/slack/links)
-	LinkSlack(ctx context.Context, request LinkSlackRequestObject) (LinkSlackResponseObject, error)
-
-	// (GET /me/slack/links/{code})
-	GetSlackLink(ctx context.Context, request GetSlackLinkRequestObject) (GetSlackLinkResponseObject, error)
-
-	// (DELETE /me/slack/{teamId}/{slackUserId})
-	UnlinkSlack(ctx context.Context, request UnlinkSlackRequestObject) (UnlinkSlackResponseObject, error)
 
 	// (GET /me/tokens)
 	ListTokens(ctx context.Context, request ListTokensRequestObject) (ListTokensResponseObject, error)
@@ -28150,109 +27410,6 @@ func (sh *strictHandler) GetAdminOverview(w http.ResponseWriter, r *http.Request
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetAdminOverviewResponseObject); ok {
 		if err := validResponse.VisitGetAdminOverviewResponse(w); err != nil {
-			sh.options.ResponseErrorHandlerFunc(w, r, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
-	}
-}
-
-// DeleteSlack operation middleware
-func (sh *strictHandler) DeleteSlack(w http.ResponseWriter, r *http.Request) {
-	var request DeleteSlackRequestObject
-
-	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
-		return sh.ssi.DeleteSlack(ctx, request.(DeleteSlackRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "DeleteSlack")
-	}
-
-	response, err := handler(r.Context(), w, r, request)
-
-	if err != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(DeleteSlackResponseObject); ok {
-		if err := validResponse.VisitDeleteSlackResponse(w); err != nil {
-			sh.options.ResponseErrorHandlerFunc(w, r, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
-	}
-}
-
-// GetSlackSettings operation middleware
-func (sh *strictHandler) GetSlackSettings(w http.ResponseWriter, r *http.Request) {
-	var request GetSlackSettingsRequestObject
-
-	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
-		return sh.ssi.GetSlackSettings(ctx, request.(GetSlackSettingsRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "GetSlackSettings")
-	}
-
-	response, err := handler(r.Context(), w, r, request)
-
-	if err != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(GetSlackSettingsResponseObject); ok {
-		if err := validResponse.VisitGetSlackSettingsResponse(w); err != nil {
-			sh.options.ResponseErrorHandlerFunc(w, r, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
-	}
-}
-
-// ConfigureSlack operation middleware
-func (sh *strictHandler) ConfigureSlack(w http.ResponseWriter, r *http.Request) {
-	var request ConfigureSlackRequestObject
-
-	var body ConfigureSlackJSONRequestBody
-	if err := runtime.BindJSONBody(r, &body); err != nil {
-		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
-		return
-	}
-	request.Body = &body
-
-	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
-		return sh.ssi.ConfigureSlack(ctx, request.(ConfigureSlackRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "ConfigureSlack")
-	}
-
-	response, err := handler(r.Context(), w, r, request)
-
-	if err != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(ConfigureSlackResponseObject); ok {
-		if err := validResponse.VisitConfigureSlackResponse(w); err != nil {
-			sh.options.ResponseErrorHandlerFunc(w, r, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
-	}
-}
-
-// GetSlackManifest operation middleware
-func (sh *strictHandler) GetSlackManifest(w http.ResponseWriter, r *http.Request) {
-	var request GetSlackManifestRequestObject
-
-	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
-		return sh.ssi.GetSlackManifest(ctx, request.(GetSlackManifestRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "GetSlackManifest")
-	}
-
-	response, err := handler(r.Context(), w, r, request)
-
-	if err != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(GetSlackManifestResponseObject); ok {
-		if err := validResponse.VisitGetSlackManifestResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -32374,114 +31531,6 @@ func (sh *strictHandler) ListMySharedThreads(w http.ResponseWriter, r *http.Requ
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListMySharedThreadsResponseObject); ok {
 		if err := validResponse.VisitListMySharedThreadsResponse(w); err != nil {
-			sh.options.ResponseErrorHandlerFunc(w, r, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
-	}
-}
-
-// ListSlackLinks operation middleware
-func (sh *strictHandler) ListSlackLinks(w http.ResponseWriter, r *http.Request) {
-	var request ListSlackLinksRequestObject
-
-	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
-		return sh.ssi.ListSlackLinks(ctx, request.(ListSlackLinksRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "ListSlackLinks")
-	}
-
-	response, err := handler(r.Context(), w, r, request)
-
-	if err != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(ListSlackLinksResponseObject); ok {
-		if err := validResponse.VisitListSlackLinksResponse(w); err != nil {
-			sh.options.ResponseErrorHandlerFunc(w, r, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
-	}
-}
-
-// LinkSlack operation middleware
-func (sh *strictHandler) LinkSlack(w http.ResponseWriter, r *http.Request) {
-	var request LinkSlackRequestObject
-
-	var body LinkSlackJSONRequestBody
-	if err := runtime.BindJSONBody(r, &body); err != nil {
-		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
-		return
-	}
-	request.Body = &body
-
-	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
-		return sh.ssi.LinkSlack(ctx, request.(LinkSlackRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "LinkSlack")
-	}
-
-	response, err := handler(r.Context(), w, r, request)
-
-	if err != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(LinkSlackResponseObject); ok {
-		if err := validResponse.VisitLinkSlackResponse(w); err != nil {
-			sh.options.ResponseErrorHandlerFunc(w, r, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
-	}
-}
-
-// GetSlackLink operation middleware
-func (sh *strictHandler) GetSlackLink(w http.ResponseWriter, r *http.Request, code string) {
-	var request GetSlackLinkRequestObject
-
-	request.Code = code
-
-	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
-		return sh.ssi.GetSlackLink(ctx, request.(GetSlackLinkRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "GetSlackLink")
-	}
-
-	response, err := handler(r.Context(), w, r, request)
-
-	if err != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(GetSlackLinkResponseObject); ok {
-		if err := validResponse.VisitGetSlackLinkResponse(w); err != nil {
-			sh.options.ResponseErrorHandlerFunc(w, r, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
-	}
-}
-
-// UnlinkSlack operation middleware
-func (sh *strictHandler) UnlinkSlack(w http.ResponseWriter, r *http.Request, teamId string, slackUserId string) {
-	var request UnlinkSlackRequestObject
-
-	request.TeamId = teamId
-	request.SlackUserId = slackUserId
-
-	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
-		return sh.ssi.UnlinkSlack(ctx, request.(UnlinkSlackRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "UnlinkSlack")
-	}
-
-	response, err := handler(r.Context(), w, r, request)
-
-	if err != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(UnlinkSlackResponseObject); ok {
-		if err := validResponse.VisitUnlinkSlackResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

@@ -44,7 +44,7 @@ The proxy injects two kinds of credentials into outgoing requests, so their valu
 
 Both are encrypted at rest with XChaCha20-Poly1305 under the master key (`secrets.master_key_file`, default
 `<data_dir>/master.key`, created on first start, or `AGENTHOLD_MASTER_KEY`; back it up). The master key also
-encrypts other stored tokens, such as Slack tokens and webhook signing secrets.
+encrypts other stored tokens, such as webhook signing secrets.
 
 For a provider login, the sandbox holds a **placeholder** (`agenthold-placeholder-...`), never the value. The proxy
 replaces the placeholder only inside the one header the harness sends it in, for the login's hosts, and never adds

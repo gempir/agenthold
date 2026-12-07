@@ -75,7 +75,7 @@ func (m *Manager) recordUnsettledByActivity(ctx context.Context, sess db.AgentSe
 // so that all viewers of a shared agent see the same state.
 //
 // It is a periodic job rather than computed on read so that the state is the
-// same everywhere it is read (the API, the platform tools, Slack), each
+// same everywhere it is read (the API, the platform tools), each
 // settle is audited once, and reads stay simple indexed queries.
 type AutoSettler struct {
 	Store *store.Store

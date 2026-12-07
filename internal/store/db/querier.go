@@ -62,9 +62,6 @@ type Querier interface {
 	CreateSessionGuestLink(ctx context.Context, arg CreateSessionGuestLinkParams) error
 	CreateSessionGuestRequest(ctx context.Context, arg CreateSessionGuestRequestParams) error
 	CreateSessionReviewComment(ctx context.Context, arg CreateSessionReviewCommentParams) error
-	CreateSlackCodeChannel(ctx context.Context, arg CreateSlackCodeChannelParams) error
-	CreateSlackLinkCode(ctx context.Context, arg CreateSlackLinkCodeParams) error
-	CreateSlackThread(ctx context.Context, arg CreateSlackThreadParams) error
 	CreateUser(ctx context.Context, arg CreateUserParams) error
 	CreateWebhook(ctx context.Context, arg CreateWebhookParams) error
 	DeleteAPIToken(ctx context.Context, arg DeleteAPITokenParams) (int64, error)
@@ -77,7 +74,6 @@ type Querier interface {
 	DeleteExpiredPreviewCodes(ctx context.Context, expiresAt int64) error
 	DeleteExpiredPreviewSessions(ctx context.Context, expiresAt int64) error
 	DeleteExpiredSessions(ctx context.Context, expiresAt int64) error
-	DeleteExpiredSlackLinkCodes(ctx context.Context, expiresAt int64) error
 	DeleteExposure(ctx context.Context, id string) (int64, error)
 	DeleteGitCredential(ctx context.Context, arg DeleteGitCredentialParams) (int64, error)
 	DeleteImage(ctx context.Context, id string) error
@@ -100,11 +96,6 @@ type Querier interface {
 	DeleteSessionQueuedMessage(ctx context.Context, arg DeleteSessionQueuedMessageParams) (int64, error)
 	DeleteSessionReviewComment(ctx context.Context, arg DeleteSessionReviewCommentParams) (int64, error)
 	DeleteSessionShare(ctx context.Context, arg DeleteSessionShareParams) (int64, error)
-	DeleteSlackInstallation(ctx context.Context) error
-	DeleteSlackLinkCode(ctx context.Context, codeHash string) (int64, error)
-	DeleteSlackLinkCodesOf(ctx context.Context, arg DeleteSlackLinkCodesOfParams) error
-	DeleteSlackThread(ctx context.Context, arg DeleteSlackThreadParams) error
-	DeleteSlackUser(ctx context.Context, arg DeleteSlackUserParams) (int64, error)
 	DeleteStaleNodeJoinTokens(ctx context.Context, before int64) error
 	DeleteUserCLICredential(ctx context.Context, arg DeleteUserCLICredentialParams) (int64, error)
 	DeleteUserPreviewSessions(ctx context.Context, userID string) error
@@ -161,12 +152,6 @@ type Querier interface {
 	GetSessionShare(ctx context.Context, arg GetSessionShareParams) (SessionShare, error)
 	GetSessionUser(ctx context.Context, arg GetSessionUserParams) (GetSessionUserRow, error)
 	GetShare(ctx context.Context, arg GetShareParams) (AgentShare, error)
-	GetSlackChannelAgent(ctx context.Context, arg GetSlackChannelAgentParams) (SlackChannelAgent, error)
-	GetSlackCodeChannel(ctx context.Context, arg GetSlackCodeChannelParams) (SlackCodeChannel, error)
-	GetSlackInstallation(ctx context.Context) (SlackInstallation, error)
-	GetSlackLinkCode(ctx context.Context, codeHash string) (SlackLinkCode, error)
-	GetSlackThread(ctx context.Context, arg GetSlackThreadParams) (SlackThread, error)
-	GetSlackUser(ctx context.Context, arg GetSlackUserParams) (SlackUser, error)
 	GetTokenUser(ctx context.Context, arg GetTokenUserParams) (GetTokenUserRow, error)
 	GetUser(ctx context.Context, id string) (User, error)
 	GetUserCLICredential(ctx context.Context, arg GetUserCLICredentialParams) (UserCliCredential, error)
@@ -244,10 +229,6 @@ type Querier interface {
 	// tidier (which filters to managed project workspaces and sub-thread worktrees).
 	ListSettledWorkspaceSessions(ctx context.Context, cutoff int64) ([]AgentSession, error)
 	ListSharedProjectMemoriesByRepoKey(ctx context.Context, repoKey string) ([]Memory, error)
-	ListSlackCodeChannels(ctx context.Context, teamID string) ([]SlackCodeChannel, error)
-	ListSlackThreadSessions(ctx context.Context) ([]string, error)
-	ListSlackThreads(ctx context.Context) ([]SlackThread, error)
-	ListSlackThreadsOfSession(ctx context.Context, sessionID string) ([]SlackThread, error)
 	// Sessions whose last prompt has no turn_end after it: their turn was cut off.
 	ListUnfinishedSessions(ctx context.Context) ([]string, error)
 	// Agents the user owns or that are shared with them.
@@ -258,7 +239,6 @@ type Querier interface {
 	ListUserProviderLogins(ctx context.Context, userID string) ([]ProviderLogin, error)
 	ListUserSharedSessions(ctx context.Context, userID string) ([]ListUserSharedSessionsRow, error)
 	ListUserSharedSessionsForAgent(ctx context.Context, arg ListUserSharedSessionsForAgentParams) ([]ListUserSharedSessionsForAgentRow, error)
-	ListUserSlackUsers(ctx context.Context, userID string) ([]SlackUser, error)
 	// Users with this verified email, for sharing. Emails are compared case-insensitively.
 	ListUsersByVerifiedEmail(ctx context.Context, lower string) ([]User, error)
 	// The admin users list: every user, the provider and username they signed
@@ -272,9 +252,6 @@ type Querier interface {
 	MaxSessionSeq(ctx context.Context, sessionID string) (int64, error)
 	PinSession(ctx context.Context, arg PinSessionParams) (int64, error)
 	PromoteCLIToolToOrg(ctx context.Context, arg PromoteCLIToolToOrgParams) error
-	PutSlackChannelAgent(ctx context.Context, arg PutSlackChannelAgentParams) error
-	PutSlackInstallation(ctx context.Context, arg PutSlackInstallationParams) error
-	PutSlackUser(ctx context.Context, arg PutSlackUserParams) error
 	RecordScheduleRun(ctx context.Context, arg RecordScheduleRunParams) error
 	RecordWebhookDelivery(ctx context.Context, arg RecordWebhookDeliveryParams) error
 	RefreshGitCredential(ctx context.Context, arg RefreshGitCredentialParams) (int64, error)
@@ -336,8 +313,6 @@ type Querier interface {
 	SetSessionTurnFailed(ctx context.Context, arg SetSessionTurnFailedParams) error
 	// Schedules (wake_at set) or cancels (NULL) the session's wake-up.
 	SetSessionWakeup(ctx context.Context, arg SetSessionWakeupParams) error
-	SetSlackThreadCursor(ctx context.Context, arg SetSlackThreadCursorParams) error
-	SetSlackThreadHeader(ctx context.Context, arg SetSlackThreadHeaderParams) error
 	SetUserCLICredentialRefreshError(ctx context.Context, arg SetUserCLICredentialRefreshErrorParams) error
 	SetUserGuides(ctx context.Context, arg SetUserGuidesParams) error
 	SetUserRole(ctx context.Context, arg SetUserRoleParams) error

@@ -93,8 +93,7 @@ type env struct {
 	images   *images.Manager
 	acpStore *acpstore.Catalog
 
-	// api, auth and box are the in-process API and its services (the Slack
-	// integration calls the handlers directly).
+	// api, auth and box are the in-process API and its services.
 	api  *api.API
 	auth *auth.Service
 	box  *secrets.Box

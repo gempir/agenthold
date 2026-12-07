@@ -9,7 +9,6 @@ import {
   KeyRound,
   LayoutDashboard,
   Layers,
-  MessageSquare,
   MessagesSquare,
   Plug,
   ScrollText,
@@ -82,12 +81,6 @@ export const ACCOUNT_SETTINGS_NAV: {
     to: '/settings/tokens',
     label: 'API tokens',
     icon: KeyRound,
-    group: 'Workspace',
-  },
-  {
-    to: '/settings/slack',
-    label: 'Slack',
-    icon: MessageSquare,
     group: 'Workspace',
   },
   {

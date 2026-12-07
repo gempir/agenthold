@@ -1,7 +1,10 @@
 package api_test
 
 import (
+	"bytes"
+	"context"
 	"encoding/json"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -10,6 +13,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/coder/websocket"
+	"github.com/coder/websocket/wsjson"
 
 	"github.com/gempir/agenthold/internal/api/gen"
 	"github.com/gempir/agenthold/internal/clis"
@@ -507,7 +513,274 @@ func TestCLIAlternativeMethodsFileConnect(t *testing.T) {
 	if err := e.clis.Prepare(t.Context(), agRow, sess); err != nil {
 		t.Fatalf("prepare cli files: %v", err)
 	}
-	if got, _ := e.readHome(ag.Id, ".config/gh/hosts.yml"); !strings.Contains(got, "gho_pasted") {
-		t.Fatalf("expected pasted hosts.yml in agent home, got %q", got)
+	if got, err := e.readHome(ag.Id, ".config/gh/hosts.yml"); err != nil || !strings.Contains(got, "gho_pasted") {
+		t.Fatalf("expected pasted hosts.yml in agent home, got %q (err=%v)", got, err)
+	}
+}
+
+func TestCLILoginTerminalInteractiveTWGFlow(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	alice := e.login("alice", "Alice", "alice@example.com")
+	bob := e.login("bob", "Bob", "bob@example.com")
+	var ag gen.Agent
+	expect(t, "create agent", alice.do("POST", "/agents", map[string]any{"name": "workstation", "harness": "fake"}, &ag), 201)
+
+	bin := t.TempDir()
+	// Fake TWG script asserting real TTY, unset TWG_AGENT_DEFAULTS & TWG_PLAIN_TUI,
+	// printing both an ANSI-colored OAuth URL and a secondary Bitbucket token URL,
+	// accepting single-char/line answers and writing auth.conf.
+	body := `#!/bin/sh
+[ -t 0 ] && [ -t 1 ] && [ -z "${TWG_AGENT_DEFAULTS+x}" ] && [ -z "${TWG_PLAIN_TUI+x}" ] || exit 2
+printf '  Visit: \033[38;5;74mhttps://auth.atlassian.com/oauth/activate?user_code=ABCD-1234\033[39m\n'
+printf '  Open in browser? [Y/n] '
+read -r open_ans
+[ "$open_ans" = "n" ] || exit 3
+printf '  Visit: \033[38;5;74mhttps://id.atlassian.com/manage-profile/security/api-tokens?appId=bitbucket\033[39m\n'
+printf '  Paste Bitbucket token: '
+read -r bb_token
+[ "$bb_token" = "bb-secret-token" ] || exit 4
+mkdir -p "$HOME/.config/twg"
+printf 'user=alice@example.com\nbbc-token=%s\n' "$bb_token" > "$HOME/.config/twg/auth.conf"
+`
+	if err := os.WriteFile(filepath.Join(bin, "twg"), []byte(body), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	// Simulate an existing saved TWG tool that still had TWG_PLAIN_TUI=1 and the
+	// older auth.atlassian.com-only urlPattern in the database.
+	var tool gen.CLITool
+	expect(t, "save TWG tool", alice.do("POST", "/me/clis", map[string]any{
+		"slug": "twg",
+		"name": "Atlassian CLI",
+		"config": map[string]any{
+			"env": map[string]string{"PATH": bin + ":/usr/bin:/bin", "TWG_AGENT_DEFAULTS": "1"},
+			"auth": map[string]any{
+				"mode": "cli_login",
+				"cliLogin": map[string]any{
+					"command":         "twg setup --force-auth",
+					"credentialPaths": []string{".config/twg/auth.conf"},
+					"env":             map[string]string{"TWG_PLAIN_TUI": "1"},
+					"urlPattern":      `https://auth\.atlassian\.com/\S+`,
+				},
+			},
+		},
+	}, &tool), 201)
+
+	// Another user cannot open Alice's personal CLI login terminal.
+	res := bob.raw("GET", "/me/clis/"+tool.Id+"/cli-login/terminal", nil)
+	res.Body.Close()
+	expect(t, "outsider cli login terminal", res.StatusCode, 404)
+
+	// Cross-origin WebSocket must be rejected.
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+	wsURL := "ws" + strings.TrimPrefix(e.srv.URL, "http") + "/api/v1/me/clis/" + tool.Id + "/cli-login/terminal?cols=100&rows=30&agentId=" + ag.Id
+	if _, r, err := websocket.Dial(ctx, wsURL, &websocket.DialOptions{HTTPClient: alice.http, HTTPHeader: http.Header{"Origin": {"https://evil.example"}}}); err == nil {
+		t.Fatal("cross-origin cli-login websocket accepted")
+	} else if r != nil && r.Body != nil {
+		r.Body.Close()
+	}
+
+	ws, resp, err := websocket.Dial(ctx, wsURL, &websocket.DialOptions{
+		HTTPClient: alice.http,
+		HTTPHeader: http.Header{"Origin": {e.srv.URL}},
+	})
+	if resp != nil && resp.Body != nil {
+		resp.Body.Close()
+	}
+	if err != nil {
+		t.Fatalf("dial cli-login terminal: %v", err)
+	}
+	defer func() { _ = ws.CloseNow() }()
+
+	type msg struct {
+		Type    string `json:"type"`
+		URL     string `json:"url"`
+		Message string `json:"message"`
+		Label   string `json:"label"`
+		Code    int    `json:"code"`
+	}
+	var urls []string
+	var completed bool
+	var out bytes.Buffer
+	sentFirst := false
+	sentToken := false
+	for !completed {
+		typ, data, err := ws.Read(ctx)
+		if err != nil {
+			t.Fatalf("ws read: %v (urls=%v out=%q)", err, urls, out.String())
+		}
+		if typ == websocket.MessageBinary {
+			out.Write(data)
+			if !sentFirst && strings.Contains(out.String(), "Open in browser?") {
+				sentFirst = true
+				_ = ws.Write(ctx, websocket.MessageBinary, []byte("n\n"))
+			}
+			if !sentToken && strings.Contains(out.String(), "Paste Bitbucket token:") {
+				sentToken = true
+				_ = ws.Write(ctx, websocket.MessageBinary, []byte("bb-secret-token\n"))
+			}
+			continue
+		}
+		var m msg
+		if err := jsonUnmarshalTest(data, &m); err != nil {
+			t.Fatal(err)
+		}
+		switch m.Type {
+		case "url":
+			urls = append(urls, m.URL)
+		case "completed":
+			completed = true
+		case "error", "exit":
+			t.Fatalf("unexpected %s: %+v (out=%q)", m.Type, m, out.String())
+		}
+	}
+
+	if len(urls) != 2 ||
+		urls[0] != "https://auth.atlassian.com/oauth/activate?user_code=ABCD-1234" ||
+		urls[1] != "https://id.atlassian.com/manage-profile/security/api-tokens?appId=bitbucket" {
+		t.Fatalf("expected both Atlassian OAuth and Bitbucket URLs, got %v", urls)
+	}
+
+	// Throwaway home must be cleaned up after completion.
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		entries, _ := os.ReadDir(filepath.Join(e.home(ag.Id), ".cache/agenthold-cli-sign-in"))
+		if len(entries) == 0 {
+			break
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+	if entries, _ := os.ReadDir(filepath.Join(e.home(ag.Id), ".cache/agenthold-cli-sign-in")); len(entries) != 0 {
+		t.Fatalf("throwaway sign-in dir was not cleaned up: %v", entries)
+	}
+
+	agRow, err := e.store.GetAgent(t.Context(), ag.Id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := e.clis.Prepare(t.Context(), agRow, node.Client(e.api.Node, ag.Id)); err != nil {
+		t.Fatalf("prepare cli files: %v", err)
+	}
+	if got, _ := e.readHome(ag.Id, ".config/twg/auth.conf"); !strings.Contains(got, "bbc-token=bb-secret-token") {
+		t.Fatalf("expected captured auth.conf with bitbucket token, got %q", got)
+	}
+}
+
+func TestCLILoginTerminalLocalhostCallbackReplay(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	alice := e.login("alice", "Alice", "alice@example.com")
+	var ag gen.Agent
+	expect(t, "create agent", alice.do("POST", "/agents", map[string]any{"name": "workstation", "harness": "fake"}, &ag), 201)
+
+	// Start a local callback listener on 127.0.0.1 to simulate a CLI's local OAuth server.
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	gotCode := make(chan string, 1)
+	cbSrv := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotCode <- r.URL.Query().Get("code")
+		w.WriteHeader(http.StatusOK)
+	})}
+	go func() { _ = cbSrv.Serve(ln) }()
+	defer cbSrv.Close()
+	addr := ln.Addr().String()
+
+	script := filepath.Join(t.TempDir(), "fake-oauth-cli")
+	body := "#!/bin/sh\n" +
+		"echo \"Open https://auth.grafana.example/oauth?redirect_uri=http%3A%2F%2F" + url.QueryEscape(addr) + "%2Fcallback\"\n" +
+		"read -r done_line\n" +
+		"mkdir -p \"$HOME/.config/gcx\"\n" +
+		"echo 'token: ok' > \"$HOME/.config/gcx/config.yaml\"\n"
+	if err := os.WriteFile(script, []byte(body), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	var tool gen.CLITool
+	expect(t, "save gcx tool", alice.do("POST", "/me/clis", map[string]any{
+		"slug": "gcx-cb",
+		"name": "Grafana Cloud",
+		"config": map[string]any{
+			"auth": map[string]any{
+				"mode": "cli_login",
+				"cliLogin": map[string]any{
+					"command":         script,
+					"credentialPaths": []string{".config/gcx/config.yaml"},
+					"callbackMode":    "auto",
+				},
+			},
+		},
+	}, &tool), 201)
+
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+	wsURL := "ws" + strings.TrimPrefix(e.srv.URL, "http") + "/api/v1/me/clis/" + tool.Id + "/cli-login/terminal?agentId=" + ag.Id
+	ws, resp, err := websocket.Dial(ctx, wsURL, &websocket.DialOptions{
+		HTTPClient: alice.http,
+		HTTPHeader: http.Header{"Origin": {e.srv.URL}},
+	})
+	if resp != nil && resp.Body != nil {
+		resp.Body.Close()
+	}
+	if err != nil {
+		t.Fatalf("dial: %v", err)
+	}
+	defer func() { _ = ws.CloseNow() }()
+
+	type msg struct {
+		Type    string `json:"type"`
+		Needed  bool   `json:"needed"`
+		OK      bool   `json:"ok"`
+		Message string `json:"message"`
+	}
+	needsCallback := false
+	callbackOK := false
+	completed := false
+	for !completed {
+		typ, data, err := ws.Read(ctx)
+		if err != nil {
+			t.Fatalf("read: %v", err)
+		}
+		if typ == websocket.MessageBinary {
+			continue
+		}
+		var m msg
+		if err := jsonUnmarshalTest(data, &m); err != nil {
+			t.Fatal(err)
+		}
+		switch m.Type {
+		case "needs_callback":
+			if m.Needed {
+				needsCallback = true
+				_ = wsjson.Write(ctx, ws, map[string]any{
+					"type": "callback",
+					"url":  "http://" + addr + "/callback?code=cb-42",
+				})
+			}
+		case "callback_result":
+			if !m.OK {
+				t.Fatalf("callback failed: %s", m.Message)
+			}
+			callbackOK = true
+			_ = ws.Write(ctx, websocket.MessageBinary, []byte("done\n"))
+		case "completed":
+			completed = true
+		case "error", "exit":
+			t.Fatalf("unexpected %s: %+v", m.Type, m)
+		}
+	}
+	if !needsCallback || !callbackOK {
+		t.Fatalf("expected needsCallback=%v and callbackOK=%v", needsCallback, callbackOK)
+	}
+	select {
+	case code := <-gotCode:
+		if code != "cb-42" {
+			t.Fatalf("expected callback code cb-42, got %q", code)
+		}
+	default:
+		t.Fatal("callback server never received request")
 	}
 }

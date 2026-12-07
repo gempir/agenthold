@@ -190,6 +190,7 @@ func (a *API) mountAuthenticated(r chi.Router) {
 		r.Post("/preview/authorize", a.authorizePreview)
 		r.Get("/agents/{agentId}/terminal", a.terminal)
 		r.Get("/agents/{agentId}/services/{serviceName}/logs/stream", a.streamServiceLogs)
+		r.Get("/me/clis/{toolId}/cli-login/terminal", a.cliLoginTerminal)
 		r.Get("/sessions/{sessionId}/stream", a.stream)
 
 		strict := gen.NewStrictHandlerWithOptions(a, []gen.StrictMiddlewareFunc{requireUser}, gen.StrictHTTPServerOptions{

@@ -17,6 +17,7 @@ import (
 	"github.com/gempir/agenthold/internal/authz"
 	"github.com/gempir/agenthold/internal/clis"
 	"github.com/gempir/agenthold/internal/id"
+	"github.com/gempir/agenthold/internal/store/db"
 	"github.com/gempir/agenthold/internal/tunnel"
 )
 
@@ -79,39 +80,65 @@ func cliFlowKey(userID, toolID string) string { return "cli:" + userID + "/" + t
 
 func ptrStr(s string) *string { return &s }
 
+func (a *API) authorizeCLILoginTool(ctx context.Context, u *db.User, toolID string) (clis.ToolSummary, string, error) {
+	if auth.ViaToken(ctx) {
+		return clis.ToolSummary{}, "", errStatus(http.StatusForbidden, "interactive CLI sign-in requires a browser session")
+	}
+	if a.CLIs == nil {
+		return clis.ToolSummary{}, "", errNotFound
+	}
+	role := string(authz.UserRole(*u))
+	tool, err := a.CLIs.GetTool(ctx, toolID)
+	if err != nil {
+		return clis.ToolSummary{}, "", mapCLIErr(err)
+	}
+	if tool.Row.OwnerID != "" {
+		if tool.Row.OwnerID != u.ID {
+			return clis.ToolSummary{}, "", errNotFound
+		}
+	} else {
+		if tool.Row.Enabled == 0 {
+			return clis.ToolSummary{}, "", errNotFound
+		}
+		if !clis.RoleAllowed(role, tool.AllowedRoles) {
+			return clis.ToolSummary{}, "", errStatus(http.StatusForbidden, clis.ErrNotAllowed.Error())
+		}
+	}
+	tool.Config = tool.Config.ForMode(clis.AuthModeCLILogin)
+	if tool.Config.Auth.Mode != clis.AuthModeCLILogin || tool.Config.Auth.CLILogin == nil {
+		return clis.ToolSummary{}, "", badRequest("this CLI tool does not use interactive CLI login")
+	}
+	return tool, role, nil
+}
+
+func prepareCLILoginHome(ctx context.Context, ts *tunnel.Session, home string, u *db.User, tool clis.ToolSummary) (map[string]string, error) {
+	if err := ts.Mkdir(ctx, home, true); err != nil {
+		return nil, errStatus(http.StatusConflict, fmt.Sprintf("create throwaway home: %v", err))
+	}
+	vars := map[string]string{
+		"user.email": u.Email,
+		"user.name":  u.Name,
+		"slug":       tool.Row.Slug,
+	}
+	for relPath, body := range tool.Config.Files {
+		rendered := clis.RenderSimpleTemplate(body, vars)
+		if err := ts.WriteFile(ctx, home+"/"+relPath, 0o600, strings.NewReader(rendered)); err != nil {
+			return nil, errStatus(http.StatusConflict, fmt.Sprintf("write preset file %s: %v", relPath, err))
+		}
+	}
+	return vars, nil
+}
+
 // StartCLILogin implements gen.StrictServerInterface.
 // Runs the CLI's login command inside a throwaway $HOME on one of the user's
 // sandboxes, captures any browser URL / terminal prompt, and waits for either
 // automatic completion (device-code CLIs) or user input (code or localhost
 // callback URL replay).
 func (a *API) StartCLILogin(ctx context.Context, req gen.StartCLILoginRequestObject) (gen.StartCLILoginResponseObject, error) {
-	if auth.ViaToken(ctx) {
-		return nil, errStatus(http.StatusForbidden, "interactive CLI sign-in requires a browser session")
-	}
-	if a.CLIs == nil {
-		return nil, errNotFound
-	}
 	u := me(ctx)
-	role := string(authz.UserRole(*u))
-	tool, err := a.CLIs.GetTool(ctx, req.ToolId)
+	tool, role, err := a.authorizeCLILoginTool(ctx, u, req.ToolId)
 	if err != nil {
-		return nil, mapCLIErr(err)
-	}
-	if tool.Row.OwnerID != "" {
-		if tool.Row.OwnerID != u.ID {
-			return nil, errNotFound
-		}
-	} else {
-		if tool.Row.Enabled == 0 {
-			return nil, errNotFound
-		}
-		if !clis.RoleAllowed(role, tool.AllowedRoles) {
-			return nil, errStatus(http.StatusForbidden, clis.ErrNotAllowed.Error())
-		}
-	}
-	tool.Config = tool.Config.ForMode(clis.AuthModeCLILogin)
-	if tool.Config.Auth.Mode != clis.AuthModeCLILogin || tool.Config.Auth.CLILogin == nil {
-		return nil, badRequest("this CLI tool does not use interactive CLI login")
+		return nil, err
 	}
 	cl := tool.Config.Auth.CLILogin
 
@@ -138,7 +165,7 @@ func (a *API) StartCLILogin(ctx context.Context, req gen.StartCLILoginRequestObj
 	flow.callbackMode = cl.CallbackMode
 	toolID, credPaths := tool.Row.ID, cl.CredentialPaths
 	flow.finish = func(ctx context.Context, f *signInFlow) (string, error) {
-		return a.captureCLILoginFiles(ctx, f, u.ID, role, toolID, credPaths)
+		return a.captureCLILoginFilesFromHome(ctx, f.ts, f.home, u.ID, role, toolID, credPaths)
 	}
 	flow.exitMessage = func(code int, err error) string {
 		if err != nil {
@@ -148,21 +175,10 @@ func (a *API) StartCLILogin(ctx context.Context, req gen.StartCLILoginRequestObj
 	}
 
 	// Seed any preset config files into the throwaway home first (e.g. gcx keychain: off).
-	if err := ts.Mkdir(ctx, home, true); err != nil {
+	vars, err := prepareCLILoginHome(ctx, ts, home, u, tool)
+	if err != nil {
 		flow.close()
-		return nil, errStatus(http.StatusConflict, fmt.Sprintf("create throwaway home: %v", err))
-	}
-	vars := map[string]string{
-		"user.email": u.Email,
-		"user.name":  u.Name,
-		"slug":       tool.Row.Slug,
-	}
-	for relPath, body := range tool.Config.Files {
-		rendered := clis.RenderSimpleTemplate(body, vars)
-		if err := ts.WriteFile(ctx, home+"/"+relPath, 0o600, strings.NewReader(rendered)); err != nil {
-			flow.close()
-			return nil, errStatus(http.StatusConflict, fmt.Sprintf("write preset file %s: %v", relPath, err))
-		}
+		return nil, err
 	}
 
 	urlRe := defaultLoginURLRe
@@ -296,11 +312,11 @@ func (a *API) CancelCLILogin(ctx context.Context, req gen.CancelCLILoginRequestO
 	return gen.CancelCLILogin204Response{}, nil
 }
 
-func (a *API) captureCLILoginFiles(ctx context.Context, flow *signInFlow, userID, role, toolID string, credPaths []string) (string, error) {
+func (a *API) captureCLILoginFilesFromHome(ctx context.Context, ts *tunnel.Session, home, userID, role, toolID string, credPaths []string) (string, error) {
 	captured := make(map[string][]byte, len(credPaths))
 	for _, rel := range credPaths {
 		var buf bytes.Buffer
-		if err := flow.ts.ReadFile(ctx, flow.home+"/"+rel, nil, &limitedWriter{w: &buf, n: clis.MaxCapturedFileBytes}); err != nil {
+		if err := ts.ReadFile(ctx, home+"/"+rel, nil, &limitedWriter{w: &buf, n: clis.MaxCapturedFileBytes}); err != nil {
 			continue
 		}
 		if buf.Len() > 0 {

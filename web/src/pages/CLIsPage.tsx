@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import {
@@ -19,7 +19,6 @@ import {
   cliToolsQuery,
   meQuery,
   myCLIsQuery,
-  type CLILoginFlow,
   type CLIOAuthStart,
   type CLIPreset,
   type CLIToolInput,
@@ -39,6 +38,12 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
+
+const CLILoginDialog = lazy(() =>
+  import('@/components/tools/CLILoginDialog').then((m) => ({
+    default: m.CLILoginDialog,
+  })),
+);
 
 /** User-level CLI & MCP tools: connect org tools or create personal tools for all your agents. */
 export function CLIsPage({
@@ -903,16 +908,6 @@ function OAuthDeviceFlowPanel({
   );
 }
 
-// CLILoginOutput is what the login command printed: its prompts while waiting,
-// and why it failed afterwards.
-function CLILoginOutput({ output }: { output: string }) {
-  return (
-    <pre className="max-h-40 overflow-auto rounded-md border border-border bg-background p-2.5 font-mono text-2xs whitespace-pre-wrap text-muted-foreground">
-      {output}
-    </pre>
-  );
-}
-
 function InteractiveCLILoginPanel({
   cli,
   onDone,
@@ -920,93 +915,9 @@ function InteractiveCLILoginPanel({
   cli: UserCLIStatus;
   onDone: () => Promise<void>;
 }) {
-  const [flow, setFlow] = useState<CLILoginFlow | null>(null);
-  const [input, setInput] = useState('');
-  const replyForm = useRef<HTMLFormElement>(null);
-
-  const start = useMutation({
-    mutationFn: () =>
-      unwrap(
-        api.POST('/me/clis/{toolId}/cli-login/start', {
-          params: { path: { toolId: cli.id } },
-          body: {},
-        }),
-      ),
-    onSuccess: async (res) => {
-      setFlow(res);
-      if (res.status === 'completed') {
-        await onDone();
-      }
-    },
-  });
-
-  const submit = useMutation({
-    mutationFn: () =>
-      unwrap(
-        api.POST('/me/clis/{toolId}/cli-login/submit', {
-          params: { path: { toolId: cli.id } },
-          body: { flowId: flow!.flowId, input },
-        }),
-      ),
-    onSuccess: async (res) => {
-      setFlow(res);
-      setInput('');
-      if (res.status === 'completed') {
-        await onDone();
-      }
-    },
-  });
-
-  const cancel = useMutation({
-    mutationFn: () =>
-      unwrap(
-        api.POST('/me/clis/{toolId}/cli-login/cancel', {
-          params: { path: { toolId: cli.id } },
-          body: { flowId: flow!.flowId },
-        }),
-      ),
-    onSuccess: () => {
-      setFlow(null);
-      setInput('');
-    },
-  });
-
-  const flowId = flow?.flowId;
-  const flowStatus = flow?.status;
-
-  useEffect(() => {
-    if (flowId && flowStatus === 'waiting') {
-      replyForm.current?.scrollIntoView?.({ block: 'nearest' });
-    }
-  }, [flowId, flowStatus]);
-
-  useEffect(() => {
-    if (!flowId || flowStatus !== 'waiting') return;
-    let active = true;
-    const timer = window.setInterval(async () => {
-      try {
-        const res = await unwrap(
-          api.GET('/me/clis/{toolId}/cli-login/{flowId}', {
-            params: { path: { toolId: cli.id, flowId } },
-          }),
-        );
-        if (!active) return;
-        setFlow(res);
-        if (res.status === 'completed') {
-          window.clearInterval(timer);
-          await onDone();
-        } else if (res.status === 'failed') {
-          window.clearInterval(timer);
-        }
-      } catch {
-        // Ignore transient poll errors while waiting.
-      }
-    }, 2000);
-    return () => {
-      active = false;
-      window.clearInterval(timer);
-    };
-  }, [cli.id, flowId, flowStatus, onDone]);
+  const qc = useQueryClient();
+  const [open, setOpen] = useState(false);
+  const [connected, setConnected] = useState(false);
 
   return (
     <div className="grid gap-3 rounded-md border border-border/70 bg-muted/30 p-3">
@@ -1014,124 +925,40 @@ function InteractiveCLILoginPanel({
         <p className="text-xs text-muted-foreground">{cli.helpText}</p>
       )}
       <p className="text-xs text-muted-foreground">
-        Runs the CLI&apos;s login command inside a temporary home directory on
-        one of your sandboxes, saves the resulting credential files encrypted,
-        and syncs them to all of your agents.
+        Runs the CLI&apos;s login command inside a live terminal in a temporary
+        home directory on one of your sandboxes, saves the resulting credential
+        files encrypted, and syncs them to all of your agents.
       </p>
-
-      {!flow || flow.status === 'failed' ? (
-        <div className="grid gap-2">
-          {flow?.message && (
-            <p className="text-xs text-destructive">{flow.message}</p>
-          )}
-          {flow?.output && <CLILoginOutput output={flow.output} />}
-          <div>
-            <Button
-              size="sm"
-              disabled={start.isPending}
-              onClick={() => start.mutate()}
-            >
-              {start.isPending && <Loader2 className="size-3.5 animate-spin" />}
-              Start sign-in
-            </Button>
-          </div>
-        </div>
-      ) : (
-        <div className="grid gap-3">
-          {flow.authorizationUrl && (
-            <div className="flex flex-wrap items-center gap-2">
-              <Button asChild size="sm">
-                <a
-                  href={flow.authorizationUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  Open sign-in link
-                  <ExternalLink className="size-3.5" />
-                </a>
-              </Button>
-              <span className="text-xs text-muted-foreground">
-                Complete sign-in in your browser.
-              </span>
-            </div>
-          )}
-
-          {flow.output && <CLILoginOutput output={flow.output} />}
-
-          {(flow.callbackMode ?? cli.callbackMode) !== 'poll' && (
-            <form
-              ref={replyForm}
-              className="grid gap-2"
-              onSubmit={(e) => {
-                e.preventDefault();
-                submit.mutate();
-              }}
-            >
-              <div className="grid gap-1 text-xs">
-                <label
-                  htmlFor={`cli-login-input-${cli.id}`}
-                  className="font-medium text-foreground"
-                >
-                  {flow.authorizationUrl
-                    ? 'Prompt response, authorization code, or callback URL'
-                    : 'Respond to the sign-in prompt'}
-                </label>
-                <span className="text-muted-foreground">
-                  {flow.authorizationUrl ? (
-                    <>
-                      Answer any prompt shown above. If the browser redirects to
-                      a localhost page that fails to load, paste its full URL
-                      here.
-                    </>
-                  ) : (
-                    'Type your answer below and select Send.'
-                  )}
-                </span>
-                <div className="flex gap-2">
-                  <Input
-                    id={`cli-login-input-${cli.id}`}
-                    value={input}
-                    onChange={(e) => setInput(e.target.value)}
-                    placeholder={
-                      flow.authorizationUrl
-                        ? 'Paste code or http://localhost:.../callback?...'
-                        : 'Type your response'
-                    }
-                    autoComplete="off"
-                  />
-                  <Button
-                    size="sm"
-                    type="submit"
-                    disabled={submit.isPending || !input.trim()}
-                  >
-                    {submit.isPending && (
-                      <Loader2 className="size-3.5 animate-spin" />
-                    )}
-                    Send
-                  </Button>
-                </div>
-              </div>
-            </form>
-          )}
-
-          <div className="flex items-center justify-between text-xs text-muted-foreground">
-            <span className="flex items-center gap-1.5">
-              <Loader2 className="size-3 animate-spin" />
-              Waiting for sign-in to complete…
-            </span>
-            <Button
-              size="sm"
-              variant="ghost"
-              disabled={cancel.isPending}
-              onClick={() => cancel.mutate()}
-            >
-              Cancel
-            </Button>
-          </div>
-        </div>
+      <div>
+        <Button
+          size="sm"
+          onClick={() => {
+            setConnected(false);
+            setOpen(true);
+          }}
+        >
+          <Terminal className="size-3.5" aria-hidden />
+          Start sign-in
+        </Button>
+      </div>
+      {open && (
+        <Suspense fallback={<Loading />}>
+          <CLILoginDialog
+            cli={cli}
+            open={open}
+            onConnected={() => {
+              setConnected(true);
+              void qc.invalidateQueries({ queryKey: myCLIsQuery.queryKey });
+            }}
+            onClose={() => {
+              setOpen(false);
+              if (connected) {
+                void onDone();
+              }
+            }}
+          />
+        </Suspense>
       )}
-
-      <ErrorText error={start.error ?? submit.error ?? cancel.error} />
     </div>
   );
 }

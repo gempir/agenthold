@@ -6,12 +6,23 @@
 import type { ServerWebSocket } from 'bun';
 import * as fx from './fixtures';
 
-type Socket = ServerWebSocket<{
+type SessionSocketData = {
+  kind: 'session';
   sessionId: string;
   after: number;
   tail: number;
   batch: boolean;
-}>;
+};
+
+type CLILoginSocketData = {
+  kind: 'cli-login';
+  toolId: string;
+  step: number;
+  tokenBuf: string;
+};
+
+type SocketData = SessionSocketData | CLILoginSocketData;
+type Socket = ServerWebSocket<SocketData>;
 
 const sockets = new Map<string, Set<Socket>>();
 const logs = new Map<
@@ -372,21 +383,33 @@ async function handle(req: Request): Promise<Response> {
 }
 
 export function serveMock(port: number) {
-  return Bun.serve<{
-    sessionId: string;
-    after: number;
-    tail: number;
-    batch: boolean;
-  }>({
+  const enc = new TextEncoder();
+  return Bun.serve<SocketData>({
     port,
     hostname: '127.0.0.1',
     fetch(req, server) {
       const url = new URL(req.url);
+      const cliTerm = /\/me\/clis\/([^/]+)\/cli-login\/terminal$/.exec(
+        url.pathname,
+      );
+      if (
+        cliTerm &&
+        server.upgrade(req, {
+          data: {
+            kind: 'cli-login',
+            toolId: cliTerm[1],
+            step: 0,
+            tokenBuf: '',
+          },
+        })
+      )
+        return undefined;
       const m = /\/sessions\/([^/]+)\/stream$/.exec(url.pathname);
       if (
         m &&
         server.upgrade(req, {
           data: {
+            kind: 'session',
             sessionId: m[1],
             after: Number(url.searchParams.get('after') ?? 0) || 0,
             tail: Number(url.searchParams.get('tail') ?? 0) || 0,
@@ -401,6 +424,21 @@ export function serveMock(port: number) {
     },
     websocket: {
       open(ws) {
+        if (ws.data.kind === 'cli-login') {
+          const authUrl =
+            'https://auth.atlassian.com/oauth/activate?user_code=403B-48D6';
+          ws.send(
+            enc.encode(
+              '\r\n  TWG Login (OAuth)\r\n  ─────────────────\r\n\r\n' +
+                `  Visit: \x1b[38;5;74m${authUrl}\x1b[39m\r\n` +
+                '  Code:  403B-48D6\r\n\r\n' +
+                '  \x1b[36m◆\x1b[39m  Open in browser?\r\n' +
+                '  \x1b[36m│\x1b[39m  \x1b[32m●\x1b[39m Y / ○ n\r\n',
+            ),
+          );
+          ws.send(JSON.stringify({ type: 'url', url: authUrl }));
+          return;
+        }
         const { sessionId, after, tail, batch } = ws.data;
         const running = !!fx.sessions.find((s) => s.id === sessionId)?.running;
         ws.send(JSON.stringify({ type: 'status', running }));
@@ -432,9 +470,77 @@ export function serveMock(port: number) {
         const set = sockets.get(sessionId) ?? new Set();
         sockets.set(sessionId, set.add(ws));
       },
-      message() {},
+      message(ws, raw) {
+        if (ws.data.kind !== 'cli-login') return;
+        if (typeof raw === 'string') {
+          try {
+            const msg = JSON.parse(raw) as { type?: string; url?: string };
+            if (msg.type === 'callback' && msg.url) {
+              ws.send(
+                JSON.stringify({
+                  type: 'callback_result',
+                  ok: true,
+                  message: 'Callback delivered to the sign-in process.',
+                }),
+              );
+            }
+          } catch {
+            // ignore
+          }
+          return;
+        }
+        const text = new TextDecoder().decode(
+          raw instanceof Uint8Array ? raw : new Uint8Array(raw),
+        );
+        if (ws.data.step === 0) {
+          ws.data.step = 1;
+          const bbUrl =
+            'https://id.atlassian.com/manage-profile/security/api-tokens?appId=bitbucket';
+          ws.send(
+            enc.encode(
+              `\r\n  \x1b[32m✓\x1b[39m OAuth login verified.\r\n\r\n` +
+                '  🔑 Bitbucket Token Setup\r\n  ────────────────────────\r\n' +
+                `  Visit: \x1b[38;5;74m${bbUrl}\x1b[39m\r\n\r\n` +
+                '  \x1b[36m◆\x1b[39m  Read Bitbucket token from clipboard?\r\n' +
+                '  \x1b[36m│\x1b[39m  \x1b[32m●\x1b[39m Y / ○ n\r\n',
+            ),
+          );
+          ws.send(JSON.stringify({ type: 'url', url: bbUrl }));
+          return;
+        }
+        if (ws.data.step === 1) {
+          ws.data.step = 2;
+          ws.send(enc.encode('\r\n  Paste Bitbucket token (Enter = skip): '));
+          return;
+        }
+        if (ws.data.step === 2) {
+          for (const ch of text) {
+            if (ch === '\r' || ch === '\n') {
+              ws.data.step = 3;
+              ws.send(
+                enc.encode(
+                  '\r\n\r\n  \x1b[32m✓\x1b[39m Bitbucket token saved.\r\n',
+                ),
+              );
+              ws.send(
+                JSON.stringify({
+                  type: 'completed',
+                  label: 'Signed in (2 files)',
+                  message: 'Signed in (2 files).',
+                }),
+              );
+              ws.close();
+              return;
+            }
+            ws.data.tokenBuf += ch;
+            ws.send(enc.encode('*'));
+          }
+        }
+      },
       close(ws) {
-        sockets.get(ws.data.sessionId)?.delete(ws);
+        if (ws.data.kind === 'session') {
+          sockets.get(ws.data.sessionId)?.delete(ws);
+        }
       },
     },
   });

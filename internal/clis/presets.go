@@ -112,17 +112,16 @@ curl -fsSL --retry 2 https://teamwork-graph.atlassian.com/cli/install | bash -s 
 				Auth: AuthConfig{
 					Mode:      AuthModeCLILogin,
 					InSandbox: true,
-					HelpText:  "Click Start sign-in to run `twg setup` for Atlassian OAuth (Jira & Cloud) and optional Bitbucket Cloud token setup. Open the sign-in link in your browser and answer prompts below (send `n` to skip launching a local browser).",
+					HelpText:  "Click Start sign-in to run `twg setup` in an interactive terminal for Atlassian OAuth (Jira & Cloud) and optional Bitbucket Cloud token setup. Open detected links in your browser, answer prompts directly in the terminal, and paste tokens with Cmd/Ctrl+V.",
 					HelpURL:   "https://developer.atlassian.com/cloud/twg-cli/",
 					CLILogin: &CLILoginConfig{
 						Command:         TWGSetupCommand,
-						CredentialPaths: []string{".config/twg/auth.conf", ".config/twg/consent.json"},
+						CredentialPaths: []string{".config/twg/auth.conf", ".config/twg/consent.json", ".config/twg/auth-profiles.json"},
 						Env: map[string]string{
 							"TWG_SECRET_STORE":            "file",
-							"TWG_PLAIN_TUI":               "1",
 							"TWG_BACKGROUND_UPDATE_CHECK": "0",
 						},
-						URLPattern:   `https://auth\.atlassian\.com/\S+`,
+						URLPattern:   `https://(?:auth|id)\.atlassian\.com/\S+`,
 						CallbackMode: CLILoginCallbackAuto,
 					},
 				},

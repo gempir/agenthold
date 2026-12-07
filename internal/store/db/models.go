@@ -487,6 +487,25 @@ type SessionShare struct {
 	CreatedAt int64
 }
 
+type Skill struct {
+	ID            string
+	Slug          string
+	Name          string
+	Description   string
+	Content       string
+	FilesJson     string
+	SourceType    string
+	SourceRepo    string
+	SourceRef     string
+	SourcePath    string
+	SourceSkillID string
+	SourceUrl     string
+	Enabled       int64
+	CreatedBy     string
+	CreatedAt     int64
+	UpdatedAt     int64
+}
+
 type User struct {
 	ID                   string
 	Email                string

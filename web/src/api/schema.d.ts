@@ -3548,6 +3548,115 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/skills": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Lists organization-wide global skills (and tool-attached skills). Admins see disabled skills too. */
+        get: operations["listSkills"];
+        put?: never;
+        /** @description Creates a new manual global skill available to all agents in the organization. Admins only. */
+        post: operations["createSkill"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/skills/catalog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Browses or searches the public skills.sh directory. */
+        get: operations["browseSkillCatalog"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/skills/inspect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Inspects any public GitHub repository, skills.sh URL, or .well-known/skills host and returns discovered skills. */
+        post: operations["inspectSkillSource"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/skills/install": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Installs a skill from skills.sh or any public GitHub repository into global organization skills. Admins only. */
+        post: operations["installSkill"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/skills/{skillId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                skillId: string;
+            };
+            cookie?: never;
+        };
+        /** @description Returns one global skill with its SKILL.md content and companion files. */
+        get: operations["getSkill"];
+        /** @description Updates a global skill's metadata, content, companion files, or enabled flag. Admins only. */
+        put: operations["updateSkill"];
+        post?: never;
+        /** @description Deletes a global skill and removes it from running agents. Admins only. */
+        delete: operations["deleteSkill"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/skills/{skillId}/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                skillId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Re-fetches a global skill from its upstream GitHub or skills.sh source. Admins only. */
+        post: operations["refreshSkill"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -5518,6 +5627,7 @@ export interface components {
                 [key: string]: string;
             };
             mcp?: components["schemas"]["CLIMCPConfig"];
+            skill?: components["schemas"]["CLIToolSkillConfig"];
             auth: components["schemas"]["CLIAuthConfig"];
         };
         CLIToolInput: {
@@ -5678,6 +5788,124 @@ export interface components {
             callbackMode?: string;
             message?: string;
             label?: string;
+        };
+        SkillFile: {
+            path: string;
+            content: string;
+            executable?: boolean;
+        };
+        CLIToolSkillConfig: {
+            slug?: string;
+            name?: string;
+            description?: string;
+            content?: string;
+            files?: components["schemas"]["SkillFile"][];
+            source?: string;
+            sourcePath?: string;
+            sourceSkill?: string;
+            sourceRef?: string;
+            sourceUrl?: string;
+        };
+        Skill: {
+            id: string;
+            slug: string;
+            name: string;
+            description: string;
+            content: string;
+            files: components["schemas"]["SkillFile"][];
+            /** @enum {string} */
+            sourceType: "manual" | "github" | "skills_sh";
+            sourceRepo?: string;
+            sourceRef?: string;
+            sourcePath?: string;
+            sourceSkillId?: string;
+            sourceUrl?: string;
+            enabled: boolean;
+            createdBy?: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        ToolProvidedSkill: {
+            toolId: string;
+            toolSlug: string;
+            toolName: string;
+            /** @enum {string} */
+            toolScope: "org" | "personal";
+            slug: string;
+            name: string;
+            description: string;
+            fileCount: number;
+            source?: string;
+            sourceUrl?: string;
+        };
+        SkillsList: {
+            skills: components["schemas"]["Skill"][];
+            toolSkills: components["schemas"]["ToolProvidedSkill"][];
+        };
+        SkillInput: {
+            slug?: string;
+            name?: string;
+            description?: string;
+            content: string;
+            files?: components["schemas"]["SkillFile"][];
+            enabled?: boolean;
+        };
+        SkillCatalogEntry: {
+            id: string;
+            source: string;
+            skillId: string;
+            name: string;
+            /** Format: int64 */
+            installs: number;
+            isOfficial?: boolean;
+            /** Format: int64 */
+            installsYesterday?: number;
+            /** Format: int64 */
+            change?: number;
+            url: string;
+        };
+        SkillCatalogPage: {
+            tab: string;
+            query?: string;
+            page: number;
+            total: number;
+            hasMore: boolean;
+            skills: components["schemas"]["SkillCatalogEntry"][];
+        };
+        RemoteSkill: {
+            slug: string;
+            skillId: string;
+            name: string;
+            description: string;
+            path: string;
+            content: string;
+            files: components["schemas"]["SkillFile"][];
+            sourceType: string;
+            sourceRepo: string;
+            sourceRef?: string;
+            sourceUrl?: string;
+        };
+        SkillInspectInput: {
+            source: string;
+        };
+        SkillInspectResult: {
+            source: string;
+            sourceType: string;
+            repo: string;
+            ref?: string;
+            commit?: string;
+            sourceUrl?: string;
+            skills: components["schemas"]["RemoteSkill"][];
+        };
+        SkillInstallInput: {
+            source: string;
+            skillId?: string;
+            path?: string;
+            slug?: string;
+            overwrite?: boolean;
+            enabled?: boolean;
         };
     };
     responses: {
@@ -11872,6 +12100,245 @@ export interface operations {
                 content?: never;
             };
             401: components["responses"]["Error"];
+        };
+    };
+    listSkills: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Global skills and tool-provided skills. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SkillsList"];
+                };
+            };
+            401: components["responses"]["Error"];
+        };
+    };
+    createSkill: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SkillInput"];
+            };
+        };
+        responses: {
+            /** @description Created global skill. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Skill"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    browseSkillCatalog: {
+        parameters: {
+            query?: {
+                q?: string;
+                tab?: "all-time" | "trending" | "hot";
+                page?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Matching skills from skills.sh. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SkillCatalogPage"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            502: components["responses"]["Error"];
+        };
+    };
+    inspectSkillSource: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SkillInspectInput"];
+            };
+        };
+        responses: {
+            /** @description Discovered skills in the remote source. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SkillInspectResult"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            502: components["responses"]["Error"];
+        };
+    };
+    installSkill: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SkillInstallInput"];
+            };
+        };
+        responses: {
+            /** @description Installed global skill. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Skill"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            502: components["responses"]["Error"];
+        };
+    };
+    getSkill: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                skillId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The skill. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Skill"];
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    updateSkill: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                skillId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SkillInput"];
+            };
+        };
+        responses: {
+            /** @description Updated skill. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Skill"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    deleteSkill: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                skillId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    refreshSkill: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                skillId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Refreshed skill. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Skill"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            502: components["responses"]["Error"];
         };
     };
 }

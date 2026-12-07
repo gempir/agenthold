@@ -681,3 +681,53 @@ export const harnessVersionsQuery = queryOptions({
   queryFn: () => unwrap(api.GET('/admin/harness-versions')),
   retry: false,
 });
+
+export type SkillFile = components['schemas']['SkillFile'];
+export type CLIToolSkillConfig = components['schemas']['CLIToolSkillConfig'];
+export type Skill = components['schemas']['Skill'];
+export type ToolProvidedSkill = components['schemas']['ToolProvidedSkill'];
+export type SkillsList = components['schemas']['SkillsList'];
+export type SkillInput = components['schemas']['SkillInput'];
+export type SkillCatalogEntry = components['schemas']['SkillCatalogEntry'];
+export type SkillCatalogPage = components['schemas']['SkillCatalogPage'];
+export type RemoteSkill = components['schemas']['RemoteSkill'];
+export type SkillInspectResult = components['schemas']['SkillInspectResult'];
+export type SkillInstallInput = components['schemas']['SkillInstallInput'];
+
+export const skillsQuery = queryOptions({
+  queryKey: ['skills'],
+  queryFn: () => unwrap(api.GET('/skills')),
+  retry: false,
+});
+
+export const skillCatalogQuery = (params: {
+  q?: string;
+  tab?: 'all-time' | 'trending' | 'hot';
+  page?: number;
+  limit?: number;
+}) =>
+  queryOptions({
+    queryKey: [
+      'skills',
+      'catalog',
+      params.q ?? '',
+      params.tab ?? 'all-time',
+      params.page ?? 0,
+      params.limit ?? 30,
+    ],
+    queryFn: () =>
+      unwrap(
+        api.GET('/skills/catalog', {
+          params: {
+            query: {
+              ...(params.q ? { q: params.q } : {}),
+              ...(params.tab ? { tab: params.tab } : {}),
+              ...(params.page != null ? { page: params.page } : {}),
+              ...(params.limit != null ? { limit: params.limit } : {}),
+            },
+          },
+        }),
+      ),
+    staleTime: 60_000,
+    retry: false,
+  });

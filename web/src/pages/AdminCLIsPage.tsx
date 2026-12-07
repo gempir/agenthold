@@ -13,6 +13,7 @@ import {
   Plug,
   ScrollText,
   ShieldCheck,
+  Sparkles,
   Terminal,
   Trash2,
   User,
@@ -396,6 +397,13 @@ function AdminToolCard({
             MCP · {tool.config.mcp?.transport}
           </Badge>
         )}
+        {tool.config.skill &&
+          (tool.config.skill.content || tool.config.skill.source) && (
+            <Badge variant="soft" tone="violet" className="gap-1 text-2xs">
+              <Sparkles className="size-3" />
+              Skill · {tool.config.skill.slug || tool.slug}
+            </Badge>
+          )}
         {!tool.enabled && <Badge variant="outline">disabled</Badge>}
         <Badge variant="soft" className="text-2xs">
           {authModeLabel(tool.config.auth.mode)}

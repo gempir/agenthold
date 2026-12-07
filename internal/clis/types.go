@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strings"
 	"text/template"
+	"unicode/utf8"
 
 	"github.com/gempir/agenthold/internal/secrets"
 	"github.com/gempir/agenthold/internal/store/db"
@@ -86,10 +87,11 @@ var (
 )
 
 var (
-	slugRe   = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,39}$`)
-	envKeyRe = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,127}$`)
-	fieldRe  = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9_-]{0,63}$`)
-	aptPkgRe = regexp.MustCompile(`^[a-z0-9][a-z0-9+.:-]{0,127}$`)
+	slugRe      = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,39}$`)
+	skillSlugRe = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,63}$`)
+	envKeyRe    = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,127}$`)
+	fieldRe     = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9_-]{0,63}$`)
+	aptPkgRe    = regexp.MustCompile(`^[a-z0-9][a-z0-9+.:-]{0,127}$`)
 )
 
 // ToolConfig is the declarative specification stored in cli_tools.config_json.
@@ -99,12 +101,55 @@ type ToolConfig struct {
 	Env          map[string]string `json:"env,omitempty"`
 	Files        map[string]string `json:"files,omitempty"`
 	MCP          *MCPConfig        `json:"mcp,omitempty"`
+	Skill        *ToolSkillConfig  `json:"skill,omitempty"`
 	Auth         AuthConfig        `json:"auth"`
 }
 
 // HasMCP reports whether this tool defines an MCP server.
 func (c ToolConfig) HasMCP() bool {
 	return c.MCP != nil && strings.TrimSpace(c.MCP.Transport) != ""
+}
+
+// HasSkill reports whether this tool installs a companion agent skill.
+func (c ToolConfig) HasSkill() bool {
+	return c.Skill != nil && (strings.TrimSpace(c.Skill.Content) != "" || strings.TrimSpace(c.Skill.Source) != "")
+}
+
+// ToolSkillFile is a companion file bundled with a tool-attached skill.
+type ToolSkillFile struct {
+	Path       string `json:"path"`
+	Content    string `json:"content"`
+	Executable bool   `json:"executable,omitempty"`
+}
+
+// ToolSkillConfig configures an optional agent skill (SKILL.md + companion
+// files) installed into sandboxes whenever this tool is enabled.
+type ToolSkillConfig struct {
+	Slug        string          `json:"slug,omitempty"`
+	Name        string          `json:"name,omitempty"`
+	Description string          `json:"description,omitempty"`
+	Content     string          `json:"content,omitempty"`
+	Files       []ToolSkillFile `json:"files,omitempty"`
+	Source      string          `json:"source,omitempty"`
+	SourcePath  string          `json:"sourcePath,omitempty"`
+	SourceSkill string          `json:"sourceSkill,omitempty"`
+	SourceRef   string          `json:"sourceRef,omitempty"`
+	SourceURL   string          `json:"sourceUrl,omitempty"`
+}
+
+// ResolvedToolSkill is a tool-attached skill ready for delivery into sandboxes.
+type ResolvedToolSkill struct {
+	ToolID      string
+	ToolSlug    string
+	ToolName    string
+	ToolScope   string
+	Slug        string
+	Name        string
+	Description string
+	Content     string
+	Files       []ToolSkillFile
+	Source      string
+	SourceURL   string
 }
 
 // MCPConfig configures an MCP server (Streamable HTTP or local stdio) delivered
@@ -522,6 +567,16 @@ func ValidateToolForScope(ownerID string, slug, name, description *string, cfg *
 		}
 	}
 
+	// Optional companion skill config
+	if cfg.Skill != nil {
+		if err := validateToolSkillConfig(*slug, *name, cfg.Skill); err != nil {
+			return err
+		}
+		if strings.TrimSpace(cfg.Skill.Content) == "" && strings.TrimSpace(cfg.Skill.Source) == "" {
+			cfg.Skill = nil
+		}
+	}
+
 	// Allowed roles
 	var cleanRoles []string
 	for _, r := range *allowedRoles {
@@ -545,6 +600,68 @@ func ValidateToolForScope(ownerID string, slug, name, description *string, cfg *
 	if err := validateAuthConfig(&cfg.Auth); err != nil {
 		return err
 	}
+	return nil
+}
+
+func validateToolSkillConfig(toolSlug, toolName string, sk *ToolSkillConfig) error {
+	sk.Slug = strings.ToLower(strings.TrimSpace(sk.Slug))
+	sk.Name = strings.TrimSpace(sk.Name)
+	sk.Description = strings.TrimSpace(sk.Description)
+	sk.Source = strings.TrimSpace(sk.Source)
+	sk.SourcePath = strings.Trim(strings.TrimSpace(sk.SourcePath), "/")
+	sk.SourceSkill = strings.TrimSpace(sk.SourceSkill)
+	sk.SourceRef = strings.TrimSpace(sk.SourceRef)
+	sk.SourceURL = strings.TrimSpace(sk.SourceURL)
+
+	if strings.TrimSpace(sk.Content) == "" && sk.Source == "" {
+		return nil
+	}
+	if sk.Slug == "" {
+		sk.Slug = toolSlug
+	}
+	if !skillSlugRe.MatchString(sk.Slug) {
+		return fmt.Errorf("%w: skill.slug %q must match ^[a-z0-9][a-z0-9_-]{0,63}$", ErrValidation, sk.Slug)
+	}
+	if sk.Name == "" {
+		sk.Name = toolName
+	}
+	if len(sk.Content) > MaxFileContentBytes {
+		return fmt.Errorf("%w: skill.content exceeds %d bytes", ErrValidation, MaxFileContentBytes)
+	}
+	if !utf8.ValidString(sk.Content) {
+		return fmt.Errorf("%w: skill.content must be valid UTF-8", ErrValidation)
+	}
+	if len(sk.Files) > 100 {
+		return fmt.Errorf("%w: at most 100 companion skill files are allowed", ErrValidation)
+	}
+	total := len(sk.Content)
+	seen := make(map[string]bool, len(sk.Files))
+	clean := make([]ToolSkillFile, 0, len(sk.Files))
+	for _, f := range sk.Files {
+		cp, err := CleanRelPath(f.Path)
+		if err != nil {
+			return fmt.Errorf("%w: skill file %q: %w", ErrValidation, f.Path, err)
+		}
+		if strings.EqualFold(cp, "SKILL.md") {
+			return fmt.Errorf("%w: skill file cannot overwrite SKILL.md", ErrValidation)
+		}
+		if seen[cp] {
+			return fmt.Errorf("%w: duplicate skill file %q", ErrValidation, cp)
+		}
+		if len(f.Content) > MaxFileContentBytes {
+			return fmt.Errorf("%w: skill file %q exceeds %d bytes", ErrValidation, cp, MaxFileContentBytes)
+		}
+		if !utf8.ValidString(f.Content) {
+			return fmt.Errorf("%w: skill file %q must be valid UTF-8", ErrValidation, cp)
+		}
+		total += len(f.Content)
+		if total > MaxCapturedTotalBytes {
+			return fmt.Errorf("%w: total skill size exceeds %d bytes", ErrValidation, MaxCapturedTotalBytes)
+		}
+		seen[cp] = true
+		clean = append(clean, ToolSkillFile{Path: cp, Content: f.Content, Executable: f.Executable})
+	}
+	sk.Files = clean
 	return nil
 }
 

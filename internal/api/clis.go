@@ -92,6 +92,58 @@ func apiCLIToolConfig(cfg clis.ToolConfig) gen.CLIToolConfig {
 		}
 		out.Mcp = mc
 	}
+	if cfg.Skill != nil && (cfg.Skill.Content != "" || cfg.Skill.Source != "") {
+		sk := &gen.CLIToolSkillConfig{}
+		if cfg.Skill.Slug != "" {
+			s := cfg.Skill.Slug
+			sk.Slug = &s
+		}
+		if cfg.Skill.Name != "" {
+			s := cfg.Skill.Name
+			sk.Name = &s
+		}
+		if cfg.Skill.Description != "" {
+			s := cfg.Skill.Description
+			sk.Description = &s
+		}
+		if cfg.Skill.Content != "" {
+			s := cfg.Skill.Content
+			sk.Content = &s
+		}
+		if len(cfg.Skill.Files) > 0 {
+			files := make([]gen.SkillFile, 0, len(cfg.Skill.Files))
+			for _, f := range cfg.Skill.Files {
+				gf := gen.SkillFile{Path: f.Path, Content: f.Content}
+				if f.Executable {
+					v := true
+					gf.Executable = &v
+				}
+				files = append(files, gf)
+			}
+			sk.Files = &files
+		}
+		if cfg.Skill.Source != "" {
+			s := cfg.Skill.Source
+			sk.Source = &s
+		}
+		if cfg.Skill.SourcePath != "" {
+			s := cfg.Skill.SourcePath
+			sk.SourcePath = &s
+		}
+		if cfg.Skill.SourceSkill != "" {
+			s := cfg.Skill.SourceSkill
+			sk.SourceSkill = &s
+		}
+		if cfg.Skill.SourceRef != "" {
+			s := cfg.Skill.SourceRef
+			sk.SourceRef = &s
+		}
+		if cfg.Skill.SourceURL != "" {
+			s := cfg.Skill.SourceURL
+			sk.SourceUrl = &s
+		}
+		out.Skill = sk
+	}
 	out.Auth = apiCLIAuthConfig(cfg.Auth)
 	return out
 }
@@ -300,6 +352,48 @@ func fromGenCLIToolConfig(in gen.CLIToolConfig) clis.ToolConfig {
 			mc.Env = *in.Mcp.Env
 		}
 		cfg.MCP = mc
+	}
+	if in.Skill != nil {
+		sk := &clis.ToolSkillConfig{}
+		if in.Skill.Slug != nil {
+			sk.Slug = *in.Skill.Slug
+		}
+		if in.Skill.Name != nil {
+			sk.Name = *in.Skill.Name
+		}
+		if in.Skill.Description != nil {
+			sk.Description = *in.Skill.Description
+		}
+		if in.Skill.Content != nil {
+			sk.Content = *in.Skill.Content
+		}
+		if in.Skill.Files != nil {
+			files := make([]clis.ToolSkillFile, 0, len(*in.Skill.Files))
+			for _, f := range *in.Skill.Files {
+				files = append(files, clis.ToolSkillFile{
+					Path:       f.Path,
+					Content:    f.Content,
+					Executable: f.Executable != nil && *f.Executable,
+				})
+			}
+			sk.Files = files
+		}
+		if in.Skill.Source != nil {
+			sk.Source = *in.Skill.Source
+		}
+		if in.Skill.SourcePath != nil {
+			sk.SourcePath = *in.Skill.SourcePath
+		}
+		if in.Skill.SourceSkill != nil {
+			sk.SourceSkill = *in.Skill.SourceSkill
+		}
+		if in.Skill.SourceRef != nil {
+			sk.SourceRef = *in.Skill.SourceRef
+		}
+		if in.Skill.SourceUrl != nil {
+			sk.SourceURL = *in.Skill.SourceUrl
+		}
+		cfg.Skill = sk
 	}
 	cfg.Auth = fromGenCLIAuthConfig(in.Auth)
 	return cfg

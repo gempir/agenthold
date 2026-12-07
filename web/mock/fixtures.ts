@@ -1594,3 +1594,124 @@ export const harnessVersions: S['HarnessVersionState'][] = [
       'GET https://registry.npmjs.org/opencode-ai/latest: 503 Service Unavailable',
   },
 ];
+
+export const skills: S['Skill'][] = [
+  {
+    id: 'skl_react_bp',
+    slug: 'vercel-react-best-practices',
+    name: 'vercel-react-best-practices',
+    description:
+      'React and Next.js performance optimization guidelines from Vercel Engineering.',
+    content: `---
+name: vercel-react-best-practices
+description: React and Next.js performance optimization guidelines from Vercel Engineering.
+---
+
+# Vercel React Best Practices
+
+Prefer server components where possible, eliminate request waterfalls, and keep client bundles small.
+`,
+    files: [
+      {
+        path: 'rules/async-parallel.md',
+        content:
+          '# Eliminate Waterfalls\nUse Promise.all for independent async work.\n',
+      },
+      {
+        path: 'rules/bundle-dynamic-imports.md',
+        content:
+          '# Dynamic Imports\nLazy load heavy visual editors and charts.\n',
+      },
+    ],
+    sourceType: 'skills_sh',
+    sourceRepo: 'vercel-labs/agent-skills',
+    sourceRef: 'a1b2c3d4e5f60718293a4b5c6d7e8f9012345678',
+    sourcePath: 'skills/react-best-practices',
+    sourceSkillId: 'vercel-react-best-practices',
+    sourceUrl:
+      'https://github.com/vercel-labs/agent-skills/tree/main/skills/react-best-practices',
+    enabled: true,
+    createdBy: 'u1',
+    createdAt: ago(2400),
+    updatedAt: ago(120),
+  },
+  {
+    id: 'skl_org_security',
+    slug: 'security-review',
+    name: 'Organization Security Review',
+    description:
+      'Pre-merge security checklist for authz checks, SQL injection, and SSRF protection.',
+    content: `---
+name: security-review
+description: Pre-merge security checklist for authz checks, SQL injection, and SSRF protection.
+---
+
+# Organization Security Review
+
+1. Verify every new HTTP handler checks authentication and authorization.
+2. Validate outbound URLs against private/loopback IP ranges.
+3. Ensure secrets never enter sandbox environment variables unless explicitly marked inSandbox.
+`,
+    files: [],
+    sourceType: 'manual',
+    enabled: true,
+    createdBy: 'u1',
+    createdAt: ago(1200),
+    updatedAt: ago(60),
+  },
+];
+
+export const toolProvidedSkills: S['ToolProvidedSkill'][] = [
+  {
+    toolId: 'cli_gcx',
+    toolSlug: 'gcx',
+    toolName: 'Grafana CLI (gcx)',
+    toolScope: 'org',
+    slug: 'grafana-dashboards',
+    name: 'Grafana Dashboards',
+    description:
+      'Query alerts, dashboards, and Prometheus metrics cleanly with gcx.',
+    fileCount: 1,
+    source: 'grafana/agent-skills',
+    sourceUrl: 'https://github.com/grafana/agent-skills',
+  },
+];
+
+export const skillCatalog: S['SkillCatalogEntry'][] = [
+  {
+    id: 'vercel-labs/skills/find-skills',
+    source: 'vercel-labs/skills',
+    skillId: 'find-skills',
+    name: 'find-skills',
+    installs: 4716204,
+    isOfficial: true,
+    url: 'https://skills.sh/vercel-labs/skills/find-skills',
+  },
+  {
+    id: 'vercel-labs/agent-browser/agent-browser',
+    source: 'vercel-labs/agent-browser',
+    skillId: 'agent-browser',
+    name: 'agent-browser',
+    installs: 1907497,
+    isOfficial: true,
+    url: 'https://skills.sh/vercel-labs/agent-browser/agent-browser',
+  },
+  {
+    id: 'vercel-labs/agent-skills/vercel-react-best-practices',
+    source: 'vercel-labs/agent-skills',
+    skillId: 'vercel-react-best-practices',
+    name: 'vercel-react-best-practices',
+    installs: 966885,
+    isOfficial: true,
+    url: 'https://skills.sh/vercel-labs/agent-skills/vercel-react-best-practices',
+  },
+  {
+    id: 'anthropics/skills/frontend-design',
+    source: 'anthropics/skills',
+    skillId: 'frontend-design',
+    name: 'frontend-design',
+    installs: 642100,
+    isOfficial: true,
+    url: 'https://skills.sh/anthropics/skills/frontend-design',
+  },
+];

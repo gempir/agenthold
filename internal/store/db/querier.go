@@ -60,6 +60,7 @@ type Querier interface {
 	CreateSchedule(ctx context.Context, arg CreateScheduleParams) error
 	CreateSession(ctx context.Context, arg CreateSessionParams) error
 	CreateSessionReviewComment(ctx context.Context, arg CreateSessionReviewCommentParams) error
+	CreateSkill(ctx context.Context, arg CreateSkillParams) error
 	CreateUser(ctx context.Context, arg CreateUserParams) error
 	CreateWebhook(ctx context.Context, arg CreateWebhookParams) error
 	DeleteAPIToken(ctx context.Context, arg DeleteAPITokenParams) (int64, error)
@@ -94,6 +95,7 @@ type Querier interface {
 	DeleteSessionQueuedMessage(ctx context.Context, arg DeleteSessionQueuedMessageParams) (int64, error)
 	DeleteSessionReviewComment(ctx context.Context, arg DeleteSessionReviewCommentParams) (int64, error)
 	DeleteSessionShare(ctx context.Context, arg DeleteSessionShareParams) (int64, error)
+	DeleteSkill(ctx context.Context, id string) (int64, error)
 	DeleteStaleNodeJoinTokens(ctx context.Context, before int64) error
 	DeleteUserCLICredential(ctx context.Context, arg DeleteUserCLICredentialParams) (int64, error)
 	DeleteUserPreviewSessions(ctx context.Context, userID string) error
@@ -147,6 +149,8 @@ type Querier interface {
 	GetSessionShare(ctx context.Context, arg GetSessionShareParams) (SessionShare, error)
 	GetSessionUser(ctx context.Context, arg GetSessionUserParams) (GetSessionUserRow, error)
 	GetShare(ctx context.Context, arg GetShareParams) (AgentShare, error)
+	GetSkill(ctx context.Context, id string) (Skill, error)
+	GetSkillBySlug(ctx context.Context, slug string) (Skill, error)
 	GetTokenUser(ctx context.Context, arg GetTokenUserParams) (GetTokenUserRow, error)
 	GetUser(ctx context.Context, id string) (User, error)
 	GetUserCLICredential(ctx context.Context, arg GetUserCLICredentialParams) (UserCliCredential, error)
@@ -185,6 +189,7 @@ type Querier interface {
 	ListCustomHarnessesByOwner(ctx context.Context, ownerID string) ([]CustomHarness, error)
 	ListEnabledCLIToolsForUser(ctx context.Context, ownerID string) ([]CliTool, error)
 	ListEnabledOrgCLITools(ctx context.Context) ([]CliTool, error)
+	ListEnabledSkills(ctx context.Context) ([]Skill, error)
 	ListExposures(ctx context.Context, agentID string) ([]Exposure, error)
 	ListGitCredentials(ctx context.Context, userID string) ([]GitCredential, error)
 	ListHarnessVersions(ctx context.Context) ([]HarnessVersion, error)
@@ -221,6 +226,7 @@ type Querier interface {
 	// tidier (which filters to managed project workspaces and sub-thread worktrees).
 	ListSettledWorkspaceSessions(ctx context.Context, cutoff int64) ([]AgentSession, error)
 	ListSharedProjectMemoriesByRepoKey(ctx context.Context, repoKey string) ([]Memory, error)
+	ListSkills(ctx context.Context) ([]Skill, error)
 	// Sessions whose last prompt has no turn_end after it: their turn was cut off.
 	ListUnfinishedSessions(ctx context.Context) ([]string, error)
 	// Agents the user owns or that are shared with them.
@@ -342,6 +348,7 @@ type Querier interface {
 	UpdateSchedule(ctx context.Context, arg UpdateScheduleParams) error
 	UpdateSessionGitStatus(ctx context.Context, arg UpdateSessionGitStatusParams) error
 	UpdateSessionQueuedMessage(ctx context.Context, arg UpdateSessionQueuedMessageParams) (int64, error)
+	UpdateSkill(ctx context.Context, arg UpdateSkillParams) error
 	UpdateUserProfile(ctx context.Context, arg UpdateUserProfileParams) error
 	UpdateWebhook(ctx context.Context, arg UpdateWebhookParams) error
 	UpsertHarnessModelCatalog(ctx context.Context, arg UpsertHarnessModelCatalogParams) error

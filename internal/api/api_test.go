@@ -57,7 +57,9 @@ import (
 	"github.com/gempir/agenthold/internal/server"
 	"github.com/gempir/agenthold/internal/services"
 	"github.com/gempir/agenthold/internal/session"
+	"github.com/gempir/agenthold/internal/skills"
 	"github.com/gempir/agenthold/internal/store"
+	"github.com/gempir/agenthold/internal/store/db"
 	"github.com/gempir/agenthold/internal/tools"
 	"github.com/gempir/agenthold/internal/trigger"
 	"github.com/gempir/agenthold/internal/tunnel"
@@ -77,6 +79,7 @@ type env struct {
 	logins    *logins.Service
 	git       *git.Service
 	clis      *clis.Service
+	skills    *skills.Service
 	store     *store.Store
 	sessions  *session.Manager
 	tracker   *idle.Tracker
@@ -291,22 +294,60 @@ func newEnvOpts(t *testing.T, configure func(*config.Config), remote bool) *env 
 	e.acpStore = acpstore.NewCatalog(t.TempDir())
 	resolver := &acpstore.Resolver{Store: st, Catalog: e.acpStore}
 	e.clock = &clock{t: time.Now()}
+	e.skills = &skills.Service{
+		Store: st,
+		Audit: &audit.Log{Store: st},
+		Now:   e.clock.Now,
+		ToolSkills: func(tctx context.Context, ag db.Agent) ([]skills.DeliveredSkill, error) {
+			resolved, err := e.clis.ToolSkills(tctx, ag)
+			if err != nil {
+				return nil, err
+			}
+			out := make([]skills.DeliveredSkill, 0, len(resolved))
+			for _, r := range resolved {
+				files := make([]skills.SkillFile, 0, len(r.Files))
+				for _, f := range r.Files {
+					files = append(files, skills.SkillFile{Path: f.Path, Content: f.Content, Executable: f.Executable})
+				}
+				out = append(out, skills.DeliveredSkill{
+					Slug: r.Slug, Name: r.Name, Description: r.Description, Content: r.Content, Files: files,
+					ToolSlug: r.ToolSlug, ToolName: r.ToolName, ToolScope: r.ToolScope,
+				})
+			}
+			return out, nil
+		},
+	}
+	e.clis.FetchSkill = func(fctx context.Context, source, skillID, skillPath string) (*clis.ToolSkillConfig, error) {
+		rem, err := e.skills.FetchRemoteSkill(fctx, source, skillID, skillPath)
+		if err != nil {
+			return nil, err
+		}
+		files := make([]clis.ToolSkillFile, 0, len(rem.Files))
+		for _, f := range rem.Files {
+			files = append(files, clis.ToolSkillFile{Path: f.Path, Content: f.Content, Executable: f.Executable})
+		}
+		return &clis.ToolSkillConfig{
+			Slug: rem.Slug, Name: rem.Name, Description: rem.Description, Content: rem.Content, Files: files,
+			Source: rem.SourceRepo, SourcePath: rem.Path, SourceSkill: rem.SkillID, SourceRef: rem.SourceRef, SourceURL: rem.SourceURL,
+		}, nil
+	}
 	memSvc := &memory.Service{Store: st, Now: e.clock.Now}
 	e.sessions = session.NewManager(st, nil, activityLog)
 	e.sessions.SetRetryBackoffs([]time.Duration{5 * time.Millisecond, 10 * time.Millisecond, 15 * time.Millisecond})
 	e.sessions.SetResolver(resolver)
 	e.sessions.SetLogins(e.logins)
 	e.sessions.SetCLIs(e.clis)
+	e.sessions.SetSkills(e.skills)
 	e.sessions.SetMemories(memSvc)
 	e.sessions.SetAudit(&audit.Log{Store: st})
-	e.projects = &project.Service{Store: st, Machine: project.NodeMachine(n), Sessions: e.sessions, Scripts: &scripts.Runner{Services: e.services}, CLIGuide: e.clis.GuideSection, Memories: memSvc}
+	e.projects = &project.Service{Store: st, Machine: project.NodeMachine(n), Sessions: e.sessions, Scripts: &scripts.Runner{Services: e.services}, CLIGuide: e.clis.GuideSection, SkillsGuide: e.skills.GuideSection, Memories: memSvc}
 	e.sessions.SetWorkspaces(e.projects)
 	e.logins.Restart = e.sessions.Restart
 	e.sessions.SetTools(tools.Provider{PlatformCommand: sandboxdBin, Store: st, CLIs: e.clis})
 	e.preview = &preview.Service{Store: st, Hosts: preview.NewHosts(".apps.test", srv.URL)}
 	e.identity = sharedSigner
 	platformSvc := &platform.Service{
-		Store: st, Sessions: e.sessions, Audit: &audit.Log{Store: st}, Preview: e.preview, Services: e.services, Projects: e.projects, Memories: memSvc, CLIs: e.clis, Images: e.images,
+		Store: st, Sessions: e.sessions, Audit: &audit.Log{Store: st}, Preview: e.preview, Services: e.services, Projects: e.projects, Memories: memSvc, CLIs: e.clis, Skills: e.skills, Images: e.images,
 		Now: e.clock.Now,
 	}
 	e.platform = platformSvc
@@ -341,7 +382,7 @@ func newEnvOpts(t *testing.T, configure func(*config.Config), remote bool) *env 
 		},
 		Store: st, Auth: authSvc, PublicURL: srv.URL, Sandboxes: e.sandboxes, Node: n, Nodes: nodes, Limits: cfg.Sandbox,
 		Box: box, Egress: e.directory, Sessions: e.sessions, Idle: e.sleeper, Audit: &audit.Log{Store: st}, ShowTestHarness: true,
-		Triggers: &trigger.Runner{Store: st, Sessions: e.sessions, Audit: &audit.Log{Store: st}}, Logins: e.logins, Git: e.git, CLIs: e.clis, Projects: e.projects, Memories: memSvc,
+		Triggers: &trigger.Runner{Store: st, Sessions: e.sessions, Audit: &audit.Log{Store: st}}, Logins: e.logins, Git: e.git, CLIs: e.clis, Skills: e.skills, Projects: e.projects, Memories: memSvc,
 		Preview: e.preview, Identity: e.identity, Services: e.services, Images: e.images, UserMaxAgents: cfg.Auth.UserMaxAgents,
 		ACPStore: e.acpStore, Harnesses: resolver, Now: e.clock.Now,
 	})

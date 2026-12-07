@@ -1410,6 +1410,27 @@ func (e SessionShareRole) Valid() bool {
 	}
 }
 
+// Defines values for SkillSourceType.
+const (
+	SkillSourceTypeGithub   SkillSourceType = "github"
+	SkillSourceTypeManual   SkillSourceType = "manual"
+	SkillSourceTypeSkillsSh SkillSourceType = "skills_sh"
+)
+
+// Valid indicates whether the value is a known member of the SkillSourceType enum.
+func (e SkillSourceType) Valid() bool {
+	switch e {
+	case SkillSourceTypeGithub:
+		return true
+	case SkillSourceTypeManual:
+		return true
+	case SkillSourceTypeSkillsSh:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for StorageWorkspaceKind.
 const (
 	StorageWorkspaceKindSubthread StorageWorkspaceKind = "subthread"
@@ -1425,6 +1446,24 @@ func (e StorageWorkspaceKind) Valid() bool {
 	case StorageWorkspaceKindThread:
 		return true
 	case StorageWorkspaceKindWorktree:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ToolProvidedSkillToolScope.
+const (
+	ToolProvidedSkillToolScopeOrg      ToolProvidedSkillToolScope = "org"
+	ToolProvidedSkillToolScopePersonal ToolProvidedSkillToolScope = "personal"
+)
+
+// Valid indicates whether the value is a known member of the ToolProvidedSkillToolScope enum.
+func (e ToolProvidedSkillToolScope) Valid() bool {
+	switch e {
+	case ToolProvidedSkillToolScopeOrg:
+		return true
+	case ToolProvidedSkillToolScopePersonal:
 		return true
 	default:
 		return false
@@ -1728,6 +1767,27 @@ func (e PromptSessionJSONBodyImagesMimeType) Valid() bool {
 	case PromptSessionJSONBodyImagesMimeTypeImagepng:
 		return true
 	case PromptSessionJSONBodyImagesMimeTypeImagewebp:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for BrowseSkillCatalogParamsTab.
+const (
+	AllTime  BrowseSkillCatalogParamsTab = "all-time"
+	Hot      BrowseSkillCatalogParamsTab = "hot"
+	Trending BrowseSkillCatalogParamsTab = "trending"
+)
+
+// Valid indicates whether the value is a known member of the BrowseSkillCatalogParamsTab enum.
+func (e BrowseSkillCatalogParamsTab) Valid() bool {
+	switch e {
+	case AllTime:
+		return true
+	case Hot:
+		return true
+	case Trending:
 		return true
 	default:
 		return false
@@ -2427,12 +2487,13 @@ type CLIToolScope string
 // CLIToolConfig defines model for CLIToolConfig.
 type CLIToolConfig struct {
 	// Auth The tool's default sign-in method; alternatives lists further methods users can pick instead (each with a different mode).
-	Auth         CLIAuthConfig      `json:"auth"`
-	Env          *map[string]string `json:"env,omitempty"`
-	Files        *map[string]string `json:"files,omitempty"`
-	Install      *CLIInstallConfig  `json:"install,omitempty"`
-	Instructions *string            `json:"instructions,omitempty"`
-	Mcp          *CLIMCPConfig      `json:"mcp,omitempty"`
+	Auth         CLIAuthConfig       `json:"auth"`
+	Env          *map[string]string  `json:"env,omitempty"`
+	Files        *map[string]string  `json:"files,omitempty"`
+	Install      *CLIInstallConfig   `json:"install,omitempty"`
+	Instructions *string             `json:"instructions,omitempty"`
+	Mcp          *CLIMCPConfig       `json:"mcp,omitempty"`
+	Skill        *CLIToolSkillConfig `json:"skill,omitempty"`
 }
 
 // CLIToolEnabledInput defines model for CLIToolEnabledInput.
@@ -2455,6 +2516,20 @@ type CLIToolInput struct {
 type CLIToolPromoteInput struct {
 	AllowedRoles *[]string `json:"allowedRoles,omitempty"`
 	Slug         *string   `json:"slug,omitempty"`
+}
+
+// CLIToolSkillConfig defines model for CLIToolSkillConfig.
+type CLIToolSkillConfig struct {
+	Content     *string      `json:"content,omitempty"`
+	Description *string      `json:"description,omitempty"`
+	Files       *[]SkillFile `json:"files,omitempty"`
+	Name        *string      `json:"name,omitempty"`
+	Slug        *string      `json:"slug,omitempty"`
+	Source      *string      `json:"source,omitempty"`
+	SourcePath  *string      `json:"sourcePath,omitempty"`
+	SourceRef   *string      `json:"sourceRef,omitempty"`
+	SourceSkill *string      `json:"sourceSkill,omitempty"`
+	SourceUrl   *string      `json:"sourceUrl,omitempty"`
 }
 
 // CLIToolsList defines model for CLIToolsList.
@@ -3699,6 +3774,21 @@ type QueuedMessage struct {
 	UserName  string              `json:"userName"`
 }
 
+// RemoteSkill defines model for RemoteSkill.
+type RemoteSkill struct {
+	Content     string      `json:"content"`
+	Description string      `json:"description"`
+	Files       []SkillFile `json:"files"`
+	Name        string      `json:"name"`
+	Path        string      `json:"path"`
+	SkillId     string      `json:"skillId"`
+	Slug        string      `json:"slug"`
+	SourceRef   *string     `json:"sourceRef,omitempty"`
+	SourceRepo  string      `json:"sourceRepo"`
+	SourceType  string      `json:"sourceType"`
+	SourceUrl   *string     `json:"sourceUrl,omitempty"`
+}
+
 // ReviewCommentSide defines model for ReviewCommentSide.
 type ReviewCommentSide string
 
@@ -4110,6 +4200,101 @@ type SharedThread struct {
 	SharedAt  time.Time        `json:"sharedAt"`
 }
 
+// Skill defines model for Skill.
+type Skill struct {
+	Content       string          `json:"content"`
+	CreatedAt     time.Time       `json:"createdAt"`
+	CreatedBy     *string         `json:"createdBy,omitempty"`
+	Description   string          `json:"description"`
+	Enabled       bool            `json:"enabled"`
+	Files         []SkillFile     `json:"files"`
+	Id            string          `json:"id"`
+	Name          string          `json:"name"`
+	Slug          string          `json:"slug"`
+	SourcePath    *string         `json:"sourcePath,omitempty"`
+	SourceRef     *string         `json:"sourceRef,omitempty"`
+	SourceRepo    *string         `json:"sourceRepo,omitempty"`
+	SourceSkillId *string         `json:"sourceSkillId,omitempty"`
+	SourceType    SkillSourceType `json:"sourceType"`
+	SourceUrl     *string         `json:"sourceUrl,omitempty"`
+	UpdatedAt     time.Time       `json:"updatedAt"`
+}
+
+// SkillSourceType defines model for Skill.SourceType.
+type SkillSourceType string
+
+// SkillCatalogEntry defines model for SkillCatalogEntry.
+type SkillCatalogEntry struct {
+	Change            *int64 `json:"change,omitempty"`
+	Id                string `json:"id"`
+	Installs          int64  `json:"installs"`
+	InstallsYesterday *int64 `json:"installsYesterday,omitempty"`
+	IsOfficial        *bool  `json:"isOfficial,omitempty"`
+	Name              string `json:"name"`
+	SkillId           string `json:"skillId"`
+	Source            string `json:"source"`
+	Url               string `json:"url"`
+}
+
+// SkillCatalogPage defines model for SkillCatalogPage.
+type SkillCatalogPage struct {
+	HasMore bool                `json:"hasMore"`
+	Page    int                 `json:"page"`
+	Query   *string             `json:"query,omitempty"`
+	Skills  []SkillCatalogEntry `json:"skills"`
+	Tab     string              `json:"tab"`
+	Total   int                 `json:"total"`
+}
+
+// SkillFile defines model for SkillFile.
+type SkillFile struct {
+	Content    string `json:"content"`
+	Executable *bool  `json:"executable,omitempty"`
+	Path       string `json:"path"`
+}
+
+// SkillInput defines model for SkillInput.
+type SkillInput struct {
+	Content     string       `json:"content"`
+	Description *string      `json:"description,omitempty"`
+	Enabled     *bool        `json:"enabled,omitempty"`
+	Files       *[]SkillFile `json:"files,omitempty"`
+	Name        *string      `json:"name,omitempty"`
+	Slug        *string      `json:"slug,omitempty"`
+}
+
+// SkillInspectInput defines model for SkillInspectInput.
+type SkillInspectInput struct {
+	Source string `json:"source"`
+}
+
+// SkillInspectResult defines model for SkillInspectResult.
+type SkillInspectResult struct {
+	Commit     *string       `json:"commit,omitempty"`
+	Ref        *string       `json:"ref,omitempty"`
+	Repo       string        `json:"repo"`
+	Skills     []RemoteSkill `json:"skills"`
+	Source     string        `json:"source"`
+	SourceType string        `json:"sourceType"`
+	SourceUrl  *string       `json:"sourceUrl,omitempty"`
+}
+
+// SkillInstallInput defines model for SkillInstallInput.
+type SkillInstallInput struct {
+	Enabled   *bool   `json:"enabled,omitempty"`
+	Overwrite *bool   `json:"overwrite,omitempty"`
+	Path      *string `json:"path,omitempty"`
+	SkillId   *string `json:"skillId,omitempty"`
+	Slug      *string `json:"slug,omitempty"`
+	Source    string  `json:"source"`
+}
+
+// SkillsList defines model for SkillsList.
+type SkillsList struct {
+	Skills     []Skill             `json:"skills"`
+	ToolSkills []ToolProvidedSkill `json:"toolSkills"`
+}
+
 // StorageCache defines model for StorageCache.
 type StorageCache struct {
 	Id        string `json:"id"`
@@ -4178,6 +4363,23 @@ type TextFile struct {
 	// Truncated Content holds only the start of the file (or of the line range).
 	Truncated bool `json:"truncated"`
 }
+
+// ToolProvidedSkill defines model for ToolProvidedSkill.
+type ToolProvidedSkill struct {
+	Description string                     `json:"description"`
+	FileCount   int                        `json:"fileCount"`
+	Name        string                     `json:"name"`
+	Slug        string                     `json:"slug"`
+	Source      *string                    `json:"source,omitempty"`
+	SourceUrl   *string                    `json:"sourceUrl,omitempty"`
+	ToolId      string                     `json:"toolId"`
+	ToolName    string                     `json:"toolName"`
+	ToolScope   ToolProvidedSkillToolScope `json:"toolScope"`
+	ToolSlug    string                     `json:"toolSlug"`
+}
+
+// ToolProvidedSkillToolScope defines model for ToolProvidedSkill.ToolScope.
+type ToolProvidedSkillToolScope string
 
 // User defines model for User.
 type User struct {
@@ -4837,6 +5039,17 @@ type GetSessionVisualParams struct {
 	Download *bool `form:"download,omitempty" json:"download,omitempty"`
 }
 
+// BrowseSkillCatalogParams defines parameters for BrowseSkillCatalog.
+type BrowseSkillCatalogParams struct {
+	Q     *string                      `form:"q,omitempty" json:"q,omitempty"`
+	Tab   *BrowseSkillCatalogParamsTab `form:"tab,omitempty" json:"tab,omitempty"`
+	Page  *int                         `form:"page,omitempty" json:"page,omitempty"`
+	Limit *int                         `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// BrowseSkillCatalogParamsTab defines parameters for BrowseSkillCatalog.
+type BrowseSkillCatalogParamsTab string
+
 // UpdateHarnessVersionSettingsJSONRequestBody defines body for UpdateHarnessVersionSettings for application/json ContentType.
 type UpdateHarnessVersionSettingsJSONRequestBody UpdateHarnessVersionSettingsJSONBody
 
@@ -5091,6 +5304,18 @@ type SnoozeSessionJSONRequestBody SnoozeSessionJSONBody
 
 // StartSubthreadJSONRequestBody defines body for StartSubthread for application/json ContentType.
 type StartSubthreadJSONRequestBody StartSubthreadJSONBody
+
+// CreateSkillJSONRequestBody defines body for CreateSkill for application/json ContentType.
+type CreateSkillJSONRequestBody = SkillInput
+
+// InspectSkillSourceJSONRequestBody defines body for InspectSkillSource for application/json ContentType.
+type InspectSkillSourceJSONRequestBody = SkillInspectInput
+
+// InstallSkillJSONRequestBody defines body for InstallSkill for application/json ContentType.
+type InstallSkillJSONRequestBody = SkillInstallInput
+
+// UpdateSkillJSONRequestBody defines body for UpdateSkill for application/json ContentType.
+type UpdateSkillJSONRequestBody = SkillInput
 
 // UpdateWebhookJSONRequestBody defines body for UpdateWebhook for application/json ContentType.
 type UpdateWebhookJSONRequestBody = WebhookInput
@@ -5742,6 +5967,33 @@ type ServerInterface interface {
 
 	// (GET /sessions/{sessionId}/visuals/{eventSeq})
 	GetSessionVisual(w http.ResponseWriter, r *http.Request, sessionId SessionId, eventSeq int64, params GetSessionVisualParams)
+
+	// (GET /skills)
+	ListSkills(w http.ResponseWriter, r *http.Request)
+
+	// (POST /skills)
+	CreateSkill(w http.ResponseWriter, r *http.Request)
+
+	// (GET /skills/catalog)
+	BrowseSkillCatalog(w http.ResponseWriter, r *http.Request, params BrowseSkillCatalogParams)
+
+	// (POST /skills/inspect)
+	InspectSkillSource(w http.ResponseWriter, r *http.Request)
+
+	// (POST /skills/install)
+	InstallSkill(w http.ResponseWriter, r *http.Request)
+
+	// (DELETE /skills/{skillId})
+	DeleteSkill(w http.ResponseWriter, r *http.Request, skillId string)
+
+	// (GET /skills/{skillId})
+	GetSkill(w http.ResponseWriter, r *http.Request, skillId string)
+
+	// (PUT /skills/{skillId})
+	UpdateSkill(w http.ResponseWriter, r *http.Request, skillId string)
+
+	// (POST /skills/{skillId}/refresh)
+	RefreshSkill(w http.ResponseWriter, r *http.Request, skillId string)
 
 	// (GET /version)
 	GetVersion(w http.ResponseWriter, r *http.Request)
@@ -6829,6 +7081,51 @@ func (_ Unimplemented) UnsnoozeSession(w http.ResponseWriter, r *http.Request, s
 
 // (GET /sessions/{sessionId}/visuals/{eventSeq})
 func (_ Unimplemented) GetSessionVisual(w http.ResponseWriter, r *http.Request, sessionId SessionId, eventSeq int64, params GetSessionVisualParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /skills)
+func (_ Unimplemented) ListSkills(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /skills)
+func (_ Unimplemented) CreateSkill(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /skills/catalog)
+func (_ Unimplemented) BrowseSkillCatalog(w http.ResponseWriter, r *http.Request, params BrowseSkillCatalogParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /skills/inspect)
+func (_ Unimplemented) InspectSkillSource(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /skills/install)
+func (_ Unimplemented) InstallSkill(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (DELETE /skills/{skillId})
+func (_ Unimplemented) DeleteSkill(w http.ResponseWriter, r *http.Request, skillId string) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /skills/{skillId})
+func (_ Unimplemented) GetSkill(w http.ResponseWriter, r *http.Request, skillId string) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (PUT /skills/{skillId})
+func (_ Unimplemented) UpdateSkill(w http.ResponseWriter, r *http.Request, skillId string) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /skills/{skillId}/refresh)
+func (_ Unimplemented) RefreshSkill(w http.ResponseWriter, r *http.Request, skillId string) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -12879,6 +13176,238 @@ func (siw *ServerInterfaceWrapper) GetSessionVisual(w http.ResponseWriter, r *ht
 	handler.ServeHTTP(w, r)
 }
 
+// ListSkills operation middleware
+func (siw *ServerInterfaceWrapper) ListSkills(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListSkills(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateSkill operation middleware
+func (siw *ServerInterfaceWrapper) CreateSkill(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateSkill(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// BrowseSkillCatalog operation middleware
+func (siw *ServerInterfaceWrapper) BrowseSkillCatalog(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params BrowseSkillCatalogParams
+
+	// ------------- Optional query parameter "q" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "q", r.URL.Query(), &params.Q, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "q"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "q", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "tab" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "tab", r.URL.Query(), &params.Tab, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "tab"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "tab", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "page" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "page", r.URL.Query(), &params.Page, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "page"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "page", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.BrowseSkillCatalog(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// InspectSkillSource operation middleware
+func (siw *ServerInterfaceWrapper) InspectSkillSource(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.InspectSkillSource(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// InstallSkill operation middleware
+func (siw *ServerInterfaceWrapper) InstallSkill(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.InstallSkill(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteSkill operation middleware
+func (siw *ServerInterfaceWrapper) DeleteSkill(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "skillId" -------------
+	var skillId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "skillId", chi.URLParam(r, "skillId"), &skillId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "skillId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteSkill(w, r, skillId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetSkill operation middleware
+func (siw *ServerInterfaceWrapper) GetSkill(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "skillId" -------------
+	var skillId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "skillId", chi.URLParam(r, "skillId"), &skillId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "skillId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetSkill(w, r, skillId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateSkill operation middleware
+func (siw *ServerInterfaceWrapper) UpdateSkill(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "skillId" -------------
+	var skillId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "skillId", chi.URLParam(r, "skillId"), &skillId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "skillId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateSkill(w, r, skillId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RefreshSkill operation middleware
+func (siw *ServerInterfaceWrapper) RefreshSkill(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "skillId" -------------
+	var skillId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "skillId", chi.URLParam(r, "skillId"), &skillId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "skillId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RefreshSkill(w, r, skillId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetVersion operation middleware
 func (siw *ServerInterfaceWrapper) GetVersion(w http.ResponseWriter, r *http.Request) {
 
@@ -13711,6 +14240,33 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/me/clis/{toolId}/cli-login/cancel", wrapper.CancelCLILogin)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/skills", wrapper.ListSkills)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/skills", wrapper.CreateSkill)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/skills/catalog", wrapper.BrowseSkillCatalog)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/skills/inspect", wrapper.InspectSkillSource)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/skills/install", wrapper.InstallSkill)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/skills/{skillId}", wrapper.DeleteSkill)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/skills/{skillId}", wrapper.GetSkill)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/skills/{skillId}", wrapper.UpdateSkill)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/skills/{skillId}/refresh", wrapper.RefreshSkill)
 	})
 
 	return r
@@ -25744,6 +26300,646 @@ func (response GetSessionVisual404JSONResponse) VisitGetSessionVisualResponse(w 
 	return err
 }
 
+type ListSkillsRequestObject struct {
+}
+
+type ListSkillsResponseObject interface {
+	VisitListSkillsResponse(w http.ResponseWriter) error
+}
+
+type ListSkills200JSONResponse SkillsList
+
+func (response ListSkills200JSONResponse) VisitListSkillsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListSkills401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListSkills401JSONResponse) VisitListSkillsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateSkillRequestObject struct {
+	Body *CreateSkillJSONRequestBody
+}
+
+type CreateSkillResponseObject interface {
+	VisitCreateSkillResponse(w http.ResponseWriter) error
+}
+
+type CreateSkill201JSONResponse Skill
+
+func (response CreateSkill201JSONResponse) VisitCreateSkillResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateSkill400JSONResponse struct{ ErrorJSONResponse }
+
+func (response CreateSkill400JSONResponse) VisitCreateSkillResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateSkill401JSONResponse Error
+
+func (response CreateSkill401JSONResponse) VisitCreateSkillResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateSkill403JSONResponse Error
+
+func (response CreateSkill403JSONResponse) VisitCreateSkillResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateSkill409JSONResponse Error
+
+func (response CreateSkill409JSONResponse) VisitCreateSkillResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type BrowseSkillCatalogRequestObject struct {
+	Params BrowseSkillCatalogParams
+}
+
+type BrowseSkillCatalogResponseObject interface {
+	VisitBrowseSkillCatalogResponse(w http.ResponseWriter) error
+}
+
+type BrowseSkillCatalog200JSONResponse SkillCatalogPage
+
+func (response BrowseSkillCatalog200JSONResponse) VisitBrowseSkillCatalogResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type BrowseSkillCatalog400JSONResponse struct{ ErrorJSONResponse }
+
+func (response BrowseSkillCatalog400JSONResponse) VisitBrowseSkillCatalogResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type BrowseSkillCatalog401JSONResponse Error
+
+func (response BrowseSkillCatalog401JSONResponse) VisitBrowseSkillCatalogResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type BrowseSkillCatalog502JSONResponse Error
+
+func (response BrowseSkillCatalog502JSONResponse) VisitBrowseSkillCatalogResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(502)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type InspectSkillSourceRequestObject struct {
+	Body *InspectSkillSourceJSONRequestBody
+}
+
+type InspectSkillSourceResponseObject interface {
+	VisitInspectSkillSourceResponse(w http.ResponseWriter) error
+}
+
+type InspectSkillSource200JSONResponse SkillInspectResult
+
+func (response InspectSkillSource200JSONResponse) VisitInspectSkillSourceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type InspectSkillSource400JSONResponse struct{ ErrorJSONResponse }
+
+func (response InspectSkillSource400JSONResponse) VisitInspectSkillSourceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type InspectSkillSource401JSONResponse Error
+
+func (response InspectSkillSource401JSONResponse) VisitInspectSkillSourceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type InspectSkillSource502JSONResponse Error
+
+func (response InspectSkillSource502JSONResponse) VisitInspectSkillSourceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(502)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type InstallSkillRequestObject struct {
+	Body *InstallSkillJSONRequestBody
+}
+
+type InstallSkillResponseObject interface {
+	VisitInstallSkillResponse(w http.ResponseWriter) error
+}
+
+type InstallSkill201JSONResponse Skill
+
+func (response InstallSkill201JSONResponse) VisitInstallSkillResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type InstallSkill400JSONResponse struct{ ErrorJSONResponse }
+
+func (response InstallSkill400JSONResponse) VisitInstallSkillResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type InstallSkill401JSONResponse Error
+
+func (response InstallSkill401JSONResponse) VisitInstallSkillResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type InstallSkill403JSONResponse Error
+
+func (response InstallSkill403JSONResponse) VisitInstallSkillResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type InstallSkill404JSONResponse Error
+
+func (response InstallSkill404JSONResponse) VisitInstallSkillResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type InstallSkill409JSONResponse Error
+
+func (response InstallSkill409JSONResponse) VisitInstallSkillResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type InstallSkill502JSONResponse Error
+
+func (response InstallSkill502JSONResponse) VisitInstallSkillResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(502)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteSkillRequestObject struct {
+	SkillId string `json:"skillId"`
+}
+
+type DeleteSkillResponseObject interface {
+	VisitDeleteSkillResponse(w http.ResponseWriter) error
+}
+
+type DeleteSkill204Response struct {
+}
+
+func (response DeleteSkill204Response) VisitDeleteSkillResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteSkill401JSONResponse struct{ ErrorJSONResponse }
+
+func (response DeleteSkill401JSONResponse) VisitDeleteSkillResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteSkill403JSONResponse Error
+
+func (response DeleteSkill403JSONResponse) VisitDeleteSkillResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteSkill404JSONResponse Error
+
+func (response DeleteSkill404JSONResponse) VisitDeleteSkillResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSkillRequestObject struct {
+	SkillId string `json:"skillId"`
+}
+
+type GetSkillResponseObject interface {
+	VisitGetSkillResponse(w http.ResponseWriter) error
+}
+
+type GetSkill200JSONResponse Skill
+
+func (response GetSkill200JSONResponse) VisitGetSkillResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSkill401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetSkill401JSONResponse) VisitGetSkillResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSkill404JSONResponse Error
+
+func (response GetSkill404JSONResponse) VisitGetSkillResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateSkillRequestObject struct {
+	SkillId string `json:"skillId"`
+	Body    *UpdateSkillJSONRequestBody
+}
+
+type UpdateSkillResponseObject interface {
+	VisitUpdateSkillResponse(w http.ResponseWriter) error
+}
+
+type UpdateSkill200JSONResponse Skill
+
+func (response UpdateSkill200JSONResponse) VisitUpdateSkillResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateSkill400JSONResponse struct{ ErrorJSONResponse }
+
+func (response UpdateSkill400JSONResponse) VisitUpdateSkillResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateSkill401JSONResponse Error
+
+func (response UpdateSkill401JSONResponse) VisitUpdateSkillResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateSkill403JSONResponse Error
+
+func (response UpdateSkill403JSONResponse) VisitUpdateSkillResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateSkill404JSONResponse Error
+
+func (response UpdateSkill404JSONResponse) VisitUpdateSkillResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateSkill409JSONResponse Error
+
+func (response UpdateSkill409JSONResponse) VisitUpdateSkillResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RefreshSkillRequestObject struct {
+	SkillId string `json:"skillId"`
+}
+
+type RefreshSkillResponseObject interface {
+	VisitRefreshSkillResponse(w http.ResponseWriter) error
+}
+
+type RefreshSkill200JSONResponse Skill
+
+func (response RefreshSkill200JSONResponse) VisitRefreshSkillResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RefreshSkill400JSONResponse struct{ ErrorJSONResponse }
+
+func (response RefreshSkill400JSONResponse) VisitRefreshSkillResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RefreshSkill401JSONResponse Error
+
+func (response RefreshSkill401JSONResponse) VisitRefreshSkillResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RefreshSkill403JSONResponse Error
+
+func (response RefreshSkill403JSONResponse) VisitRefreshSkillResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RefreshSkill404JSONResponse Error
+
+func (response RefreshSkill404JSONResponse) VisitRefreshSkillResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RefreshSkill502JSONResponse Error
+
+func (response RefreshSkill502JSONResponse) VisitRefreshSkillResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(502)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetVersionRequestObject struct {
 }
 
@@ -26521,6 +27717,33 @@ type StrictServerInterface interface {
 
 	// (GET /sessions/{sessionId}/visuals/{eventSeq})
 	GetSessionVisual(ctx context.Context, request GetSessionVisualRequestObject) (GetSessionVisualResponseObject, error)
+
+	// (GET /skills)
+	ListSkills(ctx context.Context, request ListSkillsRequestObject) (ListSkillsResponseObject, error)
+
+	// (POST /skills)
+	CreateSkill(ctx context.Context, request CreateSkillRequestObject) (CreateSkillResponseObject, error)
+
+	// (GET /skills/catalog)
+	BrowseSkillCatalog(ctx context.Context, request BrowseSkillCatalogRequestObject) (BrowseSkillCatalogResponseObject, error)
+
+	// (POST /skills/inspect)
+	InspectSkillSource(ctx context.Context, request InspectSkillSourceRequestObject) (InspectSkillSourceResponseObject, error)
+
+	// (POST /skills/install)
+	InstallSkill(ctx context.Context, request InstallSkillRequestObject) (InstallSkillResponseObject, error)
+
+	// (DELETE /skills/{skillId})
+	DeleteSkill(ctx context.Context, request DeleteSkillRequestObject) (DeleteSkillResponseObject, error)
+
+	// (GET /skills/{skillId})
+	GetSkill(ctx context.Context, request GetSkillRequestObject) (GetSkillResponseObject, error)
+
+	// (PUT /skills/{skillId})
+	UpdateSkill(ctx context.Context, request UpdateSkillRequestObject) (UpdateSkillResponseObject, error)
+
+	// (POST /skills/{skillId}/refresh)
+	RefreshSkill(ctx context.Context, request RefreshSkillRequestObject) (RefreshSkillResponseObject, error)
 
 	// (GET /version)
 	GetVersion(ctx context.Context, request GetVersionRequestObject) (GetVersionResponseObject, error)
@@ -32754,6 +33977,260 @@ func (sh *strictHandler) GetSessionVisual(w http.ResponseWriter, r *http.Request
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetSessionVisualResponseObject); ok {
 		if err := validResponse.VisitGetSessionVisualResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListSkills operation middleware
+func (sh *strictHandler) ListSkills(w http.ResponseWriter, r *http.Request) {
+	var request ListSkillsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListSkills(ctx, request.(ListSkillsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListSkills")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListSkillsResponseObject); ok {
+		if err := validResponse.VisitListSkillsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateSkill operation middleware
+func (sh *strictHandler) CreateSkill(w http.ResponseWriter, r *http.Request) {
+	var request CreateSkillRequestObject
+
+	var body CreateSkillJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.CreateSkill(ctx, request.(CreateSkillRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateSkill")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateSkillResponseObject); ok {
+		if err := validResponse.VisitCreateSkillResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// BrowseSkillCatalog operation middleware
+func (sh *strictHandler) BrowseSkillCatalog(w http.ResponseWriter, r *http.Request, params BrowseSkillCatalogParams) {
+	var request BrowseSkillCatalogRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.BrowseSkillCatalog(ctx, request.(BrowseSkillCatalogRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "BrowseSkillCatalog")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(BrowseSkillCatalogResponseObject); ok {
+		if err := validResponse.VisitBrowseSkillCatalogResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// InspectSkillSource operation middleware
+func (sh *strictHandler) InspectSkillSource(w http.ResponseWriter, r *http.Request) {
+	var request InspectSkillSourceRequestObject
+
+	var body InspectSkillSourceJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.InspectSkillSource(ctx, request.(InspectSkillSourceRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "InspectSkillSource")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(InspectSkillSourceResponseObject); ok {
+		if err := validResponse.VisitInspectSkillSourceResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// InstallSkill operation middleware
+func (sh *strictHandler) InstallSkill(w http.ResponseWriter, r *http.Request) {
+	var request InstallSkillRequestObject
+
+	var body InstallSkillJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.InstallSkill(ctx, request.(InstallSkillRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "InstallSkill")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(InstallSkillResponseObject); ok {
+		if err := validResponse.VisitInstallSkillResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteSkill operation middleware
+func (sh *strictHandler) DeleteSkill(w http.ResponseWriter, r *http.Request, skillId string) {
+	var request DeleteSkillRequestObject
+
+	request.SkillId = skillId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DeleteSkill(ctx, request.(DeleteSkillRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteSkill")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteSkillResponseObject); ok {
+		if err := validResponse.VisitDeleteSkillResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetSkill operation middleware
+func (sh *strictHandler) GetSkill(w http.ResponseWriter, r *http.Request, skillId string) {
+	var request GetSkillRequestObject
+
+	request.SkillId = skillId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetSkill(ctx, request.(GetSkillRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetSkill")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetSkillResponseObject); ok {
+		if err := validResponse.VisitGetSkillResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateSkill operation middleware
+func (sh *strictHandler) UpdateSkill(w http.ResponseWriter, r *http.Request, skillId string) {
+	var request UpdateSkillRequestObject
+
+	request.SkillId = skillId
+
+	var body UpdateSkillJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.UpdateSkill(ctx, request.(UpdateSkillRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateSkill")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateSkillResponseObject); ok {
+		if err := validResponse.VisitUpdateSkillResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RefreshSkill operation middleware
+func (sh *strictHandler) RefreshSkill(w http.ResponseWriter, r *http.Request, skillId string) {
+	var request RefreshSkillRequestObject
+
+	request.SkillId = skillId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.RefreshSkill(ctx, request.(RefreshSkillRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RefreshSkill")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RefreshSkillResponseObject); ok {
+		if err := validResponse.VisitRefreshSkillResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

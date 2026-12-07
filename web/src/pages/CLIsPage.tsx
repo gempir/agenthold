@@ -10,6 +10,7 @@ import {
   Pencil,
   Plug,
   ShieldCheck,
+  Sparkles,
   Terminal,
   Trash2,
   Unplug,
@@ -399,6 +400,13 @@ function CLICard({
               proxy-protected
             </Badge>
           ))}
+        {cli.config?.skill &&
+          (cli.config.skill.content || cli.config.skill.source) && (
+            <Badge variant="soft" tone="violet" className="gap-1 text-2xs">
+              <Sparkles className="size-3" />
+              Skill · {cli.config.skill.slug || cli.slug}
+            </Badge>
+          )}
 
         <div className="ml-auto flex flex-wrap items-center gap-1.5">
           {cli.authMode !== 'none' &&

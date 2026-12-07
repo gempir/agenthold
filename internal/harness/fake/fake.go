@@ -15,6 +15,7 @@ var adapter = &harness.Adapter{
 	Name:            "Scripted test agent",
 	Command:         []string{"/opt/agenthold/fakeagent"},
 	CredentialPaths: []string{".fakeagent/credentials"},
+	SkillsDir:       ".fakeagent/skills",
 	Env: func(c harness.Config) map[string]string {
 		var env map[string]string
 		if c.Model != "" {

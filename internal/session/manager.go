@@ -105,6 +105,7 @@ type Manager struct {
 	workspaces Workspaces
 	logins     Logins
 	clis       CLIs
+	skills     Skills
 	memories   *memory.Service
 	resolver   Resolver
 	versions   HarnessVersions
@@ -168,6 +169,15 @@ type CLIs interface {
 
 // SetCLIs sets the org CLI tools provider.
 func (m *Manager) SetCLIs(c CLIs) { m.clis = c }
+
+// Skills delivers global and tool-attached agent skills into sandboxes.
+type Skills interface {
+	Prepare(ctx context.Context, agent db.Agent, ts *tunnel.Session) error
+	GuideSection() string
+}
+
+// SetSkills sets the global skills provider.
+func (m *Manager) SetSkills(s Skills) { m.skills = s }
 
 // SetMemories sets the memories service for rendering home MEMORY.md files.
 func (m *Manager) SetMemories(mem *memory.Service) { m.memories = mem }

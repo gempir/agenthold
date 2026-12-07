@@ -56,6 +56,7 @@ import (
 	"github.com/gempir/agenthold/internal/server"
 	"github.com/gempir/agenthold/internal/services"
 	"github.com/gempir/agenthold/internal/session"
+	"github.com/gempir/agenthold/internal/skills"
 	"github.com/gempir/agenthold/internal/storage"
 	"github.com/gempir/agenthold/internal/store"
 	"github.com/gempir/agenthold/internal/store/db"
@@ -92,6 +93,8 @@ func main() {
 			err = runInstall(os.Args[2:])
 		case "tools":
 			err = sandboxd.RunToolsCLI(os.Args[2:], os.Stdin, os.Stdout, os.Stderr)
+		case "skills":
+			err = sandboxd.RunSkillsCLI(os.Args[2:], os.Stdin, os.Stdout, os.Stderr)
 		case "node":
 			err = runNode(os.Args[2:])
 		default:
@@ -195,6 +198,57 @@ func run() error {
 	directory.Git = gitSvc
 	cliSvc := &clis.Service{Store: st, Box: box, Audit: auditLog, Log: logger.With("component", "clis"), Invalidate: directory.Invalidate}
 	directory.CLIs = cliSvc
+	skillsSvc := &skills.Service{
+		Store: st,
+		Audit: auditLog,
+		Log:   logger.With("component", "skills"),
+		ToolSkills: func(tctx context.Context, ag db.Agent) ([]skills.DeliveredSkill, error) {
+			resolved, err := cliSvc.ToolSkills(tctx, ag)
+			if err != nil {
+				return nil, err
+			}
+			out := make([]skills.DeliveredSkill, 0, len(resolved))
+			for _, r := range resolved {
+				files := make([]skills.SkillFile, 0, len(r.Files))
+				for _, f := range r.Files {
+					files = append(files, skills.SkillFile{Path: f.Path, Content: f.Content, Executable: f.Executable})
+				}
+				out = append(out, skills.DeliveredSkill{
+					Slug:        r.Slug,
+					Name:        r.Name,
+					Description: r.Description,
+					Content:     r.Content,
+					Files:       files,
+					ToolSlug:    r.ToolSlug,
+					ToolName:    r.ToolName,
+					ToolScope:   r.ToolScope,
+				})
+			}
+			return out, nil
+		},
+	}
+	cliSvc.FetchSkill = func(fctx context.Context, source, skillID, skillPath string) (*clis.ToolSkillConfig, error) {
+		rem, err := skillsSvc.FetchRemoteSkill(fctx, source, skillID, skillPath)
+		if err != nil {
+			return nil, err
+		}
+		files := make([]clis.ToolSkillFile, 0, len(rem.Files))
+		for _, f := range rem.Files {
+			files = append(files, clis.ToolSkillFile{Path: f.Path, Content: f.Content, Executable: f.Executable})
+		}
+		return &clis.ToolSkillConfig{
+			Slug:        rem.Slug,
+			Name:        rem.Name,
+			Description: rem.Description,
+			Content:     rem.Content,
+			Files:       files,
+			Source:      rem.SourceRepo,
+			SourcePath:  rem.Path,
+			SourceSkill: rem.SkillID,
+			SourceRef:   rem.SourceRef,
+			SourceURL:   rem.SourceURL,
+		}, nil
+	}
 
 	// The built-in node exists only when this host runs VMs (or uses the fake driver).
 	clusterCfg := node.ClusterConfig{Store: st, CA: ca, Log: logger}
@@ -287,8 +341,25 @@ func run() error {
 		}
 		for _, ag := range agents {
 			if ok, err := cluster.Connected(pctx, ag.ID); err == nil && ok {
-				if err := cliSvc.Prepare(pctx, ag, node.Client(cluster, ag.ID)); err != nil {
+				ts := node.Client(cluster, ag.ID)
+				if err := cliSvc.Prepare(pctx, ag, ts); err != nil {
 					logger.Warn("sync cli files to running agent", "agent", ag.ID, "err", err)
+				}
+				if err := skillsSvc.Prepare(pctx, ag, ts); err != nil {
+					logger.Warn("sync tool skills to running agent", "agent", ag.ID, "err", err)
+				}
+			}
+		}
+	}
+	skillsSvc.PushAgentFiles = func(pctx context.Context) {
+		rows, err := st.ListAllMachines(pctx)
+		if err != nil {
+			return
+		}
+		for _, r := range rows {
+			if ok, err := cluster.Connected(pctx, r.Agent.ID); err == nil && ok {
+				if err := skillsSvc.Prepare(pctx, r.Agent, node.Client(cluster, r.Agent.ID)); err != nil {
+					logger.Warn("sync global skills to running agent", "agent", r.Agent.ID, "err", err)
 				}
 			}
 		}
@@ -356,6 +427,7 @@ func run() error {
 	sessions.SetResolver(harnessResolver)
 	sessions.SetLogins(loginSvc)
 	sessions.SetCLIs(cliSvc)
+	sessions.SetSkills(skillsSvc)
 	sessions.SetMemories(memorySvc)
 	sessions.SetModelProbe(true)
 	sessions.SetAudit(auditLog)
@@ -366,9 +438,10 @@ func run() error {
 	go harnessVersions.Run(ctx)
 	projects := &project.Service{
 		Store: st, Machine: project.NodeMachine(cluster), Sessions: sessions, Log: logger,
-		Scripts:  &scripts.Runner{Services: servicesMgr, Log: logger.With("component", "scripts")},
-		CLIGuide: cliSvc.GuideSection,
-		Memories: memorySvc,
+		Scripts:     &scripts.Runner{Services: servicesMgr, Log: logger.With("component", "scripts")},
+		CLIGuide:    cliSvc.GuideSection,
+		SkillsGuide: skillsSvc.GuideSection,
+		Memories:    memorySvc,
 	}
 	sessions.SetWorkspaces(projects)
 	go (&session.AutoSettler{Store: st, Audit: auditLog, Log: logger}).Run(ctx)
@@ -407,7 +480,7 @@ func run() error {
 		go previewSvc.Run(ctx, 10*time.Minute, logger)
 	}
 	platformSvc := &platform.Service{
-		Store: st, Sessions: sessions, Audit: auditLog, Log: logger, Preview: previewSvc, Services: servicesMgr, Projects: projects, Memories: memorySvc, CLIs: cliSvc, Images: imageMgr,
+		Store: st, Sessions: sessions, Audit: auditLog, Log: logger, Preview: previewSvc, Services: servicesMgr, Projects: projects, Memories: memorySvc, CLIs: cliSvc, Skills: skillsSvc, Images: imageMgr,
 	}
 	go func() {
 		for {
@@ -455,7 +528,7 @@ func run() error {
 
 	apiSrv := api.New(api.Deps{
 		Push: pushSvc, Store: st, Auth: authSvc, PublicURL: cfg.PublicURL, Sandboxes: sandboxes, Node: cluster, Nodes: cluster, Limits: cfg.Sandbox,
-		Box: box, Egress: directory, Sessions: sessions, Idle: sleeper, Audit: auditLog, Triggers: runner, Logins: loginSvc, Git: gitSvc, CLIs: cliSvc,
+		Box: box, Egress: directory, Sessions: sessions, Idle: sleeper, Audit: auditLog, Triggers: runner, Logins: loginSvc, Git: gitSvc, CLIs: cliSvc, Skills: skillsSvc,
 		Projects: projects, Janitor: janitor, Disks: diskMonitor,
 		Memories: memorySvc,
 		Preview:  previewSvc, Identity: identity, Services: servicesMgr, Images: imageMgr, ServerLog: serverLog,

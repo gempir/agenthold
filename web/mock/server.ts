@@ -196,6 +196,33 @@ async function handle(req: Request): Promise<Response> {
       if (project && sub === 'status')
         return json({ threads: [], overlaps: [] });
     }
+    if (path === '/skills') {
+      return json({ skills: fx.skills, toolSkills: fx.toolProvidedSkills });
+    }
+    if (path === '/skills/catalog') {
+      const q = (url.searchParams.get('q') ?? '').trim().toLowerCase();
+      const tab = url.searchParams.get('tab') ?? 'all-time';
+      const filtered = q
+        ? fx.skillCatalog.filter(
+            (s) =>
+              s.name.toLowerCase().includes(q) ||
+              s.source.toLowerCase().includes(q),
+          )
+        : fx.skillCatalog;
+      return json({
+        tab: q ? 'search' : tab,
+        ...(q ? { query: q } : {}),
+        page: Number(url.searchParams.get('page') ?? 0) || 0,
+        total: filtered.length,
+        hasMore: false,
+        skills: filtered,
+      });
+    }
+    if (kind === 'skills' && id && !sub) {
+      const sk = fx.skills.find((s) => s.id === id);
+      if (!sk) return json({ error: 'not found' }, 404);
+      return json(sk);
+    }
     if (path.endsWith('/shares')) return json({ owner: fx.user, shares: [] });
     if (EMPTY.test(path)) return json([]);
     return json({ error: `not mocked: ${path}` }, 404);
@@ -315,6 +342,111 @@ async function handle(req: Request): Promise<Response> {
     if (req.method === 'DELETE' && itemId) {
       const i = fx.memories.findIndex((m) => m.id === itemId);
       if (i >= 0) fx.memories.splice(i, 1);
+      return new Response(null, { status: 204 });
+    }
+  }
+
+  if (path === '/skills' && req.method === 'POST') {
+    const nowIso = new Date().toISOString();
+    const slug = String(body.slug ?? 'custom-skill');
+    const created: (typeof fx.skills)[number] = {
+      id: `skl_${Date.now()}`,
+      slug,
+      name: String(body.name ?? slug),
+      description: String(body.description ?? ''),
+      content: String(body.content ?? ''),
+      files: Array.isArray(body.files)
+        ? (body.files as (typeof fx.skills)[number]['files'])
+        : [],
+      sourceType: 'manual',
+      enabled: body.enabled !== false,
+      createdBy: fx.user.id,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    };
+    fx.skills.unshift(created);
+    return json(created, 201);
+  }
+  if (path === '/skills/inspect' && req.method === 'POST') {
+    const source = String(body.source ?? 'vercel-labs/agent-skills');
+    return json({
+      source,
+      sourceType: 'github',
+      repo: source.replace(/^https?:\/\/github\.com\//, ''),
+      ref: 'HEAD',
+      commit: 'a1b2c3d4e5f60718293a4b5c6d7e8f9012345678',
+      sourceUrl: `https://github.com/${source.replace(/^https?:\/\/github\.com\//, '')}`,
+      skills: [
+        {
+          slug: 'find-skills',
+          skillId: 'find-skills',
+          name: 'find-skills',
+          description: 'Helps users discover and install agent skills.',
+          path: 'skills/find-skills',
+          content:
+            '---\nname: find-skills\ndescription: Helps users discover and install agent skills.\n---\n\n# Find Skills\n',
+          files: [],
+          sourceType: 'github',
+          sourceRepo: source.replace(/^https?:\/\/github\.com\//, ''),
+          sourceRef: 'a1b2c3d4e5f60718293a4b5c6d7e8f9012345678',
+          sourceUrl: `https://github.com/${source.replace(/^https?:\/\/github\.com\//, '')}/tree/main/skills/find-skills`,
+        },
+      ],
+    });
+  }
+  if (path === '/skills/install' && req.method === 'POST') {
+    const nowIso = new Date().toISOString();
+    const source = String(body.source ?? 'vercel-labs/skills');
+    const skillId = String(body.skillId ?? 'find-skills');
+    const created: (typeof fx.skills)[number] = {
+      id: `skl_${Date.now()}`,
+      slug: skillId,
+      name: skillId,
+      description: `Installed from ${source}`,
+      content: `---\nname: ${skillId}\ndescription: Installed from ${source}\n---\n\n# ${skillId}\n`,
+      files: [],
+      sourceType: 'skills_sh',
+      sourceRepo: source,
+      sourceRef: 'a1b2c3d4e5f60718293a4b5c6d7e8f9012345678',
+      sourcePath: `skills/${skillId}`,
+      sourceSkillId: skillId,
+      sourceUrl: `https://github.com/${source}`,
+      enabled: true,
+      createdBy: fx.user.id,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    };
+    const idx = fx.skills.findIndex((s) => s.slug === created.slug);
+    if (idx >= 0) fx.skills[idx] = created;
+    else fx.skills.unshift(created);
+    return json(created, 201);
+  }
+  const skillRefresh = /^\/skills\/([^/]+)\/refresh$/.exec(path);
+  if (skillRefresh && req.method === 'POST') {
+    const sk = fx.skills.find((s) => s.id === skillRefresh[1]);
+    if (!sk) return json({ error: 'not found' }, 404);
+    sk.updatedAt = new Date().toISOString();
+    return json(sk);
+  }
+  const skillItem = /^\/skills\/([^/]+)$/.exec(path);
+  if (skillItem) {
+    const idx = fx.skills.findIndex((s) => s.id === skillItem[1]);
+    if (idx < 0) return json({ error: 'not found' }, 404);
+    if (req.method === 'PUT') {
+      const cur = fx.skills[idx];
+      fx.skills[idx] = {
+        ...cur,
+        slug: String(body.slug ?? cur.slug),
+        name: String(body.name ?? cur.name),
+        description: String(body.description ?? cur.description),
+        content: String(body.content ?? cur.content),
+        enabled: typeof body.enabled === 'boolean' ? body.enabled : cur.enabled,
+        updatedAt: new Date().toISOString(),
+      };
+      return json(fx.skills[idx]);
+    }
+    if (req.method === 'DELETE') {
+      fx.skills.splice(idx, 1);
       return new Response(null, { status: 204 });
     }
   }

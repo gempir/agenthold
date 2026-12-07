@@ -53,6 +53,11 @@ func (m *Manager) writeHomeGuide(ctx context.Context, ts *tunnel.Session, sess d
 			want = strings.TrimRight(want, "\n") + "\n\n" + sec + "\n"
 		}
 	}
+	if m.skills != nil {
+		if sec := m.skills.GuideSection(); sec != "" {
+			want = strings.TrimRight(want, "\n") + "\n\n" + sec + "\n"
+		}
+	}
 	if m.memories != nil {
 		agentName := ""
 		if agErr == nil {
@@ -305,6 +310,11 @@ func (m *Manager) connectionFor(ctx context.Context, agentID, harnessID string, 
 		}
 		for k, v := range m.clis.Env(ctx, agent) {
 			env[k] = v
+		}
+	}
+	if m.skills != nil {
+		if err := m.skills.Prepare(ctx, agent, ts); err != nil {
+			m.lg.Warn("skills prepare failed", "agent", agentID, "err", err)
 		}
 	}
 

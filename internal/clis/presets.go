@@ -493,6 +493,14 @@ func ToolSchemaHelp() string {
       "args": ["-y", "my-mcp-server"],
       "env": { "API_TOKEN": "{{placeholder}}" }
     },
+    "skill": {
+      "slug": "optional skill slug (defaults to tool slug)",
+      "name": "Optional display name",
+      "description": "When agents should activate this skill",
+      "content": "Optional inline SKILL.md markdown (omit if setting source to auto-fetch from GitHub or skills.sh)",
+      "source": "Optional public GitHub repo (owner/repo or URL) or skills.sh source",
+      "sourceSkill": "Optional skillId inside source when the repo contains multiple skills"
+    },
     "auth": {
       "mode": "none | token | oauth2 | cli_login",
       "allowOrgFallback": false,

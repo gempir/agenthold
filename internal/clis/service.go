@@ -56,6 +56,9 @@ type Service struct {
 	// PushAgentFiles pushes updated CLI files to running sandboxes of userID
 	// ("" means all running sandboxes, e.g. after admin tool updates).
 	PushAgentFiles func(ctx context.Context, userID string)
+	// FetchSkill optionally resolves a tool's skill.source (GitHub / skills.sh)
+	// when content is not supplied inline.
+	FetchSkill func(ctx context.Context, source, skillID, skillPath string) (*ToolSkillConfig, error)
 	// RefreshInterval controls how often expiring OAuth2 credentials are refreshed.
 	RefreshInterval time.Duration
 
@@ -257,7 +260,40 @@ func (s *Service) CreatePersonalTool(ctx context.Context, ownerID string, in Too
 	return s.createTool(ctx, ownerID, ownerID, in)
 }
 
+func (s *Service) resolveToolSkill(ctx context.Context, cfg *ToolConfig) error {
+	if cfg.Skill == nil || strings.TrimSpace(cfg.Skill.Content) != "" || strings.TrimSpace(cfg.Skill.Source) == "" {
+		return nil
+	}
+	if s.FetchSkill == nil {
+		return fmt.Errorf("%w: skill.content is required when remote skill fetching is unavailable", ErrValidation)
+	}
+	fetched, err := s.FetchSkill(ctx, cfg.Skill.Source, cfg.Skill.SourceSkill, cfg.Skill.SourcePath)
+	if err != nil {
+		return fmt.Errorf("%w: fetch tool skill from %s: %w", ErrValidation, cfg.Skill.Source, err)
+	}
+	if cfg.Skill.Slug == "" {
+		cfg.Skill.Slug = fetched.Slug
+	}
+	if cfg.Skill.Name == "" {
+		cfg.Skill.Name = fetched.Name
+	}
+	if cfg.Skill.Description == "" {
+		cfg.Skill.Description = fetched.Description
+	}
+	cfg.Skill.Content = fetched.Content
+	cfg.Skill.Files = fetched.Files
+	cfg.Skill.Source = fetched.Source
+	cfg.Skill.SourcePath = fetched.SourcePath
+	cfg.Skill.SourceSkill = fetched.SourceSkill
+	cfg.Skill.SourceRef = fetched.SourceRef
+	cfg.Skill.SourceURL = fetched.SourceURL
+	return nil
+}
+
 func (s *Service) createTool(ctx context.Context, actorUserID, ownerID string, in ToolInput) (ToolSummary, error) {
+	if err := s.resolveToolSkill(ctx, &in.Config); err != nil {
+		return ToolSummary{}, err
+	}
 	roles := in.AllowedRoles
 	if err := ValidateToolForScope(ownerID, &in.Slug, &in.Name, &in.Description, &in.Config, &roles); err != nil {
 		return ToolSummary{}, err
@@ -322,6 +358,9 @@ func (s *Service) createTool(ctx context.Context, actorUserID, ownerID string, i
 
 // UpdateTool updates an existing tool definition (preserving its scope/owner).
 func (s *Service) UpdateTool(ctx context.Context, userID, toolID string, in ToolInput) (ToolSummary, error) {
+	if err := s.resolveToolSkill(ctx, &in.Config); err != nil {
+		return ToolSummary{}, err
+	}
 	now := s.now().Unix()
 	var targetOwner string
 	err := s.Store.Tx(ctx, func(q *db.Queries) error {
@@ -1509,6 +1548,73 @@ func (s *Service) MCPServers(ctx context.Context, ag db.Agent) ([]ResolvedMCPSer
 		out = append(out, bySlug[slug])
 	}
 	return out, nil
+}
+
+// ToolSkills resolves optional skills attached to enabled org and personal tools
+// active for ag's owner. Personal tools override org tools on matching skill slug.
+func (s *Service) ToolSkills(ctx context.Context, ag db.Agent) ([]ResolvedToolSkill, error) {
+	owner, err := s.Store.GetUser(ctx, ag.OwnerID)
+	if err != nil {
+		return nil, err
+	}
+	tools, err := s.activeToolsForOwner(ctx, owner)
+	if err != nil {
+		return nil, err
+	}
+	return resolvedToolSkillsFromRows(tools), nil
+}
+
+// OrgToolSkills returns optional skills attached to enabled org-wide tools.
+func (s *Service) OrgToolSkills(ctx context.Context) ([]ResolvedToolSkill, error) {
+	rows, err := s.Store.ListEnabledOrgCLITools(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return resolvedToolSkillsFromRows(rows), nil
+}
+
+func resolvedToolSkillsFromRows(rows []db.CliTool) []ResolvedToolSkill {
+	var order []string
+	bySlug := map[string]ResolvedToolSkill{}
+	for _, r := range rows {
+		cfg, _, err := ParseToolConfig(r)
+		if err != nil || cfg.Skill == nil || strings.TrimSpace(cfg.Skill.Content) == "" {
+			continue
+		}
+		skSlug := cfg.Skill.Slug
+		if skSlug == "" {
+			skSlug = r.Slug
+		}
+		skName := cfg.Skill.Name
+		if skName == "" {
+			skName = r.Name
+		}
+		scope := ScopeOrg
+		if r.OwnerID != "" {
+			scope = ScopePersonal
+		}
+		if _, exists := bySlug[skSlug]; !exists {
+			order = append(order, skSlug)
+		}
+		bySlug[skSlug] = ResolvedToolSkill{
+			ToolID:      r.ID,
+			ToolSlug:    r.Slug,
+			ToolName:    r.Name,
+			ToolScope:   scope,
+			Slug:        skSlug,
+			Name:        skName,
+			Description: cfg.Skill.Description,
+			Content:     cfg.Skill.Content,
+			Files:       cfg.Skill.Files,
+			Source:      cfg.Skill.Source,
+			SourceURL:   cfg.Skill.SourceURL,
+		}
+	}
+	out := make([]ResolvedToolSkill, 0, len(order))
+	for _, slug := range order {
+		out = append(out, bySlug[slug])
+	}
+	return out
 }
 
 func (s *Service) templateVars(owner db.User, row db.CliTool, cfg ToolConfig, cred db.UserCliCredential) map[string]string {

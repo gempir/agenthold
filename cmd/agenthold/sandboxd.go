@@ -68,6 +68,9 @@ func runSandboxd(args []string) error {
 	if len(args) > 0 && args[0] == "tools" {
 		return sandboxd.RunToolsCLI(args[1:], os.Stdin, os.Stdout, os.Stderr)
 	}
+	if len(args) > 0 && args[0] == "skills" {
+		return sandboxd.RunSkillsCLI(args[1:], os.Stdin, os.Stdout, os.Stderr)
+	}
 	if len(args) > 0 && args[0] == "net-setup" {
 		fs := flag.NewFlagSet("net-setup", flag.ExitOnError)
 		gw := fs.String("gateway", "", "address of the server on the agent network")

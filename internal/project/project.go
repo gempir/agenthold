@@ -196,6 +196,8 @@ type Service struct {
 	Scripts *scripts.Runner
 	// CLIGuide appends the Available CLIs section to project AGENTS.md when non-empty.
 	CLIGuide func(ctx context.Context, ag db.Agent) string
+	// SkillsGuide appends the Skills CLI hint to project AGENTS.md when non-empty.
+	SkillsGuide func() string
 	// Memories renders MEMORY.md into project workspaces and imports @MEMORY.md in AGENTS.md.
 	Memories *memory.Service
 	Log      *slog.Logger
@@ -334,6 +336,11 @@ func (s *Service) Prepare(ctx context.Context, ts *tunnel.Session, sess db.Agent
 	ag, agErr := s.Store.GetAgent(ctx, sess.AgentID)
 	if s.CLIGuide != nil && agErr == nil {
 		if sec := s.CLIGuide(ctx, ag); sec != "" {
+			body = strings.TrimRight(body, "\n") + "\n\n" + sec + "\n"
+		}
+	}
+	if s.SkillsGuide != nil {
+		if sec := s.SkillsGuide(); sec != "" {
 			body = strings.TrimRight(body, "\n") + "\n\n" + sec + "\n"
 		}
 	}

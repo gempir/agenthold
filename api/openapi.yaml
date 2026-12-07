@@ -4378,6 +4378,165 @@ paths:
         "204": { description: Cancelled. }
         "401": { $ref: "#/components/responses/Error" }
 
+  /skills:
+    get:
+      operationId: listSkills
+      tags: [skills]
+      description: Lists organization-wide global skills (and tool-attached skills). Admins see disabled skills too.
+      responses:
+        "200":
+          description: Global skills and tool-provided skills.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SkillsList" }
+        "401": { $ref: "#/components/responses/Error" }
+    post:
+      operationId: createSkill
+      tags: [skills]
+      description: Creates a new manual global skill available to all agents in the organization. Admins only.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SkillInput" }
+      responses:
+        "201":
+          description: Created global skill.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Skill" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+
+  /skills/catalog:
+    get:
+      operationId: browseSkillCatalog
+      tags: [skills]
+      description: Browses or searches the public skills.sh directory.
+      parameters:
+        - { name: q, in: query, schema: { type: string } }
+        - { name: tab, in: query, schema: { type: string, enum: [all-time, trending, hot] } }
+        - { name: page, in: query, schema: { type: integer, minimum: 0 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100 } }
+      responses:
+        "200":
+          description: Matching skills from skills.sh.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SkillCatalogPage" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "502": { $ref: "#/components/responses/Error" }
+
+  /skills/inspect:
+    post:
+      operationId: inspectSkillSource
+      tags: [skills]
+      description: Inspects any public GitHub repository, skills.sh URL, or .well-known/skills host and returns discovered skills.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SkillInspectInput" }
+      responses:
+        "200":
+          description: Discovered skills in the remote source.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SkillInspectResult" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "502": { $ref: "#/components/responses/Error" }
+
+  /skills/install:
+    post:
+      operationId: installSkill
+      tags: [skills]
+      description: Installs a skill from skills.sh or any public GitHub repository into global organization skills. Admins only.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SkillInstallInput" }
+      responses:
+        "201":
+          description: Installed global skill.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Skill" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "502": { $ref: "#/components/responses/Error" }
+
+  /skills/{skillId}:
+    parameters:
+      - { name: skillId, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: getSkill
+      tags: [skills]
+      description: Returns one global skill with its SKILL.md content and companion files.
+      responses:
+        "200":
+          description: The skill.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Skill" }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+    put:
+      operationId: updateSkill
+      tags: [skills]
+      description: Updates a global skill's metadata, content, companion files, or enabled flag. Admins only.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SkillInput" }
+      responses:
+        "200":
+          description: Updated skill.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Skill" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+    delete:
+      operationId: deleteSkill
+      tags: [skills]
+      description: Deletes a global skill and removes it from running agents. Admins only.
+      responses:
+        "204": { description: Deleted. }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /skills/{skillId}/refresh:
+    parameters:
+      - { name: skillId, in: path, required: true, schema: { type: string } }
+    post:
+      operationId: refreshSkill
+      tags: [skills]
+      description: Re-fetches a global skill from its upstream GitHub or skills.sh source. Admins only.
+      responses:
+        "200":
+          description: Refreshed skill.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Skill" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "502": { $ref: "#/components/responses/Error" }
+
 security:
   - session: []
   - token: []
@@ -6687,6 +6846,7 @@ components:
           type: object
           additionalProperties: { type: string }
         mcp: { $ref: "#/components/schemas/CLIMCPConfig" }
+        skill: { $ref: "#/components/schemas/CLIToolSkillConfig" }
         auth: { $ref: "#/components/schemas/CLIAuthConfig" }
 
     CLIToolInput:
@@ -6917,3 +7077,169 @@ components:
         callbackMode: { type: string }
         message: { type: string }
         label: { type: string }
+
+    SkillFile:
+      type: object
+      required: [path, content]
+      properties:
+        path: { type: string }
+        content: { type: string }
+        executable: { type: boolean }
+
+    CLIToolSkillConfig:
+      type: object
+      properties:
+        slug: { type: string }
+        name: { type: string }
+        description: { type: string }
+        content: { type: string }
+        files:
+          type: array
+          items: { $ref: "#/components/schemas/SkillFile" }
+        source: { type: string }
+        sourcePath: { type: string }
+        sourceSkill: { type: string }
+        sourceRef: { type: string }
+        sourceUrl: { type: string }
+
+    Skill:
+      type: object
+      required: [id, slug, name, description, content, files, sourceType, enabled, createdAt, updatedAt]
+      properties:
+        id: { type: string }
+        slug: { type: string }
+        name: { type: string }
+        description: { type: string }
+        content: { type: string }
+        files:
+          type: array
+          items: { $ref: "#/components/schemas/SkillFile" }
+        sourceType:
+          type: string
+          enum: [manual, github, skills_sh]
+        sourceRepo: { type: string }
+        sourceRef: { type: string }
+        sourcePath: { type: string }
+        sourceSkillId: { type: string }
+        sourceUrl: { type: string }
+        enabled: { type: boolean }
+        createdBy: { type: string }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    ToolProvidedSkill:
+      type: object
+      required: [toolId, toolSlug, toolName, toolScope, slug, name, description, fileCount]
+      properties:
+        toolId: { type: string }
+        toolSlug: { type: string }
+        toolName: { type: string }
+        toolScope:
+          type: string
+          enum: [org, personal]
+        slug: { type: string }
+        name: { type: string }
+        description: { type: string }
+        fileCount: { type: integer }
+        source: { type: string }
+        sourceUrl: { type: string }
+
+    SkillsList:
+      type: object
+      required: [skills, toolSkills]
+      properties:
+        skills:
+          type: array
+          items: { $ref: "#/components/schemas/Skill" }
+        toolSkills:
+          type: array
+          items: { $ref: "#/components/schemas/ToolProvidedSkill" }
+
+    SkillInput:
+      type: object
+      required: [content]
+      properties:
+        slug: { type: string }
+        name: { type: string }
+        description: { type: string }
+        content: { type: string }
+        files:
+          type: array
+          items: { $ref: "#/components/schemas/SkillFile" }
+        enabled: { type: boolean }
+
+    SkillCatalogEntry:
+      type: object
+      required: [id, source, skillId, name, installs, url]
+      properties:
+        id: { type: string }
+        source: { type: string }
+        skillId: { type: string }
+        name: { type: string }
+        installs: { type: integer, format: int64 }
+        isOfficial: { type: boolean }
+        installsYesterday: { type: integer, format: int64 }
+        change: { type: integer, format: int64 }
+        url: { type: string }
+
+    SkillCatalogPage:
+      type: object
+      required: [tab, page, total, hasMore, skills]
+      properties:
+        tab: { type: string }
+        query: { type: string }
+        page: { type: integer }
+        total: { type: integer }
+        hasMore: { type: boolean }
+        skills:
+          type: array
+          items: { $ref: "#/components/schemas/SkillCatalogEntry" }
+
+    RemoteSkill:
+      type: object
+      required: [slug, skillId, name, description, path, content, files, sourceType, sourceRepo]
+      properties:
+        slug: { type: string }
+        skillId: { type: string }
+        name: { type: string }
+        description: { type: string }
+        path: { type: string }
+        content: { type: string }
+        files:
+          type: array
+          items: { $ref: "#/components/schemas/SkillFile" }
+        sourceType: { type: string }
+        sourceRepo: { type: string }
+        sourceRef: { type: string }
+        sourceUrl: { type: string }
+
+    SkillInspectInput:
+      type: object
+      required: [source]
+      properties:
+        source: { type: string }
+
+    SkillInspectResult:
+      type: object
+      required: [source, sourceType, repo, skills]
+      properties:
+        source: { type: string }
+        sourceType: { type: string }
+        repo: { type: string }
+        ref: { type: string }
+        commit: { type: string }
+        sourceUrl: { type: string }
+        skills:
+          type: array
+          items: { $ref: "#/components/schemas/RemoteSkill" }
+
+    SkillInstallInput:
+      type: object
+      required: [source]
+      properties:
+        source: { type: string }
+        skillId: { type: string }
+        path: { type: string }
+        slug: { type: string }
+        overwrite: { type: boolean }
+        enabled: { type: boolean }

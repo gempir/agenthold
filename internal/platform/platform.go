@@ -24,6 +24,7 @@ import (
 	"github.com/gempir/agenthold/internal/project"
 	"github.com/gempir/agenthold/internal/services"
 	"github.com/gempir/agenthold/internal/session"
+	"github.com/gempir/agenthold/internal/skills"
 	"github.com/gempir/agenthold/internal/store"
 	"github.com/gempir/agenthold/internal/store/db"
 	"github.com/gempir/agenthold/internal/tunnel"
@@ -56,6 +57,8 @@ type Service struct {
 	// CLIs manages personal and org CLI/MCP tools via internal sandbox CLI ops
 	// (not exposed in MCP tools/list to keep session context lean).
 	CLIs *clis.Service
+	// Skills manages global organization skills via internal sandbox CLI ops.
+	Skills *skills.Service
 	// Images manages the shared org CLI layer builds for admin CLI ops.
 	Images *images.Manager
 	// Machine reaches the calling agent's machine for the browser tools
@@ -189,6 +192,9 @@ func (p *Service) Call(ctx context.Context, callerID, sessionID, tool string, ar
 	}
 	if isCLIToolOp(tool) {
 		return p.cliToolCall(ctx, caller, owner, tool, args)
+	}
+	if isSkillOp(tool) {
+		return p.skillCall(ctx, caller, owner, tool, args)
 	}
 	if isSubthreadTool(tool) {
 		return p.subthreadCall(ctx, caller, sessionID, tool, args)

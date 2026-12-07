@@ -1,12 +1,24 @@
 import { useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
-import { Check, ChevronRight, Copy, Loader2, Plus, X } from 'lucide-react';
+import {
+  Check,
+  ChevronRight,
+  Copy,
+  Download,
+  Loader2,
+  Plus,
+  Sparkles,
+  Trash2,
+  X,
+} from 'lucide-react';
 import { api, unwrap } from '@/api/client';
 import {
   type CLIFieldSpec,
   type CLIToolConfig,
   type CLIToolInput,
+  type CLIToolSkillConfig,
 } from '@/api/queries';
+import { SkillPickerDialog } from '@/components/skills/SkillPickerDialog';
 import { ErrorText } from '@/components/Spinner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -115,6 +127,15 @@ export function ToolEditorDialog({
   const [mcpEnvRows, setMcpEnvRows] = useState<KVRow[]>(
     mapToRows(initial.config.mcp?.env),
   );
+
+  // Optional tool-attached agent skill state
+  const [skill, setSkill] = useState<CLIToolSkillConfig | null>(
+    initial.config.skill &&
+      (initial.config.skill.content || initial.config.skill.source)
+      ? structuredClone(initial.config.skill)
+      : null,
+  );
+  const [pickingSkill, setPickingSkill] = useState(false);
 
   // Auth state
   const [authMode, setAuthMode] = useState<CLIToolConfig['auth']['mode']>(
@@ -359,6 +380,33 @@ export function ToolEditorDialog({
           }
       : undefined;
 
+    const normalizedSkill: CLIToolSkillConfig | undefined =
+      skill && (skill.content?.trim() || skill.source?.trim())
+        ? {
+            ...(skill.slug?.trim() && { slug: skill.slug.trim() }),
+            ...(skill.name?.trim() && { name: skill.name.trim() }),
+            ...(skill.description?.trim() && {
+              description: skill.description.trim(),
+            }),
+            ...(skill.content?.trim() && { content: skill.content }),
+            ...(skill.files &&
+              skill.files.length > 0 && { files: skill.files }),
+            ...(skill.source?.trim() && { source: skill.source.trim() }),
+            ...(skill.sourcePath?.trim() && {
+              sourcePath: skill.sourcePath.trim(),
+            }),
+            ...(skill.sourceSkill?.trim() && {
+              sourceSkill: skill.sourceSkill.trim(),
+            }),
+            ...(skill.sourceRef?.trim() && {
+              sourceRef: skill.sourceRef.trim(),
+            }),
+            ...(skill.sourceUrl?.trim() && {
+              sourceUrl: skill.sourceUrl.trim(),
+            }),
+          }
+        : undefined;
+
     const config: CLIToolConfig = {
       ...(pkgs.length > 0 || installScript.trim()
         ? {
@@ -372,6 +420,7 @@ export function ToolEditorDialog({
       ...(rowsToMap(envRows) && { env: rowsToMap(envRows) }),
       ...(rowsToMap(fileRows) && { files: rowsToMap(fileRows) }),
       ...(mcp && { mcp }),
+      ...(normalizedSkill && { skill: normalizedSkill }),
       auth,
     };
 
@@ -416,6 +465,12 @@ export function ToolEditorDialog({
         setMcpCommand(m?.command ?? '');
         setMcpArgs((m?.args ?? []).join('\n'));
         setMcpEnvRows(mapToRows(m?.env));
+        setSkill(
+          parsed.config?.skill &&
+            (parsed.config.skill.content || parsed.config.skill.source)
+            ? structuredClone(parsed.config.skill)
+            : null,
+        );
         const a = parsed.config?.auth;
         if (a) {
           setAuthMode(a.mode ?? 'none');
@@ -1442,6 +1497,125 @@ export function ToolEditorDialog({
                 )}
               </div>
 
+              {/* 3b. Optional companion agent skill */}
+              <div className="grid gap-3 rounded-lg border border-border bg-card/50 p-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="grid gap-0.5">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold">
+                      <Sparkles className="size-3.5 text-muted-foreground" />
+                      Agent skill (optional)
+                    </span>
+                    <span className="text-2xs text-muted-foreground">
+                      Install a SKILL.md bundle into sandboxes whenever this
+                      tool is enabled.
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => setPickingSkill(true)}
+                    >
+                      <Download className="size-3.5" />
+                      {skill
+                        ? 'Replace from skills.sh / GitHub'
+                        : 'Import from skills.sh / GitHub'}
+                    </Button>
+                    {!skill ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        onClick={() =>
+                          setSkill({
+                            slug: slug.trim() || '',
+                            name: name.trim() || '',
+                            description: description.trim() || '',
+                            content: `---\nname: ${slug.trim() || 'my-tool'}\ndescription: How to use ${name.trim() || 'this tool'} effectively.\n---\n\n# ${name.trim() || 'Tool Skill'}\n`,
+                          })
+                        }
+                      >
+                        <Plus className="size-3.5" />
+                        Write SKILL.md
+                      </Button>
+                    ) : (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        aria-label="Remove tool skill"
+                        onClick={() => setSkill(null)}
+                      >
+                        <Trash2 className="size-3.5 text-destructive" />
+                      </Button>
+                    )}
+                  </div>
+                </div>
+
+                {skill && (
+                  <div className="grid gap-2.5 border-t border-border/70 pt-3">
+                    {skill.source && (
+                      <div className="flex flex-wrap items-center gap-1.5 text-2xs text-muted-foreground">
+                        <span>Imported from</span>
+                        <Badge variant="outline" className="font-mono text-2xs">
+                          {skill.source}
+                        </Badge>
+                        {skill.files && skill.files.length > 0 && (
+                          <Badge variant="secondary" className="text-2xs">
+                            +{skill.files.length} companion file
+                            {skill.files.length === 1 ? '' : 's'}
+                          </Badge>
+                        )}
+                      </div>
+                    )}
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      <label className="grid gap-1 text-xs">
+                        <span className="font-medium">Skill slug</span>
+                        <Input
+                          value={skill.slug ?? ''}
+                          onChange={(e) =>
+                            setSkill((prev) =>
+                              prev ? { ...prev, slug: e.target.value } : prev,
+                            )
+                          }
+                          placeholder={slug.trim() || 'tool-skill'}
+                          className="font-mono text-xs"
+                        />
+                      </label>
+                      <label className="grid gap-1 text-xs">
+                        <span className="font-medium">Skill description</span>
+                        <Input
+                          value={skill.description ?? ''}
+                          onChange={(e) =>
+                            setSkill((prev) =>
+                              prev
+                                ? { ...prev, description: e.target.value }
+                                : prev,
+                            )
+                          }
+                          placeholder="When agents should activate this skill"
+                        />
+                      </label>
+                    </div>
+                    <label className="grid gap-1 text-xs">
+                      <span className="font-medium">SKILL.md content</span>
+                      <Textarea
+                        rows={6}
+                        value={skill.content ?? ''}
+                        onChange={(e) =>
+                          setSkill((prev) =>
+                            prev ? { ...prev, content: e.target.value } : prev,
+                          )
+                        }
+                        className="font-mono text-xs"
+                        placeholder="---\nname: ...\ndescription: ...\n---\n\n# Instructions"
+                      />
+                    </label>
+                  </div>
+                )}
+              </div>
+
               {/* 4. Advanced settings (collapsed by default) */}
               <details className="group rounded-lg border border-border px-3.5 py-2.5 text-xs">
                 <summary className="flex cursor-pointer list-none items-center justify-between gap-2 font-medium text-muted-foreground [&::-webkit-details-marker]:hidden">
@@ -1609,6 +1783,16 @@ export function ToolEditorDialog({
           </DialogFooter>
         </form>
       </DialogContent>
+
+      {pickingSkill && (
+        <SkillPickerDialog
+          onSelect={(chosen) => {
+            setSkill(chosen);
+            setPickingSkill(false);
+          }}
+          onClose={() => setPickingSkill(false)}
+        />
+      )}
     </Dialog>
   );
 }

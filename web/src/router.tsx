@@ -36,6 +36,7 @@ import {
 } from '@/pages/ProjectPage';
 import { ProjectsPage } from '@/pages/ProjectsPage';
 import { ProvidersPage } from '@/pages/ProvidersPage';
+import { SkillsPage } from '@/pages/SkillsPage';
 import { ThreadsSettingsPage } from '@/pages/ThreadsSettingsPage';
 import { AgentsSettingsPage } from '@/pages/AgentsSettingsPage';
 
@@ -228,6 +229,12 @@ const cliToolsRoute = createRoute({
   component: AdminCLIsPage,
 });
 
+const skillsRoute = createRoute({
+  getParentRoute: () => settingsRoute,
+  path: '/skills',
+  component: SkillsPage,
+});
+
 const harnessVersionsRoute = createRoute({
   getParentRoute: () => settingsRoute,
   path: '/harnesses',
@@ -317,6 +324,7 @@ const routeTree = rootRoute.addChildren([
       clisRoute,
       imagesRoute,
       cliToolsRoute,
+      skillsRoute,
       harnessVersionsRoute,
       nodesRoute,
     ]),

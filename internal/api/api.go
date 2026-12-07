@@ -34,6 +34,7 @@ import (
 	"github.com/gempir/agenthold/internal/secrets"
 	"github.com/gempir/agenthold/internal/services"
 	"github.com/gempir/agenthold/internal/session"
+	"github.com/gempir/agenthold/internal/skills"
 	"github.com/gempir/agenthold/internal/storage"
 	"github.com/gempir/agenthold/internal/store"
 	"github.com/gempir/agenthold/internal/store/db"
@@ -61,6 +62,8 @@ type Deps struct {
 	Git *git.Service
 	// CLIs manages organization CLI tools and per-user credentials.
 	CLIs *clis.Service
+	// Skills manages organization-wide global skills and external catalog/GitHub installs.
+	Skills *skills.Service
 	// Projects works with projects on agents' machines; nil disables them.
 	Projects *project.Service
 	// Memories manages project and agent memories.
@@ -136,6 +139,9 @@ func New(d Deps) *API {
 	}
 	if d.Memories == nil {
 		d.Memories = &memory.Service{Store: d.Store, Now: d.Now}
+	}
+	if d.Skills == nil {
+		d.Skills = &skills.Service{Store: d.Store, Now: d.Now}
 	}
 	a := &API{
 		Deps:    d,

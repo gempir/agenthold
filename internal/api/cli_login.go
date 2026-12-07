@@ -187,7 +187,14 @@ func (a *API) StartCLILogin(ctx context.Context, req gen.StartCLILoginRequestObj
 
 	// The flow finishes by itself once the command exits (device-code and
 	// auto-completing CLIs), or after the user's input.
-	if err := flow.start(ctx, []string{"/bin/sh", "-c", cl.Command}, env); err != nil {
+	command := cl.Command
+	terminal := command == clis.TWGSetupCommand
+	if terminal {
+		// The preset enables agent defaults for everyday commands. Interactive
+		// setup needs those defaults unset and must not echo prompt responses.
+		command = "stty -echo && unset TWG_AGENT_DEFAULTS && exec " + command
+	}
+	if err := flow.start(ctx, []string{"/bin/sh", "-c", command}, env, terminal); err != nil {
 		return nil, errStatus(http.StatusConflict, fmt.Sprintf("could not start CLI login: %v", err))
 	}
 	a.signIns.keep(flow)

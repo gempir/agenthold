@@ -306,6 +306,62 @@ echo "Signed in!"
 	}
 }
 
+func TestCLILoginTWGUsesInteractiveTerminal(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	alice := e.login("alice", "Alice", "alice@example.com")
+	var ag gen.Agent
+	expect(t, "create agent", alice.do("POST", "/agents", map[string]any{"name": "workstation", "harness": "fake"}, &ag), 201)
+
+	bin := t.TempDir()
+	body := `#!/bin/sh
+[ -t 0 ] && [ -t 1 ] && [ -t 2 ] && [ -z "${TWG_AGENT_DEFAULTS+x}" ] || exit 1
+: </dev/tty || exit 1
+echo "Open https://auth.atlassian.com/example"
+printf 'Enter setup code: '
+read -r code
+[ "$code" = "private-response" ] || exit 1
+mkdir -p "$HOME/.config/twg"
+printf 'fake credentials' > "$HOME/.config/twg/auth.conf"
+`
+	if err := os.WriteFile(filepath.Join(bin, "twg"), []byte(body), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	var tool gen.CLITool
+	expect(t, "save TWG tool", alice.do("POST", "/me/clis", map[string]any{
+		"slug": "twg",
+		"name": "Atlassian CLI",
+		"config": map[string]any{
+			"env": map[string]string{"PATH": bin + ":/usr/bin:/bin", "TWG_AGENT_DEFAULTS": "1"},
+			"auth": map[string]any{
+				"mode": "cli_login",
+				"cliLogin": map[string]any{
+					"command":         "twg setup --force-auth",
+					"credentialPaths": []string{".config/twg/auth.conf"},
+					"urlPattern":      `https://auth\.atlassian\.com/\S+`,
+				},
+			},
+		},
+	}, &tool), 201)
+
+	path := "/me/clis/" + tool.Id + "/cli-login"
+	var started gen.CLILoginFlow
+	expect(t, "start TWG login", alice.do("POST", path+"/start", map[string]any{"agentId": ag.Id}, &started), 200)
+	if started.Status != gen.CLILoginFlowStatusWaiting || started.Output == nil || !strings.Contains(*started.Output, "Enter setup code:") {
+		t.Fatalf("expected a visible prompt while TWG waits for input, got %+v", started)
+	}
+
+	var done gen.CLILoginFlow
+	expect(t, "submit TWG setup code", alice.do("POST", path+"/submit", map[string]any{
+		"flowId": started.FlowId,
+		"input":  "private-response",
+	}, &done), 200)
+	if done.Status != gen.CLILoginFlowStatusCompleted || (done.Output != nil && strings.Contains(*done.Output, "private-response")) {
+		t.Fatalf("expected completion without echoing the response, got %+v", done)
+	}
+}
+
 func TestPersonalCLIToolsMCPAndPromote(t *testing.T) {
 	t.Parallel()
 	e := newEnvWith(t, func(c *config.Config) { c.Auth.Admins = []string{"admin@example.com"} })

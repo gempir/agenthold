@@ -164,10 +164,23 @@ func (s *Session) StartHarnessInDir(ctx context.Context, cmd []string, dir strin
 	if err != nil {
 		return nil, err
 	}
+	return newProcess(c, stderr), nil
+}
+
+// StartTerminalProcess starts a command with a controlling terminal and merged output.
+func (s *Session) StartTerminalProcess(ctx context.Context, cmd []string, env map[string]string) (*Process, error) {
+	terminal, err := s.PTY(ctx, Open{Cmd: cmd, Env: env, Cols: 80, Rows: 24})
+	if err != nil {
+		return nil, err
+	}
+	return newProcess(terminal.c, nil), nil
+}
+
+func newProcess(c io.ReadWriteCloser, stderr func(string)) *Process {
 	pr, pw := io.Pipe()
 	p := &Process{c: c, Stdout: pr, out: pw, done: make(chan struct{}), code: -1}
 	go p.read(stderr)
-	return p, nil
+	return p
 }
 
 func (p *Process) read(stderr func(string)) {

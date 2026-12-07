@@ -80,7 +80,7 @@ func (a *API) startAgyLogin(ctx context.Context, ts *tunnel.Session, key, homes 
 		}
 		return fmt.Sprintf("%s (exit code %d)", what, code)
 	}
-	if err := flow.start(ctx, a.agyLoginCmd(), env); err != nil {
+	if err := flow.start(ctx, a.agyLoginCmd(), env, false); err != nil {
 		return gen.HarnessAuthFlow{}, errStatus(http.StatusConflict, fmt.Sprintf("could not start Antigravity sign-in: %v", err))
 	}
 

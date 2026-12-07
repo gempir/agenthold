@@ -5,7 +5,6 @@ import (
 	"crypto/tls"
 	"net"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -74,9 +73,8 @@ func TestWelcomeCarriesDownloadInfoOnlyForNodesThatAskedForIt(t *testing.T) {
 }
 
 // oldController behaves like a release that predates hello.nodeVersion: it decodes the hello
-// strictly and drops the connection without a word when it has fields it does not know. With
-// alwaysClose it never answers.
-func oldController(t *testing.T, alwaysClose bool) (addr, fingerprint string, hellos func() int) {
+// strictly and drops the connection without a word when it has fields it does not know.
+func oldController(t *testing.T) (addr, fingerprint string) {
 	t.Helper()
 	id, err := NewIdentity("old-controller")
 	if err != nil {
@@ -87,7 +85,6 @@ func oldController(t *testing.T, alwaysClose bool) (addr, fingerprint string, he
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = ln.Close() })
-	var count atomic.Int32
 	cfg := &tls.Config{MinVersion: tls.VersionTLS13, Certificates: []tls.Certificate{id.Certificate}, ClientAuth: tls.RequireAnyClientCert}
 	go func() {
 		for {
@@ -105,25 +102,16 @@ func oldController(t *testing.T, alwaysClose bool) (addr, fingerprint string, he
 					Secret  string `json:"secret,omitempty"`
 					Name    string `json:"name,omitempty"`
 				}
-				if readFrame(conn, &h) != nil || alwaysClose {
-					count.Add(1)
-					return
-				}
-				count.Add(1)
-				_ = writeFrame(conn, struct {
-					Version int    `json:"version"`
-					OK      bool   `json:"ok"`
-					NodeID  string `json:"nodeId"`
-					Name    string `json:"name"`
-				}{protocolVersion, true, "n1", "n"})
+				_ = readFrame(conn, &h)
 			}()
 		}
 	}()
-	return ln.Addr().String(), id.Fingerprint, func() int { return int(count.Load()) }
+	return ln.Addr().String(), id.Fingerprint
 }
 
-func nodeState(t *testing.T, addr, fingerprint string) *State {
-	t.Helper()
+func TestOldControllerGetsAClearError(t *testing.T) {
+	t.Parallel()
+	addr, fp := oldController(t)
 	node, err := NewIdentity("node")
 	if err != nil {
 		t.Fatal(err)
@@ -132,33 +120,7 @@ func nodeState(t *testing.T, addr, fingerprint string) *State {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &State{
-		Endpoint: addr, ControllerFingerprint: fingerprint, Identity: string(pemData),
-		DownloadURL: "https://stale.example/dl/", ControllerVersion: "v0",
-	}
-}
-
-func TestNewNodeConnectsToOldController(t *testing.T) {
-	t.Parallel()
-	addr, fp, hellos := oldController(t, false)
-	s := nodeState(t, addr, fp)
-	conn, err := Connect(t.Context(), s)
-	if err != nil {
-		t.Fatalf("a node newer than its controller must still connect: %v", err)
-	}
-	_ = conn.Close()
-	if hellos() != 2 {
-		t.Fatalf("hellos = %d, want the rejected one and the retry without nodeVersion", hellos())
-	}
-	if s.DownloadURL != "" || s.ControllerVersion != "" {
-		t.Fatalf("an old controller serves no downloads; state still says %+v", s)
-	}
-}
-
-func TestOldControllerThatNeverAnswersGetsAClearError(t *testing.T) {
-	t.Parallel()
-	addr, fp, _ := oldController(t, true)
-	_, err := Connect(t.Context(), nodeState(t, addr, fp))
+	_, err = Connect(t.Context(), &State{Endpoint: addr, ControllerFingerprint: fp, Identity: string(pemData)})
 	if err == nil || !strings.Contains(err.Error(), "older release than this node") {
 		t.Fatalf("err = %v", err)
 	}

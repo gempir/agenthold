@@ -612,35 +612,6 @@ export const orgProvidersQuery = queryOptions({
   retry: false,
 });
 
-export type Workflow = components['schemas']['Workflow'];
-export type WorkflowInput = components['schemas']['WorkflowInput'];
-export type WorkflowDefinition = components['schemas']['WorkflowDefinition'];
-export type WorkflowStepDef = components['schemas']['WorkflowStepDef'];
-export type WorkflowStepKind = components['schemas']['WorkflowStepKind'];
-export type WorkflowRun = components['schemas']['WorkflowRun'];
-export type WorkflowStep = components['schemas']['WorkflowStep'];
-export type WorkflowRunFilter = 'all' | 'needs_input' | 'running';
-
-export const workflowsQuery = queryOptions({
-  queryKey: ['workflows'],
-  queryFn: () => unwrap(api.GET('/workflows')),
-  retry: false,
-});
-
-export const workflowRunsQuery = (status: WorkflowRunFilter = 'all') =>
-  queryOptions({
-    queryKey: ['workflow-runs', status],
-    queryFn: () =>
-      unwrap(
-        api.GET('/workflow-runs', {
-          params: { query: { status } },
-        }),
-      ),
-    refetchInterval: 5000,
-    refetchIntervalInBackground: false,
-    retry: false,
-  });
-
 /** Live CPU and memory of a running agent's machine, for the thread bar. */
 export const AGENT_USAGE_POLL_MS = 5000;
 export const agentUsageQuery = (id: string) =>

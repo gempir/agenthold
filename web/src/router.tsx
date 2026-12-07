@@ -40,7 +40,6 @@ import { ProvidersPage } from '@/pages/ProvidersPage';
 import { SlackLinkPage } from '@/pages/SlackLinkPage';
 import { SlackPage } from '@/pages/SlackPage';
 import { ThreadsSettingsPage } from '@/pages/ThreadsSettingsPage';
-import { WorkflowsPage } from '@/pages/WorkflowsPage';
 import { AgentsSettingsPage } from '@/pages/LibraryPages';
 
 const str = (v: unknown) => (v == null || v === '' ? undefined : String(v));
@@ -323,12 +322,6 @@ const gitRoute = createRoute({
   component: GitSettingsPage,
 });
 
-const workflowsRoute = createRoute({
-  getParentRoute: () => appRoute,
-  path: '/workflows',
-  component: WorkflowsPage,
-});
-
 const routeTree = rootRoute.addChildren([
   loginRoute,
   guestRoute,
@@ -340,7 +333,6 @@ const routeTree = rootRoute.addChildren([
     projectsRedirectRoute,
     projectRoute,
     pullsRedirectRoute,
-    workflowsRoute,
     overviewRedirectRoute,
     slackLinkRoute,
     settingsRoute.addChildren([

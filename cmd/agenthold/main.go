@@ -64,7 +64,6 @@ import (
 	"github.com/gempir/agenthold/internal/trigger"
 	"github.com/gempir/agenthold/internal/tunnel"
 	"github.com/gempir/agenthold/internal/version"
-	"github.com/gempir/agenthold/internal/workflows"
 	"github.com/gempir/agenthold/web"
 )
 
@@ -466,18 +465,6 @@ func run() error {
 	})
 	sessions.SetWaker(apiSrv.Wake)
 	sandboxes.SetBusy(sessions.AgentBusy)
-	workflowEngine := workflows.NewEngine(workflows.Config{
-		Store:  st,
-		Agents: &workflows.SessionAgentRunner{Store: st, Sessions: sessions},
-		Shell:  &workflows.TunnelShellRunner{Store: st, Wake: apiSrv.Wake},
-		Log:    logger,
-	})
-	apiSrv.Workflows = workflowEngine
-	if err := workflowEngine.Start(ctx); err != nil {
-		logger.Error("start workflows engine", "err", err)
-	}
-	go workflowEngine.RunScheduler(ctx, 15*time.Second)
-	defer workflowEngine.Close()
 	// Slack acts through the API's handlers, as the linked users.
 	slackSvc := slackapp.New(slackapp.Options{
 		Store: st, Box: box, API: apiSrv, Auth: authSvc, Sessions: sessions, PublicURL: cfg.PublicURL, Log: logger,

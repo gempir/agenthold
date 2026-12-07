@@ -3,14 +3,14 @@ import userEvent from '@testing-library/user-event';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { expect, it, vi } from 'bun:test';
 import type { BrowserState, Exposure } from '@/api/queries';
+import { BrowserPane } from '@/components/workspace/BrowserPane';
 import {
-  BrowserPane,
   elementAt,
   keyAction,
   spanRect,
   toViewport,
   viewportSize,
-} from '@/components/workspace/BrowserPane';
+} from '@/components/workspace/browserGeometry';
 import { formatContext } from '@/lib/composerContext';
 import { getDraft } from '@/lib/drafts';
 import { createTestQueryClient, mockApi } from '@/test-utils';

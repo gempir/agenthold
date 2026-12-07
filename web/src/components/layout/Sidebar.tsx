@@ -205,7 +205,12 @@ export function Sidebar() {
   const nativeParents = new Map<string, ChatEntry>();
   for (const entry of entries) {
     const { session } = entry;
-    if (session.parentKind !== 'claude_subagent' || !session.origin) continue;
+    if (
+      session.pinnedAt ||
+      session.parentKind !== 'claude_subagent' ||
+      !session.origin
+    )
+      continue;
     const parent = byId.get(session.origin.sessionId);
     if (!parent) continue;
     nativeParents.set(session.id, parent);
@@ -239,12 +244,15 @@ export function Sidebar() {
     .sort((a, b) => scheduledWake(a.session)! - scheduledWake(b.session)!);
   const scheduled = allScheduled.filter(rootMatches);
   const scheduledIds = new Set(allScheduled.map((c) => c.session.id));
-  const active = index.active.filter(
+  const active = entries.filter(
     (c) =>
-      !c.session.snoozed && !scheduledIds.has(c.session.id) && rootMatches(c),
+      rootMatches(c) &&
+      (c.session.settledAt
+        ? Boolean(c.session.pinnedAt)
+        : !c.session.snoozed && !scheduledIds.has(c.session.id)),
   );
   const allSettled = index.settled.filter(
-    (entry) => !nativeParents.has(entry.session.id),
+    (entry) => !entry.session.pinnedAt && !nativeParents.has(entry.session.id),
   );
   const settled = allSettled.filter(rootMatches);
   // The compact sub-thread rows show one level. Keep deeper threads and
@@ -312,7 +320,9 @@ export function Sidebar() {
         doneIds={done}
         me={me.data?.user.id}
         canManage={canUse(c)}
-        onSettle={canUse(c) ? () => settleThread(c, true) : undefined}
+        onToggleSettled={
+          canUse(c) ? () => settleThread(c, !c.session.settledAt) : undefined
+        }
         onTogglePin={
           canUse(c)
             ? () => void change(c, c.session.pinnedAt ? 'unpin' : 'pin')
@@ -412,7 +422,7 @@ export function Sidebar() {
 
           {(allSnoozed.length > 0 ||
             allScheduled.length > 0 ||
-            index.settled.length > 0) && (
+            allSettled.length > 0) && (
             <div className="scroll-edge-b relative flex max-h-[55%] shrink-0 flex-col px-2 pb-1">
               {allSnoozed.length > 0 && (
                 <ThreadSection

@@ -60,7 +60,7 @@ export function ThreadCard({
   doneIds,
   me,
   canManage,
-  onSettle,
+  onToggleSettled,
   onTogglePin,
   onSnooze,
   onWake,
@@ -77,7 +77,7 @@ export function ThreadCard({
   doneIds: Set<string>;
   me?: string;
   canManage: boolean;
-  onSettle?: () => void;
+  onToggleSettled?: () => void;
   onTogglePin?: () => void;
   onSnooze?: (until?: string) => void;
   onWake?: () => void;
@@ -89,6 +89,7 @@ export function ThreadCard({
   const title = session.title || 'New thread';
   const hasDraft = useHasDraft(session.id);
   const pinned = Boolean(session.pinnedAt);
+  const settleLabel = session.settledAt ? 'Unsettle' : 'Settle';
   const by =
     session.origin != null
       ? session.origin.agentId === agent.id
@@ -408,10 +409,10 @@ export function ThreadCard({
                         />
                         Rename
                       </MenuItem>
-                      {onSettle && (
+                      {onToggleSettled && (
                         <MenuItem
                           onClick={() => {
-                            onSettle();
+                            onToggleSettled();
                             close();
                           }}
                         >
@@ -419,7 +420,7 @@ export function ThreadCard({
                             className="size-3.5 text-muted-foreground"
                             aria-hidden
                           />
-                          Settle
+                          {settleLabel}
                         </MenuItem>
                       )}
                       {onSnooze && (
@@ -459,16 +460,16 @@ export function ThreadCard({
                     </>
                   )}
                 </Menu>
-                {onSettle && (
+                {onToggleSettled && (
                   <button
                     type="button"
-                    onClick={onSettle}
+                    onClick={onToggleSettled}
                     disabled={settling}
-                    aria-label={`Settle thread ${title}`}
-                    title="Settle thread"
+                    aria-label={`${settleLabel} thread ${title}`}
+                    title={`${settleLabel} thread`}
                     className="pressable inline-flex h-6 items-center rounded-[7px] px-1.5 text-2xs font-medium text-muted-foreground hover:bg-selected hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50 [@media(hover:none)]:hidden"
                   >
-                    Settle
+                    {settleLabel}
                   </button>
                 )}
               </>

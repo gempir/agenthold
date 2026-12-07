@@ -64,12 +64,13 @@ type signInFlow struct {
 	// callbackMode is a CLI login's clis.CLILoginCallback* mode.
 	callbackMode string
 
-	proc      *tunnel.Process
-	cancel    context.CancelFunc
-	timer     *time.Timer
-	urlFound  chan struct{}
-	done      chan struct{} // closed once the command exited and finish ran
-	closeOnce sync.Once
+	proc        *tunnel.Process
+	cancel      context.CancelFunc
+	timer       *time.Timer
+	urlFound    chan struct{}
+	promptReady chan struct{}
+	done        chan struct{} // closed once the command exited and finish ran
+	closeOnce   sync.Once
 
 	mu       sync.Mutex
 	authURL  string
@@ -110,6 +111,7 @@ func (f *signInFlow) start(ctx context.Context, cmd []string, env map[string]str
 	var proc *tunnel.Process
 	var err error
 	if terminal {
+		f.promptReady = make(chan struct{}, 1)
 		proc, err = f.ts.StartTerminalProcess(procCtx, cmd, env)
 	} else {
 		proc, err = f.ts.StartHarness(procCtx, cmd, env, f.noteLine)
@@ -177,6 +179,12 @@ func (f *signInFlow) scanTerminalLine(data []byte, atEOF bool) (int, []byte, err
 	if advance == 0 && !atEOF {
 		remaining := max(0, signInMaxOutput-f.output.Len())
 		f.prompt = string(data[:min(len(data), remaining)])
+		if strings.TrimSpace(f.prompt) != "" {
+			select {
+			case f.promptReady <- struct{}{}:
+			default:
+			}
+		}
 	}
 	f.mu.Unlock()
 	return advance, line, err

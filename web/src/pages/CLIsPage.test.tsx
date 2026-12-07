@@ -219,15 +219,61 @@ it('runs an interactive CLI login flow with URL and code submission', async () =
     within(section).getByPlaceholderText(/Paste code or http:\/\/localhost/),
     'http://localhost:8765/callback?code=ok',
   );
-  await userEvent.click(
-    within(section).getByRole('button', { name: 'Submit' }),
-  );
+  await userEvent.click(within(section).getByRole('button', { name: 'Send' }));
 
   await waitFor(() =>
     expect(
       api.calls.some((c) => c.key === 'POST /me/clis/cli_ops/cli-login/submit'),
     ).toBe(true),
   );
+});
+
+it('lets the user answer a setup prompt before a browser URL appears', async () => {
+  const api = mockApi({
+    'GET /me': user,
+    'GET /me/clis': [cliLoginCLI],
+    'POST /me/clis/cli_ops/cli-login/start': () => ({
+      status: 200,
+      body: {
+        flowId: 'flow_1',
+        status: 'waiting',
+        output: 'I agree and want to continue [y/N]',
+        callbackMode: 'auto',
+      },
+    }),
+    'POST /me/clis/cli_ops/cli-login/submit': () => ({
+      status: 200,
+      body: {
+        flowId: 'flow_1',
+        status: 'waiting',
+        authorizationUrl: 'https://auth.example.com/login',
+        callbackMode: 'auto',
+      },
+    }),
+  });
+  renderApp('/settings/clis');
+
+  const section = within(
+    await screen.findByRole('region', { name: 'Ops CLI' }),
+  );
+  await userEvent.click(section.getByRole('button', { name: 'Sign in' }));
+  await userEvent.click(section.getByRole('button', { name: 'Start sign-in' }));
+  expect(
+    await section.findByText('I agree and want to continue [y/N]'),
+  ).toBeVisible();
+
+  await userEvent.type(
+    await section.findByLabelText('Respond to the sign-in prompt'),
+    'y',
+  );
+  await userEvent.click(section.getByRole('button', { name: 'Send' }));
+  expect(
+    await section.findByRole('link', { name: /Open sign-in link/ }),
+  ).toBeVisible();
+  expect(
+    api.calls.find((c) => c.key === 'POST /me/clis/cli_ops/cli-login/submit')
+      ?.body,
+  ).toMatchObject({ flowId: 'flow_1', input: 'y' });
 });
 
 it('shows what the login command printed when it fails', async () => {

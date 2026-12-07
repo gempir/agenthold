@@ -1,5 +1,8 @@
 package clis
 
+// TWGSetupCommand is the login command stored by the Atlassian preset.
+const TWGSetupCommand = "twg setup --force-auth"
+
 // Preset is a starter CLI tool definition admins can pick and customize.
 // Presets are pure data using the exact same ToolConfig schema as custom CLIs.
 type Preset struct {
@@ -112,7 +115,7 @@ curl -fsSL --retry 2 https://teamwork-graph.atlassian.com/cli/install | bash -s 
 					HelpText:  "Click Start sign-in to run `twg setup` for Atlassian OAuth (Jira & Cloud) and optional Bitbucket Cloud token setup. Open the sign-in link in your browser and answer prompts below (send `n` to skip launching a local browser).",
 					HelpURL:   "https://developer.atlassian.com/cloud/twg-cli/",
 					CLILogin: &CLILoginConfig{
-						Command:         "twg setup --force-auth",
+						Command:         TWGSetupCommand,
 						CredentialPaths: []string{".config/twg/auth.conf", ".config/twg/consent.json"},
 						Env: map[string]string{
 							"TWG_SECRET_STORE":            "file",

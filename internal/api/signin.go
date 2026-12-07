@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"errors"
+	"io"
 	"strings"
 	"sync"
 	"time"
@@ -73,6 +74,7 @@ type signInFlow struct {
 	mu       sync.Mutex
 	authURL  string
 	output   strings.Builder
+	prompt   string
 	lastLine string
 	closed   bool
 	result   signInResult
@@ -97,7 +99,7 @@ func newSignInFlow(flowID, key string, ts *tunnel.Session, home string) *signInF
 // start runs cmd (in the throwaway home, if the flow has one) and watches
 // it. The command outlives ctx, the request starting it; finish runs with
 // ctx's values.
-func (f *signInFlow) start(ctx context.Context, cmd []string, env map[string]string) error {
+func (f *signInFlow) start(ctx context.Context, cmd []string, env map[string]string, terminal bool) error {
 	if f.home != "" {
 		cmd = append(append(append([]string{}, throwawayHomeCmd...), f.home), cmd...)
 	}
@@ -105,7 +107,13 @@ func (f *signInFlow) start(ctx context.Context, cmd []string, env map[string]str
 	// remote edge nodes, where streams end with their opener's context).
 	procCtx, procCancel := context.WithTimeout(context.Background(), signInTTL+time.Minute)
 	f.cancel = procCancel
-	proc, err := f.ts.StartHarness(procCtx, cmd, env, f.noteLine)
+	var proc *tunnel.Process
+	var err error
+	if terminal {
+		proc, err = f.ts.StartTerminalProcess(procCtx, cmd, env)
+	} else {
+		proc, err = f.ts.StartHarness(procCtx, cmd, env, f.noteLine)
+	}
 	if err != nil {
 		f.close()
 		return err
@@ -115,11 +123,17 @@ func (f *signInFlow) start(ctx context.Context, cmd []string, env map[string]str
 	go func() {
 		sc := bufio.NewScanner(proc.Stdout)
 		sc.Buffer(make([]byte, 4096), 256*1024)
+		if terminal {
+			sc.Split(f.scanTerminalLine)
+		}
 		for sc.Scan() {
 			f.noteLine(sc.Text())
 		}
+		if sc.Err() != nil {
+			_, _ = io.Copy(io.Discard, proc.Stdout)
+		}
+		f.watch(context.WithoutCancel(ctx))
 	}()
-	go f.watch(context.WithoutCancel(ctx))
 	return nil
 }
 
@@ -152,6 +166,20 @@ func (f *signInFlow) watch(ctx context.Context) {
 		f.result.completed, f.result.value = true, v
 	}
 	f.mu.Unlock()
+}
+
+// Terminal prompts can wait for input without printing a newline. Keep the
+// current partial line visible while matching URLs only on complete lines.
+func (f *signInFlow) scanTerminalLine(data []byte, atEOF bool) (int, []byte, error) {
+	advance, line, err := bufio.ScanLines(data, atEOF)
+	f.mu.Lock()
+	f.prompt = ""
+	if advance == 0 && !atEOF {
+		remaining := max(0, signInMaxOutput-f.output.Len())
+		f.prompt = string(data[:min(len(data), remaining)])
+	}
+	f.mu.Unlock()
+	return advance, line, err
 }
 
 func (f *signInFlow) noteLine(line string) {
@@ -191,7 +219,7 @@ func (f *signInFlow) state() signInState {
 	defer f.mu.Unlock()
 	return signInState{
 		url:          f.authURL,
-		output:       strings.TrimSpace(f.output.String()),
+		output:       strings.TrimSpace(f.output.String() + f.prompt),
 		lastLine:     f.lastLine,
 		signInResult: f.result,
 	}

@@ -1072,7 +1072,8 @@ function InteractiveCLILoginPanel({
                   {flow.authorizationUrl ? (
                     <>
                       Answer any prompt shown above. If the browser redirects to
-                      a localhost page that fails to load, paste its full URL here.
+                      a localhost page that fails to load, paste its full URL
+                      here.
                     </>
                   ) : (
                     'Type your answer below and select Send.'

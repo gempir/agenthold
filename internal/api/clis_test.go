@@ -541,7 +541,7 @@ printf '  Paste Bitbucket token: '
 read -r bb_token
 [ "$bb_token" = "bb-secret-token" ] || exit 4
 mkdir -p "$HOME/.config/twg"
-printf 'user=alice@example.com\nbbc-token=%s\n' "$bb_token" > "$HOME/.config/twg/auth.conf"
+printf '{"profiles":[{"bbcToken":"%s"}]}\n' "$bb_token" > "$HOME/.config/twg/auth-profiles.json"
 `
 	if err := os.WriteFile(filepath.Join(bin, "twg"), []byte(body), 0o755); err != nil {
 		t.Fatal(err)
@@ -663,8 +663,8 @@ printf 'user=alice@example.com\nbbc-token=%s\n' "$bb_token" > "$HOME/.config/twg
 	if err := e.clis.Prepare(t.Context(), agRow, node.Client(e.api.Node, ag.Id)); err != nil {
 		t.Fatalf("prepare cli files: %v", err)
 	}
-	if got, _ := e.readHome(ag.Id, ".config/twg/auth.conf"); !strings.Contains(got, "bbc-token=bb-secret-token") {
-		t.Fatalf("expected captured auth.conf with bitbucket token, got %q", got)
+	if got, _ := e.readHome(ag.Id, ".config/twg/auth-profiles.json"); !strings.Contains(got, `"bbcToken":"bb-secret-token"`) {
+		t.Fatalf("expected captured auth-profiles.json with bitbucket token, got %q", got)
 	}
 }
 

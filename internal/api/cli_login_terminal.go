@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"path"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -41,6 +42,18 @@ var (
 
 func stripANSI(s string) string {
 	return ansiEscapeRe.ReplaceAllString(s, "")
+}
+
+func effectiveCLILoginCredPaths(cl *clis.CLILoginConfig) []string {
+	paths := append([]string{}, cl.CredentialPaths...)
+	if isTWGCommand(cl.Command) {
+		for _, extra := range []string{".config/twg/auth.conf", ".config/twg/consent.json", ".config/twg/auth-profiles.json"} {
+			if !slices.Contains(paths, extra) {
+				paths = append(paths, extra)
+			}
+		}
+	}
+	return paths
 }
 
 func isTWGCommand(command string) bool {
@@ -280,7 +293,7 @@ func (a *API) cliLoginTerminal(w http.ResponseWriter, r *http.Request) {
 		case readErr == nil && code == 0 && ctx.Err() == nil:
 			status("Saving credentials…")
 			fctx, fcancel := context.WithTimeout(context.WithoutCancel(ctx), signInFinishTimeout)
-			label, capErr := a.captureCLILoginFilesFromHome(fctx, s, home, u.ID, role, tool.Row.ID, cl.CredentialPaths)
+			label, capErr := a.captureCLILoginFilesFromHome(fctx, s, home, u.ID, role, tool.Row.ID, effectiveCLILoginCredPaths(cl))
 			fcancel()
 			cleanHome()
 			if capErr != nil {

@@ -25,7 +25,7 @@ export function TerminalTab({
     const el = host.current;
     if (!el) return;
     setStatus({ kind: 'connecting' });
-    const bg = getComputedStyle(el).backgroundColor;
+    const bg = getComputedStyle(el.parentElement ?? el).backgroundColor;
     const term = new Terminal({
       cursorBlink: true,
       fontFamily: 'ui-monospace, Menlo, Consolas, monospace',
@@ -98,11 +98,9 @@ export function TerminalTab({
 
   return (
     <div className="grid gap-2">
-      <div
-        ref={host}
-        data-testid="terminal"
-        className="h-[60vh] min-h-[300px] overflow-hidden rounded-lg border border-border bg-terminal p-2"
-      />
+      <div className="h-[60vh] min-h-[300px] overflow-hidden rounded-lg border border-border bg-terminal p-2">
+        <div ref={host} data-testid="terminal" className="h-full w-full" />
+      </div>
       <div className="flex items-center gap-3 text-sm text-muted-foreground">
         {status.kind === 'connecting' && <span>Connecting...</span>}
         {status.kind === 'status' && <span>{status.message}</span>}

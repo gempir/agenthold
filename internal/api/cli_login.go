@@ -163,7 +163,7 @@ func (a *API) StartCLILogin(ctx context.Context, req gen.StartCLILoginRequestObj
 	home := cliLoginHomes + "/" + flowID
 	flow := newSignInFlow(flowID, cliFlowKey(u.ID, tool.Row.ID), ts, home)
 	flow.callbackMode = cl.CallbackMode
-	toolID, credPaths := tool.Row.ID, cl.CredentialPaths
+	toolID, credPaths := tool.Row.ID, effectiveCLILoginCredPaths(cl)
 	flow.finish = func(ctx context.Context, f *signInFlow) (string, error) {
 		return a.captureCLILoginFilesFromHome(ctx, f.ts, f.home, u.ID, role, toolID, credPaths)
 	}

@@ -25,11 +25,6 @@ import { PermissionModePicker } from '@/components/agent/PermissionModePicker';
 import { rememberThreadModel } from '@/hooks/useDraftModel';
 import { choiceLabel, toChoice, type Choice } from '@/lib/models';
 
-export function useHarnessName(id: string) {
-  const harnesses = useQuery(harnessesQuery);
-  return harnesses.data?.find((h) => h.id === id)?.name ?? id;
-}
-
 /** Installs a harness on the agent so its threads can use it. */
 export function useInstallHarness(agent: Agent) {
   const qc = useQueryClient();

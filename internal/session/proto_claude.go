@@ -1,7 +1,6 @@
 package session
 
 import (
-	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
@@ -10,12 +9,10 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	acp "github.com/coder/acp-go-sdk"
 
-	"github.com/gempir/agenthold/internal/harness"
 	"github.com/gempir/agenthold/internal/id"
 	"github.com/gempir/agenthold/internal/tunnel"
 )
@@ -60,13 +57,10 @@ type claudeSessionCfg struct {
 type claudeProc struct {
 	parent    *claudeProtoClient
 	sessionID string // bound native Claude session id (set on init/system)
-	rw        io.ReadWriteCloser
-	wmu       sync.Mutex
-	nextReq   atomic.Int64
+	stdioRPC[string, claudeControlResponse]
 
-	mu      sync.Mutex
-	pending map[string]chan claudeControlResponse
-	turnCh  chan claudeTurnOutcome
+	mu     sync.Mutex
+	turnCh chan claudeTurnOutcome
 	// lastContext is the context size the latest model call saw (its input,
 	// cached input and output tokens), reported at the end of the turn.
 	lastContext int64
@@ -143,10 +137,9 @@ func (p *claudeProtoClient) attachProc(rw io.ReadWriteCloser, sessionID string) 
 	cp := &claudeProc{
 		parent:    p,
 		sessionID: sessionID,
-		rw:        rw,
-		pending:   map[string]chan claudeControlResponse{},
 		done:      make(chan struct{}),
 	}
+	cp.rw = rw
 	go cp.readLoop()
 	return cp
 }
@@ -609,10 +602,6 @@ func (cp *claudeProc) close() {
 		wasSelf := !cp.selfTurn.IsZero()
 		cp.selfTurn = time.Time{}
 		sid := cp.sessionID
-		for id, ch := range cp.pending {
-			ch <- claudeControlResponse{Subtype: "error", Error: "claude code process closed"}
-			delete(cp.pending, id)
-		}
 		if cp.turnCh != nil {
 			select {
 			case cp.turnCh <- claudeTurnOutcome{err: errors.New("claude code process closed")}:
@@ -620,6 +609,7 @@ func (cp *claudeProc) close() {
 			}
 		}
 		cp.mu.Unlock()
+		cp.failAll(claudeControlResponse{Subtype: "error", Error: "claude code process closed"})
 		cp.subagentMu.Lock()
 		for _, child := range cp.subagents {
 			cp.finishSubagent(child, "failed", "Claude Code closed before this subagent finished.")
@@ -631,71 +621,27 @@ func (cp *claudeProc) close() {
 	})
 }
 
-func (cp *claudeProc) writeLine(v any) error {
-	b, err := json.Marshal(v)
-	if err != nil {
-		return err
-	}
-	b = append(b, '\n')
-	cp.wmu.Lock()
-	defer cp.wmu.Unlock()
-	_, err = cp.rw.Write(b)
-	return err
-}
-
 func (cp *claudeProc) controlRequest(ctx context.Context, req map[string]any) (json.RawMessage, error) {
-	reqID := fmt.Sprintf("req_%d", cp.nextReq.Add(1))
-	ch := make(chan claudeControlResponse, 1)
-	cp.mu.Lock()
-	if cp.closed() {
-		cp.mu.Unlock()
-		return nil, errors.New("claude code process closed")
-	}
-	cp.pending[reqID] = ch
-	cp.mu.Unlock()
-
-	if err := cp.writeLine(map[string]any{
-		"type":       "control_request",
-		"request_id": reqID,
-		"request":    req,
-	}); err != nil {
-		cp.mu.Lock()
-		delete(cp.pending, reqID)
-		cp.mu.Unlock()
+	reqID := fmt.Sprintf("req_%d", cp.nextID.Add(1))
+	res, err := cp.call(ctx, reqID, cp.done, func() error {
+		return cp.writeLine(map[string]any{
+			"type":       "control_request",
+			"request_id": reqID,
+			"request":    req,
+		})
+	}, "claude code process closed", "claude code exited")
+	if err != nil {
 		return nil, err
 	}
-
-	select {
-	case res := <-ch:
-		if res.Subtype == "error" {
-			return nil, errors.New(res.Error)
-		}
-		return res.Response, nil
-	case <-ctx.Done():
-		cp.mu.Lock()
-		delete(cp.pending, reqID)
-		cp.mu.Unlock()
-		return nil, ctx.Err()
-	case <-cp.done:
-		return nil, errors.New("claude code exited")
+	if res.Subtype == "error" {
+		return nil, errors.New(res.Error)
 	}
+	return res.Response, nil
 }
 
 func (cp *claudeProc) readLoop() {
 	defer cp.close()
-	br := bufio.NewReaderSize(cp.rw, 64*1024)
-	for {
-		line, err := br.ReadBytes('\n')
-		if len(line) > 0 {
-			if cp.parent.conn != nil {
-				cp.parent.conn.alive()
-			}
-			cp.handleLine(line)
-		}
-		if err != nil {
-			return
-		}
-	}
+	cp.readLines(cp.parent.conn, cp.handleLine)
 }
 
 func (cp *claudeProc) handleLine(line []byte) {
@@ -768,13 +714,7 @@ func (cp *claudeProc) handleLine(line []byte) {
 	case "control_response":
 		var resp claudeControlResponse
 		if json.Unmarshal(env.Response, &resp) == nil && resp.RequestID != "" {
-			cp.mu.Lock()
-			ch := cp.pending[resp.RequestID]
-			delete(cp.pending, resp.RequestID)
-			cp.mu.Unlock()
-			if ch != nil {
-				ch <- resp
-			}
+			cp.resolve(resp.RequestID, resp)
 		}
 	case "control_request":
 		go cp.handleControlRequest(env.RequestID, env.Request)
@@ -1228,14 +1168,7 @@ func (cp *claudeProc) handleControlRequest(reqID string, raw json.RawMessage) {
 }
 
 func (cp *claudeProc) emitUpdate(update map[string]any) {
-	if cp.parent.conn == nil {
-		return
-	}
-	raw, err := json.Marshal(update)
-	if err != nil {
-		return
-	}
-	cp.parent.conn.emitRawUpdate(cp.sessionID, raw)
+	emitUpdate(cp.parent.conn, cp.sessionID, update)
 }
 
 func claudeToolKind(name string) string {
@@ -1254,6 +1187,3 @@ func claudeToolKind(name string) string {
 		return "other"
 	}
 }
-
-// Keep unused harness import referenced for compile hygiene when needed.
-var _ = harness.ProtocolClaude

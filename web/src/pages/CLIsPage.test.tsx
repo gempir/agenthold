@@ -1,6 +1,7 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, it } from 'bun:test';
+import { stubGlobal } from '@/test-setup';
 import { mockApi, renderApp } from '@/test-utils';
 
 const user = {
@@ -176,28 +177,46 @@ it('lets a non-admin create a personal MCP tool from a preset', async () => {
   });
 });
 
-it('runs an interactive CLI login flow with URL and code submission', async () => {
-  const api = mockApi({
+class MockWebSocket {
+  static OPEN = 1;
+  static CLOSED = 3;
+  static instances: MockWebSocket[] = [];
+
+  url: string;
+  binaryType = 'blob';
+  readyState = MockWebSocket.OPEN;
+  sent: (string | Uint8Array)[] = [];
+  onopen: (() => void) | null = null;
+  onmessage: ((ev: MessageEvent) => void) | null = null;
+  onclose: (() => void) | null = null;
+
+  constructor(url: string) {
+    this.url = url;
+    MockWebSocket.instances.push(this);
+    queueMicrotask(() => this.onopen?.());
+  }
+
+  send(data: string | Uint8Array) {
+    this.sent.push(data);
+  }
+
+  close() {
+    this.readyState = MockWebSocket.CLOSED;
+    this.onclose?.();
+  }
+
+  emit(data: string | ArrayBuffer) {
+    this.onmessage?.({ data } as MessageEvent);
+  }
+}
+
+it('opens an interactive terminal dialog for CLI login, surfaces links, replays localhost callbacks, and completes', async () => {
+  MockWebSocket.instances = [];
+  stubGlobal('WebSocket', MockWebSocket);
+
+  mockApi({
     'GET /me': user,
     'GET /me/clis': [cliLoginCLI],
-    'POST /me/clis/cli_ops/cli-login/start': () => ({
-      status: 200,
-      body: {
-        flowId: 'flow_1',
-        status: 'waiting',
-        authorizationUrl: 'https://auth.example.com/login',
-        output: 'Open https://auth.example.com/login to sign in',
-        callbackMode: 'auto',
-      },
-    }),
-    'POST /me/clis/cli_ops/cli-login/submit': () => ({
-      status: 200,
-      body: {
-        flowId: 'flow_1',
-        status: 'completed',
-        label: 'Signed in (1 file)',
-      },
-    }),
   });
 
   renderApp('/settings/clis');
@@ -211,86 +230,110 @@ it('runs an interactive CLI login flow with URL and code submission', async () =
     within(section).getByRole('button', { name: 'Start sign-in' }),
   );
 
+  const dialog = await screen.findByRole('dialog', {
+    name: 'Sign in to Ops CLI',
+  });
+  await waitFor(() => expect(MockWebSocket.instances.length).toBe(1));
+  const ws = MockWebSocket.instances[0];
+  expect(ws.url).toContain('/api/v1/me/clis/cli_ops/cli-login/terminal?');
+
+  // Localhost callback input stays hidden until requested or needed.
   expect(
-    await within(section).findByRole('link', { name: /Open sign-in link/ }),
-  ).toHaveAttribute('href', 'https://auth.example.com/login');
+    within(dialog).queryByLabelText('Deliver localhost callback URL'),
+  ).toBeNull();
 
-  await userEvent.type(
-    within(section).getByPlaceholderText(/Paste code or http:\/\/localhost/),
-    'http://localhost:8765/callback?code=ok',
+  // Server emits first sign-in URL, then updates to a second URL (e.g. Bitbucket token page).
+  act(() => {
+    ws.emit(
+      JSON.stringify({
+        type: 'url',
+        url: 'https://auth.atlassian.com/oauth/activate?user_code=ABCD-1234',
+      }),
+    );
+  });
+  expect(
+    await within(dialog).findByRole('link', { name: /Open sign-in link/ }),
+  ).toHaveAttribute(
+    'href',
+    'https://auth.atlassian.com/oauth/activate?user_code=ABCD-1234',
   );
-  await userEvent.click(within(section).getByRole('button', { name: 'Send' }));
 
+  act(() => {
+    ws.emit(
+      JSON.stringify({
+        type: 'url',
+        url: 'https://id.atlassian.com/manage-profile/security/api-tokens?appId=bitbucket',
+      }),
+    );
+  });
   await waitFor(() =>
     expect(
-      api.calls.some((c) => c.key === 'POST /me/clis/cli_ops/cli-login/submit'),
-    ).toBe(true),
+      within(dialog).getByRole('link', { name: /Open sign-in link/ }),
+    ).toHaveAttribute(
+      'href',
+      'https://id.atlassian.com/manage-profile/security/api-tokens?appId=bitbucket',
+    ),
   );
-});
 
-it('lets the user answer a setup prompt before a browser URL appears', async () => {
-  const api = mockApi({
-    'GET /me': user,
-    'GET /me/clis': [cliLoginCLI],
-    'POST /me/clis/cli_ops/cli-login/start': () => ({
-      status: 200,
-      body: {
-        flowId: 'flow_1',
-        status: 'waiting',
-        output: 'I agree and want to continue [y/N]',
-        callbackMode: 'auto',
-      },
-    }),
-    'POST /me/clis/cli_ops/cli-login/submit': () => ({
-      status: 200,
-      body: {
-        flowId: 'flow_1',
-        status: 'waiting',
-        authorizationUrl: 'https://auth.example.com/login',
-        callbackMode: 'auto',
-      },
-    }),
+  // Server requests localhost callback helper; verify Bitwarden ignore attribute and delivery.
+  act(() => {
+    ws.emit(JSON.stringify({ type: 'needs_callback', needed: true }));
   });
-  renderApp('/settings/clis');
-
-  const section = within(
-    await screen.findByRole('region', { name: 'Ops CLI' }),
+  const cbInput = await within(dialog).findByLabelText(
+    'Deliver localhost callback URL',
   );
-  await userEvent.click(section.getByRole('button', { name: 'Sign in' }));
-  await userEvent.click(section.getByRole('button', { name: 'Start sign-in' }));
+  expect(cbInput).toHaveAttribute('data-bwignore', 'true');
+  expect(cbInput).toHaveAttribute('autocomplete', 'off');
+
+  await userEvent.type(cbInput, 'http://localhost:8765/callback?code=ok');
+  await userEvent.click(
+    within(dialog).getByRole('button', { name: 'Deliver' }),
+  );
+  expect(ws.sent).toContain(
+    JSON.stringify({
+      type: 'callback',
+      url: 'http://localhost:8765/callback?code=ok',
+    }),
+  );
+
+  act(() => {
+    ws.emit(
+      JSON.stringify({
+        type: 'callback_result',
+        ok: true,
+        message: 'Callback delivered to the sign-in process.',
+      }),
+    );
+  });
   expect(
-    await section.findByText('I agree and want to continue [y/N]'),
+    await within(dialog).findByText(
+      'Callback delivered to the sign-in process.',
+    ),
   ).toBeVisible();
 
-  await userEvent.type(
-    await section.findByLabelText('Respond to the sign-in prompt'),
-    'y',
-  );
-  await userEvent.click(section.getByRole('button', { name: 'Send' }));
+  // Completing the flow shows confirmation and Done button.
+  act(() => {
+    ws.emit(
+      JSON.stringify({
+        type: 'completed',
+        label: 'Signed in (2 files)',
+        message: 'Connected Signed in (2 files).',
+      }),
+    );
+  });
   expect(
-    await section.findByRole('link', { name: /Open sign-in link/ }),
+    await within(dialog).findByText(/Connected Signed in \(2 files\)\./),
   ).toBeVisible();
-  expect(
-    api.calls.find((c) => c.key === 'POST /me/clis/cli_ops/cli-login/submit')
-      ?.body,
-  ).toMatchObject({ flowId: 'flow_1', input: 'y' });
+  expect(within(dialog).getByRole('button', { name: 'Done' })).toBeVisible();
 });
 
-it('shows what the login command printed when it fails', async () => {
+it('shows an error alert and retry button when the CLI login terminal exits with an error', async () => {
+  MockWebSocket.instances = [];
+  stubGlobal('WebSocket', MockWebSocket);
+
   mockApi({
     'GET /me': user,
     'GET /me/clis': [cliLoginCLI],
-    'POST /me/clis/cli_ops/cli-login/start': () => ({
-      status: 200,
-      body: {
-        flowId: 'flow_1',
-        status: 'failed',
-        message: 'CLI login exited with code 1',
-        output:
-          'The value of the GH_TOKEN environment variable is being used for authentication.',
-        callbackMode: 'auto',
-      },
-    }),
   });
 
   renderApp('/settings/clis');
@@ -303,13 +346,26 @@ it('shows what the login command printed when it fails', async () => {
     within(section).getByRole('button', { name: 'Start sign-in' }),
   );
 
-  expect(
-    await within(section).findByText('CLI login exited with code 1'),
-  ).toBeVisible();
-  expect(
-    within(section).getByText(/GH_TOKEN environment variable is being used/),
-  ).toBeVisible();
-  expect(
-    within(section).getByRole('button', { name: 'Start sign-in' }),
-  ).toBeVisible();
+  const dialog = await screen.findByRole('dialog', {
+    name: 'Sign in to Ops CLI',
+  });
+  await waitFor(() => expect(MockWebSocket.instances.length).toBe(1));
+
+  act(() => {
+    MockWebSocket.instances[0].emit(
+      JSON.stringify({
+        type: 'exit',
+        code: 1,
+        message: 'CLI login exited with code 1',
+      }),
+    );
+  });
+
+  expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+    'CLI login exited with code 1',
+  );
+  await userEvent.click(
+    within(dialog).getByRole('button', { name: /Try again/ }),
+  );
+  await waitFor(() => expect(MockWebSocket.instances.length).toBe(2));
 });

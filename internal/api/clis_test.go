@@ -317,7 +317,6 @@ func TestCLILoginTWGUsesInteractiveTerminal(t *testing.T) {
 	body := `#!/bin/sh
 [ -t 0 ] && [ -t 1 ] && [ -t 2 ] && [ -z "${TWG_AGENT_DEFAULTS+x}" ] || exit 1
 : </dev/tty || exit 1
-echo "Open https://auth.atlassian.com/example"
 printf 'Enter setup code: '
 read -r code
 [ "$code" = "private-response" ] || exit 1
@@ -357,6 +356,11 @@ printf 'fake credentials' > "$HOME/.config/twg/auth.conf"
 		"flowId": started.FlowId,
 		"input":  "private-response",
 	}, &done), 200)
+	deadline := time.Now().Add(5 * time.Second)
+	for done.Status == gen.CLILoginFlowStatusWaiting && time.Now().Before(deadline) {
+		time.Sleep(50 * time.Millisecond)
+		expect(t, "poll TWG login", alice.do("GET", path+"/"+started.FlowId, nil, &done), 200)
+	}
 	if done.Status != gen.CLILoginFlowStatusCompleted || (done.Output != nil && strings.Contains(*done.Output, "private-response")) {
 		t.Fatalf("expected completion without echoing the response, got %+v", done)
 	}

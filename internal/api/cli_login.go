@@ -203,6 +203,7 @@ func (a *API) StartCLILogin(ctx context.Context, req gen.StartCLILoginRequestObj
 	waitCtx, cancel := context.WithTimeout(ctx, cliLoginStartTimeout)
 	defer cancel()
 	select {
+	case <-flow.promptReady:
 	case <-flow.urlFound:
 		// Give a brief 250ms grace for companion device code / prompt lines.
 		select {
@@ -267,7 +268,13 @@ func (a *API) SubmitCLILogin(ctx context.Context, req gen.SubmitCLILoginRequestO
 		}
 	}
 
-	waitCtx, cancel := context.WithTimeout(ctx, cliLoginSubmitTimeout)
+	timeout := cliLoginSubmitTimeout
+	if flow.promptReady != nil {
+		// Terminal setup can ask several questions. Let the browser resume
+		// polling promptly after forwarding each answer.
+		timeout = time.Second
+	}
+	waitCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	select {
 	case <-flow.done:

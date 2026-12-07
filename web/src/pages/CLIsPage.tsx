@@ -1051,7 +1051,7 @@ function InteractiveCLILoginPanel({
 
           {flow.output && <CLILoginOutput output={flow.output} />}
 
-          {cli.callbackMode !== 'poll' && (
+          {(flow.callbackMode ?? cli.callbackMode) !== 'poll' && (
             <form
               className="grid gap-2"
               onSubmit={(e) => {
@@ -1064,19 +1064,30 @@ function InteractiveCLILoginPanel({
                   htmlFor={`cli-login-input-${cli.id}`}
                   className="font-medium text-foreground"
                 >
-                  Authorization code or localhost callback URL
+                  {flow.authorizationUrl
+                    ? 'Prompt response, authorization code, or callback URL'
+                    : 'Respond to the sign-in prompt'}
                 </label>
                 <span className="text-muted-foreground">
-                  If the browser redirects to a{' '}
-                  <code className="font-mono">http://localhost:...</code> page
-                  that fails to load, copy and paste that full URL here.
+                  {flow.authorizationUrl ? (
+                    <>
+                      Answer any prompt shown above. If the browser redirects to
+                      a localhost page that fails to load, paste its full URL here.
+                    </>
+                  ) : (
+                    'Type your answer below and select Send.'
+                  )}
                 </span>
                 <div className="flex gap-2">
                   <Input
                     id={`cli-login-input-${cli.id}`}
                     value={input}
                     onChange={(e) => setInput(e.target.value)}
-                    placeholder="Paste code or http://localhost:.../callback?..."
+                    placeholder={
+                      flow.authorizationUrl
+                        ? 'Paste code or http://localhost:.../callback?...'
+                        : 'Type your response'
+                    }
                     autoComplete="off"
                   />
                   <Button
@@ -1087,7 +1098,7 @@ function InteractiveCLILoginPanel({
                     {submit.isPending && (
                       <Loader2 className="size-3.5 animate-spin" />
                     )}
-                    Submit
+                    Send
                   </Button>
                 </div>
               </div>

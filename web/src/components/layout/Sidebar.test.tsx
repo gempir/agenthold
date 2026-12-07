@@ -190,6 +190,26 @@ it('shows active threads as cards and settles one from its hover button', async 
   expect(header).toHaveTextContent('2');
 });
 
+it('keeps a pinned thread in the main sidebar after settling it', async () => {
+  const { calls } = setup([session({ pinnedAt: '2030-01-01T00:00:00Z' })]);
+  renderApp('/a/a1?s=s1');
+
+  const threads = await screen.findByRole('list', { name: 'Threads' });
+  expect(await screen.findByText('Pinned')).toBeVisible();
+
+  await userEvent.click(
+    await within(threads).findByRole('button', {
+      name: 'Settle thread Fix the build',
+    }),
+  );
+
+  expect(await screen.findByText('Settled')).toBeVisible();
+  expect(screen.getByText('Pinned')).toBeVisible();
+  expect(within(threads).getByText('Fix the build')).toBeVisible();
+  expect(screen.queryByRole('button', { name: /^Settled/ })).toBeNull();
+  expect(calls.some((c) => c.key === 'POST /sessions/s1/settle')).toBe(true);
+});
+
 it('folds and unfolds the Settled section, remembering it, with Show more', async () => {
   setup([session(), ...Array.from({ length: 13 }, (_, i) => settled(i))]);
   renderApp('/settings/threads');

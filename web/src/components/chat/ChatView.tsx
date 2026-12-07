@@ -72,10 +72,8 @@ import {
   harnessesQuery,
   meQuery,
   modelsQuery,
-  sessionGuestRequestsQuery,
   sessionQueueQuery,
   sessionReviewCommentsQuery,
-  type GuestRequest,
   type QueuedMessage,
   type SandboxState,
   type Session,
@@ -596,97 +594,6 @@ function Presence({ viewers, myId }: { viewers: Viewer[]; myId?: string }) {
           );
         })}
       </ul>
-    </div>
-  );
-}
-
-function GuestRequestCards({
-  sessionId,
-  requests,
-  canUse,
-}: {
-  sessionId: string;
-  requests: GuestRequest[];
-  canUse: boolean;
-}) {
-  const qc = useQueryClient();
-  const pending = Array.isArray(requests)
-    ? requests.filter((r) => r.status === 'pending')
-    : [];
-  const invalidate = () =>
-    qc.invalidateQueries({
-      queryKey: sessionGuestRequestsQuery(sessionId).queryKey,
-    });
-  const approve = useMutation({
-    mutationFn: (requestId: string) =>
-      unwrap(
-        api.POST('/sessions/{sessionId}/guest-requests/{requestId}/approve', {
-          params: { path: { sessionId, requestId } },
-        }),
-      ),
-    onSuccess: () => void invalidate(),
-  });
-  const dismiss = useMutation({
-    mutationFn: (requestId: string) =>
-      unwrap(
-        api.POST('/sessions/{sessionId}/guest-requests/{requestId}/dismiss', {
-          params: { path: { sessionId, requestId } },
-        }),
-      ),
-    onSuccess: () => void invalidate(),
-  });
-  if (pending.length === 0) return null;
-  return (
-    <div
-      data-testid="guest-request-cards"
-      className="mb-2 grid gap-2"
-      aria-label="Guest message requests"
-    >
-      {pending.map((r) => (
-        <div
-          key={r.id}
-          role="group"
-          aria-label={`Guest request from ${r.guestName}`}
-          className="grid gap-2 rounded-lg border border-warning/30 bg-warning-soft p-3 text-sm"
-        >
-          <div className="flex items-start justify-between gap-2">
-            <div className="min-w-0">
-              <p className="text-xs font-medium text-warning">
-                Guest request · {r.guestName}
-              </p>
-              <p className="mt-1 whitespace-pre-wrap text-foreground">
-                {r.text}
-              </p>
-            </div>
-          </div>
-          {canUse ? (
-            <div className="flex flex-wrap gap-2">
-              <Button
-                type="button"
-                size="sm"
-                disabled={approve.isPending || dismiss.isPending}
-                onClick={() => approve.mutate(r.id)}
-              >
-                Approve &amp; Send
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                disabled={approve.isPending || dismiss.isPending}
-                onClick={() => dismiss.mutate(r.id)}
-              >
-                Dismiss
-              </Button>
-            </div>
-          ) : (
-            <p className="text-xs text-muted-foreground">
-              Waiting for the owner or a collaborator to approve.
-            </p>
-          )}
-          <ErrorText error={approve.error ?? dismiss.error} />
-        </div>
-      ))}
     </div>
   );
 }
@@ -1230,21 +1137,6 @@ export default function ChatView({
     },
     [qc, sessionId],
   );
-  const handleGuestRequest = useCallback(
-    (req: GuestRequest) => {
-      qc.setQueryData<GuestRequest[]>(
-        sessionGuestRequestsQuery(sessionId).queryKey,
-        (prev) => {
-          const list = prev ?? [];
-          const exists = list.some((r) => r.id === req.id);
-          return exists
-            ? list.map((r) => (r.id === req.id ? req : r))
-            : [...list, req];
-        },
-      );
-    },
-    [qc, sessionId],
-  );
   const handleReviewCommentsUpdated = useCallback(
     (comments: SessionReviewComment[]) => {
       qc.setQueryData(sessionReviewCommentsQuery(sessionId).queryKey, comments);
@@ -1280,7 +1172,6 @@ export default function ChatView({
         });
       }
     },
-    onGuestRequest: handleGuestRequest,
     onReviewCommentsUpdated: handleReviewCommentsUpdated,
   });
 
@@ -1337,7 +1228,6 @@ export default function ChatView({
         onActivity,
       );
   }, [sendPresence]);
-  const guestRequestsQ = useQuery(sessionGuestRequestsQuery(sessionId));
   const queueQ = useQuery({
     ...sessionQueueQuery(sessionId),
     enabled: canUse,
@@ -1670,11 +1560,6 @@ export default function ChatView({
         )}
         {(!connected || !hydrated) && <ReconnectIndicator key={sessionId} />}
         {notice}
-        <GuestRequestCards
-          sessionId={sessionId}
-          requests={guestRequestsQ.data ?? []}
-          canUse={canUse}
-        />
         {canUse ? (
           <SessionComposer
             sessionId={sessionId}

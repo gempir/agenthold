@@ -10,58 +10,6 @@ import (
 	"database/sql"
 )
 
-const createSessionGuestLink = `-- name: CreateSessionGuestLink :exec
-INSERT INTO session_guest_links (id, session_id, token_hash, created_by, expires_at, created_at)
-VALUES (?, ?, ?, ?, ?, ?)
-`
-
-type CreateSessionGuestLinkParams struct {
-	ID        string
-	SessionID string
-	TokenHash string
-	CreatedBy string
-	ExpiresAt int64
-	CreatedAt int64
-}
-
-func (q *Queries) CreateSessionGuestLink(ctx context.Context, arg CreateSessionGuestLinkParams) error {
-	_, err := q.db.ExecContext(ctx, createSessionGuestLink,
-		arg.ID,
-		arg.SessionID,
-		arg.TokenHash,
-		arg.CreatedBy,
-		arg.ExpiresAt,
-		arg.CreatedAt,
-	)
-	return err
-}
-
-const createSessionGuestRequest = `-- name: CreateSessionGuestRequest :exec
-INSERT INTO session_guest_requests (id, session_id, guest_link_id, guest_name, text, status, created_at)
-VALUES (?, ?, ?, ?, ?, 'pending', ?)
-`
-
-type CreateSessionGuestRequestParams struct {
-	ID          string
-	SessionID   string
-	GuestLinkID string
-	GuestName   string
-	Text        string
-	CreatedAt   int64
-}
-
-func (q *Queries) CreateSessionGuestRequest(ctx context.Context, arg CreateSessionGuestRequestParams) error {
-	_, err := q.db.ExecContext(ctx, createSessionGuestRequest,
-		arg.ID,
-		arg.SessionID,
-		arg.GuestLinkID,
-		arg.GuestName,
-		arg.Text,
-		arg.CreatedAt,
-	)
-	return err
-}
-
 const createSessionReviewComment = `-- name: CreateSessionReviewComment :exec
 INSERT INTO session_review_comments (id, session_id, user_id, user_name, file_path, start_line, end_line, side, body, created_at)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -128,75 +76,6 @@ func (q *Queries) DeleteSessionShare(ctx context.Context, arg DeleteSessionShare
 		return 0, err
 	}
 	return result.RowsAffected()
-}
-
-const getSessionGuestLink = `-- name: GetSessionGuestLink :one
-SELECT id, session_id, token_hash, created_by, expires_at, revoked_at, created_at FROM session_guest_links WHERE id = ? AND session_id = ?
-`
-
-type GetSessionGuestLinkParams struct {
-	ID        string
-	SessionID string
-}
-
-func (q *Queries) GetSessionGuestLink(ctx context.Context, arg GetSessionGuestLinkParams) (SessionGuestLink, error) {
-	row := q.db.QueryRowContext(ctx, getSessionGuestLink, arg.ID, arg.SessionID)
-	var i SessionGuestLink
-	err := row.Scan(
-		&i.ID,
-		&i.SessionID,
-		&i.TokenHash,
-		&i.CreatedBy,
-		&i.ExpiresAt,
-		&i.RevokedAt,
-		&i.CreatedAt,
-	)
-	return i, err
-}
-
-const getSessionGuestLinkByTokenHash = `-- name: GetSessionGuestLinkByTokenHash :one
-SELECT id, session_id, token_hash, created_by, expires_at, revoked_at, created_at FROM session_guest_links WHERE token_hash = ?
-`
-
-func (q *Queries) GetSessionGuestLinkByTokenHash(ctx context.Context, tokenHash string) (SessionGuestLink, error) {
-	row := q.db.QueryRowContext(ctx, getSessionGuestLinkByTokenHash, tokenHash)
-	var i SessionGuestLink
-	err := row.Scan(
-		&i.ID,
-		&i.SessionID,
-		&i.TokenHash,
-		&i.CreatedBy,
-		&i.ExpiresAt,
-		&i.RevokedAt,
-		&i.CreatedAt,
-	)
-	return i, err
-}
-
-const getSessionGuestRequest = `-- name: GetSessionGuestRequest :one
-SELECT id, session_id, guest_link_id, guest_name, text, status, resolved_by, created_at, resolved_at FROM session_guest_requests WHERE id = ? AND session_id = ?
-`
-
-type GetSessionGuestRequestParams struct {
-	ID        string
-	SessionID string
-}
-
-func (q *Queries) GetSessionGuestRequest(ctx context.Context, arg GetSessionGuestRequestParams) (SessionGuestRequest, error) {
-	row := q.db.QueryRowContext(ctx, getSessionGuestRequest, arg.ID, arg.SessionID)
-	var i SessionGuestRequest
-	err := row.Scan(
-		&i.ID,
-		&i.SessionID,
-		&i.GuestLinkID,
-		&i.GuestName,
-		&i.Text,
-		&i.Status,
-		&i.ResolvedBy,
-		&i.CreatedAt,
-		&i.ResolvedAt,
-	)
-	return i, err
 }
 
 const getSessionReviewComment = `-- name: GetSessionReviewComment :one
@@ -266,115 +145,6 @@ func (q *Queries) HasAnySessionShareOnAgent(ctx context.Context, arg HasAnySessi
 	var count int64
 	err := row.Scan(&count)
 	return count, err
-}
-
-const listPendingSessionGuestRequests = `-- name: ListPendingSessionGuestRequests :many
-SELECT id, session_id, guest_link_id, guest_name, text, status, resolved_by, created_at, resolved_at FROM session_guest_requests WHERE session_id = ? AND status = 'pending' ORDER BY created_at ASC, id ASC
-`
-
-func (q *Queries) ListPendingSessionGuestRequests(ctx context.Context, sessionID string) ([]SessionGuestRequest, error) {
-	rows, err := q.db.QueryContext(ctx, listPendingSessionGuestRequests, sessionID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []SessionGuestRequest{}
-	for rows.Next() {
-		var i SessionGuestRequest
-		if err := rows.Scan(
-			&i.ID,
-			&i.SessionID,
-			&i.GuestLinkID,
-			&i.GuestName,
-			&i.Text,
-			&i.Status,
-			&i.ResolvedBy,
-			&i.CreatedAt,
-			&i.ResolvedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listSessionGuestLinks = `-- name: ListSessionGuestLinks :many
-SELECT id, session_id, token_hash, created_by, expires_at, revoked_at, created_at FROM session_guest_links WHERE session_id = ? ORDER BY created_at DESC
-`
-
-func (q *Queries) ListSessionGuestLinks(ctx context.Context, sessionID string) ([]SessionGuestLink, error) {
-	rows, err := q.db.QueryContext(ctx, listSessionGuestLinks, sessionID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []SessionGuestLink{}
-	for rows.Next() {
-		var i SessionGuestLink
-		if err := rows.Scan(
-			&i.ID,
-			&i.SessionID,
-			&i.TokenHash,
-			&i.CreatedBy,
-			&i.ExpiresAt,
-			&i.RevokedAt,
-			&i.CreatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listSessionGuestRequests = `-- name: ListSessionGuestRequests :many
-SELECT id, session_id, guest_link_id, guest_name, text, status, resolved_by, created_at, resolved_at FROM session_guest_requests WHERE session_id = ? ORDER BY created_at ASC, id ASC
-`
-
-func (q *Queries) ListSessionGuestRequests(ctx context.Context, sessionID string) ([]SessionGuestRequest, error) {
-	rows, err := q.db.QueryContext(ctx, listSessionGuestRequests, sessionID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []SessionGuestRequest{}
-	for rows.Next() {
-		var i SessionGuestRequest
-		if err := rows.Scan(
-			&i.ID,
-			&i.SessionID,
-			&i.GuestLinkID,
-			&i.GuestName,
-			&i.Text,
-			&i.Status,
-			&i.ResolvedBy,
-			&i.CreatedAt,
-			&i.ResolvedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
 }
 
 const listSessionReviewComments = `-- name: ListSessionReviewComments :many
@@ -624,34 +394,6 @@ func (q *Queries) ListUserSharedSessionsForAgent(ctx context.Context, arg ListUs
 	return items, nil
 }
 
-const resolveSessionGuestRequest = `-- name: ResolveSessionGuestRequest :execrows
-UPDATE session_guest_requests
-SET status = ?, resolved_by = ?, resolved_at = ?
-WHERE id = ? AND session_id = ? AND status = 'pending'
-`
-
-type ResolveSessionGuestRequestParams struct {
-	Status     string
-	ResolvedBy sql.NullString
-	ResolvedAt sql.NullInt64
-	ID         string
-	SessionID  string
-}
-
-func (q *Queries) ResolveSessionGuestRequest(ctx context.Context, arg ResolveSessionGuestRequestParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, resolveSessionGuestRequest,
-		arg.Status,
-		arg.ResolvedBy,
-		arg.ResolvedAt,
-		arg.ID,
-		arg.SessionID,
-	)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected()
-}
-
 const resolveSessionReviewComment = `-- name: ResolveSessionReviewComment :execrows
 UPDATE session_review_comments SET resolved_at = ? WHERE id = ? AND session_id = ? AND resolved_at IS NULL
 `
@@ -664,24 +406,6 @@ type ResolveSessionReviewCommentParams struct {
 
 func (q *Queries) ResolveSessionReviewComment(ctx context.Context, arg ResolveSessionReviewCommentParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, resolveSessionReviewComment, arg.ResolvedAt, arg.ID, arg.SessionID)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected()
-}
-
-const revokeSessionGuestLink = `-- name: RevokeSessionGuestLink :execrows
-UPDATE session_guest_links SET revoked_at = ? WHERE id = ? AND session_id = ? AND revoked_at IS NULL
-`
-
-type RevokeSessionGuestLinkParams struct {
-	RevokedAt sql.NullInt64
-	ID        string
-	SessionID string
-}
-
-func (q *Queries) RevokeSessionGuestLink(ctx context.Context, arg RevokeSessionGuestLinkParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, revokeSessionGuestLink, arg.RevokedAt, arg.ID, arg.SessionID)
 	if err != nil {
 		return 0, err
 	}

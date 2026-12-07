@@ -930,11 +930,6 @@ export type StreamMessage =
       count: number;
     }
   | {
-      type: 'guest_request';
-      sessionId: string;
-      request: components['schemas']['GuestRequest'];
-    }
-  | {
       type: 'review_comments_updated';
       sessionId: string;
       comments: components['schemas']['SessionReviewComment'][];
@@ -995,13 +990,6 @@ export function parseStreamMessage(text: string): StreamMessage | null {
       });
       return { type: 'presence', viewers: viewers.filter((v) => v.id) };
     }
-    if (m.type === 'guest_request' && isObj(m.request)) {
-      return {
-        type: 'guest_request',
-        sessionId: str(m.sessionId),
-        request: m.request as unknown as components['schemas']['GuestRequest'],
-      };
-    }
     if (m.type === 'review_comments_updated' && Array.isArray(m.comments)) {
       return {
         type: 'review_comments_updated',
@@ -1057,15 +1045,6 @@ export function sessionStreamUrl(
   if (opts?.tail && after === 0) params.set('tail', String(opts.tail));
   params.set('after', String(after));
   return `${scheme}://${loc.host}/api/v1/sessions/${encodeURIComponent(sessionId)}/stream?${params.toString()}`;
-}
-
-export function guestStreamUrl(
-  loc: { protocol: string; host: string },
-  token: string,
-  after: number,
-): string {
-  const scheme = loc.protocol === 'https:' ? 'wss' : 'ws';
-  return `${scheme}://${loc.host}/api/v1/guest/${encodeURIComponent(token)}/stream?after=${after}`;
 }
 
 /** Reconnect delay: 500ms doubling up to 10s. */

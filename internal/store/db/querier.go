@@ -59,8 +59,6 @@ type Querier interface {
 	CreateSandbox(ctx context.Context, arg CreateSandboxParams) error
 	CreateSchedule(ctx context.Context, arg CreateScheduleParams) error
 	CreateSession(ctx context.Context, arg CreateSessionParams) error
-	CreateSessionGuestLink(ctx context.Context, arg CreateSessionGuestLinkParams) error
-	CreateSessionGuestRequest(ctx context.Context, arg CreateSessionGuestRequestParams) error
 	CreateSessionReviewComment(ctx context.Context, arg CreateSessionReviewCommentParams) error
 	CreateUser(ctx context.Context, arg CreateUserParams) error
 	CreateWebhook(ctx context.Context, arg CreateWebhookParams) error
@@ -144,9 +142,6 @@ type Querier interface {
 	GetSchedule(ctx context.Context, id string) (Schedule, error)
 	GetService(ctx context.Context, arg GetServiceParams) (Service, error)
 	GetSessionEvent(ctx context.Context, arg GetSessionEventParams) (AgentSessionEvent, error)
-	GetSessionGuestLink(ctx context.Context, arg GetSessionGuestLinkParams) (SessionGuestLink, error)
-	GetSessionGuestLinkByTokenHash(ctx context.Context, tokenHash string) (SessionGuestLink, error)
-	GetSessionGuestRequest(ctx context.Context, arg GetSessionGuestRequestParams) (SessionGuestRequest, error)
 	GetSessionQueuedMessage(ctx context.Context, arg GetSessionQueuedMessageParams) (SessionQueuedMessage, error)
 	GetSessionReviewComment(ctx context.Context, arg GetSessionReviewCommentParams) (SessionReviewComment, error)
 	GetSessionShare(ctx context.Context, arg GetSessionShareParams) (SessionShare, error)
@@ -205,7 +200,6 @@ type Querier interface {
 	ListNodes(ctx context.Context) ([]Node, error)
 	ListOrgCLITools(ctx context.Context) ([]CliTool, error)
 	ListOrgProviderLogins(ctx context.Context) ([]OrgProviderLogin, error)
-	ListPendingSessionGuestRequests(ctx context.Context, sessionID string) ([]SessionGuestRequest, error)
 	ListPersonalCLITools(ctx context.Context, ownerID string) ([]CliTool, error)
 	ListProjectSessions(ctx context.Context, projectID string) ([]AgentSession, error)
 	ListProjectSources(ctx context.Context, projectID string) ([]ProjectSource, error)
@@ -220,8 +214,6 @@ type Querier interface {
 	ListServices(ctx context.Context, agentID string) ([]Service, error)
 	ListSessionEvents(ctx context.Context, arg ListSessionEventsParams) ([]AgentSessionEvent, error)
 	ListSessionEventsBefore(ctx context.Context, arg ListSessionEventsBeforeParams) ([]AgentSessionEvent, error)
-	ListSessionGuestLinks(ctx context.Context, sessionID string) ([]SessionGuestLink, error)
-	ListSessionGuestRequests(ctx context.Context, sessionID string) ([]SessionGuestRequest, error)
 	ListSessionQueuedMessages(ctx context.Context, sessionID string) ([]SessionQueuedMessage, error)
 	ListSessionReviewComments(ctx context.Context, sessionID string) ([]SessionReviewComment, error)
 	ListSessionShares(ctx context.Context, sessionID string) ([]ListSessionSharesRow, error)
@@ -265,9 +257,7 @@ type Querier interface {
 	// A new harness knows nothing of the models chosen on the old one.
 	// Sub-threads pinned to their own harness keep theirs.
 	ResetSessionModels(ctx context.Context, agentID string) error
-	ResolveSessionGuestRequest(ctx context.Context, arg ResolveSessionGuestRequestParams) (int64, error)
 	ResolveSessionReviewComment(ctx context.Context, arg ResolveSessionReviewCommentParams) (int64, error)
-	RevokeSessionGuestLink(ctx context.Context, arg RevokeSessionGuestLinkParams) (int64, error)
 	SearchUserSessionEvents(ctx context.Context, arg SearchUserSessionEventsParams) ([]SearchUserSessionEventsRow, error)
 	SearchUserSessionsByMetadata(ctx context.Context, arg SearchUserSessionsByMetadataParams) ([]SearchUserSessionsByMetadataRow, error)
 	SetAgentHarness(ctx context.Context, arg SetAgentHarnessParams) error

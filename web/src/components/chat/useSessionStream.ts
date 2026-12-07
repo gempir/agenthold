@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { GuestRequest, SessionReviewComment } from '@/api/queries';
+import type { SessionReviewComment } from '@/api/queries';
 import {
   backoffMs,
   parseStreamMessage,
@@ -24,7 +24,6 @@ import {
 export type SessionStreamCallbacks = {
   onTurnEnd?: () => void;
   onRetry?: () => void;
-  onGuestRequest?: (req: GuestRequest) => void;
   onReviewCommentsUpdated?: (comments: SessionReviewComment[]) => void;
 };
 
@@ -53,21 +52,18 @@ export function useSessionStream(
   const queueHandler = useRef(onQueueUpdated);
   const turnEndHandler = useRef(callbacks?.onTurnEnd);
   const retryHandler = useRef(callbacks?.onRetry);
-  const guestHandler = useRef(callbacks?.onGuestRequest);
   const reviewHandler = useRef(callbacks?.onReviewCommentsUpdated);
   useEffect(() => {
     initialRunningRef.current = initialRunning;
     queueHandler.current = onQueueUpdated;
     turnEndHandler.current = callbacks?.onTurnEnd;
     retryHandler.current = callbacks?.onRetry;
-    guestHandler.current = callbacks?.onGuestRequest;
     reviewHandler.current = callbacks?.onReviewCommentsUpdated;
   }, [
     initialRunning,
     onQueueUpdated,
     callbacks?.onTurnEnd,
     callbacks?.onRetry,
-    callbacks?.onGuestRequest,
     callbacks?.onReviewCommentsUpdated,
   ]);
 
@@ -163,8 +159,6 @@ export function useSessionStream(
           setViewers(m.viewers);
         } else if (m.type === 'queue_updated') {
           queueHandler.current?.(m.messages);
-        } else if (m.type === 'guest_request') {
-          guestHandler.current?.(m.request);
         } else if (m.type === 'review_comments_updated') {
           reviewHandler.current?.(m.comments);
         } else if (m.type === 'backlog') {

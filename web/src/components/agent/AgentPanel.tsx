@@ -1,4 +1,12 @@
-import { lazy, Suspense, useEffect, type ReactNode } from 'react';
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import {
@@ -38,6 +46,9 @@ import { composerKey } from '@/lib/composerContext';
 import { baseName, resolveFileRef } from '@/lib/files';
 import { useAgentActions } from '@/hooks/useAgentActions';
 import { cn } from '@/lib/utils';
+import { readPref, writePref } from '@/components/layout/shell';
+
+const MIN_PANEL_WIDTH = 320;
 
 const TerminalTab = lazy(() =>
   import('@/components/TerminalTab').then((m) => ({ default: m.TerminalTab })),
@@ -96,6 +107,22 @@ export function AgentPanel({
   showUsage: boolean;
   onShowUsage: (show: boolean) => void;
 }) {
+  const panel = useRef<HTMLElement>(null);
+  const drag = useRef<{ pointerId: number; x: number; width: number }>(null);
+  const [width, setWidth] = useState(
+    () => Number(readPref('panelWide.width', '')) || undefined,
+  );
+  const resize = (requested: number, save: boolean) => {
+    const layout = panel.current?.parentElement;
+    if (!layout) return;
+    const next = Math.min(
+      Math.max(MIN_PANEL_WIDTH, requested),
+      layout.clientWidth - MIN_PANEL_WIDTH,
+    );
+    setWidth(next);
+    if (save) writePref('panelWide.width', String(next));
+  };
+
   const tabs: { id: BuiltinTab; label: string }[] = [
     { id: 'overview', label: 'Overview' },
     { id: 'diff', label: 'Diff' },
@@ -114,6 +141,7 @@ export function AgentPanel({
   const active = parseTab(tab);
   const fills =
     tab === 'diff' || tab === 'preview' || active.kind !== 'builtin';
+  const terminalFills = wide && tab === 'terminal';
   return (
     <>
       <div
@@ -122,12 +150,63 @@ export function AgentPanel({
         className="fixed inset-x-0 top-(--vv-top,0px) z-30 h-(--vv-height,100dvh) bg-black/45 transition-opacity duration-200 xl:hidden starting:opacity-0"
       />
       <aside
+        ref={panel}
         aria-label="Agent panel"
+        style={
+          {
+            '--panel-wide-width': width ? `${width}px` : 'min(720px, 50vw)',
+            '--panel-min-width': `${MIN_PANEL_WIDTH}px`,
+          } as CSSProperties
+        }
         className={cn(
           'fixed top-(--vv-top,0px) right-0 z-30 flex h-(--vv-height,100dvh) w-[min(460px,100vw)] pt-[max(0.5rem,var(--safe-top))] pr-[max(0.5rem,var(--safe-right))] pb-[max(0.5rem,var(--safe-bottom-trim))] pl-[max(0.5rem,var(--safe-left))] transition-[translate,opacity] duration-300 ease-(--ease-spring) xl:static xl:top-auto xl:z-auto xl:h-auto xl:shrink-0 xl:p-0 motion-safe:starting:translate-x-8 starting:opacity-0',
-          wide && 'w-[min(720px,100vw)] xl:w-[min(720px,50vw)]',
+          wide &&
+            'w-[min(720px,100vw)] xl:relative xl:w-(--panel-wide-width) xl:max-w-[calc(100%-var(--panel-min-width))]',
         )}
       >
+        {wide && (
+          <div
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="Resize agent panel"
+            tabIndex={0}
+            onPointerDown={(e) => {
+              if (e.button !== 0 || drag.current || !panel.current) return;
+              drag.current = {
+                pointerId: e.pointerId,
+                x: e.clientX,
+                width: panel.current.getBoundingClientRect().width,
+              };
+              e.currentTarget.setPointerCapture(e.pointerId);
+            }}
+            onPointerMove={(e) => {
+              const start = drag.current;
+              if (start?.pointerId === e.pointerId)
+                resize(start.width + start.x - e.clientX, false);
+            }}
+            onPointerUp={(e) => {
+              const start = drag.current;
+              if (start?.pointerId === e.pointerId && start.x !== e.clientX)
+                resize(start.width + start.x - e.clientX, true);
+            }}
+            onLostPointerCapture={(e) => {
+              if (drag.current?.pointerId === e.pointerId) drag.current = null;
+            }}
+            onKeyDown={(e) => {
+              if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+              if (!panel.current) return;
+              e.preventDefault();
+              const delta = e.key === 'ArrowLeft' ? 16 : -16;
+              resize(panel.current.getBoundingClientRect().width + delta, true);
+            }}
+            className="group absolute inset-y-0 -left-1 z-10 hidden w-2.5 touch-none cursor-col-resize justify-center focus-visible:outline-none xl:flex"
+          >
+            <span
+              aria-hidden
+              className="my-5 w-0.5 rounded-full bg-border-strong opacity-0 transition-opacity delay-75 group-hover:opacity-100 group-focus-visible:opacity-100 group-active:opacity-100"
+            />
+          </div>
+        )}
         <div className="flex min-h-0 w-full flex-col overflow-hidden rounded-xl border border-border bg-background shadow-raised xl:rounded-none xl:border-y-0 xl:border-r-0 xl:border-divider xl:shadow-none">
           <div className="flex h-11 shrink-0 items-center gap-1 px-2">
             <div
@@ -212,6 +291,7 @@ export function AgentPanel({
               'min-h-0 flex-1',
               // These scroll on their own and take the panel's height.
               fills ? 'flex flex-col overflow-hidden' : 'overflow-y-auto p-4',
+              terminalFills && 'xl:flex xl:flex-col xl:overflow-hidden',
             )}
           >
             {tab === 'overview' && (
@@ -274,12 +354,12 @@ export function AgentPanel({
             {tab === 'terminal' && access.canUse && (
               <>
                 {agent.state === 'sleeping' && (
-                  <p className="mb-2 text-sm text-muted-foreground">
+                  <p className="mb-2 shrink-0 text-sm text-muted-foreground">
                     Opening the terminal wakes the agent
                   </p>
                 )}
                 <Suspense fallback={<Loading />}>
-                  <TerminalTab agentId={agent.id} />
+                  <TerminalTab agentId={agent.id} fillDesktop={terminalFills} />
                 </Suspense>
               </>
             )}

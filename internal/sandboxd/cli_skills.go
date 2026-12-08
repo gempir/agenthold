@@ -10,29 +10,36 @@ import (
 	"strings"
 )
 
-const skillsCLIUsage = `Manage global organization skills, browse skills.sh, and install skills from GitHub.
+const skillsCLIUsage = `Manage agent skills and global organization skills, browse skills.sh, and install skills from GitHub.
 
 Usage:
-  agenthold skills list [--json]                                  List global and tool-provided skills
-  agenthold skills get <slug>                                     Print full JSON + SKILL.md for a skill
+  agenthold skills list [--json]                                  List agent, global, and tool-provided skills
+  agenthold skills get <slug> [--global]                          Print full JSON + SKILL.md for a skill
   agenthold skills search <query> [--limit N] [--json]            Search skills on skills.sh
   agenthold skills browse [--tab all-time|trending|hot] [--page N] Browse skills.sh leaderboard
   agenthold skills inspect <repo-or-url> [--json]                 Inspect skills in any public GitHub repo
-  agenthold skills install <source> [--skill <id>] [--path <p>] [--slug <s>] [--overwrite]
-                                                                  Install a global skill from skills.sh or GitHub (admin)
-  agenthold skills apply [-f <file.json>|-]                       Create or update a manual global skill (admin)
-  agenthold skills refresh <slug>                                 Re-fetch a global skill from its source (admin)
-  agenthold skills enable <slug>                                  Enable a global skill (admin)
-  agenthold skills disable <slug>                                 Disable a global skill (admin)
-  agenthold skills delete <slug>                                  Delete a global skill (admin)
+  agenthold skills install <source> [--skill <id>] [--path <p>] [--slug <s>] [--overwrite] [--global]
+                                                                  Install a skill into this agent (or globally with --global)
+  agenthold skills apply [-f <file.json>|-] [--global]            Create or update a manual skill
+  agenthold skills refresh <slug> [--global]                      Re-fetch a skill from its source
+  agenthold skills enable <slug> [--global]                       Enable a skill
+  agenthold skills disable <slug> [--global]                      Disable a skill
+  agenthold skills delete <slug> [--global]                       Delete a skill
 
 Notes:
-  - Global skills are automatically synced to ~/.agents/skills/<slug>/ and symlinked into
+  - By default, install/apply/refresh/enable/disable/delete operate on this agent's skills.
+    Admins may pass --global (or --org) to manage organization-wide global skills.
+  - Skills are automatically synced to ~/.agents/skills/<slug>/ and symlinked into
     every harness's skills directory (.claude/skills, .codex/skills, .config/opencode/skills,
     .gemini/config/skills).
-  - Individual CLI/MCP tools can also install an optional skill via config.skill in
-    ` + "`agenthold tools apply`" + `.
 `
+
+func skillScopeFlag(global, org bool) string {
+	if global || org {
+		return "global"
+	}
+	return "agent"
+}
 
 // RunSkillsCLI executes `agenthold skills ...` inside a sandbox over ~/.agenthold/platform.sock.
 func RunSkillsCLI(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
@@ -58,28 +65,31 @@ func RunSkillsCLI(args []string, stdin io.Reader, stdout, stderr io.Writer) erro
 		if *asJSON {
 			return printPrettyJSON(stdout, res)
 		}
+		type skillSummary struct {
+			Slug       string `json:"slug"`
+			Name       string `json:"name"`
+			SourceType string `json:"sourceType"`
+			SourceRepo string `json:"sourceRepo"`
+			Enabled    bool   `json:"enabled"`
+		}
 		var parsed struct {
-			Skills []struct {
-				Slug        string `json:"slug"`
-				Name        string `json:"name"`
-				Description string `json:"description"`
-				SourceType  string `json:"sourceType"`
-				SourceRepo  string `json:"sourceRepo"`
-				Enabled     bool   `json:"enabled"`
-			} `json:"skills"`
-			ToolSkills []struct {
-				ToolSlug    string `json:"toolSlug"`
-				Slug        string `json:"slug"`
-				Name        string `json:"name"`
-				Description string `json:"description"`
+			AgentSkills []skillSummary `json:"agentSkills"`
+			Skills      []skillSummary `json:"skills"`
+			ToolSkills  []struct {
+				ToolSlug string `json:"toolSlug"`
+				Slug     string `json:"slug"`
+				Name     string `json:"name"`
 			} `json:"toolSkills"`
 		}
 		if err := json.Unmarshal(res, &parsed); err != nil {
 			return printPrettyJSON(stdout, res)
 		}
-		if len(parsed.Skills) > 0 {
-			_, _ = fmt.Fprintln(stdout, "Global skills:")
-			for _, sk := range parsed.Skills {
+		printSkillSection := func(title string, items []skillSummary) {
+			if len(items) == 0 {
+				return
+			}
+			_, _ = fmt.Fprintf(stdout, "%s:\n", title)
+			for _, sk := range items {
 				state := "enabled"
 				if !sk.Enabled {
 					state = "disabled"
@@ -91,22 +101,35 @@ func RunSkillsCLI(args []string, stdin io.Reader, stdout, stderr io.Writer) erro
 				_, _ = fmt.Fprintf(stdout, "  %-28s %-8s %-28s %s\n", sk.Slug, state, src, sk.Name)
 			}
 		}
+		printSkillSection("Agent skills", parsed.AgentSkills)
+		printSkillSection("Global skills", parsed.Skills)
 		if len(parsed.ToolSkills) > 0 {
 			_, _ = fmt.Fprintln(stdout, "Tool-provided skills:")
 			for _, ts := range parsed.ToolSkills {
 				_, _ = fmt.Fprintf(stdout, "  %-28s tool:%-22s %s\n", ts.Slug, ts.ToolSlug, ts.Name)
 			}
 		}
-		if len(parsed.Skills) == 0 && len(parsed.ToolSkills) == 0 {
+		if len(parsed.AgentSkills) == 0 && len(parsed.Skills) == 0 && len(parsed.ToolSkills) == 0 {
 			_, _ = fmt.Fprintln(stdout, "No skills installed yet. Run `agenthold skills browse` or `agenthold skills search <query>` to discover skills.")
 		}
 		return nil
 
 	case "get":
-		if len(rest) != 1 {
-			return errors.New("usage: agenthold skills get <slug>")
+		fs := flag.NewFlagSet("get", flag.ContinueOnError)
+		fs.SetOutput(stderr)
+		global := fs.Bool("global", false, "fetch global organization skill")
+		org := fs.Bool("org", false, "alias for --global")
+		if err := fs.Parse(rest); err != nil {
+			return err
 		}
-		res, err := callPlatformSocket("_skills_get", map[string]any{"slug": rest[0]})
+		if fs.NArg() != 1 {
+			return errors.New("usage: agenthold skills get <slug> [--global]")
+		}
+		scope := ""
+		if *global || *org {
+			scope = "global"
+		}
+		res, err := callPlatformSocket("_skills_get", map[string]any{"slug": fs.Arg(0), "scope": scope})
 		if err != nil {
 			return err
 		}
@@ -205,13 +228,16 @@ func RunSkillsCLI(args []string, stdin io.Reader, stdout, stderr io.Writer) erro
 		skillPath := fs.String("path", "", "specific directory path inside the repository")
 		slug := fs.String("slug", "", "override installed skill slug")
 		overwrite := fs.Bool("overwrite", false, "overwrite existing skill with the same slug")
+		global := fs.Bool("global", false, "install globally for the organization (admin only)")
+		org := fs.Bool("org", false, "alias for --global")
 		if err := fs.Parse(rest); err != nil {
 			return err
 		}
 		if fs.NArg() != 1 {
-			return errors.New("usage: agenthold skills install <source> [--skill <id>] [--path <p>] [--slug <s>] [--overwrite]")
+			return errors.New("usage: agenthold skills install <source> [--skill <id>] [--path <p>] [--slug <s>] [--overwrite] [--global]")
 		}
 		res, err := callPlatformSocket("_skills_install", map[string]any{
+			"scope":     skillScopeFlag(*global, *org),
 			"source":    fs.Arg(0),
 			"skillId":   *skillID,
 			"path":      *skillPath,
@@ -227,6 +253,8 @@ func RunSkillsCLI(args []string, stdin io.Reader, stdout, stderr io.Writer) erro
 		fs := flag.NewFlagSet("apply", flag.ContinueOnError)
 		fs.SetOutput(stderr)
 		filePath := fs.String("f", "-", "path to JSON skill definition ('-' for stdin)")
+		global := fs.Bool("global", false, "save as global organization skill (admin only)")
+		org := fs.Bool("org", false, "alias for --global")
 		if err := fs.Parse(rest); err != nil {
 			return err
 		}
@@ -244,28 +272,49 @@ func RunSkillsCLI(args []string, stdin io.Reader, stdout, stderr io.Writer) erro
 		if err := json.Unmarshal(raw, &skillObj); err != nil {
 			return fmt.Errorf("parse skill JSON: %w", err)
 		}
-		res, err := callPlatformSocket("_skills_apply", map[string]any{"skill": skillObj})
+		res, err := callPlatformSocket("_skills_apply", map[string]any{
+			"scope": skillScopeFlag(*global, *org),
+			"skill": skillObj,
+		})
 		if err != nil {
 			return err
 		}
 		return printPrettyJSON(stdout, res)
 
 	case "refresh":
-		if len(rest) != 1 {
-			return errors.New("usage: agenthold skills refresh <slug>")
+		fs := flag.NewFlagSet("refresh", flag.ContinueOnError)
+		fs.SetOutput(stderr)
+		global := fs.Bool("global", false, "refresh global organization skill (admin only)")
+		org := fs.Bool("org", false, "alias for --global")
+		if err := fs.Parse(rest); err != nil {
+			return err
 		}
-		res, err := callPlatformSocket("_skills_refresh", map[string]any{"slug": rest[0]})
+		if fs.NArg() != 1 {
+			return errors.New("usage: agenthold skills refresh <slug> [--global]")
+		}
+		res, err := callPlatformSocket("_skills_refresh", map[string]any{
+			"scope": skillScopeFlag(*global, *org),
+			"slug":  fs.Arg(0),
+		})
 		if err != nil {
 			return err
 		}
 		return printPrettyJSON(stdout, res)
 
 	case "enable", "disable":
-		if len(rest) != 1 {
-			return fmt.Errorf("usage: agenthold skills %s <slug>", sub)
+		fs := flag.NewFlagSet(sub, flag.ContinueOnError)
+		fs.SetOutput(stderr)
+		global := fs.Bool("global", false, "target global organization skill (admin only)")
+		org := fs.Bool("org", false, "alias for --global")
+		if err := fs.Parse(rest); err != nil {
+			return err
+		}
+		if fs.NArg() != 1 {
+			return fmt.Errorf("usage: agenthold skills %s <slug> [--global]", sub)
 		}
 		res, err := callPlatformSocket("_skills_toggle", map[string]any{
-			"slug":    rest[0],
+			"scope":   skillScopeFlag(*global, *org),
+			"slug":    fs.Arg(0),
 			"enabled": sub == "enable",
 		})
 		if err != nil {
@@ -274,10 +323,20 @@ func RunSkillsCLI(args []string, stdin io.Reader, stdout, stderr io.Writer) erro
 		return printPrettyJSON(stdout, res)
 
 	case "delete":
-		if len(rest) != 1 {
-			return errors.New("usage: agenthold skills delete <slug>")
+		fs := flag.NewFlagSet("delete", flag.ContinueOnError)
+		fs.SetOutput(stderr)
+		global := fs.Bool("global", false, "delete global organization skill (admin only)")
+		org := fs.Bool("org", false, "alias for --global")
+		if err := fs.Parse(rest); err != nil {
+			return err
 		}
-		res, err := callPlatformSocket("_skills_delete", map[string]any{"slug": rest[0]})
+		if fs.NArg() != 1 {
+			return errors.New("usage: agenthold skills delete <slug> [--global]")
+		}
+		res, err := callPlatformSocket("_skills_delete", map[string]any{
+			"scope": skillScopeFlag(*global, *org),
+			"slug":  fs.Arg(0),
+		})
 		if err != nil {
 			return err
 		}

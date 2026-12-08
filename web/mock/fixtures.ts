@@ -1677,6 +1677,37 @@ export const toolProvidedSkills: S['ToolProvidedSkill'][] = [
   },
 ];
 
+export const agentSkills: S['Skill'][] = [
+  {
+    id: 'askl_browser',
+    agentId: 'a1',
+    slug: 'agent-browser',
+    name: 'agent-browser',
+    description:
+      'Browser automation workflows for testing interactive frontend flows.',
+    content: `---
+name: agent-browser
+description: Browser automation workflows for testing interactive frontend flows.
+---
+
+# Agent Browser
+
+Inspect rendered layouts, take screenshots across themes, and verify interactive states.
+`,
+    files: [],
+    sourceType: 'skills_sh',
+    sourceRepo: 'vercel-labs/agent-browser',
+    sourceRef: 'f0e1d2c3b4a5968778695a4b3c2d1e0f9a8b7c6d',
+    sourcePath: 'skills/agent-browser',
+    sourceSkillId: 'agent-browser',
+    sourceUrl: 'https://github.com/vercel-labs/agent-browser',
+    enabled: true,
+    createdBy: 'u1',
+    createdAt: ago(480),
+    updatedAt: ago(30),
+  },
+];
+
 export const skillCatalog: S['SkillCatalogEntry'][] = [
   {
     id: 'vercel-labs/skills/find-skills',

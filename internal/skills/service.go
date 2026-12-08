@@ -43,9 +43,9 @@ type Service struct {
 	// GitHubBaseURL overrides https://github.com (used in tests).
 	GitHubBaseURL string
 
-	// PushAgentFiles pushes updated skills to all running agents when global
-	// skills are created, edited, toggled, refreshed, or deleted.
-	PushAgentFiles func(ctx context.Context)
+	// PushAgentFiles pushes updated skills to running agents when skills change.
+	// When agentID is empty, all running agents are synced; otherwise only that agent.
+	PushAgentFiles func(ctx context.Context, agentID string)
 
 	// ToolSkills resolves optional skills attached to enabled CLI/MCP tools for
 	// an agent's owner.
@@ -108,9 +108,9 @@ func dialPublicOnly(ctx context.Context, network, address string) (net.Conn, err
 	return nil, err
 }
 
-func (s *Service) changed(ctx context.Context) {
+func (s *Service) changed(ctx context.Context, agentID string) {
 	if s.PushAgentFiles != nil {
-		go s.PushAgentFiles(context.WithoutCancel(ctx))
+		go s.PushAgentFiles(context.WithoutCancel(ctx), agentID)
 	}
 }
 
@@ -214,7 +214,7 @@ func (s *Service) Create(ctx context.Context, actorID string, in SkillInput) (Sk
 			Details: map[string]any{"id": row.ID},
 		})
 	}
-	s.changed(ctx)
+	s.changed(ctx, "")
 	return FromRow(row)
 }
 
@@ -275,7 +275,7 @@ func (s *Service) Update(ctx context.Context, actorID, skillID string, in SkillI
 			Details: map[string]any{"id": cur.ID, "enabled": enabled == 1},
 		})
 	}
-	s.changed(ctx)
+	s.changed(ctx, "")
 	return s.Get(ctx, cur.ID)
 }
 
@@ -330,7 +330,7 @@ func (s *Service) Delete(ctx context.Context, actorID, skillID string) error {
 			Details: map[string]any{"id": skillID},
 		})
 	}
-	s.changed(ctx)
+	s.changed(ctx, "")
 	return nil
 }
 
@@ -395,7 +395,7 @@ func (s *Service) InstallFromSource(ctx context.Context, actorID string, in Inst
 				Details: map[string]any{"id": existing.ID, "source": remote.SourceRepo, "updated": true},
 			})
 		}
-		s.changed(ctx)
+		s.changed(ctx, "")
 		sk, err := s.Get(ctx, existing.ID)
 		return sk, false, err
 	} else if !errors.Is(err, sql.ErrNoRows) {
@@ -429,7 +429,7 @@ func (s *Service) InstallFromSource(ctx context.Context, actorID string, in Inst
 			Details: map[string]any{"id": row.ID, "source": remote.SourceRepo, "created": true},
 		})
 	}
-	s.changed(ctx)
+	s.changed(ctx, "")
 	sk, err := FromRow(row)
 	return sk, true, err
 }
@@ -488,7 +488,7 @@ func (s *Service) Refresh(ctx context.Context, actorID, skillID string) (Skill, 
 			Details: map[string]any{"id": cur.ID, "ref": remote.SourceRef},
 		})
 	}
-	s.changed(ctx)
+	s.changed(ctx, "")
 	return s.Get(ctx, cur.ID)
 }
 
@@ -540,17 +540,35 @@ type managedSkillRecord struct {
 	Links []string `json:"links"`
 }
 
-// DeliveredForAgent resolves all enabled global skills plus any enabled
-// tool-attached skills active for ag's owner. Global skills take precedence
-// over tool-provided skills on slug collision.
+// DeliveredForAgent resolves all skills active for ag:
+// 1. Enabled agent-specific skills (highest precedence on slug collision)
+// 2. Enabled global organization skills
+// 3. Enabled tool-attached skills for ag's owner
 func (s *Service) DeliveredForAgent(ctx context.Context, ag db.Agent) ([]DeliveredSkill, error) {
+	agentSkills, err := s.ListEnabledForAgent(ctx, ag.ID)
+	if err != nil {
+		return nil, err
+	}
 	global, err := s.ListEnabled(ctx)
 	if err != nil {
 		return nil, err
 	}
-	bySlug := make(map[string]DeliveredSkill, len(global))
-	order := make([]string, 0, len(global))
+	bySlug := make(map[string]DeliveredSkill, len(agentSkills)+len(global))
+	order := make([]string, 0, len(agentSkills)+len(global))
+	for _, sk := range agentSkills {
+		bySlug[sk.Slug] = DeliveredSkill{
+			Slug:        sk.Slug,
+			Name:        sk.Name,
+			Description: sk.Description,
+			Content:     sk.Content,
+			Files:       sk.Files,
+		}
+		order = append(order, sk.Slug)
+	}
 	for _, sk := range global {
+		if _, exists := bySlug[sk.Slug]; exists {
+			continue
+		}
 		bySlug[sk.Slug] = DeliveredSkill{
 			Slug:        sk.Slug,
 			Name:        sk.Name,
@@ -772,5 +790,5 @@ func skillHash(md string, files []SkillFile, links []string) string {
 
 // GuideSection returns a short AGENTS.md hint about the in-sandbox skills CLI.
 func (s *Service) GuideSection() string {
-	return "## Skills\n\nRun `agenthold skills --help` to list global skills, browse skills.sh, or (admins) install skills from skills.sh or any public GitHub repository."
+	return "## Skills\n\nRun `agenthold skills --help` to list installed skills, browse skills.sh, or install skills from skills.sh or any public GitHub repository into this agent (or globally with `--global` for admins)."
 }

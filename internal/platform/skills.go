@@ -18,6 +18,7 @@ func isSkillOp(tool string) bool {
 }
 
 type skillOpArgs struct {
+	Scope     string             `json:"scope,omitempty"` // "agent" (default) | "global"
 	Slug      string             `json:"slug,omitempty"`
 	Query     string             `json:"query,omitempty"`
 	Tab       string             `json:"tab,omitempty"`
@@ -42,7 +43,7 @@ type skillApplyPayload struct {
 
 func (p *Service) skillCall(ctx context.Context, caller db.Agent, owner db.User, tool string, raw json.RawMessage) (any, error) {
 	if p.Skills == nil {
-		return nil, errors.New("global skills are not configured on this server")
+		return nil, errors.New("skills are not configured on this server")
 	}
 	var in skillOpArgs
 	if len(raw) > 0 {
@@ -51,15 +52,20 @@ func (p *Service) skillCall(ctx context.Context, caller db.Agent, owner db.User,
 		}
 	}
 	isAdmin := authz.UserRole(owner) == config.RoleAdmin
+	scope := strings.ToLower(strings.TrimSpace(in.Scope))
+	isGlobal := scope == "global" || scope == "org"
 
 	switch tool {
 	case "_skills_list":
-		var list []skills.Skill
-		var err error
+		agentSkills, err := p.Skills.ListForAgent(ctx, caller.ID)
+		if err != nil {
+			return nil, err
+		}
+		var globalSkills []skills.Skill
 		if isAdmin {
-			list, err = p.Skills.List(ctx)
+			globalSkills, err = p.Skills.List(ctx)
 		} else {
-			list, err = p.Skills.ListEnabled(ctx)
+			globalSkills, err = p.Skills.ListEnabled(ctx)
 		}
 		if err != nil {
 			return nil, err
@@ -81,15 +87,23 @@ func (p *Service) skillCall(ctx context.Context, caller db.Agent, owner db.User,
 			}
 		}
 		return map[string]any{
-			"isAdmin":    isAdmin,
-			"skills":     list,
-			"toolSkills": toolSkills,
+			"isAdmin":     isAdmin,
+			"agentSkills": agentSkills,
+			"skills":      globalSkills,
+			"toolSkills":  toolSkills,
 		}, nil
 
 	case "_skills_get":
 		slug := strings.ToLower(strings.TrimSpace(in.Slug))
 		if slug == "" {
 			return nil, errors.New("slug is required")
+		}
+		if !isGlobal {
+			if sk, err := p.Skills.GetForAgentBySlug(ctx, caller.ID, slug); err == nil {
+				return sk, nil
+			} else if !errors.Is(err, skills.ErrNotFound) || scope == "agent" {
+				return nil, err
+			}
 		}
 		sk, err := p.Skills.GetBySlug(ctx, slug)
 		if err != nil {
@@ -110,17 +124,25 @@ func (p *Service) skillCall(ctx context.Context, caller db.Agent, owner db.User,
 		return p.Skills.InspectSource(ctx, in.Source)
 
 	case "_skills_install":
-		if !isAdmin {
-			return nil, errors.New("only admins can install global organization skills")
-		}
-		sk, created, err := p.Skills.InstallFromSource(ctx, owner.ID, skills.InstallInput{
+		installIn := skills.InstallInput{
 			Source:    in.Source,
 			SkillID:   in.SkillID,
 			Path:      in.Path,
 			Slug:      in.Slug,
 			Overwrite: in.Overwrite,
 			Enabled:   in.Enabled,
-		})
+		}
+		var sk skills.Skill
+		var created bool
+		var err error
+		if isGlobal {
+			if !isAdmin {
+				return nil, errors.New("only admins can install global organization skills; omit --global to install onto this agent")
+			}
+			sk, created, err = p.Skills.InstallFromSource(ctx, owner.ID, installIn)
+		} else {
+			sk, created, err = p.Skills.InstallForAgentFromSource(ctx, owner.ID, caller.ID, installIn)
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -128,23 +150,31 @@ func (p *Service) skillCall(ctx context.Context, caller db.Agent, owner db.User,
 		if created {
 			action = "created"
 		}
-		return map[string]any{"action": action, "skill": sk}, nil
+		return map[string]any{"action": action, "scope": scopeLabel(isGlobal), "skill": sk}, nil
 
 	case "_skills_apply":
-		if !isAdmin {
-			return nil, errors.New("only admins can create or update global organization skills")
-		}
 		if in.Skill == nil {
 			return nil, errors.New("skill definition is required")
 		}
-		sk, created, err := p.Skills.UpsertBySlug(ctx, owner.ID, skills.SkillInput{
+		applyIn := skills.SkillInput{
 			Slug:        in.Skill.Slug,
 			Name:        in.Skill.Name,
 			Description: in.Skill.Description,
 			Content:     in.Skill.Content,
 			Files:       in.Skill.Files,
 			Enabled:     in.Skill.Enabled,
-		})
+		}
+		var sk skills.Skill
+		var created bool
+		var err error
+		if isGlobal {
+			if !isAdmin {
+				return nil, errors.New("only admins can create or update global organization skills; omit --global to save onto this agent")
+			}
+			sk, created, err = p.Skills.UpsertBySlug(ctx, owner.ID, applyIn)
+		} else {
+			sk, created, err = p.Skills.UpsertForAgentBySlug(ctx, owner.ID, caller.ID, applyIn)
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -152,45 +182,68 @@ func (p *Service) skillCall(ctx context.Context, caller db.Agent, owner db.User,
 		if created {
 			action = "created"
 		}
-		return map[string]any{"action": action, "skill": sk}, nil
+		return map[string]any{"action": action, "scope": scopeLabel(isGlobal), "skill": sk}, nil
 
 	case "_skills_toggle":
-		if !isAdmin {
-			return nil, errors.New("only admins can enable or disable global organization skills")
-		}
 		if in.Enabled == nil {
 			return nil, errors.New("enabled is required")
 		}
-		sk, err := p.Skills.SetEnabled(ctx, owner.ID, in.Slug, *in.Enabled)
-		if err != nil {
-			return nil, err
+		if isGlobal {
+			if !isAdmin {
+				return nil, errors.New("only admins can enable or disable global organization skills")
+			}
+			return p.Skills.SetEnabled(ctx, owner.ID, in.Slug, *in.Enabled)
 		}
-		return sk, nil
+		return p.Skills.SetEnabledForAgent(ctx, owner.ID, caller.ID, in.Slug, *in.Enabled)
 
 	case "_skills_refresh":
-		if !isAdmin {
-			return nil, errors.New("only admins can refresh global organization skills")
+		if isGlobal {
+			if !isAdmin {
+				return nil, errors.New("only admins can refresh global organization skills")
+			}
+			cur, err := p.Skills.GetBySlug(ctx, in.Slug)
+			if err != nil {
+				return nil, err
+			}
+			return p.Skills.Refresh(ctx, owner.ID, cur.ID)
 		}
-		cur, err := p.Skills.GetBySlug(ctx, in.Slug)
+		cur, err := p.Skills.GetForAgentBySlug(ctx, caller.ID, in.Slug)
 		if err != nil {
 			return nil, err
 		}
-		return p.Skills.Refresh(ctx, owner.ID, cur.ID)
+		return p.Skills.RefreshForAgent(ctx, owner.ID, caller.ID, cur.ID)
 
 	case "_skills_delete":
-		if !isAdmin {
-			return nil, errors.New("only admins can delete global organization skills")
+		if isGlobal {
+			if !isAdmin {
+				return nil, errors.New("only admins can delete global organization skills")
+			}
+			cur, err := p.Skills.GetBySlug(ctx, in.Slug)
+			if err != nil {
+				return nil, err
+			}
+			if err := p.Skills.Delete(ctx, owner.ID, cur.ID); err != nil {
+				return nil, err
+			}
+			return map[string]any{"deleted": true, "scope": "global", "slug": cur.Slug}, nil
 		}
-		cur, err := p.Skills.GetBySlug(ctx, in.Slug)
+		cur, err := p.Skills.GetForAgentBySlug(ctx, caller.ID, in.Slug)
 		if err != nil {
 			return nil, err
 		}
-		if err := p.Skills.Delete(ctx, owner.ID, cur.ID); err != nil {
+		if err := p.Skills.DeleteForAgent(ctx, owner.ID, caller.ID, cur.ID); err != nil {
 			return nil, err
 		}
-		return map[string]any{"deleted": true, "slug": cur.Slug}, nil
+		return map[string]any{"deleted": true, "scope": "agent", "slug": cur.Slug}, nil
 
 	default:
 		return nil, fmt.Errorf("unknown skills operation %q", tool)
 	}
+}
+
+func scopeLabel(isGlobal bool) string {
+	if isGlobal {
+		return "global"
+	}
+	return "agent"
 }

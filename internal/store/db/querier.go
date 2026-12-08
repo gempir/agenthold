@@ -36,6 +36,7 @@ type Querier interface {
 	CreateAPIToken(ctx context.Context, arg CreateAPITokenParams) error
 	CreateAgent(ctx context.Context, arg CreateAgentParams) error
 	CreateAgentSession(ctx context.Context, arg CreateAgentSessionParams) error
+	CreateAgentSkill(ctx context.Context, arg CreateAgentSkillParams) error
 	CreateCLITool(ctx context.Context, arg CreateCLIToolParams) error
 	// A clone keeps the settings of its source, including whether its disks hold harness credentials.
 	CreateClonedAgent(ctx context.Context, arg CreateClonedAgentParams) error
@@ -67,6 +68,7 @@ type Querier interface {
 	DeleteAgent(ctx context.Context, id string) error
 	DeleteAgentMemories(ctx context.Context, agentID string) error
 	DeleteAgentSession(ctx context.Context, id string) error
+	DeleteAgentSkill(ctx context.Context, arg DeleteAgentSkillParams) (int64, error)
 	DeleteCLITool(ctx context.Context, id string) (int64, error)
 	DeleteCustomHarness(ctx context.Context, arg DeleteCustomHarnessParams) (int64, error)
 	DeleteExpiredLoginStates(ctx context.Context, expiresAt int64) error
@@ -111,6 +113,8 @@ type Querier interface {
 	FailImageBuild(ctx context.Context, arg FailImageBuildParams) error
 	GetAgent(ctx context.Context, id string) (Agent, error)
 	GetAgentSession(ctx context.Context, id string) (AgentSession, error)
+	GetAgentSkill(ctx context.Context, arg GetAgentSkillParams) (AgentSkill, error)
+	GetAgentSkillBySlug(ctx context.Context, arg GetAgentSkillBySlugParams) (AgentSkill, error)
 	GetAgentWithSandbox(ctx context.Context, id string) (GetAgentWithSandboxRow, error)
 	GetCLITool(ctx context.Context, id string) (CliTool, error)
 	GetCLIToolByOwnerSlug(ctx context.Context, arg GetCLIToolByOwnerSlugParams) (CliTool, error)
@@ -174,6 +178,7 @@ type Querier interface {
 	ListAgentSchedules(ctx context.Context, agentID string) ([]Schedule, error)
 	ListAgentSessions(ctx context.Context, agentID string) ([]AgentSession, error)
 	ListAgentShares(ctx context.Context, agentID string) ([]ListAgentSharesRow, error)
+	ListAgentSkills(ctx context.Context, agentID string) ([]AgentSkill, error)
 	ListAgentWebhooks(ctx context.Context, agentID string) ([]Webhook, error)
 	ListAgentsByLoginUser(ctx context.Context, loginUserID string) ([]Agent, error)
 	ListAllImageBuilds(ctx context.Context) ([]ImageBuild, error)
@@ -187,6 +192,7 @@ type Querier interface {
 	// Sub-threads started from a parent session, oldest first.
 	ListChildSessions(ctx context.Context, originSessionID string) ([]AgentSession, error)
 	ListCustomHarnessesByOwner(ctx context.Context, ownerID string) ([]CustomHarness, error)
+	ListEnabledAgentSkills(ctx context.Context, agentID string) ([]AgentSkill, error)
 	ListEnabledCLIToolsForUser(ctx context.Context, ownerID string) ([]CliTool, error)
 	ListEnabledOrgCLITools(ctx context.Context) ([]CliTool, error)
 	ListEnabledSkills(ctx context.Context) ([]Skill, error)
@@ -337,6 +343,7 @@ type Querier interface {
 	UnsnoozeSession(ctx context.Context, id string) (int64, error)
 	UpdateAgent(ctx context.Context, arg UpdateAgentParams) error
 	UpdateAgentRepoBranch(ctx context.Context, arg UpdateAgentRepoBranchParams) error
+	UpdateAgentSkill(ctx context.Context, arg UpdateAgentSkillParams) error
 	UpdateCLITool(ctx context.Context, arg UpdateCLIToolParams) error
 	UpdateCustomHarness(ctx context.Context, arg UpdateCustomHarnessParams) error
 	UpdateExposure(ctx context.Context, arg UpdateExposureParams) error

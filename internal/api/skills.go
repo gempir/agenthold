@@ -8,6 +8,7 @@ import (
 
 	"github.com/gempir/agenthold/internal/api/gen"
 	"github.com/gempir/agenthold/internal/auth"
+	"github.com/gempir/agenthold/internal/authz"
 	"github.com/gempir/agenthold/internal/config"
 	"github.com/gempir/agenthold/internal/skills"
 )
@@ -67,6 +68,10 @@ func apiSkill(sk skills.Skill) gen.Skill {
 		Enabled:     sk.Enabled,
 		CreatedAt:   time.Unix(sk.CreatedAt, 0).UTC(),
 		UpdatedAt:   time.Unix(sk.UpdatedAt, 0).UTC(),
+	}
+	if sk.AgentID != "" {
+		s := sk.AgentID
+		out.AgentId = &s
 	}
 	if sk.SourceRepo != "" {
 		s := sk.SourceRepo
@@ -395,4 +400,211 @@ func (a *API) InstallSkill(ctx context.Context, req gen.InstallSkillRequestObjec
 		return nil, mapSkillErr(err)
 	}
 	return gen.InstallSkill201JSONResponse(apiSkill(sk)), nil
+}
+
+// ListAgentSkills lists skills installed on an agent alongside inherited global and tool skills.
+func (a *API) ListAgentSkills(ctx context.Context, req gen.ListAgentSkillsRequestObject) (gen.ListAgentSkillsResponseObject, error) {
+	acc, err := a.authz.Agent(ctx, me(ctx).ID, req.AgentId, authz.AgentRead)
+	if err != nil {
+		return nil, err
+	}
+	if a.Skills == nil {
+		return gen.ListAgentSkills200JSONResponse{
+			Skills:       []gen.Skill{},
+			GlobalSkills: []gen.Skill{},
+			ToolSkills:   []gen.ToolProvidedSkill{},
+		}, nil
+	}
+	var agentList []skills.Skill
+	if acc.Role == authz.Owner {
+		agentList, err = a.Skills.ListForAgent(ctx, acc.Row.Agent.ID)
+	} else {
+		agentList, err = a.Skills.ListEnabledForAgent(ctx, acc.Row.Agent.ID)
+	}
+	if err != nil {
+		return nil, mapSkillErr(err)
+	}
+	globalList, err := a.Skills.ListEnabled(ctx)
+	if err != nil {
+		return nil, mapSkillErr(err)
+	}
+	outAgent := make([]gen.Skill, 0, len(agentList))
+	for _, sk := range agentList {
+		outAgent = append(outAgent, apiSkill(sk))
+	}
+	outGlobal := make([]gen.Skill, 0, len(globalList))
+	for _, sk := range globalList {
+		outGlobal = append(outGlobal, apiSkill(sk))
+	}
+	outToolSkills := []gen.ToolProvidedSkill{}
+	if a.CLIs != nil {
+		if ts, err := a.CLIs.ToolSkills(ctx, acc.Row.Agent); err == nil {
+			for _, item := range ts {
+				tps := gen.ToolProvidedSkill{
+					ToolId:      item.ToolID,
+					ToolSlug:    item.ToolSlug,
+					ToolName:    item.ToolName,
+					ToolScope:   gen.ToolProvidedSkillToolScope(item.ToolScope),
+					Slug:        item.Slug,
+					Name:        item.Name,
+					Description: item.Description,
+					FileCount:   len(item.Files),
+				}
+				if item.Source != "" {
+					s := item.Source
+					tps.Source = &s
+				}
+				if item.SourceURL != "" {
+					s := item.SourceURL
+					tps.SourceUrl = &s
+				}
+				outToolSkills = append(outToolSkills, tps)
+			}
+		}
+	}
+	return gen.ListAgentSkills200JSONResponse{
+		Skills:       outAgent,
+		GlobalSkills: outGlobal,
+		ToolSkills:   outToolSkills,
+	}, nil
+}
+
+// GetAgentSkill returns one skill installed on an agent.
+func (a *API) GetAgentSkill(ctx context.Context, req gen.GetAgentSkillRequestObject) (gen.GetAgentSkillResponseObject, error) {
+	acc, err := a.authz.Agent(ctx, me(ctx).ID, req.AgentId, authz.AgentRead)
+	if err != nil {
+		return nil, err
+	}
+	if a.Skills == nil {
+		return nil, errNotFound
+	}
+	sk, err := a.Skills.GetForAgent(ctx, acc.Row.Agent.ID, req.SkillId)
+	if err != nil {
+		return nil, mapSkillErr(err)
+	}
+	if !sk.Enabled && acc.Role != authz.Owner {
+		return nil, errNotFound
+	}
+	return gen.GetAgentSkill200JSONResponse(apiSkill(sk)), nil
+}
+
+// CreateAgentSkill creates a manual skill on an agent (owner only).
+func (a *API) CreateAgentSkill(ctx context.Context, req gen.CreateAgentSkillRequestObject) (gen.CreateAgentSkillResponseObject, error) {
+	acc, err := a.authz.Agent(ctx, me(ctx).ID, req.AgentId, authz.AgentConfigure)
+	if err != nil {
+		return nil, err
+	}
+	if a.Skills == nil || req.Body == nil {
+		return nil, badRequest("skill body is required")
+	}
+	in := skills.SkillInput{
+		Content: req.Body.Content,
+		Files:   fromGenSkillFiles(req.Body.Files),
+		Enabled: req.Body.Enabled,
+	}
+	if req.Body.Slug != nil {
+		in.Slug = *req.Body.Slug
+	}
+	if req.Body.Name != nil {
+		in.Name = *req.Body.Name
+	}
+	if req.Body.Description != nil {
+		in.Description = *req.Body.Description
+	}
+	sk, err := a.Skills.CreateForAgent(ctx, me(ctx).ID, acc.Row.Agent.ID, in)
+	if err != nil {
+		return nil, mapSkillErr(err)
+	}
+	return gen.CreateAgentSkill201JSONResponse(apiSkill(sk)), nil
+}
+
+// UpdateAgentSkill updates an agent skill (owner only).
+func (a *API) UpdateAgentSkill(ctx context.Context, req gen.UpdateAgentSkillRequestObject) (gen.UpdateAgentSkillResponseObject, error) {
+	acc, err := a.authz.Agent(ctx, me(ctx).ID, req.AgentId, authz.AgentConfigure)
+	if err != nil {
+		return nil, err
+	}
+	if a.Skills == nil || req.Body == nil {
+		return nil, badRequest("skill body is required")
+	}
+	in := skills.SkillInput{
+		Content: req.Body.Content,
+		Files:   fromGenSkillFiles(req.Body.Files),
+		Enabled: req.Body.Enabled,
+	}
+	if req.Body.Slug != nil {
+		in.Slug = *req.Body.Slug
+	}
+	if req.Body.Name != nil {
+		in.Name = *req.Body.Name
+	}
+	if req.Body.Description != nil {
+		in.Description = *req.Body.Description
+	}
+	sk, err := a.Skills.UpdateForAgent(ctx, me(ctx).ID, acc.Row.Agent.ID, req.SkillId, in)
+	if err != nil {
+		return nil, mapSkillErr(err)
+	}
+	return gen.UpdateAgentSkill200JSONResponse(apiSkill(sk)), nil
+}
+
+// DeleteAgentSkill deletes an agent skill (owner only).
+func (a *API) DeleteAgentSkill(ctx context.Context, req gen.DeleteAgentSkillRequestObject) (gen.DeleteAgentSkillResponseObject, error) {
+	acc, err := a.authz.Agent(ctx, me(ctx).ID, req.AgentId, authz.AgentConfigure)
+	if err != nil {
+		return nil, err
+	}
+	if a.Skills == nil {
+		return nil, errNotFound
+	}
+	if err := a.Skills.DeleteForAgent(ctx, me(ctx).ID, acc.Row.Agent.ID, req.SkillId); err != nil {
+		return nil, mapSkillErr(err)
+	}
+	return gen.DeleteAgentSkill204Response{}, nil
+}
+
+// InstallAgentSkill installs a skill from skills.sh or a public GitHub repo onto an agent (owner only).
+func (a *API) InstallAgentSkill(ctx context.Context, req gen.InstallAgentSkillRequestObject) (gen.InstallAgentSkillResponseObject, error) {
+	acc, err := a.authz.Agent(ctx, me(ctx).ID, req.AgentId, authz.AgentConfigure)
+	if err != nil {
+		return nil, err
+	}
+	if a.Skills == nil || req.Body == nil {
+		return nil, badRequest("source is required")
+	}
+	in := skills.InstallInput{
+		Source:    req.Body.Source,
+		Overwrite: req.Body.Overwrite != nil && *req.Body.Overwrite,
+		Enabled:   req.Body.Enabled,
+	}
+	if req.Body.SkillId != nil {
+		in.SkillID = *req.Body.SkillId
+	}
+	if req.Body.Path != nil {
+		in.Path = *req.Body.Path
+	}
+	if req.Body.Slug != nil {
+		in.Slug = *req.Body.Slug
+	}
+	sk, _, err := a.Skills.InstallForAgentFromSource(ctx, me(ctx).ID, acc.Row.Agent.ID, in)
+	if err != nil {
+		return nil, mapSkillErr(err)
+	}
+	return gen.InstallAgentSkill201JSONResponse(apiSkill(sk)), nil
+}
+
+// RefreshAgentSkill re-fetches an agent skill from its upstream source (owner only).
+func (a *API) RefreshAgentSkill(ctx context.Context, req gen.RefreshAgentSkillRequestObject) (gen.RefreshAgentSkillResponseObject, error) {
+	acc, err := a.authz.Agent(ctx, me(ctx).ID, req.AgentId, authz.AgentConfigure)
+	if err != nil {
+		return nil, err
+	}
+	if a.Skills == nil {
+		return nil, errNotFound
+	}
+	sk, err := a.Skills.RefreshForAgent(ctx, me(ctx).ID, acc.Row.Agent.ID, req.SkillId)
+	if err != nil {
+		return nil, mapSkillErr(err)
+	}
+	return gen.RefreshAgentSkill200JSONResponse(apiSkill(sk)), nil
 }

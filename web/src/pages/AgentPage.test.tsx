@@ -61,13 +61,42 @@ it('renders agent list with state badges', async () => {
   renderApp('/settings/agents');
   const main = await screen.findByRole('main');
   const one = (await within(main).findByText('one')).closest('a')!;
+  expect(one).toHaveAttribute('href', '/a/a1/settings');
   expect(within(one).getByText('Running')).toHaveAttribute(
     'data-state',
     'running',
   );
   const two = within(main).getByText('two').closest('a')!;
+  expect(two).toHaveAttribute('href', '/a/a2/settings');
   expect(within(two).getByText('Error')).toBeInTheDocument();
   expect(within(two).getByText('Reset pending')).toBeInTheDocument();
+});
+
+it('opens agent settings when clicking an agent in the settings list', async () => {
+  const a1 = agent({
+    id: 'a1',
+    name: 'lavender',
+    state: 'running',
+    role: 'owner',
+  });
+  mockApi({
+    'GET /me': me,
+    'GET /agents': [a1],
+    'GET /agents?template=true': [],
+    'GET /agents/a1': a1,
+    'GET /agents/a1/sessions': [],
+    'GET /harnesses': [],
+  });
+  const { router } = renderApp('/settings/agents');
+  const main = await screen.findByRole('main');
+  const row = (await within(main).findByText('lavender')).closest('a')!;
+  await userEvent.click(row);
+  await waitFor(() =>
+    expect(router.state.location.pathname).toBe('/a/a1/settings'),
+  );
+  expect(
+    await screen.findByRole('navigation', { name: 'Agent settings' }),
+  ).toBeVisible();
 });
 
 it('shows Start for a sleeping agent and hides owner controls from a shared user', async () => {

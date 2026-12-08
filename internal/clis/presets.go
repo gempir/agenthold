@@ -3,6 +3,13 @@ package clis
 // TWGSetupCommand is the login command stored by the Atlassian preset.
 const TWGSetupCommand = "twg setup --force-auth"
 
+const gcxInstallScript = `arch=$(dpkg --print-architecture)
+version=$(curl -fsSI -o /dev/null -w '%{redirect_url}' https://github.com/grafana/gcx/releases/latest | sed 's#.*/tag/v##')
+dest=$([ "$(id -u)" -eq 0 ] && echo /usr/local/bin || echo "$HOME/.local/bin")
+mkdir -p "$dest"
+curl -fsSL "https://github.com/grafana/gcx/releases/download/v${version}/gcx_${version}_linux_${arch}.tar.gz" | tar -xz -C "$dest" gcx
+chmod +x "$dest/gcx"`
+
 // Preset is a starter CLI tool definition admins can pick and customize.
 // Presets are pure data using the exact same ToolConfig schema as custom CLIs.
 type Preset struct {
@@ -137,10 +144,7 @@ curl -fsSL --retry 2 https://teamwork-graph.atlassian.com/cli/install | bash -s 
 			ToolDescription: "Query Grafana dashboards, alerts, logs, and manage resources as code.",
 			Config: ToolConfig{
 				Install: InstallConfig{
-					Script: `arch=$(dpkg --print-architecture)
-version="v1.3.0"
-curl -fsSL "https://github.com/grafana/gcx/releases/download/${version}/gcx_linux_${arch}.tar.gz" | tar -xz -C /usr/local/bin gcx
-chmod +x /usr/local/bin/gcx`,
+					Script: gcxInstallScript,
 				},
 				Instructions: "`gcx` is installed and pre-configured for the `default` Grafana context. Run `gcx config check` or `gcx --help` to inspect commands.",
 				Env: map[string]string{
@@ -191,10 +195,7 @@ current-context: default
 			ToolDescription: "Query Grafana Cloud dashboards, alerts, and telemetry using your Grafana Cloud account.",
 			Config: ToolConfig{
 				Install: InstallConfig{
-					Script: `arch=$(dpkg --print-architecture)
-version="v1.3.0"
-curl -fsSL "https://github.com/grafana/gcx/releases/download/${version}/gcx_linux_${arch}.tar.gz" | tar -xz -C /usr/local/bin gcx
-chmod +x /usr/local/bin/gcx`,
+					Script: gcxInstallScript,
 				},
 				Instructions: "`gcx` is installed and authenticated with your Grafana Cloud account. Run `gcx config check` or `gcx --help` to explore.",
 				Env: map[string]string{

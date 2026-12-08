@@ -578,8 +578,20 @@ func run() error {
 // installed independently, including when egress is disabled (fail closed).
 func startEgress(ctx context.Context, cfg *config.Config, ca *egress.CA, dir egress.Agents, logger *slog.Logger) (err error) {
 	eg := cfg.Egress
+	allowPrivate, err := egress.ParsePrivateAllowlist(eg.AllowPrivate)
+	if err != nil {
+		return err
+	}
 	names := egress.NewNameCache()
-	proxy := &egress.Proxy{CA: ca, Agents: dir, Names: names, OriginalDst: egress.OriginalDst, Logger: logger, GuestPool: netip.MustParsePrefix(cfg.Sandbox.NetworkPool)}
+	proxy := &egress.Proxy{
+		CA:           ca,
+		Agents:       dir,
+		Names:        names,
+		OriginalDst:  egress.OriginalDst,
+		Logger:       logger,
+		GuestPool:    netip.MustParsePrefix(cfg.Sandbox.NetworkPool),
+		AllowPrivate: allowPrivate,
+	}
 	upstream := eg.DNSUpstream
 	if upstream == "" {
 		upstream = egress.UpstreamFromResolvConf()
@@ -628,7 +640,7 @@ func startEgress(ctx context.Context, cfg *config.Config, ca *egress.CA, dir egr
 	}()
 	go func() { _ = dns.ServeTCP(dln) }()
 	go func() { _ = dns.ServeUDP(dpc) }()
-	logger.Info("egress: proxy listening", "dns_upstream", upstream)
+	logger.Info("egress: proxy listening", "dns_upstream", upstream, "allow_private", eg.AllowPrivate)
 	return nil
 }
 

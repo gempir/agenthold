@@ -223,6 +223,12 @@ type Egress struct {
 	// DNSUpstream is the resolver used for sandboxes' queries. Default: the
 	// first nameserver in the server's /etc/resolv.conf.
 	DNSUpstream string `yaml:"dns_upstream"`
+	// AllowPrivate permits sandboxes on this node to reach private-network
+	// destinations (RFC 1918, 100.64.0.0/10, fc00::/7) matching any entry:
+	// exact hostnames, "*.domain" wildcards, IP addresses, or CIDRs.
+	// Loopback, link-local (including cloud metadata), the guest pool, and
+	// this host's own interface addresses remain unconditionally blocked.
+	AllowPrivate []string `yaml:"allow_private"`
 }
 
 // Secrets configures secret storage.
@@ -734,6 +740,9 @@ func (c *Config) Validate() error {
 	}
 	if p, err := netip.ParsePrefix(c.Sandbox.NetworkPool); err != nil || !p.Addr().Is4() || p.Bits() < 8 || p.Bits() > 30 || p.Masked() != p {
 		errs = append(errs, fmt.Errorf("sandbox.network_pool: want an aligned IPv4 CIDR between /8 and /30, got %q", c.Sandbox.NetworkPool))
+	}
+	if _, err := ParsePrivateAllowlist(c.Egress.AllowPrivate); err != nil {
+		errs = append(errs, err)
 	}
 	if c.Sandbox.Firecracker.OverlayGB < 1 || c.Sandbox.Firecracker.HomeGB < 1 {
 		errs = append(errs, errors.New("sandbox.firecracker: overlay_gb and home_gb must be positive"))

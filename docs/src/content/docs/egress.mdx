@@ -30,8 +30,13 @@ The proxy works by name:
 | Other TCP (SSH, databases, ...) | the name the agent resolved to that address through the server's DNS |
 
 Upstream connections are made to what the **name** resolves to on the server, not to the address the
-client used, so a forged SNI cannot reach a different host. Private, loopback, link-local (including
-cloud metadata at 169.254.169.254), CGNAT, multicast and reserved addresses are never reachable.
+client used, so a forged SNI cannot reach a different host. By default, private, loopback, link-local
+(including cloud metadata at 169.254.169.254), CGNAT, multicast and reserved addresses are not reachable.
+
+To let sandboxes on a node reach internal services on your private network (RFC 1918, `100.64.0.0/10`, or
+`fc00::/7`), list their hostnames, `*.domain` wildcards, IP addresses, or CIDRs under `egress.allow_private`.
+Loopback, link-local / cloud metadata, the sandbox `network_pool`, and the host node's own interface
+addresses remain unconditionally blocked.
 
 ## Credential injection
 
@@ -72,6 +77,7 @@ egress:
   explicit_port: 15002  # HTTPS_PROXY target
   dns_port: 15053
   dns_upstream: ""      # default: the server's /etc/resolv.conf
+  allow_private: []     # optional hostnames, "*.domain", IPs, or CIDRs in private ranges
 secrets:
   master_key_file: ""   # default <data_dir>/master.key
 ```

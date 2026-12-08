@@ -36,14 +36,17 @@ Step-by-step instructions and conventions for agents.
 `;
 
 export function SkillEditorDialog({
+  agentId,
   existing,
   onClose,
   onSaved,
 }: {
+  agentId?: string;
   existing?: Skill;
   onClose: () => void;
   onSaved: () => Promise<void>;
 }) {
+  const isAgent = !!agentId;
   const [name, setName] = useState(existing?.name ?? '');
   const [slug, setSlug] = useState(existing?.slug ?? '');
   const [slugTouched, setSlugTouched] = useState(!!existing);
@@ -68,7 +71,23 @@ export function SkillEditorDialog({
           })),
         enabled,
       };
-      if (existing) {
+      if (agentId) {
+        if (existing) {
+          await unwrap(
+            api.PUT('/agents/{agentId}/skills/{skillId}', {
+              params: { path: { agentId, skillId: existing.id } },
+              body,
+            }),
+          );
+        } else {
+          await unwrap(
+            api.POST('/agents/{agentId}/skills', {
+              params: { path: { agentId } },
+              body,
+            }),
+          );
+        }
+      } else if (existing) {
         await unwrap(
           api.PUT('/skills/{skillId}', {
             params: { path: { skillId: existing.id } },
@@ -90,11 +109,16 @@ export function SkillEditorDialog({
       <DialogContent className="flex max-h-[90vh] max-w-2xl flex-col">
         <DialogHeader>
           <DialogTitle>
-            {existing ? `Edit ${existing.name}` : 'New global skill'}
+            {existing
+              ? `Edit ${existing.name}`
+              : isAgent
+                ? 'New agent skill'
+                : 'New global skill'}
           </DialogTitle>
           <DialogDescription>
-            Global skills are synced to every agent in the organization across
-            Claude Code, Codex, OpenCode, and Antigravity.
+            {isAgent
+              ? 'Agent skills are synced into this agent across Claude Code, Codex, OpenCode, and Antigravity alongside organization skills.'
+              : 'Global skills are synced to every agent in the organization across Claude Code, Codex, OpenCode, and Antigravity.'}
           </DialogDescription>
         </DialogHeader>
 
@@ -240,7 +264,11 @@ export function SkillEditorDialog({
               checked={enabled}
               onChange={(e) => setEnabled(e.target.checked)}
             />
-            <span>Enabled for all agents in the organization</span>
+            <span>
+              {isAgent
+                ? 'Enabled on this agent'
+                : 'Enabled for all agents in the organization'}
+            </span>
           </label>
 
           <ErrorText error={saveMut.error} />

@@ -687,6 +687,7 @@ export type CLIToolSkillConfig = components['schemas']['CLIToolSkillConfig'];
 export type Skill = components['schemas']['Skill'];
 export type ToolProvidedSkill = components['schemas']['ToolProvidedSkill'];
 export type SkillsList = components['schemas']['SkillsList'];
+export type AgentSkillsList = components['schemas']['AgentSkillsList'];
 export type SkillInput = components['schemas']['SkillInput'];
 export type SkillCatalogEntry = components['schemas']['SkillCatalogEntry'];
 export type SkillCatalogPage = components['schemas']['SkillCatalogPage'];
@@ -699,6 +700,18 @@ export const skillsQuery = queryOptions({
   queryFn: () => unwrap(api.GET('/skills')),
   retry: false,
 });
+
+export const agentSkillsQuery = (agentId: string) =>
+  queryOptions({
+    queryKey: ['agents', agentId, 'skills'],
+    queryFn: () =>
+      unwrap(
+        api.GET('/agents/{agentId}/skills', {
+          params: { path: { agentId } },
+        }),
+      ),
+    retry: false,
+  });
 
 export const skillCatalogQuery = (params: {
   q?: string;

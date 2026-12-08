@@ -62,9 +62,10 @@ type SkillFile struct {
 	Executable bool   `json:"executable,omitempty"`
 }
 
-// Skill is the full domain view of a global skill row.
+// Skill is the full domain view of a global or agent-scoped skill row.
 type Skill struct {
 	ID            string      `json:"id"`
+	AgentID       string      `json:"agentId,omitempty"`
 	Slug          string      `json:"slug"`
 	Name          string      `json:"name"`
 	Description   string      `json:"description"`
@@ -174,6 +175,35 @@ func FromRow(r db.Skill) (Skill, error) {
 	}
 	return Skill{
 		ID:            r.ID,
+		Slug:          r.Slug,
+		Name:          r.Name,
+		Description:   r.Description,
+		Content:       r.Content,
+		Files:         files,
+		SourceType:    r.SourceType,
+		SourceRepo:    r.SourceRepo,
+		SourceRef:     r.SourceRef,
+		SourcePath:    r.SourcePath,
+		SourceSkillID: r.SourceSkillID,
+		SourceURL:     r.SourceUrl,
+		Enabled:       r.Enabled != 0,
+		CreatedBy:     r.CreatedBy,
+		CreatedAt:     r.CreatedAt,
+		UpdatedAt:     r.UpdatedAt,
+	}, nil
+}
+
+// FromAgentRow converts an agent_skills database row into a Skill.
+func FromAgentRow(r db.AgentSkill) (Skill, error) {
+	files := []SkillFile{}
+	if strings.TrimSpace(r.FilesJson) != "" {
+		if err := json.Unmarshal([]byte(r.FilesJson), &files); err != nil {
+			return Skill{}, fmt.Errorf("decode agent skill %s files: %w", r.Slug, err)
+		}
+	}
+	return Skill{
+		ID:            r.ID,
+		AgentID:       r.AgentID,
 		Slug:          r.Slug,
 		Name:          r.Name,
 		Description:   r.Description,

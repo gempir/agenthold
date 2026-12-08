@@ -351,7 +351,19 @@ func run() error {
 			}
 		}
 	}
-	skillsSvc.PushAgentFiles = func(pctx context.Context) {
+	skillsSvc.PushAgentFiles = func(pctx context.Context, agentID string) {
+		if agentID != "" {
+			ag, err := st.GetAgent(pctx, agentID)
+			if err != nil {
+				return
+			}
+			if ok, err := cluster.Connected(pctx, ag.ID); err == nil && ok {
+				if err := skillsSvc.Prepare(pctx, ag, node.Client(cluster, ag.ID)); err != nil {
+					logger.Warn("sync agent skills to running agent", "agent", ag.ID, "err", err)
+				}
+			}
+			return
+		}
 		rows, err := st.ListAllMachines(pctx)
 		if err != nil {
 			return

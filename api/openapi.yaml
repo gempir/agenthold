@@ -4537,6 +4537,133 @@ paths:
         "404": { $ref: "#/components/responses/Error" }
         "502": { $ref: "#/components/responses/Error" }
 
+  /agents/{agentId}/skills:
+    parameters:
+      - { name: agentId, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: listAgentSkills
+      tags: [skills]
+      description: Lists skills installed on an agent alongside inherited global organization skills and tool-provided skills.
+      responses:
+        "200":
+          description: Agent skills, inherited global skills, and tool-provided skills.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AgentSkillsList" }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+    post:
+      operationId: createAgentSkill
+      tags: [skills]
+      description: Creates a manual skill installed on this agent. Agent owner only.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SkillInput" }
+      responses:
+        "201":
+          description: Created agent skill.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Skill" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+
+  /agents/{agentId}/skills/install:
+    parameters:
+      - { name: agentId, in: path, required: true, schema: { type: string } }
+    post:
+      operationId: installAgentSkill
+      tags: [skills]
+      description: Installs a skill from skills.sh or any public GitHub repository onto this agent. Agent owner only.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SkillInstallInput" }
+      responses:
+        "201":
+          description: Installed agent skill.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Skill" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "502": { $ref: "#/components/responses/Error" }
+
+  /agents/{agentId}/skills/{skillId}:
+    parameters:
+      - { name: agentId, in: path, required: true, schema: { type: string } }
+      - { name: skillId, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: getAgentSkill
+      tags: [skills]
+      description: Returns one skill installed on this agent.
+      responses:
+        "200":
+          description: The agent skill.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Skill" }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+    put:
+      operationId: updateAgentSkill
+      tags: [skills]
+      description: Updates a skill installed on this agent. Agent owner only.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SkillInput" }
+      responses:
+        "200":
+          description: Updated agent skill.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Skill" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+    delete:
+      operationId: deleteAgentSkill
+      tags: [skills]
+      description: Deletes a skill from this agent and removes it from the running sandbox. Agent owner only.
+      responses:
+        "204": { description: Deleted. }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /agents/{agentId}/skills/{skillId}/refresh:
+    parameters:
+      - { name: agentId, in: path, required: true, schema: { type: string } }
+      - { name: skillId, in: path, required: true, schema: { type: string } }
+    post:
+      operationId: refreshAgentSkill
+      tags: [skills]
+      description: Re-fetches an agent skill from its upstream GitHub or skills.sh source. Agent owner only.
+      responses:
+        "200":
+          description: Refreshed agent skill.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Skill" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "502": { $ref: "#/components/responses/Error" }
+
 security:
   - session: []
   - token: []
@@ -7107,6 +7234,7 @@ components:
       required: [id, slug, name, description, content, files, sourceType, enabled, createdAt, updatedAt]
       properties:
         id: { type: string }
+        agentId: { type: string }
         slug: { type: string }
         name: { type: string }
         description: { type: string }
@@ -7149,6 +7277,20 @@ components:
       required: [skills, toolSkills]
       properties:
         skills:
+          type: array
+          items: { $ref: "#/components/schemas/Skill" }
+        toolSkills:
+          type: array
+          items: { $ref: "#/components/schemas/ToolProvidedSkill" }
+
+    AgentSkillsList:
+      type: object
+      required: [skills, globalSkills, toolSkills]
+      properties:
+        skills:
+          type: array
+          items: { $ref: "#/components/schemas/Skill" }
+        globalSkills:
           type: array
           items: { $ref: "#/components/schemas/Skill" }
         toolSkills:

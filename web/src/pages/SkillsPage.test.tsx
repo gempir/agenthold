@@ -205,3 +205,168 @@ it('inspects a public GitHub repository and installs a discovered skill', async 
     });
   });
 });
+
+const regularUser = {
+  admin: false,
+  user: { id: 'u2', name: 'Alice', email: 'alice@example.com', avatarUrl: '' },
+};
+
+const ownedAgent = {
+  id: 'ag_1',
+  name: 'dev',
+  harness: 'claude-code',
+  model: 'default',
+  state: 'running',
+  role: 'owner',
+  owner: { id: 'u2', name: 'Alice', email: 'alice@example.com' },
+  cpus: 2,
+  memoryMb: 2048,
+  diskGb: 20,
+  isTemplate: false,
+  createdAt: '2026-12-01T00:00:00Z',
+  updatedAt: '2026-12-01T00:00:00Z',
+};
+
+it('lets an agent owner browse skills.sh and install a skill onto their agent', async () => {
+  let installed = false;
+  let installBody: unknown = null;
+
+  mockApi({
+    'GET /me': regularUser,
+    'GET /agents': [ownedAgent],
+    'GET /agents/ag_1': ownedAgent,
+    'GET /agents/ag_1/skills': () => ({
+      body: {
+        skills: installed
+          ? [
+              {
+                id: 'askl_1',
+                agentId: 'ag_1',
+                slug: 'find-skills',
+                name: 'find-skills',
+                description: 'Discover agent skills',
+                content: '# Find Skills',
+                files: [],
+                sourceType: 'skills_sh',
+                sourceRepo: 'vercel-labs/skills',
+                sourceSkillId: 'find-skills',
+                enabled: true,
+                createdAt: '2026-12-01T00:00:00Z',
+                updatedAt: '2026-12-01T00:00:00Z',
+              },
+            ]
+          : [],
+        globalSkills: [
+          {
+            id: 'skl_org',
+            slug: 'org-policy',
+            name: 'Org Policy',
+            description: 'Global organization policy',
+            content: '# Org Policy',
+            files: [],
+            sourceType: 'manual',
+            enabled: true,
+            createdAt: '2026-12-01T00:00:00Z',
+            updatedAt: '2026-12-01T00:00:00Z',
+          },
+        ],
+        toolSkills: [],
+      },
+    }),
+    'GET /skills/catalog': {
+      tab: 'all-time',
+      page: 0,
+      total: 1,
+      hasMore: false,
+      skills: [
+        {
+          id: 'vercel-labs/skills/find-skills',
+          source: 'vercel-labs/skills',
+          skillId: 'find-skills',
+          name: 'find-skills',
+          installs: 4700000,
+          isOfficial: true,
+          url: 'https://skills.sh/vercel-labs/skills/find-skills',
+        },
+      ],
+    },
+    'POST /agents/ag_1/skills/install': (req: { body: unknown }) => {
+      installBody = req.body;
+      installed = true;
+      return {
+        status: 201,
+        body: {
+          id: 'askl_1',
+          agentId: 'ag_1',
+          slug: 'find-skills',
+          name: 'find-skills',
+          description: 'Discover agent skills',
+          content: '# Find Skills',
+          files: [],
+          sourceType: 'skills_sh',
+          sourceRepo: 'vercel-labs/skills',
+          sourceSkillId: 'find-skills',
+          enabled: true,
+          createdAt: '2026-12-01T00:00:00Z',
+          updatedAt: '2026-12-01T00:00:00Z',
+        },
+      };
+    },
+  });
+
+  const user = userEvent.setup();
+  renderApp('/a/ag_1/settings?tab=skills');
+
+  expect(await screen.findByText('Org Policy')).toBeInTheDocument();
+  expect(screen.getByText('Inherited from organization')).toBeInTheDocument();
+
+  await user.click(screen.getByRole('tab', { name: /Browse skills\.sh/ }));
+  expect(await screen.findByText('find-skills')).toBeInTheDocument();
+
+  await user.click(screen.getByRole('button', { name: /^Install$/ }));
+
+  await waitFor(() => {
+    expect(installBody).toEqual({
+      source: 'vercel-labs/skills',
+      skillId: 'find-skills',
+    });
+  });
+  expect(
+    await screen.findByRole('tab', { name: /Installed \(1\)/ }),
+  ).toBeInTheDocument();
+});
+
+it('renders agent skills read-only for shared non-owners', async () => {
+  const sharedAgent = { ...ownedAgent, role: 'shared' };
+
+  mockApi({
+    'GET /me': regularUser,
+    'GET /agents': [sharedAgent],
+    'GET /agents/ag_1': sharedAgent,
+    'GET /agents/ag_1/skills': {
+      skills: [
+        {
+          id: 'askl_1',
+          agentId: 'ag_1',
+          slug: 'agent-browser',
+          name: 'Agent Browser',
+          description: 'Browser testing',
+          content: '# Browser',
+          files: [],
+          sourceType: 'manual',
+          enabled: true,
+          createdAt: '2026-12-01T00:00:00Z',
+          updatedAt: '2026-12-01T00:00:00Z',
+        },
+      ],
+      globalSkills: [],
+      toolSkills: [],
+    },
+  });
+
+  renderApp('/a/ag_1/settings?tab=skills');
+
+  expect(await screen.findByText('Agent Browser')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /New skill/ })).toBeNull();
+  expect(screen.queryByRole('button', { name: /^Edit$/ })).toBeNull();
+});

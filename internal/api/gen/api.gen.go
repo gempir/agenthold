@@ -2125,6 +2125,13 @@ type AgentQuota struct {
 // AgentRole owner: full control. shared: use the agent (threads, terminal, files), not configure it.
 type AgentRole string
 
+// AgentSkillsList defines model for AgentSkillsList.
+type AgentSkillsList struct {
+	GlobalSkills []Skill             `json:"globalSkills"`
+	Skills       []Skill             `json:"skills"`
+	ToolSkills   []ToolProvidedSkill `json:"toolSkills"`
+}
+
 // AgentStorage defines model for AgentStorage.
 type AgentStorage struct {
 	Caches []StorageCache `json:"caches"`
@@ -4202,6 +4209,7 @@ type SharedThread struct {
 
 // Skill defines model for Skill.
 type Skill struct {
+	AgentId       *string         `json:"agentId,omitempty"`
 	Content       string          `json:"content"`
 	CreatedAt     time.Time       `json:"createdAt"`
 	CreatedBy     *string         `json:"createdBy,omitempty"`
@@ -5143,6 +5151,15 @@ type CreateSessionJSONRequestBody CreateSessionJSONBody
 // ShareAgentJSONRequestBody defines body for ShareAgent for application/json ContentType.
 type ShareAgentJSONRequestBody = ShareInput
 
+// CreateAgentSkillJSONRequestBody defines body for CreateAgentSkill for application/json ContentType.
+type CreateAgentSkillJSONRequestBody = SkillInput
+
+// InstallAgentSkillJSONRequestBody defines body for InstallAgentSkill for application/json ContentType.
+type InstallAgentSkillJSONRequestBody = SkillInstallInput
+
+// UpdateAgentSkillJSONRequestBody defines body for UpdateAgentSkill for application/json ContentType.
+type UpdateAgentSkillJSONRequestBody = SkillInput
+
 // ClearAgentCachesJSONRequestBody defines body for ClearAgentCaches for application/json ContentType.
 type ClearAgentCachesJSONRequestBody ClearAgentCachesJSONBody
 
@@ -5562,6 +5579,27 @@ type ServerInterface interface {
 
 	// (DELETE /agents/{agentId}/shares/{userId})
 	UnshareAgent(w http.ResponseWriter, r *http.Request, agentId AgentId, userId string)
+
+	// (GET /agents/{agentId}/skills)
+	ListAgentSkills(w http.ResponseWriter, r *http.Request, agentId string)
+
+	// (POST /agents/{agentId}/skills)
+	CreateAgentSkill(w http.ResponseWriter, r *http.Request, agentId string)
+
+	// (POST /agents/{agentId}/skills/install)
+	InstallAgentSkill(w http.ResponseWriter, r *http.Request, agentId string)
+
+	// (DELETE /agents/{agentId}/skills/{skillId})
+	DeleteAgentSkill(w http.ResponseWriter, r *http.Request, agentId string, skillId string)
+
+	// (GET /agents/{agentId}/skills/{skillId})
+	GetAgentSkill(w http.ResponseWriter, r *http.Request, agentId string, skillId string)
+
+	// (PUT /agents/{agentId}/skills/{skillId})
+	UpdateAgentSkill(w http.ResponseWriter, r *http.Request, agentId string, skillId string)
+
+	// (POST /agents/{agentId}/skills/{skillId}/refresh)
+	RefreshAgentSkill(w http.ResponseWriter, r *http.Request, agentId string, skillId string)
 
 	// (POST /agents/{agentId}/start)
 	StartAgent(w http.ResponseWriter, r *http.Request, agentId AgentId)
@@ -6406,6 +6444,41 @@ func (_ Unimplemented) ShareAgent(w http.ResponseWriter, r *http.Request, agentI
 
 // (DELETE /agents/{agentId}/shares/{userId})
 func (_ Unimplemented) UnshareAgent(w http.ResponseWriter, r *http.Request, agentId AgentId, userId string) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /agents/{agentId}/skills)
+func (_ Unimplemented) ListAgentSkills(w http.ResponseWriter, r *http.Request, agentId string) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /agents/{agentId}/skills)
+func (_ Unimplemented) CreateAgentSkill(w http.ResponseWriter, r *http.Request, agentId string) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /agents/{agentId}/skills/install)
+func (_ Unimplemented) InstallAgentSkill(w http.ResponseWriter, r *http.Request, agentId string) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (DELETE /agents/{agentId}/skills/{skillId})
+func (_ Unimplemented) DeleteAgentSkill(w http.ResponseWriter, r *http.Request, agentId string, skillId string) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /agents/{agentId}/skills/{skillId})
+func (_ Unimplemented) GetAgentSkill(w http.ResponseWriter, r *http.Request, agentId string, skillId string) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (PUT /agents/{agentId}/skills/{skillId})
+func (_ Unimplemented) UpdateAgentSkill(w http.ResponseWriter, r *http.Request, agentId string, skillId string) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /agents/{agentId}/skills/{skillId}/refresh)
+func (_ Unimplemented) RefreshAgentSkill(w http.ResponseWriter, r *http.Request, agentId string, skillId string) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -9815,6 +9888,224 @@ func (siw *ServerInterfaceWrapper) UnshareAgent(w http.ResponseWriter, r *http.R
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UnshareAgent(w, r, agentId, userId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListAgentSkills operation middleware
+func (siw *ServerInterfaceWrapper) ListAgentSkills(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "agentId" -------------
+	var agentId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "agentId", chi.URLParam(r, "agentId"), &agentId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "agentId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListAgentSkills(w, r, agentId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateAgentSkill operation middleware
+func (siw *ServerInterfaceWrapper) CreateAgentSkill(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "agentId" -------------
+	var agentId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "agentId", chi.URLParam(r, "agentId"), &agentId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "agentId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateAgentSkill(w, r, agentId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// InstallAgentSkill operation middleware
+func (siw *ServerInterfaceWrapper) InstallAgentSkill(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "agentId" -------------
+	var agentId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "agentId", chi.URLParam(r, "agentId"), &agentId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "agentId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.InstallAgentSkill(w, r, agentId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteAgentSkill operation middleware
+func (siw *ServerInterfaceWrapper) DeleteAgentSkill(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "agentId" -------------
+	var agentId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "agentId", chi.URLParam(r, "agentId"), &agentId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "agentId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "skillId" -------------
+	var skillId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "skillId", chi.URLParam(r, "skillId"), &skillId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "skillId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteAgentSkill(w, r, agentId, skillId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetAgentSkill operation middleware
+func (siw *ServerInterfaceWrapper) GetAgentSkill(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "agentId" -------------
+	var agentId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "agentId", chi.URLParam(r, "agentId"), &agentId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "agentId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "skillId" -------------
+	var skillId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "skillId", chi.URLParam(r, "skillId"), &skillId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "skillId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetAgentSkill(w, r, agentId, skillId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateAgentSkill operation middleware
+func (siw *ServerInterfaceWrapper) UpdateAgentSkill(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "agentId" -------------
+	var agentId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "agentId", chi.URLParam(r, "agentId"), &agentId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "agentId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "skillId" -------------
+	var skillId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "skillId", chi.URLParam(r, "skillId"), &skillId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "skillId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateAgentSkill(w, r, agentId, skillId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RefreshAgentSkill operation middleware
+func (siw *ServerInterfaceWrapper) RefreshAgentSkill(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "agentId" -------------
+	var agentId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "agentId", chi.URLParam(r, "agentId"), &agentId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "agentId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "skillId" -------------
+	var skillId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "skillId", chi.URLParam(r, "skillId"), &skillId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "skillId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RefreshAgentSkill(w, r, agentId, skillId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -14267,6 +14558,27 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/skills/{skillId}/refresh", wrapper.RefreshSkill)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/agents/{agentId}/skills", wrapper.ListAgentSkills)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/agents/{agentId}/skills", wrapper.CreateAgentSkill)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/agents/{agentId}/skills/install", wrapper.InstallAgentSkill)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/agents/{agentId}/skills/{skillId}", wrapper.DeleteAgentSkill)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/agents/{agentId}/skills/{skillId}", wrapper.GetAgentSkill)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/agents/{agentId}/skills/{skillId}", wrapper.UpdateAgentSkill)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/agents/{agentId}/skills/{skillId}/refresh", wrapper.RefreshAgentSkill)
 	})
 
 	return r
@@ -19333,6 +19645,553 @@ func (response UnshareAgent404JSONResponse) VisitUnshareAgentResponse(w http.Res
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAgentSkillsRequestObject struct {
+	AgentId string `json:"agentId"`
+}
+
+type ListAgentSkillsResponseObject interface {
+	VisitListAgentSkillsResponse(w http.ResponseWriter) error
+}
+
+type ListAgentSkills200JSONResponse AgentSkillsList
+
+func (response ListAgentSkills200JSONResponse) VisitListAgentSkillsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAgentSkills401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListAgentSkills401JSONResponse) VisitListAgentSkillsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAgentSkills404JSONResponse Error
+
+func (response ListAgentSkills404JSONResponse) VisitListAgentSkillsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateAgentSkillRequestObject struct {
+	AgentId string `json:"agentId"`
+	Body    *CreateAgentSkillJSONRequestBody
+}
+
+type CreateAgentSkillResponseObject interface {
+	VisitCreateAgentSkillResponse(w http.ResponseWriter) error
+}
+
+type CreateAgentSkill201JSONResponse Skill
+
+func (response CreateAgentSkill201JSONResponse) VisitCreateAgentSkillResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateAgentSkill400JSONResponse struct{ ErrorJSONResponse }
+
+func (response CreateAgentSkill400JSONResponse) VisitCreateAgentSkillResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateAgentSkill401JSONResponse Error
+
+func (response CreateAgentSkill401JSONResponse) VisitCreateAgentSkillResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateAgentSkill403JSONResponse Error
+
+func (response CreateAgentSkill403JSONResponse) VisitCreateAgentSkillResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateAgentSkill404JSONResponse Error
+
+func (response CreateAgentSkill404JSONResponse) VisitCreateAgentSkillResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateAgentSkill409JSONResponse Error
+
+func (response CreateAgentSkill409JSONResponse) VisitCreateAgentSkillResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type InstallAgentSkillRequestObject struct {
+	AgentId string `json:"agentId"`
+	Body    *InstallAgentSkillJSONRequestBody
+}
+
+type InstallAgentSkillResponseObject interface {
+	VisitInstallAgentSkillResponse(w http.ResponseWriter) error
+}
+
+type InstallAgentSkill201JSONResponse Skill
+
+func (response InstallAgentSkill201JSONResponse) VisitInstallAgentSkillResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type InstallAgentSkill400JSONResponse struct{ ErrorJSONResponse }
+
+func (response InstallAgentSkill400JSONResponse) VisitInstallAgentSkillResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type InstallAgentSkill401JSONResponse Error
+
+func (response InstallAgentSkill401JSONResponse) VisitInstallAgentSkillResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type InstallAgentSkill403JSONResponse Error
+
+func (response InstallAgentSkill403JSONResponse) VisitInstallAgentSkillResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type InstallAgentSkill404JSONResponse Error
+
+func (response InstallAgentSkill404JSONResponse) VisitInstallAgentSkillResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type InstallAgentSkill409JSONResponse Error
+
+func (response InstallAgentSkill409JSONResponse) VisitInstallAgentSkillResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type InstallAgentSkill502JSONResponse Error
+
+func (response InstallAgentSkill502JSONResponse) VisitInstallAgentSkillResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(502)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteAgentSkillRequestObject struct {
+	AgentId string `json:"agentId"`
+	SkillId string `json:"skillId"`
+}
+
+type DeleteAgentSkillResponseObject interface {
+	VisitDeleteAgentSkillResponse(w http.ResponseWriter) error
+}
+
+type DeleteAgentSkill204Response struct {
+}
+
+func (response DeleteAgentSkill204Response) VisitDeleteAgentSkillResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteAgentSkill401JSONResponse struct{ ErrorJSONResponse }
+
+func (response DeleteAgentSkill401JSONResponse) VisitDeleteAgentSkillResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteAgentSkill403JSONResponse Error
+
+func (response DeleteAgentSkill403JSONResponse) VisitDeleteAgentSkillResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteAgentSkill404JSONResponse Error
+
+func (response DeleteAgentSkill404JSONResponse) VisitDeleteAgentSkillResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAgentSkillRequestObject struct {
+	AgentId string `json:"agentId"`
+	SkillId string `json:"skillId"`
+}
+
+type GetAgentSkillResponseObject interface {
+	VisitGetAgentSkillResponse(w http.ResponseWriter) error
+}
+
+type GetAgentSkill200JSONResponse Skill
+
+func (response GetAgentSkill200JSONResponse) VisitGetAgentSkillResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAgentSkill401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetAgentSkill401JSONResponse) VisitGetAgentSkillResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAgentSkill404JSONResponse Error
+
+func (response GetAgentSkill404JSONResponse) VisitGetAgentSkillResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateAgentSkillRequestObject struct {
+	AgentId string `json:"agentId"`
+	SkillId string `json:"skillId"`
+	Body    *UpdateAgentSkillJSONRequestBody
+}
+
+type UpdateAgentSkillResponseObject interface {
+	VisitUpdateAgentSkillResponse(w http.ResponseWriter) error
+}
+
+type UpdateAgentSkill200JSONResponse Skill
+
+func (response UpdateAgentSkill200JSONResponse) VisitUpdateAgentSkillResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateAgentSkill400JSONResponse struct{ ErrorJSONResponse }
+
+func (response UpdateAgentSkill400JSONResponse) VisitUpdateAgentSkillResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateAgentSkill401JSONResponse Error
+
+func (response UpdateAgentSkill401JSONResponse) VisitUpdateAgentSkillResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateAgentSkill403JSONResponse Error
+
+func (response UpdateAgentSkill403JSONResponse) VisitUpdateAgentSkillResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateAgentSkill404JSONResponse Error
+
+func (response UpdateAgentSkill404JSONResponse) VisitUpdateAgentSkillResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateAgentSkill409JSONResponse Error
+
+func (response UpdateAgentSkill409JSONResponse) VisitUpdateAgentSkillResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RefreshAgentSkillRequestObject struct {
+	AgentId string `json:"agentId"`
+	SkillId string `json:"skillId"`
+}
+
+type RefreshAgentSkillResponseObject interface {
+	VisitRefreshAgentSkillResponse(w http.ResponseWriter) error
+}
+
+type RefreshAgentSkill200JSONResponse Skill
+
+func (response RefreshAgentSkill200JSONResponse) VisitRefreshAgentSkillResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RefreshAgentSkill400JSONResponse struct{ ErrorJSONResponse }
+
+func (response RefreshAgentSkill400JSONResponse) VisitRefreshAgentSkillResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RefreshAgentSkill401JSONResponse Error
+
+func (response RefreshAgentSkill401JSONResponse) VisitRefreshAgentSkillResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RefreshAgentSkill403JSONResponse Error
+
+func (response RefreshAgentSkill403JSONResponse) VisitRefreshAgentSkillResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RefreshAgentSkill404JSONResponse Error
+
+func (response RefreshAgentSkill404JSONResponse) VisitRefreshAgentSkillResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RefreshAgentSkill502JSONResponse Error
+
+func (response RefreshAgentSkill502JSONResponse) VisitRefreshAgentSkillResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(502)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -27313,6 +28172,27 @@ type StrictServerInterface interface {
 	// (DELETE /agents/{agentId}/shares/{userId})
 	UnshareAgent(ctx context.Context, request UnshareAgentRequestObject) (UnshareAgentResponseObject, error)
 
+	// (GET /agents/{agentId}/skills)
+	ListAgentSkills(ctx context.Context, request ListAgentSkillsRequestObject) (ListAgentSkillsResponseObject, error)
+
+	// (POST /agents/{agentId}/skills)
+	CreateAgentSkill(ctx context.Context, request CreateAgentSkillRequestObject) (CreateAgentSkillResponseObject, error)
+
+	// (POST /agents/{agentId}/skills/install)
+	InstallAgentSkill(ctx context.Context, request InstallAgentSkillRequestObject) (InstallAgentSkillResponseObject, error)
+
+	// (DELETE /agents/{agentId}/skills/{skillId})
+	DeleteAgentSkill(ctx context.Context, request DeleteAgentSkillRequestObject) (DeleteAgentSkillResponseObject, error)
+
+	// (GET /agents/{agentId}/skills/{skillId})
+	GetAgentSkill(ctx context.Context, request GetAgentSkillRequestObject) (GetAgentSkillResponseObject, error)
+
+	// (PUT /agents/{agentId}/skills/{skillId})
+	UpdateAgentSkill(ctx context.Context, request UpdateAgentSkillRequestObject) (UpdateAgentSkillResponseObject, error)
+
+	// (POST /agents/{agentId}/skills/{skillId}/refresh)
+	RefreshAgentSkill(ctx context.Context, request RefreshAgentSkillRequestObject) (RefreshAgentSkillResponseObject, error)
+
 	// (POST /agents/{agentId}/start)
 	StartAgent(ctx context.Context, request StartAgentRequestObject) (StartAgentResponseObject, error)
 
@@ -30115,6 +30995,213 @@ func (sh *strictHandler) UnshareAgent(w http.ResponseWriter, r *http.Request, ag
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UnshareAgentResponseObject); ok {
 		if err := validResponse.VisitUnshareAgentResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListAgentSkills operation middleware
+func (sh *strictHandler) ListAgentSkills(w http.ResponseWriter, r *http.Request, agentId string) {
+	var request ListAgentSkillsRequestObject
+
+	request.AgentId = agentId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListAgentSkills(ctx, request.(ListAgentSkillsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListAgentSkills")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListAgentSkillsResponseObject); ok {
+		if err := validResponse.VisitListAgentSkillsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateAgentSkill operation middleware
+func (sh *strictHandler) CreateAgentSkill(w http.ResponseWriter, r *http.Request, agentId string) {
+	var request CreateAgentSkillRequestObject
+
+	request.AgentId = agentId
+
+	var body CreateAgentSkillJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.CreateAgentSkill(ctx, request.(CreateAgentSkillRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateAgentSkill")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateAgentSkillResponseObject); ok {
+		if err := validResponse.VisitCreateAgentSkillResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// InstallAgentSkill operation middleware
+func (sh *strictHandler) InstallAgentSkill(w http.ResponseWriter, r *http.Request, agentId string) {
+	var request InstallAgentSkillRequestObject
+
+	request.AgentId = agentId
+
+	var body InstallAgentSkillJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.InstallAgentSkill(ctx, request.(InstallAgentSkillRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "InstallAgentSkill")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(InstallAgentSkillResponseObject); ok {
+		if err := validResponse.VisitInstallAgentSkillResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteAgentSkill operation middleware
+func (sh *strictHandler) DeleteAgentSkill(w http.ResponseWriter, r *http.Request, agentId string, skillId string) {
+	var request DeleteAgentSkillRequestObject
+
+	request.AgentId = agentId
+	request.SkillId = skillId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DeleteAgentSkill(ctx, request.(DeleteAgentSkillRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteAgentSkill")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteAgentSkillResponseObject); ok {
+		if err := validResponse.VisitDeleteAgentSkillResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetAgentSkill operation middleware
+func (sh *strictHandler) GetAgentSkill(w http.ResponseWriter, r *http.Request, agentId string, skillId string) {
+	var request GetAgentSkillRequestObject
+
+	request.AgentId = agentId
+	request.SkillId = skillId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetAgentSkill(ctx, request.(GetAgentSkillRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetAgentSkill")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetAgentSkillResponseObject); ok {
+		if err := validResponse.VisitGetAgentSkillResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateAgentSkill operation middleware
+func (sh *strictHandler) UpdateAgentSkill(w http.ResponseWriter, r *http.Request, agentId string, skillId string) {
+	var request UpdateAgentSkillRequestObject
+
+	request.AgentId = agentId
+	request.SkillId = skillId
+
+	var body UpdateAgentSkillJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.UpdateAgentSkill(ctx, request.(UpdateAgentSkillRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateAgentSkill")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateAgentSkillResponseObject); ok {
+		if err := validResponse.VisitUpdateAgentSkillResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RefreshAgentSkill operation middleware
+func (sh *strictHandler) RefreshAgentSkill(w http.ResponseWriter, r *http.Request, agentId string, skillId string) {
+	var request RefreshAgentSkillRequestObject
+
+	request.AgentId = agentId
+	request.SkillId = skillId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.RefreshAgentSkill(ctx, request.(RefreshAgentSkillRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RefreshAgentSkill")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RefreshAgentSkillResponseObject); ok {
+		if err := validResponse.VisitRefreshAgentSkillResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

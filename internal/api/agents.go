@@ -21,6 +21,7 @@ import (
 	"github.com/gempir/agenthold/internal/node"
 	"github.com/gempir/agenthold/internal/sandbox"
 	"github.com/gempir/agenthold/internal/session"
+	"github.com/gempir/agenthold/internal/skills"
 	"github.com/gempir/agenthold/internal/store/db"
 )
 
@@ -743,6 +744,9 @@ func (a *API) CloneAgent(ctx context.Context, req gen.CloneAgentRequestObject) (
 		// Its services come along (they act on the copied disks); its
 		// exposures do not: URLs are not cloned.
 		if err := q.CopyServices(ctx, db.CopyServicesParams{DstID: dstID, Now: now, SrcID: src.ID}); err != nil {
+			return err
+		}
+		if err := skills.CopyAgentSkillsTx(ctx, q, src.ID, dstID, now); err != nil {
 			return err
 		}
 		if _, err := a.memSvc().ImportAgentTx(ctx, q, memory.ImportAgentParams{

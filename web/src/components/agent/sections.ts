@@ -6,6 +6,7 @@ import {
   Server,
   Settings2,
   Share2,
+  Sparkles,
   Zap,
   type LucideIcon,
 } from 'lucide-react';
@@ -14,6 +15,7 @@ export type AgentSection =
   | 'general'
   | 'harness'
   | 'memory'
+  | 'skills'
   | 'services'
   | 'storage'
   | 'triggers'
@@ -52,6 +54,13 @@ export const AGENT_SECTIONS: {
     label: 'Memory',
     hint: 'Private notes indexed into @MEMORY.md; import memories from another agent',
     icon: Brain,
+    show: () => true,
+  },
+  {
+    id: 'skills',
+    label: 'Skills',
+    hint: 'Install skills from skills.sh or GitHub onto this agent alongside organization skills',
+    icon: Sparkles,
     show: () => true,
   },
   {

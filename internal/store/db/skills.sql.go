@@ -9,6 +9,57 @@ import (
 	"context"
 )
 
+const createAgentSkill = `-- name: CreateAgentSkill :exec
+INSERT INTO agent_skills (
+    id, agent_id, slug, name, description, content, files_json,
+    source_type, source_repo, source_ref, source_path, source_skill_id, source_url,
+    enabled, created_by, created_at, updated_at
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+`
+
+type CreateAgentSkillParams struct {
+	ID            string
+	AgentID       string
+	Slug          string
+	Name          string
+	Description   string
+	Content       string
+	FilesJson     string
+	SourceType    string
+	SourceRepo    string
+	SourceRef     string
+	SourcePath    string
+	SourceSkillID string
+	SourceUrl     string
+	Enabled       int64
+	CreatedBy     string
+	CreatedAt     int64
+	UpdatedAt     int64
+}
+
+func (q *Queries) CreateAgentSkill(ctx context.Context, arg CreateAgentSkillParams) error {
+	_, err := q.db.ExecContext(ctx, createAgentSkill,
+		arg.ID,
+		arg.AgentID,
+		arg.Slug,
+		arg.Name,
+		arg.Description,
+		arg.Content,
+		arg.FilesJson,
+		arg.SourceType,
+		arg.SourceRepo,
+		arg.SourceRef,
+		arg.SourcePath,
+		arg.SourceSkillID,
+		arg.SourceUrl,
+		arg.Enabled,
+		arg.CreatedBy,
+		arg.CreatedAt,
+		arg.UpdatedAt,
+	)
+	return err
+}
+
 const createSkill = `-- name: CreateSkill :exec
 INSERT INTO skills (
     id, slug, name, description, content, files_json,
@@ -58,6 +109,23 @@ func (q *Queries) CreateSkill(ctx context.Context, arg CreateSkillParams) error 
 	return err
 }
 
+const deleteAgentSkill = `-- name: DeleteAgentSkill :execrows
+DELETE FROM agent_skills WHERE id = ? AND agent_id = ?
+`
+
+type DeleteAgentSkillParams struct {
+	ID      string
+	AgentID string
+}
+
+func (q *Queries) DeleteAgentSkill(ctx context.Context, arg DeleteAgentSkillParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteAgentSkill, arg.ID, arg.AgentID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const deleteSkill = `-- name: DeleteSkill :execrows
 DELETE FROM skills WHERE id = ?
 `
@@ -68,6 +136,74 @@ func (q *Queries) DeleteSkill(ctx context.Context, id string) (int64, error) {
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const getAgentSkill = `-- name: GetAgentSkill :one
+SELECT id, agent_id, slug, name, description, content, files_json, source_type, source_repo, source_ref, source_path, source_skill_id, source_url, enabled, created_by, created_at, updated_at FROM agent_skills WHERE id = ? AND agent_id = ?
+`
+
+type GetAgentSkillParams struct {
+	ID      string
+	AgentID string
+}
+
+func (q *Queries) GetAgentSkill(ctx context.Context, arg GetAgentSkillParams) (AgentSkill, error) {
+	row := q.db.QueryRowContext(ctx, getAgentSkill, arg.ID, arg.AgentID)
+	var i AgentSkill
+	err := row.Scan(
+		&i.ID,
+		&i.AgentID,
+		&i.Slug,
+		&i.Name,
+		&i.Description,
+		&i.Content,
+		&i.FilesJson,
+		&i.SourceType,
+		&i.SourceRepo,
+		&i.SourceRef,
+		&i.SourcePath,
+		&i.SourceSkillID,
+		&i.SourceUrl,
+		&i.Enabled,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const getAgentSkillBySlug = `-- name: GetAgentSkillBySlug :one
+SELECT id, agent_id, slug, name, description, content, files_json, source_type, source_repo, source_ref, source_path, source_skill_id, source_url, enabled, created_by, created_at, updated_at FROM agent_skills WHERE agent_id = ? AND slug = ?
+`
+
+type GetAgentSkillBySlugParams struct {
+	AgentID string
+	Slug    string
+}
+
+func (q *Queries) GetAgentSkillBySlug(ctx context.Context, arg GetAgentSkillBySlugParams) (AgentSkill, error) {
+	row := q.db.QueryRowContext(ctx, getAgentSkillBySlug, arg.AgentID, arg.Slug)
+	var i AgentSkill
+	err := row.Scan(
+		&i.ID,
+		&i.AgentID,
+		&i.Slug,
+		&i.Name,
+		&i.Description,
+		&i.Content,
+		&i.FilesJson,
+		&i.SourceType,
+		&i.SourceRepo,
+		&i.SourceRef,
+		&i.SourcePath,
+		&i.SourceSkillID,
+		&i.SourceUrl,
+		&i.Enabled,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
 }
 
 const getSkill = `-- name: GetSkill :one
@@ -124,6 +260,96 @@ func (q *Queries) GetSkillBySlug(ctx context.Context, slug string) (Skill, error
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const listAgentSkills = `-- name: ListAgentSkills :many
+SELECT id, agent_id, slug, name, description, content, files_json, source_type, source_repo, source_ref, source_path, source_skill_id, source_url, enabled, created_by, created_at, updated_at FROM agent_skills WHERE agent_id = ? ORDER BY name ASC, slug ASC
+`
+
+func (q *Queries) ListAgentSkills(ctx context.Context, agentID string) ([]AgentSkill, error) {
+	rows, err := q.db.QueryContext(ctx, listAgentSkills, agentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AgentSkill{}
+	for rows.Next() {
+		var i AgentSkill
+		if err := rows.Scan(
+			&i.ID,
+			&i.AgentID,
+			&i.Slug,
+			&i.Name,
+			&i.Description,
+			&i.Content,
+			&i.FilesJson,
+			&i.SourceType,
+			&i.SourceRepo,
+			&i.SourceRef,
+			&i.SourcePath,
+			&i.SourceSkillID,
+			&i.SourceUrl,
+			&i.Enabled,
+			&i.CreatedBy,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listEnabledAgentSkills = `-- name: ListEnabledAgentSkills :many
+SELECT id, agent_id, slug, name, description, content, files_json, source_type, source_repo, source_ref, source_path, source_skill_id, source_url, enabled, created_by, created_at, updated_at FROM agent_skills WHERE agent_id = ? AND enabled = 1 ORDER BY name ASC, slug ASC
+`
+
+func (q *Queries) ListEnabledAgentSkills(ctx context.Context, agentID string) ([]AgentSkill, error) {
+	rows, err := q.db.QueryContext(ctx, listEnabledAgentSkills, agentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AgentSkill{}
+	for rows.Next() {
+		var i AgentSkill
+		if err := rows.Scan(
+			&i.ID,
+			&i.AgentID,
+			&i.Slug,
+			&i.Name,
+			&i.Description,
+			&i.Content,
+			&i.FilesJson,
+			&i.SourceType,
+			&i.SourceRepo,
+			&i.SourceRef,
+			&i.SourcePath,
+			&i.SourceSkillID,
+			&i.SourceUrl,
+			&i.Enabled,
+			&i.CreatedBy,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listEnabledSkills = `-- name: ListEnabledSkills :many
@@ -212,6 +438,53 @@ func (q *Queries) ListSkills(ctx context.Context) ([]Skill, error) {
 		return nil, err
 	}
 	return items, nil
+}
+
+const updateAgentSkill = `-- name: UpdateAgentSkill :exec
+UPDATE agent_skills SET
+    slug = ?, name = ?, description = ?, content = ?, files_json = ?,
+    source_type = ?, source_repo = ?, source_ref = ?, source_path = ?, source_skill_id = ?, source_url = ?,
+    enabled = ?, updated_at = ?
+WHERE id = ? AND agent_id = ?
+`
+
+type UpdateAgentSkillParams struct {
+	Slug          string
+	Name          string
+	Description   string
+	Content       string
+	FilesJson     string
+	SourceType    string
+	SourceRepo    string
+	SourceRef     string
+	SourcePath    string
+	SourceSkillID string
+	SourceUrl     string
+	Enabled       int64
+	UpdatedAt     int64
+	ID            string
+	AgentID       string
+}
+
+func (q *Queries) UpdateAgentSkill(ctx context.Context, arg UpdateAgentSkillParams) error {
+	_, err := q.db.ExecContext(ctx, updateAgentSkill,
+		arg.Slug,
+		arg.Name,
+		arg.Description,
+		arg.Content,
+		arg.FilesJson,
+		arg.SourceType,
+		arg.SourceRepo,
+		arg.SourceRef,
+		arg.SourcePath,
+		arg.SourceSkillID,
+		arg.SourceUrl,
+		arg.Enabled,
+		arg.UpdatedAt,
+		arg.ID,
+		arg.AgentID,
+	)
+	return err
 }
 
 const updateSkill = `-- name: UpdateSkill :exec

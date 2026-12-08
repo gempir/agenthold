@@ -95,6 +95,26 @@ type AgentShare struct {
 	CreatedAt int64
 }
 
+type AgentSkill struct {
+	ID            string
+	AgentID       string
+	Slug          string
+	Name          string
+	Description   string
+	Content       string
+	FilesJson     string
+	SourceType    string
+	SourceRepo    string
+	SourceRef     string
+	SourcePath    string
+	SourceSkillID string
+	SourceUrl     string
+	Enabled       int64
+	CreatedBy     string
+	CreatedAt     int64
+	UpdatedAt     int64
+}
+
 type ApiToken struct {
 	ID         string
 	UserID     string

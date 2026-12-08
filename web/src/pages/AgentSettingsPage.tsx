@@ -6,6 +6,7 @@ import { ActivityTab } from '@/components/ActivityTab';
 import { AgentAvatar } from '@/components/AgentAvatar';
 import { HarnessPanel } from '@/components/HarnessPanel';
 import { MemorySection } from '@/components/MemorySection';
+import { SkillsManager } from '@/components/skills/SkillsManager';
 import { ServicesTab } from '@/components/ServicesTab';
 import { SharingTab } from '@/components/SharingTab';
 import { Loading } from '@/components/Spinner';
@@ -143,6 +144,15 @@ function Section({
       return <HarnessPanel agent={a} isOwner={isOwner} onSaved={setAgent} />;
     case 'memory':
       return <MemorySection scope="agent" agentId={a.id} canEdit={isOwner} />;
+    case 'skills':
+      return (
+        <SkillsManager
+          scope="agent"
+          agentId={a.id}
+          canEdit={isOwner}
+          showInlineCreateButton
+        />
+      );
     case 'services':
       return <ServicesTab agentId={a.id} isOwner={isOwner} />;
     case 'storage':

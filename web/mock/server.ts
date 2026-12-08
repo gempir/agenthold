@@ -178,6 +178,12 @@ async function handle(req: Request): Promise<Response> {
         return json(
           fx.memories.filter((m) => m.scope === 'agent' && m.agentId === id),
         );
+      if (sub === 'skills')
+        return json({
+          skills: fx.agentSkills.filter((s) => s.agentId === id),
+          globalSkills: fx.skills.filter((s) => s.enabled),
+          toolSkills: fx.toolProvidedSkills,
+        });
     }
     if (kind === 'sessions' && sub === 'history') {
       const before = Number(url.searchParams.get('before') ?? 0) || 0;
@@ -447,6 +453,97 @@ async function handle(req: Request): Promise<Response> {
     }
     if (req.method === 'DELETE') {
       fx.skills.splice(idx, 1);
+      return new Response(null, { status: 204 });
+    }
+  }
+  const agentSkillInstall = /^\/agents\/([^/]+)\/skills\/install$/.exec(path);
+  if (agentSkillInstall && req.method === 'POST') {
+    const agentId = agentSkillInstall[1];
+    const nowIso = new Date().toISOString();
+    const source = String(body.source ?? 'vercel-labs/skills');
+    const skillId = String(body.skillId ?? 'find-skills');
+    const created: (typeof fx.agentSkills)[number] = {
+      id: `askl_${Date.now()}`,
+      agentId,
+      slug: skillId,
+      name: skillId,
+      description: `Installed from ${source}`,
+      content: `---\nname: ${skillId}\ndescription: Installed from ${source}\n---\n\n# ${skillId}\n`,
+      files: [],
+      sourceType: 'skills_sh',
+      sourceRepo: source,
+      sourceRef: 'a1b2c3d4e5f60718293a4b5c6d7e8f9012345678',
+      sourcePath: `skills/${skillId}`,
+      sourceSkillId: skillId,
+      sourceUrl: `https://github.com/${source}`,
+      enabled: true,
+      createdBy: fx.user.id,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    };
+    const idx = fx.agentSkills.findIndex(
+      (s) => s.agentId === agentId && s.slug === created.slug,
+    );
+    if (idx >= 0) fx.agentSkills[idx] = created;
+    else fx.agentSkills.unshift(created);
+    return json(created, 201);
+  }
+  const agentSkillCreate = /^\/agents\/([^/]+)\/skills$/.exec(path);
+  if (agentSkillCreate && req.method === 'POST') {
+    const agentId = agentSkillCreate[1];
+    const nowIso = new Date().toISOString();
+    const slug = String(body.slug ?? 'custom-skill');
+    const created: (typeof fx.agentSkills)[number] = {
+      id: `askl_${Date.now()}`,
+      agentId,
+      slug,
+      name: String(body.name ?? slug),
+      description: String(body.description ?? ''),
+      content: String(body.content ?? ''),
+      files: Array.isArray(body.files)
+        ? (body.files as (typeof fx.agentSkills)[number]['files'])
+        : [],
+      sourceType: 'manual',
+      enabled: body.enabled !== false,
+      createdBy: fx.user.id,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    };
+    fx.agentSkills.unshift(created);
+    return json(created, 201);
+  }
+  const agentSkillRefresh =
+    /^\/agents\/([^/]+)\/skills\/([^/]+)\/refresh$/.exec(path);
+  if (agentSkillRefresh && req.method === 'POST') {
+    const sk = fx.agentSkills.find(
+      (s) =>
+        s.agentId === agentSkillRefresh[1] && s.id === agentSkillRefresh[2],
+    );
+    if (!sk) return json({ error: 'not found' }, 404);
+    sk.updatedAt = new Date().toISOString();
+    return json(sk);
+  }
+  const agentSkillItem = /^\/agents\/([^/]+)\/skills\/([^/]+)$/.exec(path);
+  if (agentSkillItem) {
+    const idx = fx.agentSkills.findIndex(
+      (s) => s.agentId === agentSkillItem[1] && s.id === agentSkillItem[2],
+    );
+    if (idx < 0) return json({ error: 'not found' }, 404);
+    if (req.method === 'PUT') {
+      const cur = fx.agentSkills[idx];
+      fx.agentSkills[idx] = {
+        ...cur,
+        slug: String(body.slug ?? cur.slug),
+        name: String(body.name ?? cur.name),
+        description: String(body.description ?? cur.description),
+        content: String(body.content ?? cur.content),
+        enabled: typeof body.enabled === 'boolean' ? body.enabled : cur.enabled,
+        updatedAt: new Date().toISOString(),
+      };
+      return json(fx.agentSkills[idx]);
+    }
+    if (req.method === 'DELETE') {
+      fx.agentSkills.splice(idx, 1);
       return new Response(null, { status: 204 });
     }
   }

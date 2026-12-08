@@ -1,6 +1,7 @@
 package config
 
 import (
+	"net/netip"
 	"os"
 	"path/filepath"
 	"strings"
@@ -238,6 +239,107 @@ func TestBaseURL(t *testing.T) {
 		t.Setenv("AGENTHOLD_FIRECRACKER_BASE_URL", bad)
 		if _, err := Load(); err == nil || !strings.Contains(err.Error(), "base_url") {
 			t.Errorf("%q accepted: %v", bad, err)
+		}
+	}
+}
+
+func TestEgressAllowPrivate(t *testing.T) {
+	cfg := &Config{}
+	yml := `
+egress:
+  allow_private:
+    - grafana-internal.moebel.check24-test.de
+    - "*.moebel.check24-test.de"
+    - "*.internal"
+    - grafana
+    - 10.20.0.0/16
+    - 172.16.1.5
+    - 192.168.10.0/24
+    - 100.64.0.0/10
+    - fd00:1234::/32
+    - fd00::5
+`
+	if err := Parse([]byte(yml), cfg); err != nil {
+		t.Fatal(err)
+	}
+	ApplyDefaults(cfg)
+	if err := cfg.Validate(); err != nil {
+		t.Fatalf("valid allow_private rejected: %v", err)
+	}
+	al, err := ParsePrivateAllowlist(cfg.Egress.AllowPrivate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		host, ip string
+		want     bool
+	}{
+		{"grafana-internal.moebel.check24-test.de", "10.99.0.1", true},
+		{"Grafana-Internal.Moebel.Check24-Test.De.", "10.99.0.1", true},
+		{"prom.moebel.check24-test.de", "10.99.0.1", true},
+		{"a.b.moebel.check24-test.de", "10.99.0.1", true},
+		{"moebel.check24-test.de", "10.99.0.1", false},
+		{"evil-moebel.check24-test.de", "10.99.0.1", false},
+		{"db.internal", "10.99.0.1", true},
+		{"grafana", "10.99.0.1", true},
+		{"", "10.20.5.6", true},
+		{"unlisted.example", "10.20.5.6", true},
+		{"", "10.21.5.6", false},
+		{"", "172.16.1.5", true},
+		{"", "172.16.1.6", false},
+		{"", "192.168.10.42", true},
+		{"", "100.100.100.100", true},
+		{"", "fd00:1234::9", true},
+		{"", "fd00::5", true},
+		{"", "fd00::6", false},
+	} {
+		var ip netip.Addr
+		if tc.ip != "" {
+			ip = netip.MustParseAddr(tc.ip)
+		}
+		if got := al.Allows(tc.host, ip); got != tc.want {
+			t.Errorf("Allows(%q, %q) = %v, want %v", tc.host, tc.ip, got, tc.want)
+		}
+	}
+
+	invalid := []string{
+		"",
+		" ",
+		"10.0.0.1 ",
+		"grafana.internal:3000",
+		"https://grafana.internal",
+		"*",
+		"*.",
+		"*.*.example.com",
+		"foo*.example.com",
+		"localhost",
+		"sub.localhost",
+		"*.localhost",
+		"127.0.0.1",
+		"127.0.0.0/8",
+		"::1",
+		"::1/128",
+		"169.254.169.254",
+		"169.254.0.0/16",
+		"fe80::1",
+		"fe80::/10",
+		"0.0.0.0/0",
+		"::/0",
+		"10.0.0.0/7",
+		"10.20.0.1/16",
+		"10.20.0.0/99",
+		"1.1.1.1",
+		"8.8.8.0/24",
+		"10.20.30.999",
+		"10.20.30",
+		"::ffff:10.0.0.0/104",
+	}
+	for _, entry := range invalid {
+		c := &Config{}
+		ApplyDefaults(c)
+		c.Egress.AllowPrivate = []string{entry}
+		if err := c.Validate(); err == nil || !strings.Contains(err.Error(), "egress.allow_private[0]") {
+			t.Errorf("entry %q: err = %v, want egress.allow_private[0] error", entry, err)
 		}
 	}
 }

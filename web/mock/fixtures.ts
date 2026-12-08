@@ -969,7 +969,7 @@ export const cliPresets: components['schemas']['CLIPreset'][] = [
     config: {
       install: {
         script:
-          'arch=$(dpkg --print-architecture)\ncurl -fsSL "https://github.com/grafana/gcx/releases/download/v1.3.0/gcx_linux_${arch}.tar.gz" | tar -xz -C /usr/local/bin gcx',
+          'arch=$(dpkg --print-architecture)\nversion=$(curl -fsSI -o /dev/null -w \'%{redirect_url}\' https://github.com/grafana/gcx/releases/latest | sed \'s#.*/tag/v##\')\ndest=$([ "$(id -u)" -eq 0 ] && echo /usr/local/bin || echo "$HOME/.local/bin")\nmkdir -p "$dest"\ncurl -fsSL "https://github.com/grafana/gcx/releases/download/v${version}/gcx_${version}_linux_${arch}.tar.gz" | tar -xz -C "$dest" gcx\nchmod +x "$dest/gcx"',
       },
       instructions:
         '`gcx` is installed and pre-configured for the `default` Grafana context.',

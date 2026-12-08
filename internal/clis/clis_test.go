@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os/exec"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -104,8 +105,8 @@ func TestPresetsValid(t *testing.T) {
 			t.Errorf("preset %s failed validation: %v", p.ID, err)
 		}
 	}
-	// The gh and twg presets must also validate cleanly as personal tools without edits.
-	for _, wantID := range []string{"gh", "twg"} {
+	// The gh, twg, and gcx presets must also validate cleanly as personal tools without edits.
+	for _, wantID := range []string{"gh", "twg", "gcx", "gcx-cloud"} {
 		found := false
 		for _, p := range presets {
 			if p.ID != wantID {
@@ -116,6 +117,15 @@ func TestPresetsValid(t *testing.T) {
 			roles := []string{"admin", "user"}
 			if err := clis.ValidateToolForScope("usr_alice", &slug, &name, &desc, &cfg, &roles); err != nil {
 				t.Errorf("%s preset failed personal-scope validation: %v", wantID, err)
+			}
+			if wantID == "gcx" || wantID == "gcx-cloud" {
+				sc := p.Config.Install.Script
+				if !strings.Contains(sc, `/releases/download/v${version}/gcx_${version}_linux_${arch}.tar.gz`) {
+					t.Errorf("%s preset must download versioned gcx archive, got script:\n%s", wantID, sc)
+				}
+				if !strings.Contains(sc, `dest=$([ "$(id -u)" -eq 0 ]`) {
+					t.Errorf("%s preset must choose install dir based on uid, got script:\n%s", wantID, sc)
+				}
 			}
 		}
 		if !found {
@@ -678,5 +688,60 @@ func TestForModeClearsOtherMethodsEnv(t *testing.T) {
 	}
 	if _, ok := gh.Env["GH_TOKEN"]; ok {
 		t.Fatal("ForMode must not modify the tool's own env")
+	}
+}
+
+func TestLayerRecipeIsolatesToolScripts(t *testing.T) {
+	svc, _, _, _ := newTestService(t)
+	ctx := context.Background()
+
+	if _, err := svc.CreateTool(ctx, "usr_admin", clis.ToolInput{
+		Slug: "first-cli",
+		Name: "First CLI",
+		Config: clis.ToolConfig{
+			Install: clis.InstallConfig{
+				Script: "version=leaked\ncd /tmp\necho first-done",
+			},
+			Auth: clis.AuthConfig{Mode: clis.AuthModeNone},
+		},
+		AllowedRoles: []string{"admin", "user"},
+	}); err != nil {
+		t.Fatalf("create first tool: %v", err)
+	}
+	if _, err := svc.CreateTool(ctx, "usr_admin", clis.ToolInput{
+		Slug: "gcx",
+		Name: "Grafana CLI (gcx)",
+		Config: clis.ToolConfig{
+			Install: clis.InstallConfig{
+				Script: `echo "second-version=${version:-unset}"`,
+			},
+			Auth: clis.AuthConfig{Mode: clis.AuthModeNone},
+		},
+		AllowedRoles: []string{"admin", "user"},
+	}); err != nil {
+		t.Fatalf("create second tool: %v", err)
+	}
+
+	_, script, hasInstall, err := svc.LayerRecipe(ctx)
+	if err != nil || !hasInstall {
+		t.Fatalf("LayerRecipe: hasInstall=%v err=%v", hasInstall, err)
+	}
+	out, err := exec.Command("bash", "-c", script).CombinedOutput()
+	if err != nil {
+		t.Fatalf("combined layer script failed: %v\nscript:\n%s\noutput:\n%s", err, script, out)
+	}
+	got := string(out)
+	for _, want := range []string{
+		"==> Installing First CLI (first-cli)",
+		"first-done",
+		"==> Installing Grafana CLI (gcx)",
+		"second-version=unset",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("expected %q in output:\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, "Grafana CLI (gcx) (gcx)") {
+		t.Errorf("should not duplicate slug in banner:\n%s", got)
 	}
 }

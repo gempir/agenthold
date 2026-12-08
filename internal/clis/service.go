@@ -627,7 +627,12 @@ func (s *Service) LayerRecipe(ctx context.Context) (aptPackages []string, setupS
 			}
 		}
 		if sc := strings.TrimSpace(cfg.Install.Script); sc != "" {
-			scriptParts = append(scriptParts, fmt.Sprintf("# --- Tool: %s (%s) ---\n%s", r.Name, r.Slug, sc))
+			label := r.Name
+			if !strings.Contains(strings.ToLower(label), strings.ToLower(r.Slug)) {
+				label = fmt.Sprintf("%s (%s)", r.Name, r.Slug)
+			}
+			header := "'" + strings.ReplaceAll("==> Installing "+label, "'", `'\''`) + "'"
+			scriptParts = append(scriptParts, fmt.Sprintf("# --- Tool: %s (%s) ---\necho %s\n(\n%s\n)", r.Name, r.Slug, header, sc))
 		}
 	}
 	slices.Sort(aptPackages)

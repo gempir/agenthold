@@ -49,7 +49,7 @@ export function AgentList({ agents }: { agents: Agent[] }) {
       {agents.map((a) => (
         <li key={a.id}>
           <Link
-            to="/a/$agentId"
+            to="/a/$agentId/settings"
             params={{ agentId: a.id }}
             className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-4 py-3 text-sm transition-colors hover:bg-hover"
           >

@@ -3,8 +3,10 @@ package api
 import (
 	"context"
 	"errors"
+	"io"
 	"net/http"
 	"strconv"
+	"sync"
 	"time"
 
 	"github.com/coder/websocket"
@@ -165,7 +167,13 @@ func (a *API) terminal(w http.ResponseWriter, r *http.Request) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		code, err := term.ReadOutput(wsWriter{ctx: ctx, ws: ws})
+		out := newCoalescingWSWriter(ctx, func(ctx context.Context, p []byte) error {
+			return ws.Write(ctx, websocket.MessageBinary, p)
+		}, maxTerminalCoalesceBuf)
+		code, err := term.ReadOutput(out)
+		if flushErr := out.Flush(); err == nil {
+			err = flushErr
+		}
 		if err == nil && code == 0 && authMethod != "" {
 			// The harness stored a login on the agent's disk.
 			_ = a.Store.MarkCredentialsInSandbox(context.WithoutCancel(ctx), agentID)
@@ -199,14 +207,101 @@ func (a *API) terminal(w http.ResponseWriter, r *http.Request) {
 	<-done
 }
 
-type wsWriter struct {
-	ctx context.Context
-	ws  *websocket.Conn
+const maxTerminalCoalesceBuf = 64 * 1024
+
+// coalescingWSWriter bridges PTY output to a browser WebSocket. When the socket
+// is idle, writes go out immediately with no artificial delay; during output
+// bursts, frames arriving while a WebSocket write is in flight are coalesced
+// into larger messages with bounded backpressure.
+type coalescingWSWriter struct {
+	ctx    context.Context
+	write  func(context.Context, []byte) error
+	maxBuf int
+
+	mu     sync.Mutex
+	cond   *sync.Cond
+	buf    []byte
+	closed bool
+	err    error
+	done   chan struct{}
 }
 
-func (w wsWriter) Write(p []byte) (int, error) {
-	if err := w.ws.Write(w.ctx, websocket.MessageBinary, p); err != nil {
-		return 0, err
+func newCoalescingWSWriter(ctx context.Context, write func(context.Context, []byte) error, maxBuf int) *coalescingWSWriter {
+	if maxBuf <= 0 {
+		maxBuf = maxTerminalCoalesceBuf
 	}
+	w := &coalescingWSWriter{
+		ctx:    ctx,
+		write:  write,
+		maxBuf: maxBuf,
+		done:   make(chan struct{}),
+	}
+	w.cond = sync.NewCond(&w.mu)
+	go w.run()
+	return w
+}
+
+func (w *coalescingWSWriter) Write(p []byte) (int, error) {
+	if len(p) == 0 {
+		return 0, nil
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	for len(w.buf) >= w.maxBuf && w.err == nil && !w.closed {
+		w.cond.Wait()
+	}
+	if w.err != nil {
+		return 0, w.err
+	}
+	if w.closed {
+		return 0, io.ErrClosedPipe
+	}
+	w.buf = append(w.buf, p...)
+	w.cond.Signal()
 	return len(p), nil
+}
+
+func (w *coalescingWSWriter) run() {
+	defer close(w.done)
+	var spare []byte
+	for {
+		w.mu.Lock()
+		for len(w.buf) == 0 && !w.closed {
+			w.cond.Wait()
+		}
+		if len(w.buf) == 0 {
+			w.mu.Unlock()
+			return
+		}
+		chunk := w.buf
+		w.buf = spare[:0]
+		w.cond.Broadcast()
+		w.mu.Unlock()
+
+		if err := w.write(w.ctx, chunk); err != nil {
+			w.mu.Lock()
+			w.err = err
+			w.buf = nil
+			w.cond.Broadcast()
+			w.mu.Unlock()
+			return
+		}
+		if cap(chunk) <= w.maxBuf*2 {
+			spare = chunk
+		} else {
+			spare = nil
+		}
+	}
+}
+
+// Flush drains all buffered output and waits for the writer goroutine to stop.
+func (w *coalescingWSWriter) Flush() error {
+	w.mu.Lock()
+	w.closed = true
+	w.cond.Broadcast()
+	w.mu.Unlock()
+	<-w.done
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.err
 }

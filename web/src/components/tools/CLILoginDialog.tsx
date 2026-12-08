@@ -1,6 +1,4 @@
 import { useEffect, useRef, useState } from 'react';
-import { FitAddon } from '@xterm/addon-fit';
-import { Terminal } from '@xterm/xterm';
 import {
   AlertTriangle,
   Check,
@@ -26,6 +24,7 @@ import {
   cliLoginTerminalUrl,
   parseCLILoginServerMessage,
 } from '@/lib/terminal';
+import { createXTerm, type XTermInstance } from '@/lib/xterm';
 
 type Status =
   | { kind: 'connecting' }
@@ -120,7 +119,7 @@ function CLILoginSession({
 }) {
   const [hostEl, setHostEl] = useState<HTMLDivElement | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
-  const termRef = useRef<Terminal | null>(null);
+  const xtermRef = useRef<XTermInstance | null>(null);
   const onConnectedRef = useRef(onConnected);
   useEffect(() => {
     onConnectedRef.current = onConnected;
@@ -146,85 +145,22 @@ function CLILoginSession({
     const el = hostEl;
     let closed = false;
     let settled = false;
+    let live = false;
 
-    const bg = getComputedStyle(el.parentElement ?? el).backgroundColor;
-    let term: Terminal | null = null;
-    let fit: FitAddon | null = null;
+    let xt: XTermInstance | null = null;
     let dataSub: { dispose(): void } | undefined;
     let resizeSub: { dispose(): void } | undefined;
     try {
-      term = new Terminal({
-        cursorBlink: true,
-        fontSize: 13,
-        scrollback: 5000,
-        fontFamily:
-          'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
-        theme: {
-          background:
-            bg && bg !== 'transparent' && bg !== 'rgba(0, 0, 0, 0)'
-              ? bg
-              : '#141416',
-        },
-      });
-      fit = new FitAddon();
-      term.loadAddon(fit);
-      term.open(el);
+      xt = createXTerm(el, { fallbackBg: '#141416' });
       applyNoAutofill(el);
-      try {
-        fit.fit();
-      } catch {
-        // hidden or non-layout container (e.g. unit tests)
-      }
-      requestAnimationFrame(() => {
-        if (closed) return;
-        try {
-          fit?.fit();
-        } catch {
-          // ignore
-        }
-      });
-      void document.fonts?.ready?.then(() => {
-        if (closed) return;
-        try {
-          fit?.fit();
-        } catch {
-          // ignore
-        }
-      });
-      term.focus();
-      termRef.current = term;
-
-      const isMac =
-        typeof navigator !== 'undefined' &&
-        /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent);
-      term.attachCustomKeyEventHandler((ev) => {
-        if (ev.type !== 'keydown') return true;
-        const key = ev.key.toLowerCase();
-        // Let Ctrl+V paste natively on Linux/Windows instead of sending ^V.
-        if (!isMac && ev.ctrlKey && !ev.shiftKey && !ev.altKey && key === 'v') {
-          return false;
-        }
-        // Copy when text is selected; otherwise forward Ctrl+C (SIGINT).
-        if (
-          !isMac &&
-          ev.ctrlKey &&
-          !ev.shiftKey &&
-          !ev.altKey &&
-          key === 'c' &&
-          term?.hasSelection()
-        ) {
-          void navigator.clipboard?.writeText(term.getSelection());
-          term.clearSelection();
-          return false;
-        }
-        return true;
-      });
+      xt.focus();
+      xtermRef.current = xt;
     } catch {
       // Headless DOM environments without canvas/layout support (unit tests).
-      term = null;
-      fit = null;
-      termRef.current = null;
+      xt = null;
+      xtermRef.current = null;
     }
+    const term = xt?.term ?? null;
 
     const cols = term?.cols || 80;
     const rows = term?.rows || 24;
@@ -238,6 +174,7 @@ function CLILoginSession({
 
     ws.onopen = () => {
       if (closed) return;
+      live = true;
       setStatus((s) => (s.kind === 'connecting' ? { kind: 'live' } : s));
       term?.focus();
     };
@@ -248,6 +185,7 @@ function CLILoginSession({
         if (!m) return;
         switch (m.type) {
           case 'status':
+            live = false;
             setStatus((s) =>
               s.kind === 'completed' || s.kind === 'ended'
                 ? s
@@ -271,6 +209,7 @@ function CLILoginSession({
             break;
           case 'completed':
             settled = true;
+            live = false;
             setStatus({
               kind: 'completed',
               label: m.label,
@@ -280,6 +219,7 @@ function CLILoginSession({
             break;
           case 'exit':
             settled = true;
+            live = false;
             setStatus({
               kind: 'ended',
               message: m.message || `CLI login exited with code ${m.code}`,
@@ -287,6 +227,7 @@ function CLILoginSession({
             break;
           case 'error':
             settled = true;
+            live = false;
             setStatus({
               kind: 'ended',
               message: m.message || 'CLI login failed.',
@@ -296,9 +237,14 @@ function CLILoginSession({
         return;
       }
       term?.write(new Uint8Array(ev.data as ArrayBuffer));
-      setStatus((s) =>
-        s.kind === 'completed' || s.kind === 'ended' ? s : { kind: 'live' },
-      );
+      if (!live) {
+        live = true;
+        setStatus((s) =>
+          s.kind === 'live' || s.kind === 'completed' || s.kind === 'ended'
+            ? s
+            : { kind: 'live' },
+        );
+      }
     };
     ws.onclose = () => {
       if (closed || settled) return;
@@ -319,28 +265,15 @@ function CLILoginSession({
         ws.send(JSON.stringify({ type: 'resize', cols: c, rows: r }));
       }
     });
-    let ro: ResizeObserver | undefined;
-    if (fit && typeof ResizeObserver !== 'undefined') {
-      const fitAddon = fit;
-      ro = new ResizeObserver(() => {
-        try {
-          fitAddon.fit();
-        } catch {
-          // element hidden
-        }
-      });
-      ro.observe(el);
-    }
 
     return () => {
       closed = true;
-      ro?.disconnect();
       dataSub?.dispose();
       resizeSub?.dispose();
       wsRef.current = null;
-      termRef.current = null;
+      xtermRef.current = null;
       ws.close();
-      term?.dispose();
+      xt?.dispose();
     };
   }, [cli.id, hostEl]);
 
@@ -360,14 +293,14 @@ function CLILoginSession({
       const text = await navigator.clipboard.readText();
       if (!text) {
         setPasteHint('Clipboard is empty.');
-        termRef.current?.focus();
+        xtermRef.current?.focus();
         return;
       }
       ws.send(new TextEncoder().encode(text));
-      termRef.current?.focus();
+      xtermRef.current?.focus();
     } catch {
       setPasteHint('Press Cmd+V or Ctrl+V inside the terminal to paste.');
-      termRef.current?.focus();
+      xtermRef.current?.focus();
     }
   };
 
@@ -418,7 +351,7 @@ function CLILoginSession({
 
       <div
         className="relative h-[46vh] min-h-[260px] max-h-[500px] min-w-0 overflow-hidden rounded-lg border border-border bg-terminal p-2.5"
-        onClick={() => termRef.current?.focus()}
+        onClick={() => xtermRef.current?.focus()}
       >
         <div
           ref={setHostEl}

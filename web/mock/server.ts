@@ -21,7 +21,13 @@ type CLILoginSocketData = {
   tokenBuf: string;
 };
 
-type SocketData = SessionSocketData | CLILoginSocketData;
+type AgentTerminalSocketData = {
+  kind: 'agent-terminal';
+  agentId: string;
+};
+
+type SocketData =
+  SessionSocketData | CLILoginSocketData | AgentTerminalSocketData;
 type Socket = ServerWebSocket<SocketData>;
 
 const sockets = new Map<string, Set<Socket>>();
@@ -618,6 +624,14 @@ export function serveMock(port: number) {
     hostname: '127.0.0.1',
     fetch(req, server) {
       const url = new URL(req.url);
+      const agentTerm = /\/agents\/([^/]+)\/terminal$/.exec(url.pathname);
+      if (
+        agentTerm &&
+        server.upgrade(req, {
+          data: { kind: 'agent-terminal', agentId: agentTerm[1] },
+        })
+      )
+        return undefined;
       const cliTerm = /\/me\/clis\/([^/]+)\/cli-login\/terminal$/.exec(
         url.pathname,
       );
@@ -653,6 +667,20 @@ export function serveMock(port: number) {
     },
     websocket: {
       open(ws) {
+        if (ws.data.kind === 'agent-terminal') {
+          const { agentId } = ws.data;
+          const ag = fx.agents.find((a) => a.id === agentId);
+          const host = ag?.name ?? agentId;
+          ws.send(
+            enc.encode(
+              `\x1b[32magent@${host}\x1b[39m:\x1b[34m~/repo\x1b[39m$ git status -sb\r\n` +
+                '## main...origin/main\r\n' +
+                ' \x1b[32mM\x1b[39m web/src/components/TerminalTab.tsx\r\n' +
+                `\x1b[32magent@${host}\x1b[39m:\x1b[34m~/repo\x1b[39m$ `,
+            ),
+          );
+          return;
+        }
         if (ws.data.kind === 'cli-login') {
           const authUrl =
             'https://auth.atlassian.com/oauth/activate?user_code=403B-48D6';
@@ -700,6 +728,12 @@ export function serveMock(port: number) {
         sockets.set(sessionId, set.add(ws));
       },
       message(ws, raw) {
+        if (ws.data.kind === 'agent-terminal') {
+          if (typeof raw !== 'string') {
+            ws.send(raw);
+          }
+          return;
+        }
         if (ws.data.kind !== 'cli-login') return;
         if (typeof raw === 'string') {
           try {

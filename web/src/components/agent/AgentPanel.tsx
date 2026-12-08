@@ -140,8 +140,21 @@ export function AgentPanel({
   const session = sessions.data?.find((s) => s.id === sessionId);
   const active = parseTab(tab);
   const fills =
-    tab === 'diff' || tab === 'preview' || active.kind !== 'builtin';
-  const terminalFills = wide && tab === 'terminal';
+    tab === 'diff' ||
+    tab === 'preview' ||
+    tab === 'terminal' ||
+    active.kind !== 'builtin';
+  const [terminalState, setTerminalState] = useState(() => ({
+    agentId: agent.id,
+    mounted: tab === 'terminal',
+  }));
+  if (terminalState.agentId !== agent.id) {
+    setTerminalState({ agentId: agent.id, mounted: tab === 'terminal' });
+  } else if (tab === 'terminal' && !terminalState.mounted) {
+    setTerminalState({ agentId: agent.id, mounted: true });
+  }
+  const terminalMounted =
+    terminalState.agentId === agent.id && terminalState.mounted;
   return (
     <>
       <div
@@ -291,7 +304,6 @@ export function AgentPanel({
               'min-h-0 flex-1',
               // These scroll on their own and take the panel's height.
               fills ? 'flex flex-col overflow-hidden' : 'overflow-y-auto p-4',
-              terminalFills && 'xl:flex xl:flex-col xl:overflow-hidden',
             )}
           >
             {tab === 'overview' && (
@@ -351,17 +363,27 @@ export function AgentPanel({
                 actions={actions}
               />
             )}
-            {tab === 'terminal' && access.canUse && (
-              <>
+            {terminalMounted && access.canUse && (
+              <div
+                className={cn(
+                  'flex min-h-0 flex-1 flex-col',
+                  tab !== 'terminal' && 'hidden',
+                )}
+              >
                 {agent.state === 'sleeping' && (
-                  <p className="mb-2 shrink-0 text-sm text-muted-foreground">
+                  <p className="shrink-0 px-3 pt-2 text-sm text-muted-foreground">
                     Opening the terminal wakes the agent
                   </p>
                 )}
                 <Suspense fallback={<Loading />}>
-                  <TerminalTab agentId={agent.id} fillDesktop={terminalFills} />
+                  <TerminalTab
+                    key={agent.id}
+                    agentId={agent.id}
+                    active={tab === 'terminal'}
+                    fill
+                  />
                 </Suspense>
-              </>
+              </div>
             )}
           </div>
         </div>

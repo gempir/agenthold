@@ -1345,6 +1345,33 @@ paths:
         "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
 
+  /agents/{agentId}/models/refresh:
+    parameters:
+      - $ref: "#/components/parameters/AgentId"
+    post:
+      operationId: refreshModels
+      tags: [sessions]
+      description: |
+        Asks the agent's harness for its current model catalog (waking the agent and starting the harness if needed,
+        and bypassing cached model lists) and returns the refreshed catalog. With `harness`, refreshes that other
+        installed harness instead (only for users who may configure the agent).
+      parameters:
+        - name: harness
+          in: query
+          required: false
+          schema: { type: string }
+          description: Another installed harness id (see /harnesses). Default is the agent's own.
+      responses:
+        "200":
+          description: The refreshed model catalog.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ModelCatalog" }
+        "400": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+
   /agents/{agentId}/sessions:
     parameters:
       - $ref: "#/components/parameters/AgentId"

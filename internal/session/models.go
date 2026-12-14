@@ -15,6 +15,7 @@ import (
 
 	acp "github.com/coder/acp-go-sdk"
 
+	"github.com/gempir/agenthold/internal/harness"
 	"github.com/gempir/agenthold/internal/store/db"
 )
 
@@ -338,11 +339,15 @@ func catalogView(opts []ConfigOption) ([]ConfigOption, map[string][]ConfigOption
 // observeOptions records normalized ConfigOptions (and optional per-model
 // option maps reported at initialize by native Codex/Claude drivers).
 func (m *Manager) observeOptions(conn *harnessConn, acpID string, opts []ConfigOption, initialByModel map[string][]ConfigOption, fresh bool) {
+	m.observeOptionsForce(conn, acpID, opts, initialByModel, fresh, false)
+}
+
+func (m *Manager) observeOptionsForce(conn *harnessConn, acpID string, opts []ConfigOption, initialByModel map[string][]ConfigOption, fresh, force bool) {
 	conn.mu.Lock()
 	if acpID != "" {
 		conn.config[acpID] = opts
 	}
-	if fresh && conn.defaults == nil && len(opts) > 0 {
+	if fresh && (conn.defaults == nil || force) && len(opts) > 0 {
 		conn.defaults = map[string]string{}
 		for _, o := range opts {
 			conn.defaults[o.ID] = o.Current
@@ -402,7 +407,7 @@ func (m *Manager) observeOptions(conn *harnessConn, acpID string, opts []ConfigO
 		}
 	}
 	for mid, mOpts := range initialByModel {
-		if len(c.ByModel) < maxCatalogModel {
+		if _, known := c.ByModel[mid]; known || len(c.ByModel) < maxCatalogModel {
 			c.ByModel[mid] = slices.Clone(mOpts)
 		}
 	}
@@ -447,8 +452,9 @@ func (m *Manager) observeOptions(conn *harnessConn, acpID string, opts []ConfigO
 	}
 	b, _ := json.Marshal(c)
 	now := time.Now()
-	// Unchanged: written again only to refresh "seen at" now and then.
-	if data == string(b) && now.Sub(time.Unix(seenAt, 0)) < catalogRefresh {
+	// Unchanged: written again only to refresh "seen at" now and then, unless
+	// explicitly forced by a refresh request.
+	if !force && data == string(b) && now.Sub(time.Unix(seenAt, 0)) < catalogRefresh {
 		return
 	}
 	if primary {
@@ -488,6 +494,55 @@ func (m *Manager) SharedCatalog(ctx context.Context, harness string) (Catalog, b
 
 // catalogRefresh is how stale "seen at" of an unchanged catalog may get.
 const catalogRefresh = time.Hour
+
+// RefreshModels asks the agent's harness for its current model catalog, waking
+// the agent and starting the harness if needed. For Codex it removes Codex's
+// on-disk models cache first so `model/list` fetches fresh models from OpenAI.
+func (m *Manager) RefreshModels(ctx context.Context, agentID, harnessID string) error {
+	conn, err := m.connectionFor(ctx, agentID, harnessID, nil)
+	if err != nil {
+		return err
+	}
+	if conn.adapter.EffectiveProtocol() == harness.ProtocolCodex && conn.ts != nil {
+		_ = conn.ts.Remove(ctx, ".codex/models_cache.json", false)
+	}
+	return m.refreshConnModels(ctx, conn, true)
+}
+
+func (m *Manager) refreshConnModels(ctx context.Context, conn *harnessConn, force bool) error {
+	if r, ok := conn.proto.(modelRefresher); ok {
+		sctx, cancel := context.WithTimeout(ctx, setOptionTimeout)
+		defer cancel()
+		opts, byModel, err := r.RefreshModels(sctx)
+		if err != nil {
+			return err
+		}
+		if len(opts) > 0 {
+			m.observeOptionsForce(conn, "", opts, byModel, true, force)
+		}
+		return nil
+	}
+	if !force {
+		return nil
+	}
+	// ACP harnesses report their models in session/new: open a throwaway
+	// session to fetch them and close it again when supported.
+	sctx, cancel := context.WithTimeout(ctx, setOptionTimeout)
+	defer cancel()
+	acpID, opts, err := conn.proto.NewSession(sctx, cmp.Or(conn.home, HomeDir), []acp.McpServer{})
+	if err != nil {
+		return err
+	}
+	if len(opts) > 0 {
+		m.observeOptionsForce(conn, "", opts, nil, true, true)
+	}
+	if conn.init.AgentCapabilities.SessionCapabilities.Close != nil && !conn.closed() {
+		cctx, ccancel := context.WithTimeout(context.WithoutCancel(ctx), setOptionTimeout)
+		defer ccancel()
+		_ = conn.proto.CloseSession(cctx, acpID)
+	}
+	return nil
+}
 
 // LiveSwitchable reports whether the agent's running harness switches models
 // within its sessions as they are (it reported a model option and did not

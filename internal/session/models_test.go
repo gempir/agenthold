@@ -1,8 +1,12 @@
 package session
 
 import (
+	"bufio"
 	"context"
+	"encoding/json"
 	"fmt"
+	"net"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -685,5 +689,143 @@ func TestRefusal(t *testing.T) {
 	got := refusal(&acp.RequestError{Code: -32603, Message: "Internal error", Data: map[string]any{"message": long}})
 	if len(got) > refusalMax+len("…") || !strings.HasSuffix(got, "…") || !utf8.ValidString(got) {
 		t.Errorf("long refusal: %d bytes, valid %v", len(got), utf8.ValidString(got))
+	}
+}
+
+func TestRefreshModels(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	if _, ok, _ := e.m.Catalog(context.Background(), agentID); ok {
+		t.Fatal("catalog exists before refresh")
+	}
+	if err := e.m.RefreshModels(context.Background(), agentID, ""); err != nil {
+		t.Fatalf("RefreshModels: %v", err)
+	}
+	c := e.catalog()
+	mo, ok := c.ModelOption()
+	if !ok || len(mo.Values) != 4 || mo.Current != "swift-1" {
+		t.Fatalf("refreshed catalog = %+v", c)
+	}
+	// Force-refreshing updates SeenAt even when the model list did not change.
+	if err := e.st.UpsertModelCatalog(context.Background(), db.UpsertModelCatalogParams{
+		AgentID: agentID, Harness: "fake", Data: `{"options":[{"id":"model","name":"Model","category":"model","kind":"model","type":"select","current":"swift-1","values":[{"value":"swift-1","name":"Swift 1"}]}],"byModel":{}}`, SeenAt: 100,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.m.RefreshModels(context.Background(), agentID, ""); err != nil {
+		t.Fatalf("second RefreshModels: %v", err)
+	}
+	c2 := e.catalog()
+	mo2, ok := c2.ModelOption()
+	if !ok || len(mo2.Values) != 4 || c2.SeenAt.Unix() <= 100 {
+		t.Fatalf("catalog after second refresh: seenAt=%v models=%d", c2.SeenAt, len(mo2.Values))
+	}
+}
+
+func TestCodexTurnRefreshesModels(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	cli, srv := net.Pipe()
+	defer cli.Close()
+	defer srv.Close()
+
+	var listCalls int
+	go func() {
+		br := bufio.NewReader(srv)
+		write := func(v any) {
+			b, _ := json.Marshal(v)
+			_, _ = srv.Write(append(b, '\n'))
+		}
+		for {
+			line, err := br.ReadBytes('\n')
+			if err != nil {
+				return
+			}
+			var msg jsonRPCMessage
+			if json.Unmarshal(line, &msg) != nil || msg.Method == "" {
+				continue
+			}
+			switch msg.Method {
+			case "initialize":
+				write(map[string]any{"jsonrpc": "2.0", "id": msg.ID, "result": map[string]any{"version": "0.171.0"}})
+			case "model/list":
+				listCalls++
+				models := []map[string]any{
+					{"model": "gpt-6.2-sol", "displayName": "GPT-6.2-Sol", "isDefault": true, "defaultReasoningEffort": "medium", "supportedReasoningEfforts": []map[string]any{{"reasoningEffort": "medium"}}},
+				}
+				if listCalls >= 2 {
+					models = append(models, map[string]any{
+						"model": "gpt-6.3-astra", "displayName": "GPT-6.3-Astra", "defaultReasoningEffort": "high", "supportedReasoningEfforts": []map[string]any{{"reasoningEffort": "high"}},
+					})
+				}
+				write(map[string]any{"jsonrpc": "2.0", "id": msg.ID, "result": map[string]any{"data": models}})
+			case "thread/start":
+				write(map[string]any{"jsonrpc": "2.0", "id": msg.ID, "result": map[string]any{"thread": map[string]any{"id": "thr_1"}}})
+			case "turn/start":
+				write(map[string]any{"jsonrpc": "2.0", "id": msg.ID, "result": map[string]any{"turn": map[string]any{"id": "turn_1"}}})
+				write(map[string]any{"jsonrpc": "2.0", "method": "item/agentMessage/delta", "params": map[string]any{"threadId": "thr_1", "delta": "hi"}})
+				write(map[string]any{"jsonrpc": "2.0", "method": "turn/completed", "params": map[string]any{"threadId": "thr_1", "turn": map[string]any{"id": "turn_1", "status": "completed"}}})
+			}
+		}
+	}()
+
+	ts, err := e.m.wake(t.Context(), agentID, nil)
+	if err != nil {
+		t.Fatalf("wake: %v", err)
+	}
+	ad := &harness.Adapter{ID: "codex", Name: "Codex", Protocol: harness.ProtocolCodex}
+	conn := newHarnessConn(e.m, agentID, ad, ts)
+	proto := newCodexProtoClientRW(conn, cli)
+	defer proto.Close()
+	conn.proto = proto
+	conn.home = e.home
+	initResp, initOpts, initByModel, err := proto.Initialize(t.Context())
+	if err != nil {
+		t.Fatalf("Initialize: %v", err)
+	}
+	conn.init = initResp
+	e.m.observeOptions(conn, "", initOpts, initByModel, true)
+	e.m.mu.Lock()
+	e.m.conns[connKey{agentID: agentID, harness: "codex"}] = conn
+	e.m.mu.Unlock()
+
+	if err := e.m.SetSessionHarness(t.Context(), e.sid, "codex"); err != nil {
+		t.Fatalf("SetSessionHarness: %v", err)
+	}
+	// Before the turn: only gpt-6.2-sol is in the catalog.
+	before, ok := e.m.SharedCatalog(t.Context(), "codex")
+	if !ok {
+		t.Fatal("missing initial codex catalog")
+	}
+	if mo, _ := before.ModelOption(); mo.Has("gpt-6.3-astra") {
+		t.Fatalf("unexpected model before turn: %+v", mo.Values)
+	}
+
+	// Sending one message refreshes models before turn_end.
+	if r := e.ok("hello"); r.text != "hi" {
+		t.Fatalf("turn text = %q", r.text)
+	}
+	after, ok := e.m.SharedCatalog(t.Context(), "codex")
+	if !ok {
+		t.Fatal("missing refreshed codex catalog")
+	}
+	if mo, _ := after.ModelOption(); !mo.Has("gpt-6.3-astra") {
+		t.Fatalf("gpt-6.3-astra missing after turn: %+v", mo.Values)
+	}
+
+	// Explicit RefreshModels removes Codex's on-disk models_cache.json before
+	// calling model/list so Codex fetches fresh models from OpenAI.
+	cacheFile := filepath.Join(e.home, ".codex", "models_cache.json")
+	if err := os.MkdirAll(filepath.Dir(cacheFile), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(cacheFile, []byte(`{"models":[]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.m.RefreshModels(t.Context(), agentID, "codex"); err != nil {
+		t.Fatalf("RefreshModels(codex): %v", err)
+	}
+	if _, err := os.Stat(cacheFile); !os.IsNotExist(err) {
+		t.Fatalf("expected .codex/models_cache.json to be removed on refresh, stat err=%v", err)
 	}
 }

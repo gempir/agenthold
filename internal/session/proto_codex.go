@@ -1,6 +1,7 @@
 package session
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -9,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	acp "github.com/coder/acp-go-sdk"
 
@@ -23,14 +25,19 @@ type codexProtoClient struct {
 	stdioRPC[int64, jsonRPCMessage]
 	conn *harnessConn
 
-	mu      sync.Mutex
-	turns   map[string]*codexActiveTurn // threadId -> active turn
-	state   map[string]*codexThreadCfg  // threadId -> chosen model/effort/fast
-	catalog []ConfigOption
-	byModel map[string][]ConfigOption
-	done    chan struct{}
-	once    sync.Once
+	mu       sync.Mutex
+	turns    map[string]*codexActiveTurn // threadId -> active turn
+	state    map[string]*codexThreadCfg  // threadId -> chosen model/effort/fast
+	catalog  []ConfigOption
+	byModel  map[string][]ConfigOption
+	modelsAt time.Time
+	done     chan struct{}
+	once     sync.Once
 }
+
+// codexModelRefreshAge is how long a Codex connection reuses its in-memory
+// model list before re-querying `model/list` when opening or resuming a thread.
+var codexModelRefreshAge = 5 * time.Minute
 
 type codexThreadCfg struct {
 	model   string
@@ -212,10 +219,11 @@ func (p *codexProtoClient) Initialize(ctx context.Context) (acp.InitializeRespon
 	}
 	_ = json.Unmarshal(raw, &initRes)
 
-	opts, byModel := p.fetchModels(ctx)
+	opts, byModel, _ := p.fetchModels(ctx)
 	p.mu.Lock()
 	p.catalog = opts
 	p.byModel = byModel
+	p.modelsAt = time.Now()
 	p.mu.Unlock()
 
 	ver := initRes.Version
@@ -244,6 +252,7 @@ func (p *codexProtoClient) Initialize(ctx context.Context) (acp.InitializeRespon
 }
 
 type codexModelEntry struct {
+	ID                        string `json:"id"`
 	Model                     string `json:"model"`
 	DisplayName               string `json:"displayName"`
 	Description               string `json:"description"`
@@ -255,7 +264,7 @@ type codexModelEntry struct {
 	} `json:"supportedReasoningEfforts"`
 }
 
-func (p *codexProtoClient) fetchModels(ctx context.Context) ([]ConfigOption, map[string][]ConfigOption) {
+func (p *codexProtoClient) fetchModels(ctx context.Context) ([]ConfigOption, map[string][]ConfigOption, error) {
 	var all []codexModelEntry
 	cursor := ""
 	for range 10 {
@@ -265,13 +274,19 @@ func (p *codexProtoClient) fetchModels(ctx context.Context) ([]ConfigOption, map
 		}
 		raw, err := p.request(ctx, "model/list", params)
 		if err != nil {
+			if len(all) == 0 {
+				return nil, nil, err
+			}
 			break
 		}
 		var page struct {
 			Data       []codexModelEntry `json:"data"`
 			NextCursor string            `json:"nextCursor"`
 		}
-		if json.Unmarshal(raw, &page) != nil {
+		if err := json.Unmarshal(raw, &page); err != nil {
+			if len(all) == 0 {
+				return nil, nil, err
+			}
 			break
 		}
 		all = append(all, page.Data...)
@@ -281,7 +296,7 @@ func (p *codexProtoClient) fetchModels(ctx context.Context) ([]ConfigOption, map
 		cursor = page.NextCursor
 	}
 	if len(all) == 0 {
-		return nil, nil
+		return nil, nil, nil
 	}
 	mo := ConfigOption{
 		ID:       "model",
@@ -293,18 +308,22 @@ func (p *codexProtoClient) fetchModels(ctx context.Context) ([]ConfigOption, map
 	byModel := map[string][]ConfigOption{}
 	var defaultModelOpts []ConfigOption
 	for _, m := range all {
+		modelID := cmp.Or(strings.TrimSpace(m.Model), strings.TrimSpace(m.ID))
+		if modelID == "" {
+			continue
+		}
 		name := strings.TrimSpace(m.DisplayName)
 		if name == "" {
-			name = m.Model
+			name = modelID
 		}
 		mo.Values = append(mo.Values, ConfigValue{
-			Value:       m.Model,
+			Value:       modelID,
 			Name:        name,
 			Description: m.Description,
 			Group:       "OpenAI",
 		})
 		if m.IsDefault || mo.Current == "" {
-			mo.Current = m.Model
+			mo.Current = modelID
 		}
 		var mOpts []ConfigOption
 		if len(m.SupportedReasoningEfforts) > 0 {
@@ -335,13 +354,63 @@ func (p *codexProtoClient) fetchModels(ctx context.Context) ([]ConfigOption, map
 			Type:    "boolean",
 			Current: "false",
 		})
-		byModel[m.Model] = mOpts
-		if m.Model == mo.Current {
+		byModel[modelID] = mOpts
+		if modelID == mo.Current {
 			defaultModelOpts = mOpts
 		}
 	}
+	if len(mo.Values) == 0 {
+		return nil, nil, nil
+	}
 	opts := append([]ConfigOption{mo}, defaultModelOpts...)
-	return opts, byModel
+	return opts, byModel, nil
+}
+
+// RefreshModels re-queries `model/list` on the live Codex app-server and
+// updates both the client's cached catalog and any active threads' options.
+func (p *codexProtoClient) RefreshModels(ctx context.Context) ([]ConfigOption, map[string][]ConfigOption, error) {
+	opts, byModel, err := p.fetchModels(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	if len(opts) == 0 {
+		return nil, nil, nil
+	}
+	p.mu.Lock()
+	p.catalog = opts
+	p.byModel = byModel
+	p.modelsAt = time.Now()
+	tids := make([]string, 0, len(p.state))
+	for tid := range p.state {
+		tids = append(tids, tid)
+	}
+	p.mu.Unlock()
+	if p.conn != nil {
+		for _, tid := range tids {
+			tOpts := p.threadOptions(tid)
+			p.conn.mu.Lock()
+			if _, tracked := p.conn.config[tid]; tracked {
+				p.conn.config[tid] = tOpts
+			}
+			p.conn.mu.Unlock()
+		}
+	}
+	return opts, byModel, nil
+}
+
+func (p *codexProtoClient) refreshModelsAfterTurn() bool { return true }
+
+func (p *codexProtoClient) refreshIfStale(ctx context.Context) {
+	p.mu.Lock()
+	stale := !p.modelsAt.IsZero() && (len(p.catalog) == 0 || time.Since(p.modelsAt) >= codexModelRefreshAge)
+	p.mu.Unlock()
+	if !stale {
+		return
+	}
+	opts, byModel, err := p.RefreshModels(ctx)
+	if err == nil && len(opts) > 0 && p.conn != nil && p.conn.m != nil {
+		p.conn.m.observeOptions(p.conn, "", opts, byModel, true)
+	}
 }
 
 func (p *codexProtoClient) Authenticate(_ context.Context, _ string) error {
@@ -441,6 +510,7 @@ func (p *codexProtoClient) NewSession(ctx context.Context, cwd string, mcp []acp
 	if p.conn != nil {
 		p.conn.setCommands(res.Thread.ID, codexCommands)
 	}
+	p.refreshIfStale(ctx)
 	return res.Thread.ID, p.threadOptions(res.Thread.ID), nil
 }
 
@@ -471,6 +541,7 @@ func (p *codexProtoClient) ResumeSession(ctx context.Context, sessionID, cwd str
 	if p.conn != nil {
 		p.conn.setCommands(sessionID, codexCommands)
 	}
+	p.refreshIfStale(ctx)
 	return p.threadOptions(sessionID), nil
 }
 

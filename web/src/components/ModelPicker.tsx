@@ -80,6 +80,8 @@ export function ModelPicker({
   onSelectedModelsChange,
   footerEnd,
   onOpenLogins,
+  onRefresh,
+  canRefresh,
   className,
 }: {
   catalog: ModelCatalog | undefined;
@@ -105,6 +107,10 @@ export function ModelPicker({
   footerEnd?: ReactNode;
   /** Opens the provider login settings (a gear below the rail). */
   onOpenLogins?: () => void;
+  /** Re-fetches the model catalog from the harness (bypassing cached models). */
+  onRefresh?: (harness: string) => Promise<unknown>;
+  /** Restricts which harnesses can be refreshed (default: any installed harness). */
+  canRefresh?: (harness: string) => boolean;
   className?: string;
 }) {
   const [open, setOpen] = useState(false);
@@ -215,6 +221,8 @@ export function ModelPicker({
               onOpenLogins();
             })
           }
+          onRefresh={onRefresh}
+          canRefresh={canRefresh}
         />
       )}
     </div>

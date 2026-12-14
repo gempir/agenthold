@@ -624,3 +624,198 @@ func TestManagerSelfTurnRunningAndCancel(t *testing.T) {
 	}
 	cp.close()
 }
+
+func TestCodexProtoClientRefreshModels(t *testing.T) {
+	t.Parallel()
+	cli, srv := net.Pipe()
+	defer cli.Close()
+	defer srv.Close()
+
+	var calls int
+	go func() {
+		br := bufio.NewReader(srv)
+		write := func(v any) {
+			b, _ := json.Marshal(v)
+			_, _ = srv.Write(append(b, '\n'))
+		}
+		for {
+			line, err := br.ReadBytes('\n')
+			if err != nil {
+				return
+			}
+			var msg jsonRPCMessage
+			if json.Unmarshal(line, &msg) != nil || msg.Method == "" {
+				continue
+			}
+			switch msg.Method {
+			case "initialize":
+				write(map[string]any{
+					"jsonrpc": "2.0", "id": msg.ID,
+					"result": map[string]any{"version": "0.171.0"},
+				})
+			case "model/list":
+				calls++
+				models := []map[string]any{
+					{
+						"model":                  "gpt-6.2-sol",
+						"displayName":            "GPT-6.2-Sol",
+						"isDefault":              true,
+						"defaultReasoningEffort": "medium",
+						"supportedReasoningEfforts": []map[string]any{
+							{"reasoningEffort": "medium"},
+							{"reasoningEffort": "high"},
+						},
+					},
+				}
+				if calls >= 2 {
+					models = append(models, map[string]any{
+						"model":                  "gpt-6.3-astra",
+						"displayName":            "GPT-6.3-Astra",
+						"defaultReasoningEffort": "high",
+						"supportedReasoningEfforts": []map[string]any{
+							{"reasoningEffort": "medium"},
+							{"reasoningEffort": "high"},
+							{"reasoningEffort": "xhigh"},
+						},
+					})
+				}
+				write(map[string]any{
+					"jsonrpc": "2.0", "id": msg.ID,
+					"result": map[string]any{"data": models},
+				})
+			case "thread/start":
+				write(map[string]any{
+					"jsonrpc": "2.0", "id": msg.ID,
+					"result": map[string]any{"thread": map[string]any{"id": "thr_refresh"}},
+				})
+			}
+		}
+	}()
+
+	conn := &harnessConn{
+		config:   map[string][]ConfigOption{},
+		commands: map[string][]SlashCommand{},
+		sessions: map[string]string{},
+	}
+	client := newCodexProtoClientRW(conn, cli)
+	defer client.Close()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	_, opts, _, err := client.Initialize(ctx)
+	if err != nil {
+		t.Fatalf("Initialize: %v", err)
+	}
+	if len(opts[0].Values) != 1 || opts[0].Values[0].Value != "gpt-6.2-sol" {
+		t.Fatalf("initial models = %+v", opts[0].Values)
+	}
+	sid, sessOpts, err := client.NewSession(ctx, "/home/agent", nil)
+	if err != nil {
+		t.Fatalf("NewSession: %v", err)
+	}
+	conn.mu.Lock()
+	conn.config[sid] = sessOpts
+	conn.mu.Unlock()
+
+	refreshed, byModel, err := client.RefreshModels(ctx)
+	if err != nil {
+		t.Fatalf("RefreshModels: %v", err)
+	}
+	if len(refreshed[0].Values) != 2 || refreshed[0].Values[1].Value != "gpt-6.3-astra" {
+		t.Fatalf("refreshed models = %+v", refreshed[0].Values)
+	}
+	if _, ok := byModel["gpt-6.3-astra"]; !ok {
+		t.Fatalf("byModel missing gpt-6.3-astra: %+v", byModel)
+	}
+	// Active session config was updated in place so applyChoice sees the new model.
+	got := conn.configFor(sid)
+	mo, ok := modelOption(got)
+	if !ok || !mo.Has("gpt-6.3-astra") {
+		t.Fatalf("active session config not updated: %+v", got)
+	}
+}
+
+func TestClaudeProtoClientRefreshModels(t *testing.T) {
+	t.Parallel()
+	var spawns int
+	mockPeer := func() io.ReadWriteCloser {
+		spawns++
+		n := spawns
+		cli, srv := net.Pipe()
+		go func() {
+			defer srv.Close()
+			br := bufio.NewReader(srv)
+			write := func(v any) {
+				b, _ := json.Marshal(v)
+				_, _ = srv.Write(append(b, '\n'))
+			}
+			for {
+				line, err := br.ReadBytes('\n')
+				if err != nil {
+					return
+				}
+				var msg struct {
+					Type      string `json:"type"`
+					RequestID string `json:"request_id"`
+					Request   struct {
+						Subtype string `json:"subtype"`
+					} `json:"request"`
+				}
+				if json.Unmarshal(line, &msg) != nil || msg.Type != "control_request" {
+					continue
+				}
+				if msg.Request.Subtype == "initialize" {
+					models := []map[string]any{
+						{"value": "claude-sonnet-4-6", "displayName": "Sonnet 4.6", "supportsEffort": true, "supportedEffortLevels": []string{"medium", "high"}},
+					}
+					if n >= 2 {
+						models = append(models, map[string]any{
+							"value": "claude-opus-5", "displayName": "Opus 5", "supportsEffort": true, "supportedEffortLevels": []string{"medium", "high", "max"},
+						})
+					}
+					write(map[string]any{
+						"type": "control_response",
+						"response": map[string]any{
+							"subtype":    "success",
+							"request_id": msg.RequestID,
+							"response":   map[string]any{"claude_code_version": "2.1.0", "models": models},
+						},
+					})
+				}
+			}
+		}()
+		return cli
+	}
+
+	client := &claudeProtoClient{
+		procs: map[string]*claudeProc{},
+		cfg:   map[string]*claudeSessionCfg{},
+		done:  make(chan struct{}),
+		spawn: func(_ context.Context, _ string, _ []string) (io.ReadWriteCloser, error) {
+			return mockPeer(), nil
+		},
+	}
+	defer client.Close()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	_, opts, _, err := client.Initialize(ctx)
+	if err != nil {
+		t.Fatalf("Initialize: %v", err)
+	}
+	if len(opts[0].Values) != 1 {
+		t.Fatalf("initial models = %+v", opts[0].Values)
+	}
+	refreshed, byModel, err := client.RefreshModels(ctx)
+	if err != nil {
+		t.Fatalf("RefreshModels: %v", err)
+	}
+	if len(refreshed[0].Values) != 2 || refreshed[0].Values[1].Value != "claude-opus-5" {
+		t.Fatalf("refreshed models = %+v", refreshed[0].Values)
+	}
+	if _, ok := byModel["claude-opus-5"]; !ok {
+		t.Fatalf("byModel missing claude-opus-5: %+v", byModel)
+	}
+}

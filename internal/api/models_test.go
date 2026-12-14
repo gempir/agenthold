@@ -280,3 +280,37 @@ func TestSwitchingHarnessResetsConversationModels(t *testing.T) {
 		t.Fatalf("conversation model after the switch %+v", list)
 	}
 }
+
+func TestRefreshModelsEndpoint(t *testing.T) {
+	t.Parallel()
+	tm := newTeam(t)
+	tm.share("bob")
+	base := "/agents/" + tm.agent.Id + "/models"
+
+	// Before any turn or refresh, GET returns the fallback catalog.
+	var cat gen.ModelCatalog
+	expect(t, "initial fallback", tm.alice.do("GET", base, nil, &cat), 200)
+	if cat.Source != gen.Fallback || cat.SeenAt != nil {
+		t.Fatalf("expected fallback catalog, got %+v", cat)
+	}
+
+	// Owner refreshes the agent's harness models without sending a message.
+	expect(t, "owner refresh", tm.alice.do("POST", base+"/refresh", nil, &cat), 200)
+	if cat.Source != gen.Harness || cat.SeenAt == nil || len(cat.Models) != 4 {
+		t.Fatalf("refreshed catalog %+v", cat)
+	}
+
+	// Shared user can refresh the agent's own harness, not another harness.
+	expect(t, "shared user refresh own", tm.bob.do("POST", base+"/refresh", nil, &cat), 200)
+	if cat.Source != gen.Harness || len(cat.Models) != 4 {
+		t.Fatalf("shared refresh catalog %+v", cat)
+	}
+	expect(t, "shared user refresh other", tm.bob.do("POST", base+"/refresh?harness=codex", nil, nil), 403)
+
+	// Unknown and uninstalled harnesses are rejected cleanly.
+	expect(t, "unknown harness", tm.alice.do("POST", base+"/refresh?harness=nope", nil, nil), 400)
+	expect(t, "uninstalled harness", tm.alice.do("POST", base+"/refresh?harness=codex", nil, nil), 409)
+
+	// Outsider cannot see or refresh the agent's models.
+	expect(t, "outsider refresh", tm.carol.do("POST", base+"/refresh", nil, nil), 404)
+}

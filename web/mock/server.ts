@@ -241,6 +241,11 @@ async function handle(req: Request): Promise<Response> {
   }
 
   const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+  const refreshMatch = path.match(/^\/agents\/([^/]+)\/models\/refresh$/);
+  if (req.method === 'POST' && refreshMatch) {
+    const own = fx.agents.find((a) => a.id === refreshMatch[1])?.harness ?? '';
+    return json(fx.catalog(url.searchParams.get('harness') ?? own));
+  }
   if (path.endsWith('/sign-in'))
     return json({
       flowId: 'af_mock',

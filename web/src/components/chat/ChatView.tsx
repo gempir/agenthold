@@ -173,9 +173,18 @@ const WorkGroup = memo(function WorkGroup({
   return (
     <Disclosure
       label={
-        <span className="flex min-w-0 items-center gap-1">
-          {live ? <span className="shimmer">Working</span> : 'Worked'}
-          <span className="text-subtle-foreground">·</span>
+        <span
+          className={cn(
+            'flex min-w-0 items-center gap-1',
+            live && 'pulse-slow',
+          )}
+        >
+          {!live && (
+            <>
+              Worked
+              <span className="text-subtle-foreground">·</span>
+            </>
+          )}
           {step ? (
             <WorkStep
               key={step.kind === 'tool' ? `t-${step.id}` : `s-${step.seq}`}

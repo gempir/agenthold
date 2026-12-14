@@ -396,6 +396,17 @@
     animation: none;
   }
 }
+@utility pulse-slow {
+  animation: pulse-slow 2.8s ease-in-out infinite;
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+@keyframes pulse-slow {
+  50% {
+    opacity: 0.55;
+  }
+}
 @keyframes shimmer {
   from {
     background-position: 100% 0;

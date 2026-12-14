@@ -221,7 +221,7 @@ it('keeps a running work row folded, showing the latest step on one line', () =>
       }),
     );
   });
-  const row = screen.getByRole('button', { name: /Working/ });
+  const row = screen.getByRole('button', { name: /Run make/ });
   expect(row).toHaveAttribute('aria-expanded', 'false');
   expect(screen.getByTestId('work-step')).toHaveTextContent('Run make');
 

@@ -107,6 +107,11 @@ const ICONS: Record<ToolKind, LucideIcon> = {
   other: Wrench,
 };
 
+/** The icon for a tool call's kind. */
+export function toolIcon(kind: ToolKind): LucideIcon {
+  return ICONS[kind] ?? Wrench;
+}
+
 const STATUS_CLASSES = {
   pending: 'text-subtle-foreground',
   in_progress: 'text-subtle-foreground motion-safe:animate-pulse',
@@ -198,6 +203,14 @@ function unwrapBashCommand(command: string): string {
     end += part[0].length;
   }
   return end === argument.length && script.trim() ? script : command;
+}
+
+/** A tool call's one-line title and the command, path or query beside it. */
+export function toolSummary(tool: ToolCall): { title: string; detail: string } {
+  const title = (
+    tool.toolKind === 'execute' ? unwrapBashCommand(tool.title) : tool.title
+  ).replace(/\s+/g, ' ');
+  return { title, detail: toolDetail(tool, title) };
 }
 
 /** The command, path or query a tool was called with, when the title doesn't already carry it. */
@@ -339,7 +352,7 @@ export const ToolCard = memo(function ToolCard({
   );
   const hasDiff = diffContents.length > 0;
   const [open, setOpen] = useState(hasDiff);
-  const Icon = ICONS[tool.toolKind] ?? Wrench;
+  const Icon = toolIcon(tool.toolKind);
   const isCommand = tool.toolKind === 'execute';
   // A diff already names its file and shows the change; don't repeat those fields.
   const locations = useMemo(() => {
@@ -348,10 +361,7 @@ export const ToolCard = memo(function ToolCard({
     const diffPaths = new Set(diffContents.map((c) => c.path));
     return tool.locations.filter((l) => !diffPaths.has(l.path));
   }, [tool.locations, hasDiff, diffContents]);
-  const title = (
-    isCommand ? unwrapBashCommand(tool.title) : tool.title
-  ).replace(/\s+/g, ' ');
-  const detail = toolDetail(tool, title);
+  const { title, detail } = toolSummary(tool);
   const hint = toolHint(tool);
   const hasInput = hasNonEmptyInput(tool.rawInput, hasDiff) || Boolean(hint);
   const outputContents = useMemo(

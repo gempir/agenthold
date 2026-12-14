@@ -18,6 +18,7 @@ import {
 } from '@/lib/composerContext';
 import { setFollowUpMode } from '@/lib/followUpPref';
 import { prefetchSessionHistory } from '@/lib/sessionCache';
+import { setThreadViewPrefs } from '@/lib/threadViewPrefs';
 import { createTestQueryClient, mockApi } from '@/test-utils';
 
 class FakeSocket {
@@ -38,6 +39,7 @@ beforeEach(() => {
   FakeSocket.all = [];
   clearComposerContext('s1');
   setFollowUpMode('queue');
+  setThreadViewPrefs({ expandWork: false });
   stubGlobal('WebSocket', FakeSocket);
 });
 
@@ -194,6 +196,84 @@ it('folds consecutive tool calls into one expandable work row', async () => {
   await userEvent.click(row);
   expect(screen.getByText('Run ls')).toBeVisible();
   expect(screen.getByText('Run make')).toBeVisible();
+});
+
+it('keeps a running work row folded, showing the latest step on one line', () => {
+  mockApi({});
+  renderChat(true);
+  const sock = FakeSocket.all[0];
+  act(() => {
+    sock.emit({ type: 'status', running: true });
+    sock.emit(ev(1, 'prompt', { text: 'go' }));
+    sock.emit(
+      ev(2, 'update', {
+        sessionUpdate: 'agent_thought_chunk',
+        content: { type: 'text', text: 'Plan\n**Looking at the tests**' },
+      }),
+    );
+    sock.emit(
+      ev(3, 'update', {
+        sessionUpdate: 'tool_call',
+        toolCallId: 't1',
+        title: 'Run make',
+        kind: 'execute',
+        status: 'in_progress',
+      }),
+    );
+  });
+  const row = screen.getByRole('button', { name: /Working/ });
+  expect(row).toHaveAttribute('aria-expanded', 'false');
+  expect(screen.getByTestId('work-step')).toHaveTextContent('Run make');
+
+  act(() => {
+    sock.emit(
+      ev(4, 'update', {
+        sessionUpdate: 'agent_thought_chunk',
+        content: { type: 'text', text: 'Now the docs' },
+      }),
+    );
+  });
+  expect(screen.getByTestId('work-step')).toHaveTextContent('Now the docs');
+});
+
+it('expands tool calls and thinking when the thread view setting says so', async () => {
+  mockApi({});
+  renderChat(true);
+  const sock = FakeSocket.all[0];
+  act(() => {
+    sock.emit(ev(1, 'prompt', { text: 'go' }));
+    sock.emit(
+      ev(2, 'update', {
+        sessionUpdate: 'tool_call',
+        toolCallId: 't1',
+        title: 'Run ls',
+        status: 'completed',
+      }),
+    );
+    sock.emit(
+      ev(3, 'update', {
+        sessionUpdate: 'tool_call',
+        toolCallId: 't2',
+        title: 'Run make',
+        status: 'completed',
+      }),
+    );
+  });
+  expect(screen.queryByText('Run ls')).toBeNull();
+  await userEvent.click(
+    screen.getByRole('button', { name: 'Thread view settings' }),
+  );
+  const option = screen.getByRole('menuitemcheckbox', {
+    name: /Expand tool calls and thinking/,
+  });
+  expect(option).toHaveAttribute('aria-checked', 'false');
+  await userEvent.click(option);
+  expect(option).toHaveAttribute('aria-checked', 'true');
+  expect(screen.getByText('Run ls')).toBeVisible();
+  expect(screen.getByRole('button', { name: /Worked/ })).toHaveAttribute(
+    'aria-expanded',
+    'true',
+  );
 });
 
 it('shows a work row failure only while its latest tool call is failed', () => {

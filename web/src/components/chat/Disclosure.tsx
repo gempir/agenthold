@@ -22,13 +22,13 @@ export function Disclosure({
         type="button"
         aria-expanded={open}
         onClick={onToggle}
-        className="group -ml-1.5 flex items-center gap-1.5 rounded-lg px-1.5 py-0.5 text-left text-muted-foreground transition-colors hover:bg-hover hover:text-foreground"
+        className="group -ml-1.5 flex max-w-[calc(100%+0.375rem)] items-center gap-1.5 rounded-lg px-1.5 py-0.5 text-left text-muted-foreground transition-colors hover:bg-hover hover:text-foreground"
       >
         {icon}
-        <span>{label}</span>
+        <span className="min-w-0 truncate">{label}</span>
         <ChevronRight
           className={cn(
-            'size-3.5 opacity-60 transition-[rotate,opacity] duration-300 ease-(--ease-spring) group-hover:opacity-100',
+            'size-3.5 shrink-0 opacity-60 transition-[rotate,opacity] duration-300 ease-(--ease-spring) group-hover:opacity-100',
             open && 'rotate-90',
           )}
           aria-hidden

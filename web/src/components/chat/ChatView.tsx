@@ -13,6 +13,7 @@ import { Link } from '@tanstack/react-router';
 import {
   ArrowDown,
   ArrowUpRight,
+  Brain,
   Check,
   CircleAlert,
   GitBranch,
@@ -20,6 +21,7 @@ import {
   RotateCw,
   ShieldCheck,
   ShieldQuestion,
+  Sparkles,
 } from 'lucide-react';
 import { api, unwrap } from '@/api/client';
 import { ErrorText } from '@/components/Spinner';
@@ -37,7 +39,13 @@ import {
   WorkingStatus,
 } from '@/components/chat/ChatStatus';
 import { UserMessage } from '@/components/chat/UserMessage';
-import { ToolCard } from '@/components/chat/ToolCard';
+import {
+  ToolCard,
+  ToolKindIcon,
+  toolSummary,
+} from '@/components/chat/ToolCard';
+import { ThreadViewSettings } from '@/components/chat/ThreadViewSettings';
+import { useThreadViewPrefs } from '@/lib/threadViewPrefs';
 import { HtmlRenderCard } from '@/components/chat/HtmlRenderCard';
 import { McpAppCard } from '@/components/chat/McpAppCard';
 import { useSessionStream } from '@/components/chat/useSessionStream';
@@ -72,12 +80,15 @@ const REVEAL_GROUP_STEP = 30;
 const LOAD_OLDER_THRESHOLD_PX = 400;
 
 function Thought({ text }: { text: string }) {
-  const [open, setOpen] = useState(false);
+  const [prefs] = useThreadViewPrefs();
+  const [choice, setChoice] = useState<boolean | null>(null);
+  const open = choice ?? prefs.expandWork;
   return (
     <Disclosure
       label="Thinking"
+      icon={<Brain className="size-3.5 shrink-0" aria-hidden />}
       open={open}
-      onToggle={() => setOpen((o) => !o)}
+      onToggle={() => setChoice(!open)}
     >
       <p className="py-1 text-sm whitespace-pre-wrap text-muted-foreground">
         {text}
@@ -95,6 +106,48 @@ function workSummary(items: ChatItem[]): string {
   return parts.join(', ');
 }
 
+/** The latest line of a thought, without markdown emphasis. */
+function thoughtLine(text: string): string {
+  const lines = text
+    .split('\n')
+    .map((l) => l.replace(/[*_`#>]+/g, '').trim())
+    .filter(Boolean);
+  return lines.at(-1) ?? '';
+}
+
+/** One line for the step the agent is on: what a folded work row shows while it runs. */
+function WorkStep({ item }: { item: ChatItem }) {
+  const iconClass = 'size-3.5 shrink-0 text-subtle-foreground';
+  let icon = <Sparkles className={iconClass} aria-hidden />;
+  let text = '';
+  let detail = '';
+  if (item.kind === 'thought') {
+    icon = <Brain className={iconClass} aria-hidden />;
+    text = thoughtLine(item.text) || 'Thinking';
+  } else if (item.kind === 'tool') {
+    icon = (
+      <ToolKindIcon kind={item.toolKind} className={iconClass} aria-hidden />
+    );
+    ({ title: text, detail } = toolSummary(item));
+  }
+  return (
+    <span
+      data-testid="work-step"
+      className="flash-in flex min-w-0 items-center gap-1.5 text-muted-foreground"
+    >
+      {icon}
+      <span className="min-w-0 truncate">
+        {text}
+        {detail && (
+          <span className="ml-2 font-mono text-2xs text-subtle-foreground">
+            {detail}
+          </span>
+        )}
+      </span>
+    </span>
+  );
+}
+
 /** Consecutive tool calls and thoughts folded into one "Worked" row. */
 const WorkGroup = memo(function WorkGroup({
   items,
@@ -109,22 +162,34 @@ const WorkGroup = memo(function WorkGroup({
   canUse: boolean;
   running: boolean;
 }) {
-  // null follows the default: open while the agent is still on this step.
+  const [prefs] = useThreadViewPrefs();
+  // null follows the thread view setting (folded by default).
   const [choice, setChoice] = useState<boolean | null>(null);
-  const open = choice ?? live;
+  const open = choice ?? prefs.expandWork;
   const lastTool = items.filter((item) => item.kind === 'tool').at(-1);
   const failed = lastTool?.status === 'failed';
+  // Folded and running: show the step the agent is on instead of a tally.
+  const step = live && !open ? items.at(-1) : undefined;
   return (
     <Disclosure
       label={
-        <>
+        <span className="flex min-w-0 items-center gap-1">
           {live ? <span className="shimmer">Working</span> : 'Worked'}
-          <span className="text-subtle-foreground">
-            {' '}
-            · {workSummary(items)}
-          </span>
-          {failed && <span className="text-destructive"> · failed</span>}
-        </>
+          <span className="text-subtle-foreground">·</span>
+          {step ? (
+            <WorkStep
+              key={step.kind === 'tool' ? `t-${step.id}` : `s-${step.seq}`}
+              item={step}
+            />
+          ) : (
+            <span className="truncate text-subtle-foreground">
+              {workSummary(items)}
+            </span>
+          )}
+          {failed && !step && (
+            <span className="shrink-0 text-destructive">· failed</span>
+          )}
+        </span>
       }
       open={open}
       onToggle={() => setChoice(!open)}
@@ -1004,11 +1069,10 @@ export default function ChatView({
               : 'You have read-only access to this session.'}
           </p>
         )}
-        {composerFooter && (
-          <div className="mt-1.5 empty:hidden [[data-keyboard-open=true]_&]:hidden md:block">
-            {composerFooter}
-          </div>
-        )}
+        <div className="mt-1.5 flex min-w-0 items-center gap-2 [[data-keyboard-open=true]_&]:hidden md:flex">
+          <div className="min-w-0 flex-1">{composerFooter}</div>
+          <ThreadViewSettings />
+        </div>
       </div>
     </div>
   );

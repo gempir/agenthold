@@ -14,6 +14,7 @@ import {
   Trash2,
   Wrench,
   type LucideIcon,
+  type LucideProps,
 } from 'lucide-react';
 import type { ToolCall, ToolContent, ToolKind } from '@/lib/session';
 import { cn } from '@/lib/utils';
@@ -108,8 +109,12 @@ const ICONS: Record<ToolKind, LucideIcon> = {
 };
 
 /** The icon for a tool call's kind. */
-export function toolIcon(kind: ToolKind): LucideIcon {
-  return ICONS[kind] ?? Wrench;
+export function ToolKindIcon({
+  kind,
+  ...props
+}: { kind: ToolKind } & LucideProps) {
+  const Icon = ICONS[kind] ?? Wrench;
+  return <Icon {...props} />;
 }
 
 const STATUS_CLASSES = {
@@ -352,7 +357,7 @@ export const ToolCard = memo(function ToolCard({
   );
   const hasDiff = diffContents.length > 0;
   const [open, setOpen] = useState(hasDiff);
-  const Icon = toolIcon(tool.toolKind);
+  const Icon = ICONS[tool.toolKind] ?? Wrench;
   const isCommand = tool.toolKind === 'execute';
   // A diff already names its file and shows the change; don't repeat those fields.
   const locations = useMemo(() => {

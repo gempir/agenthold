@@ -22,7 +22,6 @@ import {
   ShieldCheck,
   ShieldQuestion,
   Sparkles,
-  type LucideIcon,
 } from 'lucide-react';
 import { api, unwrap } from '@/api/client';
 import { ErrorText } from '@/components/Spinner';
@@ -40,7 +39,11 @@ import {
   WorkingStatus,
 } from '@/components/chat/ChatStatus';
 import { UserMessage } from '@/components/chat/UserMessage';
-import { ToolCard, toolIcon, toolSummary } from '@/components/chat/ToolCard';
+import {
+  ToolCard,
+  ToolKindIcon,
+  toolSummary,
+} from '@/components/chat/ToolCard';
 import { ThreadViewSettings } from '@/components/chat/ThreadViewSettings';
 import { useThreadViewPrefs } from '@/lib/threadViewPrefs';
 import { HtmlRenderCard } from '@/components/chat/HtmlRenderCard';
@@ -114,14 +117,17 @@ function thoughtLine(text: string): string {
 
 /** One line for the step the agent is on: what a folded work row shows while it runs. */
 function WorkStep({ item }: { item: ChatItem }) {
-  let Icon: LucideIcon = Sparkles;
+  const iconClass = 'size-3.5 shrink-0 text-subtle-foreground';
+  let icon = <Sparkles className={iconClass} aria-hidden />;
   let text = '';
   let detail = '';
   if (item.kind === 'thought') {
-    Icon = Brain;
+    icon = <Brain className={iconClass} aria-hidden />;
     text = thoughtLine(item.text) || 'Thinking';
   } else if (item.kind === 'tool') {
-    Icon = toolIcon(item.toolKind);
+    icon = (
+      <ToolKindIcon kind={item.toolKind} className={iconClass} aria-hidden />
+    );
     ({ title: text, detail } = toolSummary(item));
   }
   return (
@@ -129,7 +135,7 @@ function WorkStep({ item }: { item: ChatItem }) {
       data-testid="work-step"
       className="flash-in flex min-w-0 items-center gap-1.5 text-muted-foreground"
     >
-      <Icon className="size-3.5 shrink-0 text-subtle-foreground" aria-hidden />
+      {icon}
       <span className="min-w-0 truncate">
         {text}
         {detail && (

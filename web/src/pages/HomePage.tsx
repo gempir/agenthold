@@ -160,7 +160,7 @@ export function HomePage() {
 
 function useHomeFilters() {
   const search = useSearch({ from: '/app/' });
-  const navigate = useNavigate({ from: '/app/' });
+  const navigate = useNavigate();
   const change = (patch: Partial<typeof search>) =>
     void navigate({
       to: '/',

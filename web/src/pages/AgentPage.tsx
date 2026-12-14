@@ -228,30 +228,26 @@ export function AgentPage({
             </>
           }
         >
-          <Crumb current={!selected} className="max-w-[45%] shrink-0">
-            <AgentAvatar
-              name={a.name}
-              state={a.state}
-              active={selected?.running}
-              className="size-5"
-            />
-            <Link
-              to="/a/$agentId"
-              params={{ agentId }}
-              className={cn(
-                'truncate hover:text-foreground',
-                // A narrow bar is for the title; the dot still says its state.
-                selected && '@max-lg/topbar:sr-only',
-              )}
-            >
-              {a.name}
-            </Link>
-          </Crumb>
+          {!selected && (
+            <Crumb current={!selected} className="max-w-[45%] shrink-0">
+              <AgentAvatar name={a.name} state={a.state} className="size-5" />
+              <Link
+                to="/a/$agentId"
+                params={{ agentId }}
+                className={cn(
+                  'truncate hover:text-foreground',
+                  // A narrow bar is for the title; the dot still says its state.
+                  selected && '@max-lg/topbar:sr-only',
+                )}
+              >
+                {a.name}
+              </Link>
+            </Crumb>
+          )}
           {selected && (
             <>
               {isSubthread && selected.origin && (
                 <>
-                  <CrumbSep />
                   <Crumb className="hidden max-w-[28%] shrink sm:flex">
                     <Link
                       to="/a/$agentId"
@@ -262,9 +258,9 @@ export function AgentPage({
                       {parentTitle}
                     </Link>
                   </Crumb>
+                  <CrumbSep className="@max-lg/topbar:hidden" />
                 </>
               )}
-              <CrumbSep className="@max-lg/topbar:hidden" />
               <Crumb current className="min-w-0">
                 <EditableTitle session={selected} canRename={access.canUse} />
                 {selected.pinnedAt && (

@@ -68,6 +68,22 @@ const appRoute = createRoute({
 const indexRoute = createRoute({
   getParentRoute: () => appRoute,
   path: '/',
+  validateSearch: (
+    s: Record<string, unknown>,
+  ): {
+    agent?: string;
+    threads?: 'open' | 'working' | 'settled';
+    hideSleeping?: boolean;
+    hideOffline?: boolean;
+  } => ({
+    agent: str(s.agent),
+    threads:
+      s.threads === 'open' || s.threads === 'working' || s.threads === 'settled'
+        ? s.threads
+        : undefined,
+    hideSleeping: s.hideSleeping === true || undefined,
+    hideOffline: s.hideOffline === true || undefined,
+  }),
   component: HomePage,
 });
 

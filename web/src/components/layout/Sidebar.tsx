@@ -346,7 +346,7 @@ export function Sidebar() {
         <Link
           to="/"
           aria-label="agenthold"
-          title="agenthold"
+          title="Home"
           onClick={() => setView('threads')}
           className="pressable shrink-0 rounded-lg focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
         >

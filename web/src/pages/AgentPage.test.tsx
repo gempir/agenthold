@@ -297,7 +297,7 @@ class FakeSocket {
   close() {}
 }
 
-it('lands in the most recent thread across agents', async () => {
+it('opens a thread from home and keeps the sidebar sorted and searchable', async () => {
   stubGlobal('WebSocket', FakeSocket);
   mockApi({
     'GET /me': me,
@@ -321,6 +321,10 @@ it('lands in the most recent thread across agents', async () => {
     'GET /agents/a2': agent({ id: 'a2', name: 'two', state: 'running' }),
   });
   const { router } = renderApp('/');
+  const home = within(await screen.findByRole('main'));
+  const list = await home.findByRole('list', { name: 'Agent threads' });
+  expect(router.state.location.href).toBe('/');
+  await userEvent.click(within(list).getByText('Newest'));
   await waitFor(() => expect(router.state.location.href).toBe('/a/a2?s=s2'));
   const chats = await screen.findByRole('list', { name: 'Threads' });
   const rows = within(chats).getAllByRole('link');
@@ -336,9 +340,12 @@ it('lands in the most recent thread across agents', async () => {
     'old',
   );
   expect(within(chats).getAllByRole('link')).toHaveLength(1);
+  await userEvent.click(screen.getByRole('link', { name: 'agenthold' }));
+  expect(await home.findByText('Newest')).toBeVisible();
+  expect(router.state.location.href).toBe('/');
 });
 
-it('does not land in an agent that is being deleted', async () => {
+it('omits agents being deleted from home and the sidebar', async () => {
   stubGlobal('WebSocket', FakeSocket);
   mockApi({
     'GET /me': me,
@@ -361,7 +368,10 @@ it('does not land in an agent that is being deleted', async () => {
     'GET /agents/a1': agent({ id: 'a1', name: 'one', state: 'running' }),
   });
   const { router } = renderApp('/');
-  await waitFor(() => expect(router.state.location.href).toBe('/a/a1?s=s1'));
+  const home = within(await screen.findByRole('main'));
+  expect(await home.findByText('Older')).toBeVisible();
+  expect(router.state.location.href).toBe('/');
+  expect(home.queryByText('two')).toBeNull();
   const chats = await screen.findByRole('list', { name: 'Threads' });
   expect(within(chats).queryByText('Newest')).not.toBeInTheDocument();
 });

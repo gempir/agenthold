@@ -138,6 +138,9 @@ export function ThreadTree({ chats }: { chats: ChatEntry[] }) {
           const project = gitOf(session)?.project;
           const title = session.title || 'New thread';
           const origin = session.origin;
+          const tint = branches.length
+            ? blobCss(blobFor(agent.name).colors[0])
+            : undefined;
           return (
             <li key={session.id}>
               <Link
@@ -153,7 +156,7 @@ export function ThreadTree({ chats }: { chats: ChatEntry[] }) {
                       key={i}
                       aria-hidden
                       className="relative w-4 shrink-0 @2xl:w-7"
-                      style={{ color: blobCss(blobFor(agent.name).colors[0]) }}
+                      style={{ color: tint }}
                     >
                       {more && (
                         <span className="absolute inset-y-0 left-2 w-px bg-current opacity-40 @2xl:left-3" />
@@ -175,19 +178,29 @@ export function ThreadTree({ chats }: { chats: ChatEntry[] }) {
                         session.settledAt && 'text-muted-foreground',
                       )}
                     >
-                      {title}
+                      <span>{title}</span>
+                      {origin && (
+                        <span
+                          className={
+                            branches.length
+                              ? 'sr-only'
+                              : 'block truncate text-xs text-muted-foreground'
+                          }
+                        >
+                          From {origin.agentName}
+                          {origin.sessionTitle && ` · ${origin.sessionTitle}`}
+                        </span>
+                      )}
                     </span>
                     <span className="truncate text-xs text-muted-foreground @2xl:w-24 @2xl:text-sm">
                       {agent.name}
                     </span>
-                    {origin && (
-                      <span className="sr-only">
-                        From {origin.agentName} {origin.sessionTitle}
-                      </span>
-                    )}
                   </span>
                 </span>
-                <span className="hidden w-32 items-center gap-1.5 text-xs text-muted-foreground @3xl:flex">
+                <span
+                  className="hidden w-32 items-center gap-1.5 text-xs text-muted-foreground @3xl:flex"
+                  title={project}
+                >
                   {project && (
                     <>
                       <Folder className="size-3.5 shrink-0" aria-hidden />

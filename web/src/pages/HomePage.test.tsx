@@ -53,6 +53,7 @@ async function home() {
 
 it('groups cross-agent work by recent activity and keeps matching children when filtering', async () => {
   const main = await home();
+  const filters = within(main.getByRole('group', { name: 'Filter threads' }));
   const links = () =>
     within(main.getByRole('list', { name: 'Agent threads' }))
       .getAllByRole('link')
@@ -63,11 +64,11 @@ it('groups cross-agent work by recent activity and keeps matching children when 
     '/a/builder?s=Ship',
     '/a/lab?s=Experiment',
   ]);
-  await userEvent.click(main.getByRole('button', { name: /^Settled/ }));
+  await userEvent.click(filters.getByRole('button', { name: /^Settled/ }));
   await waitFor(() => expect(links()).toEqual(['/a/review?s=Check']));
-  await userEvent.click(main.getByRole('button', { name: /^Working/ }));
+  await userEvent.click(filters.getByRole('button', { name: /^Working/ }));
   await waitFor(() => expect(links()).toEqual(['/a/builder?s=Ship']));
-  await userEvent.click(main.getByRole('button', { name: /^Open/ }));
+  await userEvent.click(filters.getByRole('button', { name: /^Open/ }));
   await waitFor(() => expect(links()).toHaveLength(3));
   expect(main.queryByText('Check')).toBeNull();
 });

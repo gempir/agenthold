@@ -1,5 +1,6 @@
 import { Link, useNavigate, useSearch } from '@tanstack/react-router';
 import { Check, ListFilter, Plus, Settings, SquarePen, X } from 'lucide-react';
+import type { Agent } from '@/api/queries';
 import { AgentAvatar } from '@/components/AgentAvatar';
 import { ErrorText, Loading } from '@/components/Spinner';
 import { AgentOrbit } from '@/components/home/AgentOrbit';
@@ -8,7 +9,7 @@ import { Crumb, TopBar } from '@/components/layout/TopBar';
 import { useShell } from '@/components/layout/shell';
 import { Button } from '@/components/ui/button';
 import { Menu, MenuItem } from '@/components/ui/menu';
-import { useChatIndex } from '@/hooks/useChatIndex';
+import { useChatIndex, type ChatEntry } from '@/hooks/useChatIndex';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import { cn } from '@/lib/utils';
 import { accessOf } from './AgentPage';
@@ -17,15 +18,7 @@ export function HomePage() {
   useDocumentTitle('Home');
   const { openNewAgent } = useShell();
   const { agents, chats, loading, error } = useChatIndex();
-  const search = useSearch({ from: '/app/' });
-  const navigate = useNavigate({ from: '/app/' });
-  const change = (patch: Partial<typeof search>) =>
-    void navigate({
-      to: '/',
-      search: { ...search, ...patch },
-      replace: true,
-      resetScroll: false,
-    });
+  const { search, change } = useHomeFilters();
 
   // Polling can reorder the chat index. Keep the agents in predictable places.
   const visible = agents
@@ -38,22 +31,14 @@ export function HomePage() {
     .sort((a, b) => a.name.localeCompare(b.name));
   const selected = visible.find((a) => a.id === search.agent);
   const counts = new Map(visible.map((a) => [a.id, { open: 0, working: 0 }]));
-  const scoped = chats.filter(({ agent, session }) => {
-    const count = counts.get(agent.id);
-    if (!count) return false;
-    if (!session.settledAt) count.open++;
-    if (isWorking(session)) count.working++;
-    return !selected || agent.id === selected.id;
-  });
-  const groups = {
-    all: scoped,
-    open: scoped.filter((c) => !c.session.settledAt),
-    working: scoped.filter((c) => isWorking(c.session)),
-    settled: scoped.filter((c) => c.session.settledAt),
-  };
-  const filter = search.threads ?? 'all';
-  const matching = groups[filter];
-  const hidden = Number(!!search.hideOffline) + Number(!!search.hideSleeping);
+  const scoped: ChatEntry[] = [];
+  for (const chat of chats) {
+    const count = counts.get(chat.agent.id);
+    if (!count) continue;
+    if (!chat.session.settledAt) count.open++;
+    if (isWorking(chat.session)) count.working++;
+    if (!selected || chat.agent.id === selected.id) scoped.push(chat);
+  }
   const canStart = selected
     ? accessOf(selected).canUse
     : agents.some(({ agent }) => accessOf(agent).canUse);
@@ -122,56 +107,7 @@ export function HomePage() {
                         ` of ${agents.length}`}
                     </span>
                   </h1>
-                  <Menu
-                    align="end"
-                    trigger={({ open, toggle }) => (
-                      <Button
-                        variant={hidden ? 'secondary' : 'ghost'}
-                        size="sm"
-                        aria-haspopup="menu"
-                        aria-expanded={open}
-                        onClick={toggle}
-                      >
-                        <ListFilter className="size-4" />
-                        Agent filters{hidden ? ` (${hidden})` : ''}
-                      </Button>
-                    )}
-                  >
-                    {() => (
-                      <>
-                        {(
-                          [
-                            ['hideSleeping', 'Hide sleeping', 'sleeping'],
-                            ['hideOffline', 'Hide offline', 'unreachable'],
-                          ] as const
-                        ).map(([key, label, state]) => (
-                          <MenuItem
-                            key={key}
-                            role="menuitemcheckbox"
-                            aria-checked={!!search[key]}
-                            onClick={() =>
-                              change({
-                                [key]: !search[key] || undefined,
-                                agent:
-                                  selected?.state === state
-                                    ? undefined
-                                    : selected?.id,
-                              })
-                            }
-                          >
-                            <Check
-                              aria-hidden
-                              className={cn(
-                                'size-4',
-                                !search[key] && 'invisible',
-                              )}
-                            />
-                            {label}
-                          </MenuItem>
-                        ))}
-                      </>
-                    )}
-                  </Menu>
+                  <AgentFilters selected={selected} />
                 </div>
                 {visible.length ? (
                   <div className="home-agents flex flex-wrap justify-center gap-y-7 py-7 @2xl:py-12">
@@ -208,108 +144,188 @@ export function HomePage() {
                 )}
               </section>
               {!!visible.length && (
-                <section aria-label="Threads">
-                  <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex min-w-0 items-center gap-2">
-                      <h2 className="text-xl font-semibold tracking-tight">
-                        Threads
-                      </h2>
-                      {selected && (
-                        <>
-                          <Button
-                            variant="secondary"
-                            size="sm"
-                            className="min-w-0"
-                            aria-label="Show all agents"
-                            onClick={() => change({ agent: undefined })}
-                          >
-                            <AgentAvatar
-                              name={selected.name}
-                              className="size-4"
-                            />
-                            <span className="truncate">{selected.name}</span>
-                            <X className="size-3.5 shrink-0" />
-                          </Button>
-                          <Button
-                            asChild
-                            size="icon-sm"
-                            variant="ghost"
-                            className="shrink-0 text-muted-foreground"
-                          >
-                            <Link
-                              to="/a/$agentId/settings"
-                              params={{ agentId: selected.id }}
-                              aria-label="Agent settings"
-                              title="Agent settings"
-                            >
-                              <Settings className="size-4" />
-                            </Link>
-                          </Button>
-                        </>
-                      )}
-                    </div>
-                    <div
-                      role="group"
-                      aria-label="Filter threads"
-                      className="flex max-w-full items-center gap-0.5 rounded-xl bg-sidebar p-1"
-                    >
-                      {(['all', 'open', 'working', 'settled'] as const).map(
-                        (key) => (
-                          <Button
-                            key={key}
-                            size="sm"
-                            variant="ghost"
-                            aria-pressed={key === filter}
-                            onClick={() =>
-                              change({
-                                threads: key === 'all' ? undefined : key,
-                              })
-                            }
-                            className={cn(
-                              'min-w-0 gap-1 px-2 capitalize @lg:gap-1.5 @lg:px-3',
-                              key === filter
-                                ? 'bg-popover shadow-control hover:bg-popover'
-                                : 'text-muted-foreground',
-                            )}
-                          >
-                            {key[0].toUpperCase() + key.slice(1)}
-                            <span className="text-2xs text-subtle-foreground tabular-nums @max-xs:hidden">
-                              {groups[key].length}
-                            </span>
-                          </Button>
-                        ),
-                      )}
-                    </div>
-                  </div>
-                  {matching.length > 0 ? (
-                    <ThreadTree
-                      key={`${selected?.id}-${filter}`}
-                      chats={matching}
-                    />
-                  ) : loading ? (
-                    <Loading />
-                  ) : (
-                    <div className="flex flex-col items-center gap-2 py-12 text-sm text-muted-foreground">
-                      {filter === 'all'
-                        ? 'No threads yet.'
-                        : 'No matching threads.'}
-                      {filter !== 'all' && (
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          onClick={() => change({ threads: undefined })}
-                        >
-                          Show all threads
-                        </Button>
-                      )}
-                    </div>
-                  )}
-                </section>
+                <Threads
+                  selected={selected}
+                  scoped={scoped}
+                  loading={loading}
+                />
               )}
             </div>
           </div>
         )}
       </div>
     </>
+  );
+}
+
+function useHomeFilters() {
+  const search = useSearch({ from: '/app/' });
+  const navigate = useNavigate({ from: '/app/' });
+  const change = (patch: Partial<typeof search>) =>
+    void navigate({
+      to: '/',
+      search: { ...search, ...patch },
+      replace: true,
+      resetScroll: false,
+    });
+
+  return { search, change };
+}
+
+function AgentFilters({ selected }: { selected?: Agent }) {
+  const { search, change } = useHomeFilters();
+  const hidden = Number(!!search.hideOffline) + Number(!!search.hideSleeping);
+  return (
+    <Menu
+      align="end"
+      trigger={({ open, toggle }) => (
+        <Button
+          variant={hidden ? 'secondary' : 'ghost'}
+          size="sm"
+          aria-haspopup="menu"
+          aria-expanded={open}
+          onClick={toggle}
+        >
+          <ListFilter className="size-4" />
+          Agent filters{hidden ? ` (${hidden})` : ''}
+        </Button>
+      )}
+    >
+      {() => (
+        <>
+          {(
+            [
+              ['hideSleeping', 'Hide sleeping', 'sleeping'],
+              ['hideOffline', 'Hide offline', 'unreachable'],
+            ] as const
+          ).map(([key, label, state]) => (
+            <MenuItem
+              key={key}
+              role="menuitemcheckbox"
+              aria-checked={!!search[key]}
+              onClick={() =>
+                change({
+                  [key]: !search[key] || undefined,
+                  agent: selected?.state === state ? undefined : selected?.id,
+                })
+              }
+            >
+              <Check
+                aria-hidden
+                className={cn('size-4', !search[key] && 'invisible')}
+              />
+              {label}
+            </MenuItem>
+          ))}
+        </>
+      )}
+    </Menu>
+  );
+}
+
+function Threads({
+  selected,
+  scoped,
+  loading,
+}: {
+  selected?: Agent;
+  scoped: ChatEntry[];
+  loading: boolean;
+}) {
+  const { search, change } = useHomeFilters();
+  const groups = {
+    all: scoped,
+    open: scoped.filter((c) => !c.session.settledAt),
+    working: scoped.filter((c) => isWorking(c.session)),
+    settled: scoped.filter((c) => c.session.settledAt),
+  };
+  const filter = search.threads ?? 'all';
+  const matching = groups[filter];
+  return (
+    <section aria-label="Threads">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-2">
+          <h2 className="text-xl font-semibold tracking-tight">Threads</h2>
+          {selected && (
+            <>
+              <Button
+                variant="secondary"
+                size="sm"
+                className="min-w-0"
+                aria-label="Show all agents"
+                onClick={() => change({ agent: undefined })}
+              >
+                <AgentAvatar name={selected.name} className="size-4" />
+                <span className="truncate">{selected.name}</span>
+                <X className="size-3.5 shrink-0" />
+              </Button>
+              <Button
+                asChild
+                size="icon-sm"
+                variant="ghost"
+                className="shrink-0 text-muted-foreground"
+              >
+                <Link
+                  to="/a/$agentId/settings"
+                  params={{ agentId: selected.id }}
+                  aria-label="Agent settings"
+                  title="Agent settings"
+                >
+                  <Settings className="size-4" />
+                </Link>
+              </Button>
+            </>
+          )}
+        </div>
+        <div
+          role="group"
+          aria-label="Filter threads"
+          className="flex max-w-full items-center gap-0.5 rounded-xl bg-sidebar p-1"
+        >
+          {(['all', 'open', 'working', 'settled'] as const).map((key) => (
+            <Button
+              key={key}
+              size="sm"
+              variant="ghost"
+              aria-pressed={key === filter}
+              onClick={() =>
+                change({
+                  threads: key === 'all' ? undefined : key,
+                })
+              }
+              className={cn(
+                'min-w-0 gap-1 px-2 @lg:gap-1.5 @lg:px-3',
+                key === filter
+                  ? 'bg-popover shadow-control hover:bg-popover'
+                  : 'text-muted-foreground',
+              )}
+            >
+              {key[0].toUpperCase() + key.slice(1)}
+              <span className="text-2xs text-subtle-foreground tabular-nums @max-sm:hidden">
+                {groups[key].length}
+              </span>
+            </Button>
+          ))}
+        </div>
+      </div>
+      {matching.length > 0 ? (
+        <ThreadTree key={`${selected?.id}-${filter}`} chats={matching} />
+      ) : loading ? (
+        <Loading />
+      ) : (
+        <div className="flex flex-col items-center gap-2 py-12 text-sm text-muted-foreground">
+          {filter === 'all' ? 'No threads yet.' : 'No matching threads.'}
+          {filter !== 'all' && (
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => change({ threads: undefined })}
+            >
+              Show all threads
+            </Button>
+          )}
+        </div>
+      )}
+    </section>
   );
 }

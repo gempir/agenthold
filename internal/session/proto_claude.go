@@ -185,6 +185,38 @@ func (p *claudeProtoClient) Initialize(ctx context.Context) (acp.InitializeRespo
 	if err != nil {
 		return acp.InitializeResponse{}, nil, nil, err
 	}
+	ver, cmds, opts, byModel := parseClaudeInit(raw)
+
+	initResp := acp.InitializeResponse{
+		AgentInfo: &acp.Implementation{Name: "claude-code", Version: ver},
+		AgentCapabilities: acp.AgentCapabilities{
+			LoadSession: true,
+			SessionCapabilities: acp.SessionCapabilities{
+				Resume: &acp.SessionResumeCapabilities{},
+				Close:  &acp.SessionCloseCapabilities{},
+			},
+		},
+		AuthMethods: []acp.AuthMethod{
+			{Terminal: &acp.AuthMethodTerminalInline{
+				Id:          "claude-login",
+				Name:        "Claude login",
+				Description: ptr("Run `claude auth login` inside the sandbox"),
+				Args:        []string{"auth", "login"},
+			}},
+		},
+	}
+
+	p.mu.Lock()
+	p.catalog = opts
+	p.byModel = byModel
+	p.commands = cmds
+	p.initResp = initResp
+	p.mu.Unlock()
+
+	return initResp, opts, byModel, nil
+}
+
+func parseClaudeInit(raw json.RawMessage) (string, []SlashCommand, []ConfigOption, map[string][]ConfigOption) {
 	var res struct {
 		Version  string `json:"claude_code_version"`
 		Commands []struct {
@@ -270,34 +302,54 @@ func (p *claudeProtoClient) Initialize(ctx context.Context) (acp.InitializeRespo
 	if len(mo.Values) > 0 {
 		opts = append([]ConfigOption{mo}, firstModelOpts...)
 	}
+	return res.Version, cmds, opts, byModel
+}
 
-	initResp := acp.InitializeResponse{
-		AgentInfo: &acp.Implementation{Name: "claude-code", Version: res.Version},
-		AgentCapabilities: acp.AgentCapabilities{
-			LoadSession: true,
-			SessionCapabilities: acp.SessionCapabilities{
-				Resume: &acp.SessionResumeCapabilities{},
-				Close:  &acp.SessionCloseCapabilities{},
-			},
-		},
-		AuthMethods: []acp.AuthMethod{
-			{Terminal: &acp.AuthMethodTerminalInline{
-				Id:          "claude-login",
-				Name:        "Claude login",
-				Description: ptr("Run `claude auth login` inside the sandbox"),
-				Args:        []string{"auth", "login"},
-			}},
-		},
+func (p *claudeProtoClient) updateCatalog(cmds []SlashCommand, opts []ConfigOption, byModel map[string][]ConfigOption) {
+	if len(opts) == 0 && len(cmds) == 0 {
+		return
 	}
-
 	p.mu.Lock()
-	p.catalog = opts
-	p.byModel = byModel
-	p.commands = cmds
-	p.initResp = initResp
+	if len(opts) > 0 {
+		p.catalog = opts
+		p.byModel = byModel
+	}
+	if len(cmds) > 0 {
+		p.commands = cmds
+	}
+	sids := make([]string, 0, len(p.cfg))
+	for sid := range p.cfg {
+		sids = append(sids, sid)
+	}
 	p.mu.Unlock()
+	if len(opts) > 0 && p.conn != nil {
+		for _, sid := range sids {
+			sOpts := p.sessionOptions(sid)
+			p.conn.mu.Lock()
+			if _, tracked := p.conn.config[sid]; tracked {
+				p.conn.config[sid] = sOpts
+			}
+			p.conn.mu.Unlock()
+		}
+	}
+}
 
-	return initResp, opts, byModel, nil
+// RefreshModels spawns a fresh short-lived Claude control process, queries its
+// initialize payload for the latest models, and updates the cached catalog.
+func (p *claudeProtoClient) RefreshModels(ctx context.Context) ([]ConfigOption, map[string][]ConfigOption, error) {
+	rw, err := p.spawn(ctx, "", nil)
+	if err != nil {
+		return nil, nil, err
+	}
+	cp := p.attachProc(rw, "")
+	defer cp.close()
+	raw, err := cp.controlRequest(ctx, map[string]any{"subtype": "initialize"})
+	if err != nil {
+		return nil, nil, err
+	}
+	_, cmds, opts, byModel := parseClaudeInit(raw)
+	p.updateCatalog(cmds, opts, byModel)
+	return opts, byModel, nil
 }
 
 func (p *claudeProtoClient) Authenticate(_ context.Context, _ string) error {
@@ -402,9 +454,15 @@ func (p *claudeProtoClient) openSessionProc(ctx context.Context, sessionID, resu
 		return nil, err
 	}
 	cp := p.attachProc(rw, sessionID)
-	if _, err := cp.controlRequest(ctx, map[string]any{"subtype": "initialize"}); err != nil {
+	raw, err := cp.controlRequest(ctx, map[string]any{"subtype": "initialize"})
+	if err != nil {
 		cp.close()
 		return nil, err
+	}
+	_, cmds, opts, byModel := parseClaudeInit(raw)
+	p.updateCatalog(cmds, opts, byModel)
+	if len(opts) > 0 && p.conn != nil && p.conn.m != nil {
+		p.conn.m.observeOptions(p.conn, "", opts, byModel, true)
 	}
 	return cp, nil
 }

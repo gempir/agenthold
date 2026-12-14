@@ -1090,6 +1090,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/agents/{agentId}/models/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The agent ID. */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Asks the agent's harness for its current model catalog (waking the agent and starting the harness if needed,
+         *     and bypassing cached model lists) and returns the refreshed catalog. With `harness`, refreshes that other
+         *     installed harness instead (only for users who may configure the agent).
+         */
+        post: operations["refreshModels"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/agents/{agentId}/sessions": {
         parameters: {
             query?: never;
@@ -7855,6 +7879,36 @@ export interface operations {
                     "application/json": components["schemas"]["ModelCatalog"];
                 };
             };
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    refreshModels: {
+        parameters: {
+            query?: {
+                /** @description Another installed harness id (see /harnesses). Default is the agent's own. */
+                harness?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The agent ID. */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The refreshed model catalog. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelCatalog"];
+                };
+            };
+            400: components["responses"]["Error"];
+            403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
         };

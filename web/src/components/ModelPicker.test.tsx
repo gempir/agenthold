@@ -898,6 +898,65 @@ it('does not auto-focus the search box on coarse-pointer (mobile) devices', asyn
   expect(screen.getAllByRole('option')).toHaveLength(1);
 });
 
+it('refreshes models for the viewed harness and shows refresh errors', async () => {
+  const onRefresh = vi.fn().mockResolvedValue(undefined);
+  render(
+    <ModelPicker
+      catalog={catalog}
+      value={{ model: 'opus', options: {} }}
+      defaultLabel="Agent default"
+      onChange={() => {}}
+      onRefresh={onRefresh}
+      harness={{ id: 'claude-code', name: 'Claude Code' }}
+      harnessSwitch={{
+        agentName: 'demo2',
+        onSwitch: () => Promise.resolve(),
+        others: [
+          {
+            id: 'codex',
+            name: 'Codex',
+            installed: true,
+            catalog: codexCatalog,
+          },
+          { id: 'opencode', name: 'OpenCode', installed: false },
+        ],
+      }}
+    />,
+  );
+  const user = userEvent.setup();
+  await user.click(screen.getByRole('button', { name: /Model:/ }));
+
+  // Current harness tab shows refresh button and passes its harness id.
+  const refreshClaude = screen.getByRole('button', {
+    name: 'Refresh Claude Code models',
+  });
+  await user.click(refreshClaude);
+  expect(onRefresh).toHaveBeenCalledWith('claude-code');
+
+  // Switching to another installed harness refreshes that harness.
+  await user.click(screen.getByRole('tab', { name: 'Codex' }));
+  await user.click(
+    screen.getByRole('button', { name: 'Refresh Codex models' }),
+  );
+  expect(onRefresh).toHaveBeenCalledWith('codex');
+
+  // Uninstalled harnesses do not offer refresh.
+  await user.click(screen.getByRole('tab', { name: 'OpenCode' }));
+  expect(
+    screen.queryByRole('button', { name: /Refresh .* models/ }),
+  ).toBeNull();
+
+  // Refresh errors show inline and clear when switching tabs.
+  onRefresh.mockRejectedValueOnce(new Error('sandbox offline'));
+  await user.click(screen.getByRole('tab', { name: 'Codex' }));
+  await user.click(
+    screen.getByRole('button', { name: 'Refresh Codex models' }),
+  );
+  expect(await screen.findByRole('alert')).toHaveTextContent('sandbox offline');
+  await user.click(screen.getByRole('tab', { name: 'Claude Code' }));
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
 it('does not auto-focus search when opened by touch, and focuses again on mouse click', async () => {
   render(<Harness initial={{ model: 'opus', options: {} }} />);
   const user = userEvent.setup();

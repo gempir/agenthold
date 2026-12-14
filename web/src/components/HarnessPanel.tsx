@@ -191,6 +191,24 @@ function HarnessForm({
   // Only installed harnesses can be the default; the rest are installed below.
   const options = all.filter((h) => agent.harnesses.includes(h.id));
   const models = useQuery(modelsQuery(agent.id));
+  const refreshModels = useMutation({
+    mutationFn: (h: string) =>
+      unwrap(
+        api.POST('/agents/{agentId}/models/refresh', {
+          params: {
+            path: { agentId: agent.id },
+            query: h && h !== agent.harness ? { harness: h } : {},
+          },
+        }),
+      ),
+    onSuccess: async (data) => {
+      qc.setQueryData(modelsQuery(agent.id).queryKey, data);
+      await qc.invalidateQueries({
+        predicate: (q) =>
+          q.queryKey[0] === 'agents' && q.queryKey[2] === 'models',
+      });
+    },
+  });
   // The catalog is the saved harness's: another harness starts on its default.
   const harnessChanged = harness !== agent.harness;
   const save = useMutation({
@@ -258,6 +276,7 @@ function HarnessForm({
                   iconUrl: options.find((h) => h.id === agent.harness)?.iconUrl,
                 }}
                 defaultLabel="Harness default"
+                onRefresh={(h) => refreshModels.mutateAsync(h)}
                 className="w-full"
               />
             </div>

@@ -4806,6 +4806,12 @@ type ListModelsParams struct {
 	Harness *string `form:"harness,omitempty" json:"harness,omitempty"`
 }
 
+// RefreshModelsParams defines parameters for RefreshModels.
+type RefreshModelsParams struct {
+	// Harness Another installed harness id (see /harnesses). Default is the agent's own.
+	Harness *string `form:"harness,omitempty" json:"harness,omitempty"`
+}
+
 // GetProjectScriptsParams defines parameters for GetProjectScripts.
 type GetProjectScriptsParams struct {
 	// Path Directory relative to the home (a repository or workspace root).
@@ -5516,6 +5522,9 @@ type ServerInterface interface {
 
 	// (GET /agents/{agentId}/models)
 	ListModels(w http.ResponseWriter, r *http.Request, agentId AgentId, params ListModelsParams)
+
+	// (POST /agents/{agentId}/models/refresh)
+	RefreshModels(w http.ResponseWriter, r *http.Request, agentId AgentId, params RefreshModelsParams)
 
 	// (DELETE /agents/{agentId}/move)
 	CancelAgentMove(w http.ResponseWriter, r *http.Request, agentId AgentId)
@@ -6339,6 +6348,11 @@ func (_ Unimplemented) UpdateAgentMemory(w http.ResponseWriter, r *http.Request,
 
 // (GET /agents/{agentId}/models)
 func (_ Unimplemented) ListModels(w http.ResponseWriter, r *http.Request, agentId AgentId, params ListModelsParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /agents/{agentId}/models/refresh)
+func (_ Unimplemented) RefreshModels(w http.ResponseWriter, r *http.Request, agentId AgentId, params RefreshModelsParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -9238,6 +9252,48 @@ func (siw *ServerInterfaceWrapper) ListModels(w http.ResponseWriter, r *http.Req
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListModels(w, r, agentId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RefreshModels operation middleware
+func (siw *ServerInterfaceWrapper) RefreshModels(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "agentId" -------------
+	var agentId AgentId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "agentId", chi.URLParam(r, "agentId"), &agentId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "agentId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params RefreshModelsParams
+
+	// ------------- Optional query parameter "harness" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "harness", r.URL.Query(), &params.Harness, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "harness"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "harness", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RefreshModels(w, r, agentId, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -14071,6 +14127,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Get(options.BaseURL+"/agents/{agentId}/models", wrapper.ListModels)
 	})
 	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/agents/{agentId}/models/refresh", wrapper.RefreshModels)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/agents/{agentId}/sessions", wrapper.ListSessions)
 	})
 	r.Group(func(r chi.Router) {
@@ -18397,6 +18456,85 @@ func (response ListModels404JSONResponse) VisitListModelsResponse(w http.Respons
 type ListModels409JSONResponse Error
 
 func (response ListModels409JSONResponse) VisitListModelsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RefreshModelsRequestObject struct {
+	AgentId AgentId `json:"agentId"`
+	Params  RefreshModelsParams
+}
+
+type RefreshModelsResponseObject interface {
+	VisitRefreshModelsResponse(w http.ResponseWriter) error
+}
+
+type RefreshModels200JSONResponse ModelCatalog
+
+func (response RefreshModels200JSONResponse) VisitRefreshModelsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RefreshModels400JSONResponse struct{ ErrorJSONResponse }
+
+func (response RefreshModels400JSONResponse) VisitRefreshModelsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RefreshModels403JSONResponse Error
+
+func (response RefreshModels403JSONResponse) VisitRefreshModelsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RefreshModels404JSONResponse Error
+
+func (response RefreshModels404JSONResponse) VisitRefreshModelsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RefreshModels409JSONResponse Error
+
+func (response RefreshModels409JSONResponse) VisitRefreshModelsResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response); err != nil {
@@ -28109,6 +28247,9 @@ type StrictServerInterface interface {
 	// (GET /agents/{agentId}/models)
 	ListModels(ctx context.Context, request ListModelsRequestObject) (ListModelsResponseObject, error)
 
+	// (POST /agents/{agentId}/models/refresh)
+	RefreshModels(ctx context.Context, request RefreshModelsRequestObject) (RefreshModelsResponseObject, error)
+
 	// (DELETE /agents/{agentId}/move)
 	CancelAgentMove(ctx context.Context, request CancelAgentMoveRequestObject) (CancelAgentMoveResponseObject, error)
 
@@ -30394,6 +30535,33 @@ func (sh *strictHandler) ListModels(w http.ResponseWriter, r *http.Request, agen
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListModelsResponseObject); ok {
 		if err := validResponse.VisitListModelsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RefreshModels operation middleware
+func (sh *strictHandler) RefreshModels(w http.ResponseWriter, r *http.Request, agentId AgentId, params RefreshModelsParams) {
+	var request RefreshModelsRequestObject
+
+	request.AgentId = agentId
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.RefreshModels(ctx, request.(RefreshModelsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RefreshModels")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RefreshModelsResponseObject); ok {
+		if err := validResponse.VisitRefreshModelsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

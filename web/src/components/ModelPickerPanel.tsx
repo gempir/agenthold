@@ -8,7 +8,15 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from 'react';
-import { Check, Download, Loader2, Search, Settings, Star } from 'lucide-react';
+import {
+  Check,
+  Download,
+  Loader2,
+  RefreshCw,
+  Search,
+  Settings,
+  Star,
+} from 'lucide-react';
 import { BrandIcon, HarnessIcon } from '@/components/HarnessIcon';
 import { Button } from '@/components/ui/button';
 import {
@@ -127,6 +135,8 @@ export function PickerPanel({
   footerEnd,
   autoFocusSearch,
   onOpenLogins,
+  onRefresh,
+  canRefresh,
 }: {
   catalog: ModelCatalog | undefined;
   value: Choice;
@@ -145,6 +155,8 @@ export function PickerPanel({
   footerEnd?: ReactNode;
   autoFocusSearch: boolean;
   onOpenLogins?: () => void;
+  onRefresh?: (harness: string) => Promise<unknown>;
+  canRefresh?: (harness: string) => boolean;
 }) {
   const id = useId();
   const listId = `${id}-list`;
@@ -152,6 +164,8 @@ export function PickerPanel({
   const [query, setQuery] = useState('');
   const [pending, setPending] = useState<{ harness: string; model: string }>();
   const [switchError, setSwitchError] = useState<string>();
+  const [refreshing, setRefreshing] = useState(false);
+  const [refreshError, setRefreshError] = useState<string>();
   const [activeKey, setActiveKey] = useState<string>();
   const input = useRef<HTMLInputElement>(null);
   const panel = useRef<HTMLDivElement>(null);
@@ -414,6 +428,36 @@ export function PickerPanel({
     setView(v);
     setQuery('');
     setActiveKey(undefined);
+    setRefreshError(undefined);
+  };
+
+  const refreshTarget =
+    view.kind === 'harness'
+      ? viewed && viewed.installed !== false
+        ? viewed
+        : undefined
+      : rail[0];
+  const canRefreshTarget =
+    !!onRefresh &&
+    !!refreshTarget &&
+    refreshTarget.id !== '' &&
+    (!canRefresh || canRefresh(refreshTarget.id));
+  const refreshLabel = refreshTarget?.name
+    ? `Refresh ${refreshTarget.name} models`
+    : 'Refresh models';
+  const handleRefresh = async () => {
+    if (!onRefresh || !refreshTarget || refreshing) return;
+    setRefreshing(true);
+    setRefreshError(undefined);
+    try {
+      await onRefresh(refreshTarget.id);
+    } catch (e) {
+      setRefreshError(
+        e instanceof Error ? e.message : 'Could not refresh models',
+      );
+    } finally {
+      setRefreshing(false);
+    }
   };
 
   const finishSwitch = (harness: string) => {
@@ -756,7 +800,31 @@ export function PickerPanel({
                 }
                 className="h-8 w-full bg-transparent text-base placeholder:text-muted-foreground focus:outline-none md:text-sm"
               />
+              {canRefreshTarget && (
+                <button
+                  type="button"
+                  aria-label={refreshLabel}
+                  title={refreshLabel}
+                  disabled={refreshing}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => void handleRefresh()}
+                  className="-mr-1 flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none disabled:pointer-events-none disabled:opacity-60"
+                >
+                  <RefreshCw
+                    className={cn('size-3.5', refreshing && 'animate-spin')}
+                    aria-hidden
+                  />
+                </button>
+              )}
             </div>
+            {refreshError && (
+              <p
+                role="alert"
+                className="shrink-0 border-b px-2.5 py-1 text-xs text-destructive"
+              >
+                {refreshError}
+              </p>
+            )}
             <ul
               id={listId}
               role="listbox"

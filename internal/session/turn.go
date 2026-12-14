@@ -512,6 +512,13 @@ func (m *Manager) run(t *turn, sess db.AgentSession, text string, images []Promp
 		}
 		return nil, &harnessError{msg: fmt.Sprintf("%s failed the prompt: %s", conn.name, refusal(err)), err: err}
 	}
+	if r, ok := conn.proto.(turnModelRefresher); ok && r.refreshModelsAfterTurn() && !conn.closed() {
+		rctx, rcancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		if rerr := m.refreshConnModels(rctx, conn, false); rerr != nil {
+			m.lg.Debug("post-turn model refresh", "agent", sess.AgentID, "harness", conn.adapter.ID, "err", rerr)
+		}
+		rcancel()
+	}
 	return map[string]any{"stopReason": res.StopReason}, nil
 }
 

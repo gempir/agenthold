@@ -512,6 +512,7 @@ function ThreadTab({
             s?.parentKind !== 'claude_subagent'
           }
           agentState={agent.state}
+          agentName={agent.name}
           initialRunning={s?.running}
           compact
           onOpenFile={(p, line) =>

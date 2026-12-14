@@ -573,6 +573,7 @@ export default function ChatView({
   canUse,
   initialRunning = false,
   agentState,
+  agentName,
   composerMeta,
   composerFooter,
   notice,
@@ -589,6 +590,8 @@ export default function ChatView({
   subthreads?: Session[];
   canUse: boolean;
   agentState?: SandboxState;
+  /** Draws the agent's blob as the working indicator. */
+  agentName?: string;
   initialRunning?: boolean;
   /** Harness/model line shown inside the composer. */
   composerMeta?: ReactNode;
@@ -1005,6 +1008,7 @@ export default function ChatView({
           {running && (
             <WorkingStatus
               since={state.turnStartedAt}
+              agentName={agentName}
               tone={activeRetry ? 'warning' : 'info'}
               label={
                 activeRetry

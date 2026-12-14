@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Check, CircleAlert, Loader2, Radar, RotateCw } from 'lucide-react';
+import { AgentAvatar } from '@/components/AgentAvatar';
 import { elapsed, useNow } from '@/lib/time';
 import type { CompactionItem, RetryItem } from '@/lib/session';
 import type { Session } from '@/api/queries';
@@ -212,15 +213,18 @@ export function RetryBanner({ item }: { item: RetryItem }) {
 }
 
 /** "Working 12s", counted from `since` (the turn's start) when known, else
- * from when this component mounted. */
+ * from when this component mounted. With the agent's name, its blob churns in
+ * place of the spinner. */
 export function WorkingStatus({
   label = 'Working',
   tone = 'info',
   since,
+  agentName,
 }: {
   label?: string;
   tone?: 'info' | 'warning';
   since?: string | null;
+  agentName?: string;
 }) {
   const [mounted] = useState(() => Date.now());
   const now = useNow(1000);
@@ -231,14 +235,25 @@ export function WorkingStatus({
       role="status"
       className="flex items-center gap-2 text-sm text-muted-foreground"
     >
-      <Loader2
+      {agentName ? (
+        <AgentAvatar name={agentName} active className="size-4" />
+      ) : (
+        <Loader2
+          className={cn(
+            'size-3.5 animate-spin',
+            tone === 'warning' ? 'text-warning' : 'text-info',
+          )}
+          aria-hidden
+        />
+      )}
+      <span
         className={cn(
-          'size-3.5 animate-spin',
-          tone === 'warning' ? 'text-warning' : 'text-info',
+          'shimmer',
+          agentName && tone === 'warning' && 'text-warning',
         )}
-        aria-hidden
-      />
-      <span className="shimmer">{label}</span>{' '}
+      >
+        {label}
+      </span>{' '}
       <span className="text-subtle-foreground tabular-nums">
         {elapsed(Math.max(0, now - start))}
       </span>

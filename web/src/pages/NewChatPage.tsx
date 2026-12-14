@@ -93,6 +93,7 @@ export function NewChatPage() {
       <DraftChat
         draftKey={agentDraftKey(chosen.agent.id)}
         agentId={chosen.agent.id}
+        agentName={chosen.agent.name}
         cwd={gitDraft.cwd || undefined}
         heading={greeting(me.data?.user.name)}
         sub="What should we work on?"

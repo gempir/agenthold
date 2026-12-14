@@ -37,6 +37,7 @@ export interface DraftSendOptions {
 export function DraftChat({
   draftKey,
   agentId,
+  agentName,
   cwd,
   heading,
   sub,
@@ -57,6 +58,8 @@ export function DraftChat({
   /** Where the unsent text is kept, so it survives leaving the page. */
   draftKey: string;
   agentId?: string;
+  /** Draws the agent's blob as the working indicator. */
+  agentName?: string;
   cwd?: string;
   heading: ReactNode;
   sub?: ReactNode;
@@ -200,7 +203,7 @@ export function DraftChat({
             <UserMessage text={sent.text} images={sent.images} />
           </div>
           <ChatNotice>{pendingLabel}</ChatNotice>
-          <WorkingStatus />
+          <WorkingStatus agentName={agentName} />
         </div>
       </div>
     );

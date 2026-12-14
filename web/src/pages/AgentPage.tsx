@@ -407,6 +407,7 @@ export function AgentPage({
             subthreads={childSessions}
             canUse={access.canUse}
             agentState={a.state}
+            agentName={a.name}
             initialRunning={selected?.running}
             // Links in replies are relative to the thread's directory.
             onOpenFile={(path, line) =>
@@ -438,6 +439,7 @@ export function AgentPage({
           <DraftChat
             draftKey={agentDraftKey(a.id)}
             agentId={a.id}
+            agentName={a.name}
             cwd={gitDraft.cwd || undefined}
             heading={
               <>

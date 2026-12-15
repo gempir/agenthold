@@ -1,0 +1,564 @@
+/* Space: the design language of agenthold. Agents are planets, their threads
+   are moons, and the home page is the solar system they share. In the dark
+   theme it is deep space; in the light theme the same shapes read as an
+   astronomer's ink chart on paper. */
+
+:root {
+  /* A sine, as cubic Bézier: two of them a quarter turn apart trace an ellipse. */
+  --ease-sine: cubic-bezier(0.37, 0, 0.63, 1);
+  --star: oklch(1 0 0 / 30%);
+  --star-bright: oklch(1 0 0 / 55%);
+  --nebula-a: oklch(0.55 0.16 295 / 9%);
+  --nebula-b: oklch(0.6 0.12 210 / 6%);
+  --sun-core: oklch(0.98 0.04 90);
+  --sun-mid: oklch(0.86 0.15 72);
+  --sun-edge: oklch(0.7 0.18 45);
+  --orbit-line: oklch(1 0 0 / 11%);
+}
+:root[data-theme='light'] {
+  --star: oklch(0.3 0.02 275 / 22%);
+  --star-bright: oklch(0.3 0.02 275 / 38%);
+  --nebula-a: oklch(0.7 0.12 295 / 9%);
+  --nebula-b: oklch(0.75 0.1 210 / 8%);
+  --sun-core: oklch(0.99 0.05 95);
+  --sun-mid: oklch(0.88 0.15 78);
+  --sun-edge: oklch(0.72 0.17 52);
+  --orbit-line: oklch(0.3 0.02 275 / 14%);
+}
+
+/* ---------------------------------------------------------------- starfield */
+
+/* Fixed stars on three lattices that never line up, a faint nebula, and a
+   few stars that twinkle. Put on a positioned box; it paints behind content. */
+.starfield {
+  isolation: isolate;
+  &::before,
+  &::after {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    pointer-events: none;
+  }
+  &::before {
+    background:
+      radial-gradient(circle, var(--star) 0.7px, transparent 1px) 2px 6px / 47px
+        59px,
+      radial-gradient(circle, var(--star) 0.7px, transparent 1.1px) 21px 13px /
+        79px 71px,
+      radial-gradient(circle, var(--star-bright) 0.8px, transparent 1.2px) 15px
+        32px / 139px 109px,
+      radial-gradient(circle, var(--star) 0.6px, transparent 1px) 63px 90px /
+        173px 151px,
+      radial-gradient(
+        ellipse 60% 45% at 22% 30%,
+        var(--nebula-a),
+        transparent 70%
+      ),
+      radial-gradient(
+        ellipse 50% 40% at 80% 75%,
+        var(--nebula-b),
+        transparent 70%
+      );
+  }
+  &::after {
+    background:
+      radial-gradient(circle, var(--star-bright) 1px, transparent 1.6px) 37px
+        11px / 211px 193px,
+      radial-gradient(circle, var(--star-bright) 0.9px, transparent 1.5px) 120px
+        70px / 263px 229px;
+    opacity: 0.4;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    &::after {
+      animation: twinkle 5.5s ease-in-out infinite alternate;
+    }
+  }
+}
+/* A starfield that only shows at the top and fades out below. */
+.starfield-faint::before,
+.starfield-faint::after {
+  mask-image: linear-gradient(black, transparent 70%);
+  opacity: 0.55;
+}
+@keyframes twinkle {
+  to {
+    opacity: 1;
+  }
+}
+
+/* Now and then a star falls across the sky. */
+.shooting-star {
+  position: absolute;
+  top: 12%;
+  left: 62%;
+  width: 7rem;
+  height: 1px;
+  rotate: -24deg;
+  background: linear-gradient(to left, var(--star-bright), transparent);
+  opacity: 0;
+  pointer-events: none;
+  @media (prefers-reduced-motion: no-preference) {
+    animation: shoot 17s ease-out 6s infinite;
+  }
+}
+@keyframes shoot {
+  0% {
+    opacity: 0;
+    translate: 0 0;
+  }
+  1% {
+    opacity: 1;
+  }
+  6% {
+    opacity: 0;
+    translate: -18rem 8rem;
+  }
+  100% {
+    opacity: 0;
+    translate: -18rem 8rem;
+  }
+}
+
+/* ------------------------------------------------------------------ orbits */
+
+/* A body on an elliptical orbit. The box (.orb) is as big as the plane it
+   orbits in; it moves vertically and, through z-index, passes behind the
+   middle on the far side and in front of it on the near side. Its child
+   (.orb-x) moves horizontally, a quarter period apart, and centres the body.
+   Set --f (orbit size as a fraction of the plane), --T (period) and --phase
+   (0–1, where on the orbit it starts). */
+.orb {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  animation: orb-y calc(var(--T) / 2) var(--ease-sine)
+    calc(var(--T) * -1 * var(--phase) - var(--T) / 4) infinite alternate;
+}
+.orb-x {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  animation: orb-x calc(var(--T) / 2) var(--ease-sine)
+    calc(var(--T) * -1 * var(--phase)) infinite alternate;
+}
+/* Nearer is bigger: in sync with .orb's vertical motion. */
+.orb-depth {
+  animation: orb-depth calc(var(--T) / 2) var(--ease-sine)
+    calc(var(--T) * -1 * var(--phase) - var(--T) / 4) infinite alternate;
+}
+@keyframes orb-y {
+  from {
+    translate: 0 calc(var(--f) * -50%);
+    z-index: 0;
+  }
+  to {
+    translate: 0 calc(var(--f) * 50%);
+    z-index: 10;
+  }
+}
+@keyframes orb-x {
+  from {
+    translate: calc(var(--f) * -50%) 0;
+  }
+  to {
+    translate: calc(var(--f) * 50%) 0;
+  }
+}
+@keyframes orb-depth {
+  from {
+    scale: 0.8;
+  }
+  to {
+    scale: 1.12;
+  }
+}
+.paused :is(.orb, .orb-x, .orb-depth) {
+  animation-play-state: paused;
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(.orb, .orb-x, .orb-depth, .planet-moons .orb, .planet-moons .orb-x) {
+    animation-play-state: paused;
+  }
+}
+
+/* ------------------------------------------------------------------ planet */
+
+/* An agent as a planet: its blob, a glow in its color, maybe a ring, and its
+   threads as moons. Size it with --size; tint it with --tint and --glow. */
+.planet {
+  position: relative;
+  display: block;
+  width: var(--size);
+  height: var(--size);
+  flex-shrink: 0;
+  color: var(--tint);
+}
+.planet::before {
+  content: '';
+  position: absolute;
+  inset: -45%;
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--tint), transparent 62%);
+  opacity: 0.2;
+  pointer-events: none;
+  transition: opacity 300ms;
+}
+/* The plane of the ring and the moons, tilted like the planet's axis. The
+   blob sits in it, turned back upright, so moons can pass behind it. */
+.planet-plane {
+  position: absolute;
+  left: -40%;
+  right: -40%;
+  top: calc(50% - var(--size) * 0.31);
+  height: calc(var(--size) * 0.62);
+  rotate: var(--tilt);
+  transform-style: flat;
+}
+.planet-body {
+  position: absolute;
+  z-index: 5;
+  left: calc(50% - var(--size) / 2);
+  top: calc(50% - var(--size) / 2);
+  width: var(--size);
+  height: var(--size);
+  rotate: calc(-1 * var(--tilt));
+  display: grid;
+  place-items: center;
+  transition: scale 400ms var(--ease-spring);
+}
+.planet-ring {
+  position: absolute;
+  inset: 6% 2%;
+  border-radius: 50%;
+  border: max(1px, calc(var(--size) * 0.016)) solid
+    color-mix(in oklch, var(--glow) 60%, transparent);
+  box-shadow:
+    0 0 0 calc(var(--size) * 0.045)
+      color-mix(in oklch, var(--glow) 13%, transparent),
+    inset 0 0 0 calc(var(--size) * 0.03)
+      color-mix(in oklch, var(--glow) 9%, transparent);
+  pointer-events: none;
+  &.back {
+    z-index: 1;
+    clip-path: inset(0 0 50% 0);
+    opacity: 0.6;
+  }
+  &.front {
+    z-index: 9;
+    clip-path: inset(50% 0 0 0);
+  }
+}
+.planet-moons {
+  position: absolute;
+  inset: -6% 0;
+  pointer-events: none;
+}
+.planet-moon {
+  width: clamp(3px, calc(var(--size) * 0.06), 7px);
+  height: clamp(3px, calc(var(--size) * 0.06), 7px);
+  border-radius: 50%;
+  background: color-mix(in oklch, var(--tint) 55%, var(--foreground));
+  opacity: 0.55;
+  &.lit {
+    width: clamp(4px, calc(var(--size) * 0.085), 10px);
+    height: clamp(4px, calc(var(--size) * 0.085), 10px);
+    background: oklch(0.99 0.01 275);
+    box-shadow: 0 0 clamp(4px, calc(var(--size) * 0.08), 12px) 2px var(--tint);
+    opacity: 1;
+  }
+}
+.planet[data-state='unreachable'] {
+  --tint: var(--subtle-foreground);
+  --glow: var(--subtle-foreground);
+}
+.planet[data-state='sleeping'] .planet-body {
+  opacity: 0.75;
+}
+
+/* --------------------------------------------------------------------- sun */
+
+.sun {
+  position: relative;
+  width: var(--sun);
+  height: var(--sun);
+  border-radius: 50%;
+  background: radial-gradient(
+    circle at 42% 40%,
+    var(--sun-core),
+    var(--sun-mid) 45%,
+    var(--sun-edge) 80%,
+    color-mix(in oklch, var(--sun-edge) 0%, transparent)
+  );
+  box-shadow:
+    0 0 calc(var(--sun) * 0.35) calc(var(--sun) * 0.06)
+      color-mix(in oklch, var(--sun-mid) 55%, transparent),
+    0 0 calc(var(--sun) * 1.2) calc(var(--sun) * 0.3)
+      color-mix(in oklch, var(--sun-edge) 18%, transparent);
+}
+.sun::before {
+  content: '';
+  position: absolute;
+  inset: -55%;
+  border-radius: 50%;
+  background: repeating-conic-gradient(
+    color-mix(in oklch, var(--sun-mid) 40%, transparent) 0deg 1.2deg,
+    transparent 1.2deg 9deg
+  );
+  mask-image: radial-gradient(
+    closest-side,
+    transparent 45%,
+    black 50%,
+    transparent
+  );
+  opacity: 0.55;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sun::before {
+    animation: spin 120s linear infinite;
+  }
+  .sun {
+    animation: sun-breathe 7s ease-in-out infinite alternate;
+  }
+}
+@keyframes spin {
+  to {
+    rotate: 1turn;
+  }
+}
+@keyframes sun-breathe {
+  to {
+    scale: 1.04;
+    filter: brightness(1.08);
+  }
+}
+
+/* ------------------------------------------------------------ solar system */
+
+.space {
+  container: space / size;
+}
+.solar {
+  --tilt-y: 0.48;
+  --W: min(92cqw, calc(82cqh / var(--tilt-y)));
+  --sun: clamp(2.5rem, calc(var(--W) * 0.07), 6.5rem);
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: var(--W);
+  height: calc(var(--W) * var(--tilt-y));
+  translate: -50% -50%;
+  transform-origin: center;
+  transition:
+    transform 1000ms cubic-bezier(0.65, 0, 0.25, 1),
+    opacity 500ms 450ms,
+    filter 600ms;
+  &[data-zoomed] {
+    opacity: 0;
+    pointer-events: none;
+  }
+  &:not([data-zoomed]) {
+    transition:
+      transform 900ms cubic-bezier(0.45, 0, 0.2, 1),
+      opacity 350ms;
+  }
+  @container space (aspect-ratio < 1) {
+    --tilt-y: 0.95;
+    --W: min(96cqw, calc(86cqh / var(--tilt-y)));
+  }
+  @media (prefers-reduced-motion: reduce) {
+    transition: opacity 200ms !important;
+  }
+}
+.solar-orbits {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  z-index: 0;
+  ellipse {
+    fill: none;
+    vector-effect: non-scaling-stroke;
+  }
+  .line {
+    stroke: color-mix(in oklch, var(--tint) 30%, var(--orbit-line));
+    stroke-width: 1;
+    transition:
+      stroke 200ms,
+      stroke-width 200ms;
+  }
+  .line[data-offline] {
+    stroke: var(--orbit-line);
+    stroke-dasharray: 2 6;
+  }
+  .line[data-hovered] {
+    stroke: color-mix(in oklch, var(--tint) 75%, transparent);
+    stroke-width: 1.5;
+  }
+  .hit {
+    stroke: transparent;
+    stroke-width: 14;
+    pointer-events: stroke;
+    cursor: pointer;
+  }
+}
+.solar-sun {
+  position: absolute;
+  z-index: 5;
+  left: 50%;
+  top: 50%;
+  translate: -50% -50%;
+}
+.solar-planet {
+  pointer-events: auto;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  border-radius: 9999px;
+  cursor: pointer;
+  outline: none;
+  &:is(:hover, :focus-visible, [data-hovered]) {
+    .planet::before {
+      opacity: 0.45;
+    }
+    .planet-body {
+      scale: 1.12;
+    }
+    .solar-label {
+      color: var(--foreground);
+    }
+  }
+  &:focus-visible .planet::after {
+    content: '';
+    position: absolute;
+    inset: -12%;
+    border-radius: 50%;
+    outline: 2px solid var(--ring);
+  }
+}
+.orb[data-hovered] {
+  z-index: 50 !important;
+}
+.solar-label {
+  position: absolute;
+  top: calc(100% + 0.35rem);
+  white-space: nowrap;
+  font-size: clamp(0.6875rem, calc(var(--size) * 0.2), 0.875rem);
+  font-weight: 500;
+  color: var(--muted-foreground);
+  text-shadow: 0 1px 6px var(--background);
+  transition: color 200ms;
+}
+.solar-tip {
+  position: absolute;
+  z-index: 60;
+  bottom: calc(100% + 0.75rem);
+  left: 50%;
+  translate: -50% 0;
+  width: max-content;
+  max-width: 17rem;
+  text-align: left;
+  pointer-events: none;
+}
+
+/* ------------------------------------------------------------- planet view */
+
+.planet-view {
+  position: absolute;
+  inset: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .arrive {
+    animation: arrive 700ms var(--ease-spring) both;
+    animation-delay: var(--arrive-delay, 0ms);
+  }
+}
+@keyframes arrive {
+  from {
+    opacity: 0;
+    scale: 0.92;
+    filter: blur(6px);
+  }
+}
+.rise {
+  animation: rise 420ms var(--ease-spring) both;
+  animation-delay: calc(min(var(--i, 0), 14) * 28ms + var(--rise-delay, 0ms));
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    translate: 0 0.5rem;
+  }
+}
+/* A thread, drawn as a moon: bright and glowing while it works, a hollow ring
+   while open, a faint speck once settled. */
+.moon-glyph {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  flex-shrink: 0;
+  border: 1.5px solid color-mix(in oklch, var(--tint) 70%, var(--foreground));
+  &[data-kind='working'] {
+    border: none;
+    background: var(--foreground);
+    box-shadow: 0 0 8px 2px var(--tint);
+  }
+  &[data-kind='settled'] {
+    border: none;
+    width: 0.3125rem;
+    height: 0.3125rem;
+    margin-inline: 0.09375rem;
+    background: var(--subtle-foreground);
+    opacity: 0.6;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .moon-glyph[data-kind='working'] {
+    animation: twinkle-glow 2.2s ease-in-out infinite alternate;
+  }
+}
+@keyframes twinkle-glow {
+  from {
+    box-shadow: 0 0 3px 1px var(--tint);
+  }
+}
+
+/* --------------------------------------------------------- orbit spinner */
+
+/* The app's loading mark: a moon going round its planet. */
+.orbit-spinner {
+  position: relative;
+  display: inline-block;
+  width: 1rem;
+  height: 1rem;
+  border-radius: 50%;
+  border: 1px solid color-mix(in oklch, currentColor 35%, transparent);
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 30%;
+    border-radius: 50%;
+    background: currentColor;
+    opacity: 0.6;
+  }
+  &::after {
+    content: '';
+    position: absolute;
+    top: -2.5px;
+    left: calc(50% - 2px);
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background: currentColor;
+    transform-origin: 2px calc(0.5rem + 2px);
+    animation: spin 1.1s linear infinite;
+  }
+}

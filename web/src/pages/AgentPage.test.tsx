@@ -322,9 +322,9 @@ it('opens a thread from home and keeps the sidebar sorted and searchable', async
   });
   const { router } = renderApp('/');
   const home = within(await screen.findByRole('main'));
-  const newest = await home.findByText('Newest');
-  expect(router.state.location.href).toBe('/');
-  await userEvent.click(newest);
+  await userEvent.click(await home.findByRole('button', { name: /^two,/ }));
+  expect(router.state.location.href).toBe('/?agent=a2');
+  await userEvent.click(await home.findByText('Newest'));
   await waitFor(() => expect(router.state.location.href).toBe('/a/a2?s=s2'));
   const chats = await screen.findByRole('list', { name: 'Threads' });
   const rows = within(chats).getAllByRole('link');
@@ -341,7 +341,7 @@ it('opens a thread from home and keeps the sidebar sorted and searchable', async
   );
   expect(within(chats).getAllByRole('link')).toHaveLength(1);
   await userEvent.click(screen.getByRole('link', { name: 'agenthold' }));
-  expect(await home.findByText('Newest')).toBeVisible();
+  expect(await home.findByRole('button', { name: /^two,/ })).toBeVisible();
   expect(router.state.location.href).toBe('/');
 });
 
@@ -369,7 +369,7 @@ it('omits agents being deleted from home and the sidebar', async () => {
   });
   const { router } = renderApp('/');
   const home = within(await screen.findByRole('main'));
-  expect(await home.findByText('Older')).toBeVisible();
+  expect(await home.findByRole('button', { name: /^one,/ })).toBeVisible();
   expect(router.state.location.href).toBe('/');
   expect(home.queryByText('two')).toBeNull();
   const chats = await screen.findByRole('list', { name: 'Threads' });

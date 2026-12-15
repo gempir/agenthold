@@ -14,6 +14,8 @@
   --sun-hot: oklch(0.94 0.16 88);
   --sun-edge: oklch(0.71 0.21 48);
   --orbit-line: oklch(1 0 0 / 11%);
+  /* The night sky behind the solar system: near black, a touch of blue. */
+  --sky: oklch(0.1 0.012 275);
   --stars: var(--stars-dark, none);
   --glints: var(--glints-dark, none);
 }
@@ -26,6 +28,7 @@
   --sun-hot: oklch(0.93 0.16 86);
   --sun-edge: oklch(0.7 0.21 46);
   --orbit-line: oklch(0.3 0.02 275 / 14%);
+  --sky: var(--background);
   --stars: var(--stars-ink, none);
   --glints: var(--glints-ink, none);
 }
@@ -87,6 +90,10 @@
 }
 .starfield-quiet::before {
   opacity: 0.8;
+}
+/* A starfield on the night sky itself rather than on the content sheet. */
+.starfield-sky {
+  background-color: var(--sky);
 }
 @keyframes twinkle {
   to {

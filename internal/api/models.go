@@ -198,7 +198,7 @@ func (a *API) ListModels(ctx context.Context, req gen.ListModelsRequestObject) (
 		if _, err := a.authz.Agent(ctx, me(ctx).ID, req.AgentId, authz.AgentConfigure); err != nil {
 			return nil, err
 		}
-		if ok, err := a.ownerHasHarness(ctx, me(ctx).ID, *h); err != nil {
+		if ok, err := a.agentCanUseHarness(ctx, me(ctx).ID, ag.OwnerID, *h); err != nil {
 			return nil, err
 		} else if !ok {
 			return nil, badRequest(fmt.Sprintf("unknown harness %q", *h))
@@ -228,7 +228,7 @@ func (a *API) RefreshModels(ctx context.Context, req gen.RefreshModelsRequestObj
 		if _, err := a.authz.Agent(ctx, me(ctx).ID, req.AgentId, authz.AgentConfigure); err != nil {
 			return nil, err
 		}
-		if ok, err := a.ownerHasHarness(ctx, me(ctx).ID, *h); err != nil {
+		if ok, err := a.agentCanUseHarness(ctx, me(ctx).ID, ag.OwnerID, *h); err != nil {
 			return nil, err
 		} else if !ok {
 			return nil, badRequest(fmt.Sprintf("unknown harness %q", *h))

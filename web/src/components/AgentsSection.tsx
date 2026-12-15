@@ -40,6 +40,7 @@ import { Select } from '@/components/ui/select';
 import { nodeChoice, nodeLabel } from '@/lib/nodes';
 
 export function AgentList({ agents }: { agents: Agent[] }) {
+  const myId = useQuery(meQuery).data?.user.id;
   if (agents.length === 0)
     return <p className="text-sm text-muted-foreground">No agents yet.</p>;
   return (
@@ -63,7 +64,9 @@ export function AgentList({ agents }: { agents: Agent[] }) {
               </Badge>
             )}
             <span className="ml-auto text-xs whitespace-nowrap text-subtle-foreground">
-              {a.role === 'owner' ? 'yours' : `shared by ${a.owner.name}`}
+              {(myId ? a.owner.id === myId : a.role === 'owner')
+                ? 'yours'
+                : `shared by ${a.owner.name}`}
             </span>
           </Link>
         </li>

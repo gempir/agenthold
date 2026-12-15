@@ -1355,3 +1355,49 @@ it('launches parallel project worktree threads for Shift-clicked multi-models an
   expect(calls.some((c) => c.key === 'POST /sessions/s1/prompt')).toBe(true);
   expect(calls.some((c) => c.key === 'POST /sessions/s2/prompt')).toBe(true);
 });
+
+it('shows owner and clickable thread list when an admin views another user agent not in sidebar', async () => {
+  stubGlobal('WebSocket', FakeSocket);
+  const adminMe = {
+    user: { id: 'u_admin', name: 'Ops', email: 'ops@example.com' },
+    admin: true,
+    role: 'admin' as const,
+  };
+  mockApi({
+    'GET /me': adminMe,
+    'GET /harnesses': [],
+    'GET /agents': [],
+    'GET /agents/a1': agent({
+      id: 'a1',
+      name: 'alice-box',
+      role: 'owner',
+      owner: me.user,
+      state: 'running',
+    }),
+    'GET /agents/a1/sessions': [
+      session({
+        id: 's1',
+        title: 'Alice investigation',
+        updatedAt: '2030-01-02T00:00:00Z',
+      }),
+    ],
+    'GET /sessions/s1': session({ id: 's1', title: 'Alice investigation' }),
+    'GET /sessions/s1/events': [],
+  });
+  const { router } = renderApp('/a/a1');
+
+  expect(await screen.findByText(/Owned by Alice/)).toBeInTheDocument();
+  const threadList = await screen.findByRole('region', {
+    name: 'Agent threads',
+  });
+  const threadLink = within(threadList).getByRole('link', {
+    name: /Alice investigation/,
+  });
+  await userEvent.click(threadLink);
+
+  expect(router.state.location.href).toBe('/a/a1?s=s1');
+  // Top bar shows a breadcrumb link back to the agent when it is not in the sidebar.
+  expect(
+    await screen.findByRole('link', { name: 'alice-box' }),
+  ).toHaveAttribute('href', '/a/a1');
+});

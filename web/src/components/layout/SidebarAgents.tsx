@@ -1,6 +1,7 @@
+import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { ChevronLeft, HardDrive, Plus, Users } from 'lucide-react';
-import { type Agent } from '@/api/queries';
+import { meQuery, type Agent } from '@/api/queries';
 import { bytes, mib, vcpus } from '@/lib/overview';
 import { AgentAvatar } from '@/components/AgentAvatar';
 import { ErrorText } from '@/components/Spinner';
@@ -25,6 +26,7 @@ export function AgentsSidebarView({
   onBack: () => void;
 }) {
   const shell = useShell();
+  const myId = useQuery(meQuery).data?.user.id;
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex h-8 shrink-0 items-center gap-1 px-2">
@@ -96,7 +98,9 @@ export function AgentsSidebarView({
                         <title>Disk nearly full</title>
                       </HardDrive>
                     )}
-                    {agent.role === 'shared' && (
+                    {(myId
+                      ? agent.owner.id !== myId
+                      : agent.role === 'shared') && (
                       <Users
                         className="size-3.5 shrink-0 text-subtle-foreground"
                         aria-label={`shared by ${agent.owner.name}`}

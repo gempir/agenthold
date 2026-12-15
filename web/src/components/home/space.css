@@ -11,15 +11,8 @@
   --nebula-a: oklch(0.55 0.16 295 / 9%);
   --nebula-b: oklch(0.6 0.12 210 / 6%);
   --sun-core: oklch(0.99 0.04 94);
-  --sun-hot: oklch(0.94 0.14 86);
-  --sun-mid: oklch(0.84 0.18 68);
+  --sun-hot: oklch(0.94 0.16 88);
   --sun-edge: oklch(0.71 0.21 48);
-  --sun-limb: oklch(0.55 0.21 34);
-  --sun-flare: oklch(0.66 0.22 39);
-  --sun-corona: oklch(0.86 0.16 74);
-  --sun-corona-outer: oklch(0.72 0.19 46);
-  --sun-spot: oklch(0.32 0.12 30);
-  --sun-spot-penumbra: oklch(0.48 0.17 36);
   --orbit-line: oklch(1 0 0 / 11%);
   --stars: var(--stars-dark, none);
   --glints: var(--glints-dark, none);
@@ -30,15 +23,8 @@
   --nebula-a: oklch(0.7 0.12 295 / 9%);
   --nebula-b: oklch(0.75 0.1 210 / 8%);
   --sun-core: oklch(0.99 0.05 94);
-  --sun-hot: oklch(0.93 0.15 84);
-  --sun-mid: oklch(0.83 0.18 66);
+  --sun-hot: oklch(0.93 0.16 86);
   --sun-edge: oklch(0.7 0.21 46);
-  --sun-limb: oklch(0.56 0.21 35);
-  --sun-flare: oklch(0.64 0.22 38);
-  --sun-corona: oklch(0.88 0.15 78);
-  --sun-corona-outer: oklch(0.84 0.14 68);
-  --sun-spot: oklch(0.34 0.12 32);
-  --sun-spot-penumbra: oklch(0.5 0.17 38);
   --orbit-line: oklch(0.3 0.02 275 / 14%);
   --stars: var(--stars-ink, none);
   --glints: var(--glints-ink, none);
@@ -329,99 +315,29 @@
   position: relative;
   width: var(--sun);
   height: var(--sun);
+  border-radius: 50%;
+  /* Fallback glow when WebGL is unavailable (e.g. headless DOM tests). */
+  background: radial-gradient(
+    circle,
+    var(--sun-core),
+    var(--sun-hot) 52%,
+    var(--sun-edge) 92%,
+    transparent
+  );
 }
-.sun-svg {
+.sun-canvas {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 280%;
+  height: 280%;
+  translate: -50% -50%;
+  pointer-events: none;
   display: block;
-  overflow: visible;
-}
-.sun-cells {
-  mix-blend-mode: overlay;
-  opacity: 0.78;
-}
-.sun-granulation {
-  mix-blend-mode: soft-light;
-  opacity: 0.65;
-}
-.sun-corona {
-  transform-box: fill-box;
-  transform-origin: center;
-}
-.sun-streamers {
-  transform-box: view-box;
-  transform-origin: 50px 50px;
-}
-.sun-prominence,
-.sun-flare {
-  transform-origin: 0 0;
-}
-@media (prefers-reduced-motion: no-preference) {
-  .sun-spin {
-    animation: globe-spin 95s linear infinite;
-  }
-  .sun[data-active] .sun-spin {
-    animation-duration: 68s;
-  }
-  .sun-streamers {
-    animation: spin 180s linear infinite;
-  }
-  .sun-corona {
-    animation: sun-breathe 8s ease-in-out infinite alternate;
-  }
-  .sun-prominence {
-    animation: sun-prominence var(--dur, 14s) ease-in-out var(--delay, 0s)
-      infinite;
-  }
-  .sun-flare {
-    animation: sun-flare var(--dur, 11s) ease-in-out var(--delay, 0s) infinite;
-  }
 }
 @keyframes spin {
   to {
     rotate: 1turn;
-  }
-}
-@keyframes sun-breathe {
-  from {
-    scale: 0.97;
-    opacity: 0.88;
-  }
-  to {
-    scale: 1.05;
-    opacity: 1;
-  }
-}
-@keyframes sun-prominence {
-  0%,
-  100% {
-    transform: scale(0.92, 0.86) rotate(-2deg);
-    opacity: 0.68;
-  }
-  45% {
-    transform: scale(1.04, 1.1) rotate(2deg);
-    opacity: 1;
-  }
-  75% {
-    transform: scale(0.98, 0.96) rotate(-1deg);
-    opacity: 0.82;
-  }
-}
-@keyframes sun-flare {
-  0%,
-  100% {
-    transform: scale(0.76, 0.65) rotate(-4deg);
-    opacity: 0.42;
-  }
-  35% {
-    transform: scale(1.06, 1.16) rotate(3deg);
-    opacity: 1;
-  }
-  60% {
-    transform: scale(1.12, 1.24) rotate(6deg);
-    opacity: 0.85;
-  }
-  82% {
-    transform: scale(0.9, 0.84) rotate(1deg);
-    opacity: 0.52;
   }
 }
 

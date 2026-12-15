@@ -39,7 +39,7 @@ export function LoginPage({
   const others = data?.filter((p) => p.type !== 'local') ?? [];
 
   return (
-    <div className="fixed inset-x-0 top-(--vv-top,0px) flex h-(--vv-height,100dvh) flex-col overflow-y-auto overscroll-y-contain bg-background">
+    <div className="fixed inset-x-0 top-(--vv-top,0px) flex h-(--vv-height,100dvh) flex-col overflow-y-auto overscroll-y-contain bg-background starfield">
       <main className="mx-auto my-auto flex w-full max-w-sm items-center px-4 pt-[max(1rem,var(--safe-top))] pb-[max(1rem,var(--safe-bottom-trim))]">
         <Card className="w-full">
           <CardHeader>

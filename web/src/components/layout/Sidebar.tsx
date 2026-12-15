@@ -340,7 +340,7 @@ export function Sidebar() {
   return (
     <nav
       aria-label="Sidebar"
-      className="flex h-full w-full flex-col bg-sidebar pt-(--safe-top) pl-(--safe-left) text-sm [--edge-color:var(--sidebar)] [--edge-size:0.5rem]"
+      className="starfield starfield-faint relative flex h-full w-full flex-col bg-sidebar pt-(--safe-top) pl-(--safe-left) text-sm [--edge-color:var(--sidebar)] [--edge-size:0.5rem]"
     >
       <div className="scroll-edge-t relative z-10 flex h-11 shrink-0 items-center gap-1 px-2.5">
         <Link

@@ -1,10 +1,12 @@
+import { useLayoutEffect, useRef, useState } from 'react';
 import { useNavigate, useSearch } from '@tanstack/react-router';
 import { Check, ListFilter, Plus } from 'lucide-react';
+import type { Agent } from '@/api/queries';
 import { AgentAvatar } from '@/components/AgentAvatar';
 import { ErrorText, Loading } from '@/components/Spinner';
-import { AgentOrbit } from '@/components/home/AgentOrbit';
-import { AgentThreads } from '@/components/home/AgentThreads';
-import { isWorking } from '@/components/home/ThreadTree';
+import { PlanetView, type ThreadFilter } from '@/components/home/PlanetView';
+import { SolarSystem, type Orbiter } from '@/components/home/SolarSystem';
+import { isWorking } from '@/components/home/threadStatus';
 import { TopBar } from '@/components/layout/TopBar';
 import { useShell } from '@/components/layout/shell';
 import { Button } from '@/components/ui/button';
@@ -13,15 +15,23 @@ import { useChatIndex, type ChatEntry } from '@/hooks/useChatIndex';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import { cn } from '@/lib/utils';
 
+/** Where the camera left from: the planet on screen and the system's centre. */
+type Dive = { px: number; py: number; pw: number; cx: number; cy: number };
+
+/** The camera's way into a planet when it did not fly there from the system. */
+const FAR_ZOOM = 'scale(2.4)';
+
 export function HomePage() {
   useDocumentTitle('Home');
   const { openNewAgent } = useShell();
   const { agents, chats, loading, error } = useChatIndex();
-  const { search } = useHomeFilters();
+  const { search, change } = useHomeFilters();
   const navigate = useNavigate();
-  const filter = search.threads ?? 'all';
+  const systemRef = useRef<HTMLDivElement>(null);
+  const bigPlanetRef = useRef<HTMLSpanElement>(null);
+  const [dive, setDive] = useState<Dive>();
 
-  // Polling can reorder the chat index. Keep the agents in predictable places.
+  // Polling can reorder the chat index. Keep the planets on their orbits.
   const visible = agents
     .map(({ agent }) => agent)
     .filter(
@@ -30,106 +40,160 @@ export function HomePage() {
         !(search.hideSleeping && a.state === 'sleeping'),
     )
     .sort((a, b) => a.name.localeCompare(b.name));
-  const byAgent = new Map(
-    visible.map((a) => [
-      a.id,
-      { open: 0, working: 0, shown: [] as ChatEntry[] },
-    ]),
+  const threadsOf = new Map<string, ChatEntry[]>(
+    visible.map((a) => [a.id, []]),
   );
-  for (const chat of chats) {
-    const entry = byAgent.get(chat.agent.id);
-    if (!entry) continue;
-    const working = isWorking(chat.session);
-    const settled = !!chat.session.settledAt;
-    if (!settled) entry.open++;
-    if (working) entry.working++;
-    if (
-      filter === 'all' ||
-      (filter === 'open' && !settled) ||
-      (filter === 'working' && working) ||
-      (filter === 'settled' && settled)
-    )
-      entry.shown.push(chat);
-  }
+  for (const chat of chats) threadsOf.get(chat.agent.id)?.push(chat);
+  const orbiters: Orbiter[] = visible.map((agent) => {
+    const threads = threadsOf.get(agent.id)!;
+    return {
+      agent,
+      open: threads.filter((c) => !c.session.settledAt).length,
+      working: threads.filter((c) => isWorking(c.session)),
+    };
+  });
+  const focusIndex = orbiters.findIndex((o) => o.agent.id === search.agent);
+  const focused = focusIndex >= 0 ? orbiters[focusIndex] : undefined;
+  const focusedId = focused?.agent.id;
+
+  const onDive = (agent: Agent, planet: HTMLElement) => {
+    const p = planet.getBoundingClientRect();
+    const s = systemRef.current?.getBoundingClientRect();
+    setDive(
+      s
+        ? {
+            px: p.left + p.width / 2,
+            py: p.top + p.height / 2,
+            pw: p.width,
+            cx: s.left + s.width / 2,
+            cy: s.top + s.height / 2,
+          }
+        : undefined,
+    );
+    void navigate({
+      to: '/',
+      search: { ...search, agent: agent.id },
+      resetScroll: false,
+    });
+  };
+
+  // Fly the camera from the planet in the system to where the planet view
+  // draws it, so one becomes the other.
+  useLayoutEffect(() => {
+    const system = systemRef.current;
+    if (!system) return;
+    if (!focusedId) {
+      system.style.transform = '';
+      return;
+    }
+    const big = bigPlanetRef.current?.querySelector<HTMLElement>('.planet');
+    if (!dive || !big || !dive.pw) {
+      system.style.transform = FAR_ZOOM;
+      return;
+    }
+    const r = big.getBoundingClientRect();
+    const s = Math.min(14, Math.max(1.5, big.offsetWidth / dive.pw));
+    const x = r.left + r.width / 2 - dive.cx - s * (dive.px - dive.cx);
+    const y = r.top + r.height / 2 - dive.cy - s * (dive.py - dive.cy);
+    system.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) scale(${s.toFixed(3)})`;
+  }, [focusedId, dive]);
+
+  const close = () => {
+    setDive(undefined);
+    void navigate({
+      to: '/',
+      search: (s) => ({ ...s, agent: undefined }),
+      resetScroll: false,
+    });
+  };
+  const n = orbiters.length;
+  const step = (dir: -1 | 1) => {
+    if (focusIndex < 0 || n < 2) return;
+    setDive(undefined);
+    change({ agent: orbiters[(focusIndex + dir + n) % n].agent.id });
+  };
+
+  const working = orbiters.reduce((s, o) => s + o.working.length, 0);
+  const open = orbiters.reduce((s, o) => s + o.open, 0);
 
   return (
-    <>
-      <TopBar />
-      <div className="@container min-h-0 flex-1 overflow-y-auto overscroll-contain pb-[max(2rem,var(--safe-bottom))]">
-        {error && (
-          <div className="px-5 py-2">
-            <ErrorText error={error} />
-          </div>
-        )}
-        {agents.length === 0 ? (
-          loading ? (
-            <Loading />
-          ) : (
-            !error && (
-              <div className="home-sky relative flex h-full flex-col items-center justify-center gap-4 px-5 text-center">
-                <AgentAvatar name="agenthold" className="size-24" />
-                <h1 className="text-2xl font-medium tracking-tight">
-                  Welcome to agenthold
-                </h1>
-                <p className="max-w-sm text-sm text-muted-foreground">
-                  Create your first agent to start a thread and follow its work
-                  here.
-                </p>
-                <Button onClick={openNewAgent}>
-                  <Plus className="size-4" />
-                  New agent
-                </Button>
-              </div>
-            )
-          )
+    <div className="starfield relative flex min-h-0 flex-1 flex-col overflow-clip">
+      <TopBar
+        className="[--edge-color:transparent]"
+        actions={agents.length > 0 && !focused && <HomeFilters />}
+      />
+      {error && (
+        <div className="px-5 py-2">
+          <ErrorText error={error} />
+        </div>
+      )}
+      {agents.length === 0 ? (
+        loading ? (
+          <Loading />
         ) : (
-          <div className="home-sky relative min-h-full">
-            <div className="mx-auto max-w-6xl px-4 pt-3 @xl:px-8 @3xl:px-12">
-              <section aria-label="Agents">
-                <div className="flex justify-end">
-                  <HomeFilters />
-                </div>
-                {visible.length ? (
-                  <div className="home-agents py-6 @2xl:py-12">
-                    {visible.map((agent) => {
-                      const { open, working, shown } = byAgent.get(agent.id)!;
-                      return (
-                        <div
-                          key={agent.id}
-                          className="flex min-w-0 flex-col items-center"
-                        >
-                          <AgentOrbit
-                            agent={agent}
-                            open={open}
-                            working={working}
-                            selected={false}
-                            onSelect={() =>
-                              void navigate({
-                                to: '/a/$agentId',
-                                params: { agentId: agent.id },
-                              })
-                            }
-                          />
-                          <AgentThreads
-                            agentId={agent.id}
-                            agentName={agent.name}
-                            chats={shown}
-                          />
-                        </div>
-                      );
-                    })}
-                  </div>
-                ) : (
-                  <div className="py-20 text-center text-sm text-muted-foreground">
-                    All agents are hidden.
-                  </div>
-                )}
-              </section>
+          !error && (
+            <div className="relative flex flex-1 flex-col items-center justify-center gap-4 px-5 text-center">
+              <AgentAvatar name="agenthold" className="size-24" />
+              <h1 className="text-2xl font-medium tracking-tight">
+                An empty sky
+              </h1>
+              <p className="max-w-sm text-sm text-muted-foreground">
+                Create your first agent to set a planet in orbit, then follow
+                its threads here.
+              </p>
+              <Button onClick={openNewAgent}>
+                <Plus className="size-4" />
+                New agent
+              </Button>
             </div>
-          </div>
-        )}
-      </div>
-    </>
+          )
+        )
+      ) : (
+        <div className="space relative min-h-0 flex-1">
+          <span className="shooting-star" aria-hidden />
+          {orbiters.length ? (
+            <SolarSystem
+              orbiters={orbiters}
+              onDive={onDive}
+              zoomed={!!focused}
+              systemRef={systemRef}
+            />
+          ) : (
+            <div className="grid h-full place-items-center text-sm text-muted-foreground">
+              All agents are hidden by the filters.
+            </div>
+          )}
+          {!focused && orbiters.length > 0 && (
+            <p
+              aria-live="polite"
+              className="pointer-events-none absolute bottom-[max(1rem,var(--safe-bottom))] left-5 font-mono text-2xs tracking-widest text-subtle-foreground uppercase"
+            >
+              {n} {n === 1 ? 'planet' : 'planets'}
+              {working > 0 && (
+                <>
+                  {' · '}
+                  <span className="text-success">{working} working</span>
+                </>
+              )}
+              {' · '}
+              {open} open {open === 1 ? 'thread' : 'threads'}
+            </p>
+          )}
+          {focused && (
+            <PlanetView
+              key={focused.agent.id}
+              orbiter={focused}
+              threads={threadsOf.get(focused.agent.id) ?? []}
+              filter={(search.threads ?? 'all') as ThreadFilter}
+              onFilter={(f) => change({ threads: f === 'all' ? undefined : f })}
+              onClose={close}
+              onStep={n > 1 ? step : undefined}
+              planetRef={bigPlanetRef}
+            />
+          )}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -147,16 +211,10 @@ function useHomeFilters() {
   return { search, change };
 }
 
-const THREAD_FILTERS = ['all', 'open', 'working', 'settled'] as const;
-
-/** One quiet menu for which agents and which threads to show. */
+/** One quiet menu for which planets to show. */
 function HomeFilters() {
   const { search, change } = useHomeFilters();
-  const current = search.threads ?? 'all';
-  const active =
-    Number(!!search.hideOffline) +
-    Number(!!search.hideSleeping) +
-    Number(!!search.threads);
+  const active = Number(!!search.hideOffline) + Number(!!search.hideSleeping);
   return (
     <Menu
       align="end"
@@ -197,24 +255,6 @@ function HomeFilters() {
                 className={cn('size-4', !search[key] && 'invisible')}
               />
               {label}
-            </MenuItem>
-          ))}
-          {THREAD_FILTERS.map((key) => (
-            <MenuItem
-              key={key}
-              role="menuitemradio"
-              aria-checked={current === key}
-              onClick={() =>
-                change({ threads: key === 'all' ? undefined : key })
-              }
-            >
-              <Check
-                aria-hidden
-                className={cn('size-4', current !== key && 'invisible')}
-              />
-              {key === 'all'
-                ? 'All threads'
-                : `${key[0].toUpperCase()}${key.slice(1)} threads`}
             </MenuItem>
           ))}
         </>

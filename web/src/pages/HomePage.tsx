@@ -83,20 +83,20 @@ export function HomePage() {
             )
           )
         ) : (
-          <div className="home-sky relative">
+          <div className="home-sky relative min-h-full">
             <div className="mx-auto max-w-6xl px-4 pt-3 @xl:px-8 @3xl:px-12">
               <section aria-label="Agents">
                 <div className="flex justify-end">
                   <HomeFilters />
                 </div>
                 {visible.length ? (
-                  <div className="home-agents flex flex-wrap justify-center gap-y-8 py-4 @2xl:py-8">
+                  <div className="home-agents py-6 @2xl:py-12">
                     {visible.map((agent) => {
                       const { open, working, shown } = byAgent.get(agent.id)!;
                       return (
                         <div
                           key={agent.id}
-                          className="home-col flex min-w-0 flex-col items-center px-2"
+                          className="flex min-w-0 flex-col items-center"
                         >
                           <AgentOrbit
                             agent={agent}
@@ -110,7 +110,11 @@ export function HomePage() {
                               })
                             }
                           />
-                          <AgentThreads agentId={agent.id} chats={shown} />
+                          <AgentThreads
+                            agentId={agent.id}
+                            agentName={agent.name}
+                            chats={shown}
+                          />
                         </div>
                       );
                     })}

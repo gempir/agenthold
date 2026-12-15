@@ -1,3 +1,4 @@
+import { AgentPicker } from '@/components/AgentPicker';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
@@ -27,7 +28,7 @@ import { ProjectForm } from '@/components/ProjectForm';
 import { ErrorText, Loading } from '@/components/Spinner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Select } from '@/components/ui/select';
+
 import {
   SettingsHeader,
   SettingsLayout,
@@ -149,36 +150,10 @@ function useUsableAgents() {
     .map((x) => x.agent);
 }
 
-function AgentPicker({
-  value,
-  onChange,
-  label = 'Agent',
-}: {
-  value: string;
-  onChange: (id: string) => void;
-  label?: string;
-}) {
-  const agents = useUsableAgents();
-  return (
-    <Select
-      aria-label={label}
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-    >
-      <option value="">{label}…</option>
-      {agents.map((a) => (
-        <option key={a.id} value={a.id}>
-          {a.name}
-          {a.state !== 'running' ? ` (${a.state})` : ''}
-        </option>
-      ))}
-    </Select>
-  );
-}
-
 function StartThread({ project }: { project: Project }) {
   const navigate = useNavigate();
   const qc = useQueryClient();
+  const agents = useUsableAgents();
   const [agentId, setAgentId] = useState('');
   const [title, setTitle] = useState('');
   const [direct, setDirect] = useState(false);
@@ -212,7 +187,12 @@ function StartThread({ project }: { project: Project }) {
         start.mutate();
       }}
     >
-      <AgentPicker value={agentId} onChange={setAgentId} />
+      <AgentPicker
+        agents={agents}
+        value={agentId}
+        onChange={setAgentId}
+        emptyLabel="Choose an agent…"
+      />
       <Input
         aria-label="Thread title"
         placeholder="Title (optional)"

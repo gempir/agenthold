@@ -1,3 +1,4 @@
+import { AgentPicker } from '@/components/AgentPicker';
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -633,25 +634,19 @@ function ImportMemoriesDialog({
         </DialogHeader>
 
         <div className="grid gap-3">
-          <label className="grid gap-1 text-sm">
+          <div className="grid min-w-0 gap-1 text-sm">
             <span className="font-medium">Source agent</span>
-            <Select
-              aria-label="Source agent"
+            <AgentPicker
+              label="Source agent"
+              agents={candidates}
               value={sourceAgentId}
-              onChange={(e) => {
-                setSourceAgentId(e.target.value);
+              emptyLabel="Choose an agent…"
+              onChange={(id) => {
+                setSourceAgentId(id);
                 setDeselected(new Set());
               }}
-            >
-              <option value="">Choose an agent…</option>
-              {candidates.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.name}
-                  {a.role === 'shared' ? ` (shared by ${a.owner.name})` : ''}
-                </option>
-              ))}
-            </Select>
-          </label>
+            />
+          </div>
 
           {sourceAgentId && sourceMemories.isLoading && <Loading />}
           <ErrorText error={sourceMemories.error} />

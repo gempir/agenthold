@@ -1,3 +1,4 @@
+import { AgentPicker } from '@/components/AgentPicker';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
@@ -270,20 +271,16 @@ export function NewAgentDialog({ onClose }: { onClose: () => void }) {
           }}
         >
           {templates.length > 0 && (
-            <label className="grid gap-1 text-sm">
+            <div className="grid min-w-0 gap-1 text-sm">
               Start from
-              <Select
+              <AgentPicker
+                agents={templates}
+                label="Start from"
                 value={templateId}
-                onChange={(e) => setTemplateId(e.target.value)}
-              >
-                <option value="">Blank agent</option>
-                {templates.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    Template: {t.name}
-                  </option>
-                ))}
-              </Select>
-            </label>
+                onChange={setTemplateId}
+                emptyLabel="Blank agent"
+              />
+            </div>
           )}
           <AgentNameInput
             value={name}
@@ -311,29 +308,16 @@ export function NewAgentDialog({ onClose }: { onClose: () => void }) {
             }
           />
           {(memorySources.length > 0 || sourceUnavailable) && (
-            <label className="grid gap-1 text-sm">
+            <div className="grid min-w-0 gap-1 text-sm">
               Import memories from
-              <Select
+              <AgentPicker
+                agents={memorySources}
+                label="Import memories from"
                 value={memorySourceAgentId}
-                onChange={(e) => setMemorySourcePick(e.target.value)}
-              >
-                <option value="">
-                  {template ? 'Template only' : 'No import'}
-                </option>
-                {sourceUnavailable && (
-                  <option value={memorySourceAgentId} disabled>
-                    Source agent unavailable
-                  </option>
-                )}
-                {memorySources.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.name}
-                    {a.isTemplate ? ' (template)' : ''}
-                    {a.role === 'shared' ? ` (shared by ${a.owner.name})` : ''}
-                  </option>
-                ))}
-              </Select>
-            </label>
+                onChange={setMemorySourcePick}
+                emptyLabel={template ? 'Template only' : 'No import'}
+              />
+            </div>
           )}
           {template ? (
             <p className="text-sm text-muted-foreground">

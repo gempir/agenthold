@@ -197,11 +197,10 @@ it('imports memories from another agent in agent settings', async () => {
   const userEv = userEvent.setup();
   await userEv.click(screen.getByRole('button', { name: 'Import from agent' }));
   const dialog = await screen.findByRole('dialog');
-  await userEv.selectOptions(
-    within(dialog).getByLabelText('Source agent'),
-    'a2',
+  await userEv.click(within(dialog).getByLabelText('Source agent'));
+  await userEv.click(
+    await screen.findByRole('menuitemradio', { name: /reviewer/ }),
   );
-
   expect(await within(dialog).findByText('Check authz')).toBeVisible();
   expect(within(dialog).getByText('already exists')).toBeVisible();
 

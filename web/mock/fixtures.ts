@@ -58,6 +58,7 @@ const agent = (
   harnesses: ['claude-code', 'codex'],
   cpus: 4,
   memoryMb: 8192,
+  diskGb: 18,
   idleMinutes: 15,
   state: 'running',
   stateError: '',
@@ -89,7 +90,12 @@ export const agents: S['Agent'][] = [
       low: true,
     },
   }),
-  agent('a2', 'web-dev', { state: 'sleeping' }),
+  agent('a2', 'web-dev', {
+    state: 'sleeping',
+    cpus: 2,
+    memoryMb: 4096,
+    diskGb: 10,
+  }),
   agent('a3', 'reviewer', {
     harness: 'codex',
     instructions:

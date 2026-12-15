@@ -1,3 +1,4 @@
+import { AgentPicker } from '@/components/AgentPicker';
 import { useState } from 'react';
 import {
   useMutation,
@@ -115,19 +116,13 @@ export function WorkflowsPage({ agentId }: { agentId?: string }) {
           ) : (
             <>
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <Select
-                  aria-label="Filter by agent"
-                  className="max-w-full"
+                <AgentPicker
+                  label="Filter by agent"
+                  agents={all}
+                  emptyLabel="All agents"
                   value={agentId ?? ''}
-                  onChange={(e) => filter(e.target.value)}
-                >
-                  <option value="">All agents</option>
-                  {all.map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.name}
-                    </option>
-                  ))}
-                </Select>
+                  onChange={filter}
+                />
                 {owners.length > 0 && (
                   <Button onClick={() => setEditing('new')}>
                     <Plus className="size-4" />
@@ -417,21 +412,16 @@ function WorkflowForm({
         />
       </label>
       <div className="grid min-w-0 gap-3 sm:grid-cols-2">
-        <label className="grid min-w-0 gap-1">
+        <div className="grid min-w-0 gap-1">
           Agent
-          <Select
-            disabled={!!initial}
+          <AgentPicker
+            agents={owners}
             value={agentId}
-            onChange={(e) => setAgentId(e.target.value)}
-          >
-            {owners.map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.name}
-              </option>
-            ))}
-          </Select>
-        </label>
-        <label className="grid min-w-0 gap-1">
+            disabled={!!initial}
+            onChange={setAgentId}
+          />
+        </div>
+        <label className="grid min-w-0 content-start gap-1">
           Trigger
           <Select
             disabled={!!initial}

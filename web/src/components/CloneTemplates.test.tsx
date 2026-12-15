@@ -78,12 +78,12 @@ it('offers templates in the new-agent dialog and clones the chosen one', async (
   });
   renderDialog();
   const from = await screen.findByLabelText('Start from');
-  expect(
-    within(from).getByRole('option', { name: 'Blank agent' }),
-  ).toBeInTheDocument();
-  // Only templates are offered, not the owner's ordinary agents.
-  expect(within(from).queryByRole('option', { name: /builder/ })).toBeNull();
-  await userEvent.selectOptions(from, 't1');
+  expect(from).toHaveTextContent('Blank agent');
+  await userEvent.click(from);
+  expect(screen.queryByRole('menuitemradio', { name: /builder/ })).toBeNull();
+  await userEvent.click(
+    await screen.findByRole('menuitemradio', { name: /toolchain/ }),
+  );
   const instructions = screen.getByRole('textbox', { name: 'AGENTS.md' });
   expect(instructions).toHaveValue('Review changes.');
   await userEvent.clear(instructions);
@@ -147,23 +147,26 @@ for (const fromTemplate of [false, true]) {
       [`POST ${path}`]: { status: 500, body: { error: 'stop' } },
     });
     renderDialog();
-    if (fromTemplate)
-      await userEvent.selectOptions(
-        await screen.findByLabelText('Start from'),
-        't1',
-      );
-    else await screen.findByDisplayValue('4096');
-    const source = await screen.findByLabelText('Import memories from');
-    expect(source).toHaveValue('');
     if (fromTemplate) {
+      await userEvent.click(await screen.findByLabelText('Start from'));
+      await userEvent.click(
+        await screen.findByRole('menuitemradio', { name: /toolchain/ }),
+      );
+    } else await screen.findByDisplayValue('4096');
+    const source = await screen.findByLabelText('Import memories from');
+    expect(source).toHaveTextContent(
+      fromTemplate ? 'Template only' : 'No import',
+    );
+    await userEvent.click(source);
+    if (fromTemplate)
       expect(
-        within(source).getByRole('option', { name: 'Template only' }),
-      ).toBeInTheDocument();
-      expect(
-        within(source).queryByRole('option', { name: /toolchain/ }),
+        screen.queryByRole('menuitemradio', { name: /toolchain/ }),
       ).toBeNull();
-    }
-    await userEvent.selectOptions(source, 'builder (shared by Bob)');
+    await userEvent.click(
+      await screen.findByRole('menuitemradio', {
+        name: /builder.*Shared by Bob/,
+      }),
+    );
     await userEvent.click(screen.getByRole('button', { name: 'Create' }));
     await waitFor(() =>
       expect(calls.find((c) => c.key === `POST ${path}`)?.body).toMatchObject({

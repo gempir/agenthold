@@ -120,7 +120,10 @@
    tether that fades into the dark. */
 .home-stars {
   position: relative;
-  mask-image: linear-gradient(black 55%, transparent);
+  mask-image: linear-gradient(black calc(100% - 2.5rem), transparent);
+}
+.home-stars-scroll {
+  scrollbar-width: none;
 }
 .home-stars::before {
   content: '';

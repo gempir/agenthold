@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, useNavigate } from '@tanstack/react-router';
+import { Link } from '@tanstack/react-router';
 import { MessageSquare } from 'lucide-react';
 import { agentQuery, type Agent } from '@/api/queries';
 import { ActivityTab } from '@/components/ActivityTab';
@@ -10,7 +10,6 @@ import { SkillsManager } from '@/components/skills/SkillsManager';
 import { ServicesTab } from '@/components/ServicesTab';
 import { SharingTab } from '@/components/SharingTab';
 import { Loading } from '@/components/Spinner';
-import { TriggersTab } from '@/components/TriggersTab';
 import { Button } from '@/components/ui/button';
 import {
   AgentControls,
@@ -119,7 +118,6 @@ function Section({
   section: AgentSection;
 }) {
   const qc = useQueryClient();
-  const navigate = useNavigate();
   const { canUse, isOwner } = accessOf(a);
   const setAgent = (n: Agent) => qc.setQueryData(['agents', a.id], n);
   switch (section) {
@@ -157,21 +155,6 @@ function Section({
       return <ServicesTab agentId={a.id} isOwner={isOwner} />;
     case 'storage':
       return <StorageTab agentId={a.id} canWrite={canUse} />;
-    case 'triggers':
-      return (
-        <TriggersTab
-          agentId={a.id}
-          isOwner={isOwner}
-          canUse={canUse}
-          onOpenSession={(id) =>
-            void navigate({
-              to: '/a/$agentId',
-              params: { agentId: a.id },
-              search: { s: id },
-            })
-          }
-        />
-      );
     case 'sharing':
       return <SharingTab agentId={a.id} isOwner={isOwner} />;
     case 'activity':

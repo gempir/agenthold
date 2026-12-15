@@ -1,3 +1,4 @@
+import { WorkflowsPage } from '@/pages/WorkflowsPage';
 import { TokensPage } from '@/pages/TokensPage';
 import { MutationCache, QueryCache, QueryClient } from '@tanstack/react-query';
 import {
@@ -87,6 +88,18 @@ const indexRoute = createRoute({
   component: HomePage,
 });
 
+const workflowsRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: '/workflows',
+  validateSearch: (s: Record<string, unknown>): { agent?: string } => ({
+    agent: str(s.agent),
+  }),
+  component: function Workflows() {
+    const { agent } = workflowsRoute.useSearch();
+    return <WorkflowsPage agentId={agent} />;
+  },
+});
+
 const newChatRoute = createRoute({
   getParentRoute: () => appRoute,
   path: '/new',
@@ -136,6 +149,15 @@ const agentSettingsRoute = createRoute({
   validateSearch: (s: Record<string, unknown>): { tab?: AgentSection } => ({
     ...(isAgentSection(s.tab) && { tab: s.tab }),
   }),
+  beforeLoad: ({ location, params }) => {
+    if (new URLSearchParams(location.searchStr).get('tab') === 'triggers') {
+      throw redirect({
+        to: '/workflows',
+        search: { agent: params.agentId },
+        replace: true,
+      });
+    }
+  },
   component: function AgentSettings() {
     const { agentId } = agentSettingsRoute.useParams();
     const { tab } = agentSettingsRoute.useSearch();
@@ -318,6 +340,7 @@ const routeTree = rootRoute.addChildren([
   loginRoute,
   appRoute.addChildren([
     indexRoute,
+    workflowsRoute,
     newChatRoute,
     agentRoute,
     agentSettingsRoute,

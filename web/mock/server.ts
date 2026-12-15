@@ -172,10 +172,24 @@ async function handle(req: Request): Promise<Response> {
       if (machine && !sub) return json(machine);
       if (sub === 'sessions')
         return json(fx.sessions.filter((s) => s.agentId === id));
+      if (sub === 'webhooks' && id === 'a3')
+        return json([
+          {
+            id: 'hook-review',
+            agentId: id,
+            sessionId: fx.sessions.find((s) => s.agentId === id)?.id,
+            name: 'Review incoming issues',
+            enabled: true,
+            signed: true,
+            promptTemplate: 'Read this issue. {{payload}}',
+            steps: ['Summarize {{steps.1.output}}'],
+          },
+        ]);
       if (sub === 'schedules' && id === 'a1')
         return json([
           {
             id: 'daily',
+            agentId: id,
             sessionId: fx.sessions[0]?.id,
             name: 'Morning review',
             cron: '0 9 * * 1-5',
@@ -183,7 +197,10 @@ async function handle(req: Request): Promise<Response> {
             enabled: true,
             nextRunAt: new Date(Date.now() + 3600000).toISOString(),
             prompt: 'Collect open issues.',
-            steps: ['Rank by impact.', 'Write a short briefing.'],
+            steps: [
+              'Rank by impact. {{steps.1.output}}',
+              'Write a short briefing. {{steps.2.output}}',
+            ],
           },
         ]);
       if (sub === 'models') {

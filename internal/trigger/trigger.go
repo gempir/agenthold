@@ -112,12 +112,12 @@ func (r *Runner) fireStep(ctx context.Context, agentID, sessionID, creatorID, so
 				}
 				answer = reply
 			}
-			outputs := append(answers, answer)
-			prompt, err := renderStep(remaining[0], outputs)
+			answers = append(answers, answer)
+			prompt, err := renderStep(remaining[0], answers)
 			if err != nil {
 				return err
 			}
-			return r.fireStep(nextCtx, agentID, sessionID, creatorID, source, prompt, details, remaining[1:], outputs)
+			return r.fireStep(nextCtx, agentID, sessionID, creatorID, source, prompt, details, remaining[1:], answers)
 		}
 	}
 	if err := r.Sessions.PromptWith(ctx, sessionID, creatorID, user.Name+" ("+source+")", text, nil, opts); err != nil {

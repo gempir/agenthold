@@ -2,7 +2,7 @@ import { useCallback, useSyncExternalStore } from 'react';
 
 /** How this browser shows threads. Applies to every thread, new ones too. */
 export interface ThreadViewPrefs {
-  /** Show tool calls and thinking expanded instead of folded into one row. */
+  /** Expand individual thinking steps by default. */
   expandWork: boolean;
 }
 

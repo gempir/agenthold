@@ -7,8 +7,7 @@
   content: '';
   position: absolute;
   z-index: -1;
-  inset: 0 0 auto;
-  height: 23rem;
+  inset: 0;
   background:
     radial-gradient(circle, var(--border-strong) 0.75px, transparent 1px) 2px
       6px / 47px 59px,
@@ -21,24 +20,17 @@
       color-mix(in oklch, var(--violet) 6%, transparent),
       transparent 70%
     );
-  mask-image: linear-gradient(transparent, black 27%, black 57%, transparent);
+  mask-image: linear-gradient(transparent, black 12%, black 75%, transparent);
 }
 
-.home-agent {
-  flex: 1 0 33.333%;
-  max-width: 13rem;
-  @container (width < 21rem) {
-    flex-basis: 50%;
-  }
-  @container (width >= 34rem) {
-    flex-basis: 25%;
-  }
-  @container (width >= 49rem) {
-    flex-basis: 16.666%;
-  }
+.home-agents {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  align-items: start;
+  gap: 3.5rem 1rem;
 }
 .home-planet {
-  width: min(78%, 9.5rem);
+  width: min(70%, 12rem);
   aspect-ratio: 1;
   transition: scale 400ms var(--ease-spring);
 }
@@ -121,5 +113,68 @@
 @media (prefers-reduced-motion: reduce) {
   .home-planet {
     transition: none;
+  }
+}
+
+/* Threads hang below their planet as a constellation: stars on a faint
+   tether that fades into the dark. */
+.home-stars {
+  position: relative;
+  mask-image: linear-gradient(black calc(100% - 2.5rem), transparent);
+}
+.home-stars-scroll {
+  scrollbar-width: none;
+}
+.home-stars::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0.4rem;
+  width: 1px;
+  background: linear-gradient(var(--tint), transparent);
+  opacity: 0.45;
+}
+.home-star {
+  position: relative;
+  &::before {
+    content: '';
+    position: absolute;
+    left: 0.4rem;
+    top: 50%;
+    width: 5px;
+    height: 5px;
+    translate: -50% -50%;
+    border-radius: 50%;
+    background: var(--tint);
+    box-shadow: 0 0 6px 1px var(--tint);
+    opacity: 0.8;
+    transition:
+      scale 200ms var(--ease-spring),
+      opacity 200ms;
+  }
+  &.settled::before {
+    background: var(--subtle-foreground);
+    box-shadow: none;
+    opacity: 0.6;
+    width: 3px;
+    height: 3px;
+  }
+  &.working::before {
+    background: var(--foreground);
+    box-shadow: 0 0 9px 3px var(--tint);
+    opacity: 1;
+  }
+  &:is(:hover, :focus-within)::before {
+    scale: 1.8;
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .home-star.working::before {
+    animation: home-twinkle 2.4s ease-in-out infinite;
+  }
+}
+@keyframes home-twinkle {
+  50% {
+    opacity: 0.45;
   }
 }

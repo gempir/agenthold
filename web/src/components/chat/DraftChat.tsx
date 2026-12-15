@@ -277,6 +277,7 @@ export function DraftChat({
               autoFocus={!isCoarsePointer()}
               meta={meta}
               agentId={agentId}
+              agentName={agentName}
               cwd={cwd}
               placeholder={placeholder}
               attachments={att.items}

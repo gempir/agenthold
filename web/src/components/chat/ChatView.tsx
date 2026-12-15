@@ -1057,6 +1057,7 @@ export default function ChatView({
           <SessionComposer
             sessionId={sessionId}
             agentId={agentId}
+            agentName={agentName}
             cwd={session?.cwd}
             running={running}
             sleeping={agentState === 'sleeping'}

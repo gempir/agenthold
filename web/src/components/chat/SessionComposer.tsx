@@ -90,6 +90,7 @@ export function harnessCommands(
 export function SessionComposer({
   sessionId,
   agentId,
+  agentName,
   cwd,
   running,
   sleeping,
@@ -105,6 +106,7 @@ export function SessionComposer({
 }: {
   sessionId: string;
   agentId?: string;
+  agentName?: string;
   cwd?: string;
   running: boolean;
   sleeping: boolean;
@@ -471,6 +473,7 @@ export function SessionComposer({
         }
         disabled={offline}
         agentId={agentId}
+        agentName={agentName}
         cwd={cwd}
         sessionId={sessionId}
         attachments={att.items}

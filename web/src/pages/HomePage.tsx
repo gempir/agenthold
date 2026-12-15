@@ -117,7 +117,7 @@ export function HomePage() {
   const open = orbiters.reduce((s, o) => s + o.open, 0);
 
   return (
-    <div className="starfield relative flex min-h-0 flex-1 flex-col overflow-clip">
+    <div className="starfield starfield-sky relative flex min-h-0 flex-1 flex-col overflow-clip">
       <TopBar
         className="[--edge-color:transparent]"
         actions={agents.length > 0 && !focused && <HomeFilters />}

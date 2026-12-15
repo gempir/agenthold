@@ -1,7 +1,8 @@
 // Package authz is the only place that decides who may do what.
 //
 // The model is small: a user owns agents and may share each with other
-// users. Everyone else has no access. The decision functions are pure and
+// users, and installation admins have full (Owner) access to every agent.
+// Everyone else has no access. The decision functions are pure and
 // table-tested. Checker adds the lookups handlers need, so a handler only
 // ever asks one question: "may this user do this action on this agent?".
 package authz

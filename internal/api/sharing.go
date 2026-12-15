@@ -67,7 +67,10 @@ func (a *API) ShareAgent(ctx context.Context, req gen.ShareAgentRequestObject) (
 	}
 	target := users[0]
 	if target.ID == ag.OwnerID {
-		return nil, badRequest("you own this agent")
+		if target.ID == me(ctx).ID {
+			return nil, badRequest("you own this agent")
+		}
+		return nil, badRequest("this user already owns this agent")
 	}
 	now := a.Now().Unix()
 	if err := a.Store.ShareAgent(ctx, db.ShareAgentParams{AgentID: ag.ID, UserID: target.ID, CreatedAt: now}); err != nil {

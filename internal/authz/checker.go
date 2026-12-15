@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 
+	"github.com/gempir/agenthold/internal/config"
 	"github.com/gempir/agenthold/internal/store/db"
 )
 
@@ -19,12 +20,20 @@ type AgentAccess struct {
 	Role Role
 }
 
-// RoleOf computes userID's role on an agent.
+// RoleOf computes userID's role on an agent. Installation admins have full
+// (Owner) access to every agent.
 func (c Checker) RoleOf(ctx context.Context, userID string, a db.Agent) (Role, error) {
 	if userID == "" {
 		return None, nil
 	}
 	if userID == a.OwnerID {
+		return Owner, nil
+	}
+	u, err := c.Q.GetUser(ctx, userID)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return None, err
+	}
+	if err == nil && UserRole(u) == config.RoleAdmin {
 		return Owner, nil
 	}
 	n, err := c.Q.IsSharedWith(ctx, db.IsSharedWithParams{AgentID: a.ID, UserID: userID})

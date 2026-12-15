@@ -111,7 +111,7 @@ type agentSettings struct {
 	policy      string
 }
 
-func (a *API) validateSettings(ctx context.Context, userID, existingHarness string, s *agentSettings) error {
+func (a *API) validateSettings(ctx context.Context, actorID, ownerID, existingHarness string, s *agentSettings) error {
 	var err error
 	if s.name, err = validName(s.name); err != nil {
 		return err
@@ -132,7 +132,7 @@ func (a *API) validateSettings(ctx context.Context, userID, existingHarness stri
 	if existingHarness != "" && s.harness == existingHarness {
 		_, ok, err = a.resolveAdapter(ctx, s.harness)
 	} else {
-		ok, err = a.ownerHasHarness(ctx, userID, s.harness)
+		ok, err = a.agentCanUseHarness(ctx, actorID, ownerID, s.harness)
 	}
 	if err != nil {
 		return err
@@ -170,6 +170,7 @@ func (a *API) ListAgents(ctx context.Context, req gen.ListAgentsRequestObject) (
 	if !want.Valid() {
 		return nil, badRequest("template must be true, false or all")
 	}
+	isAdmin := authz.UserRole(*u) == config.RoleAdmin
 	out := gen.ListAgents200JSONResponse{}
 	for _, r := range rows {
 		// Machines that are not templates, unless templates were asked for.
@@ -179,6 +180,9 @@ func (a *API) ListAgents(ctx context.Context, req gen.ListAgentsRequestObject) (
 			continue
 		}
 		role := authz.RoleOf(u.ID, r.Agent.OwnerID, true) // listed: owned or shared
+		if isAdmin {
+			role = authz.Owner
+		}
 		ag, err := a.apiAgent(ctx, r.Agent, r.Sandbox, role, infos)
 		if err != nil {
 			return nil, err
@@ -240,7 +244,7 @@ func (a *API) CreateAgent(ctx context.Context, req gen.CreateAgentRequestObject)
 	if b.PermissionPolicy != nil {
 		s.policy = string(*b.PermissionPolicy)
 	}
-	if err := a.validateSettings(ctx, u.ID, "", &s); err != nil {
+	if err := a.validateSettings(ctx, u.ID, u.ID, "", &s); err != nil {
 		return nil, err
 	}
 	if !slices.Contains(installs, s.harness) {
@@ -418,7 +422,7 @@ func (a *API) UpdateAgent(ctx context.Context, req gen.UpdateAgentRequestObject)
 	if b.IdleMinutes != nil {
 		s.idleMinutes = int64(*b.IdleMinutes)
 	}
-	if err := a.validateSettings(ctx, me(ctx).ID, ag.Harness, &s); err != nil {
+	if err := a.validateSettings(ctx, me(ctx).ID, ag.OwnerID, ag.Harness, &s); err != nil {
 		return nil, err
 	}
 	newImageID, newImageRev, imageChanged, err := a.resolveMachineImagePatch(ctx, ag, b.ImageId, b.ImageRevision)

@@ -257,6 +257,9 @@ func (a *API) signInSandbox(ctx context.Context, userID string, agentID *string)
 	}
 	pick := ""
 	for _, r := range rows {
+		if r.Agent.OwnerID != userID {
+			continue
+		}
 		role, err := a.authz.RoleOf(ctx, userID, r.Agent)
 		if err != nil {
 			return "", err

@@ -55,6 +55,7 @@ export function DraftChat({
   onPermissionMode,
   onSend,
   children,
+  footer,
 }: {
   /** Where the unsent text is kept, so it survives leaving the page. */
   draftKey: string;
@@ -84,6 +85,7 @@ export function DraftChat({
     opts?: DraftSendOptions,
   ) => void;
   children?: ReactNode;
+  footer?: ReactNode;
 }) {
   const [text, setText] = useDraft(draftKey);
   const att = useAttachments(draftKey, agentId);
@@ -301,6 +303,7 @@ export function DraftChat({
             />
           </>
         )}
+        {footer}
       </div>
     </div>
   );

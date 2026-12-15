@@ -1,4 +1,5 @@
 import { useId } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import * as Menu from '@radix-ui/react-dropdown-menu';
 import {
   Check,
@@ -8,7 +9,7 @@ import {
   MemoryStick,
   Plus,
 } from 'lucide-react';
-import type { Agent } from '@/api/queries';
+import { meQuery, type Agent } from '@/api/queries';
 import { AgentAvatar } from '@/components/AgentAvatar';
 import { cn } from '@/lib/utils';
 
@@ -22,12 +23,13 @@ function diskSize(agent: Agent) {
   return 'Node default';
 }
 
-function AgentChoice({ agent }: { agent: Agent }) {
+function AgentChoice({ agent, myId }: { agent: Agent; myId?: string }) {
   const memory =
     agent.memoryMb % 1024 === 0
       ? agent.memoryMb / 1024 + ' GiB'
       : agent.memoryMb + ' MiB';
   const disk = diskSize(agent);
+  const shared = myId ? agent.owner.id !== myId : agent.role === 'shared';
   return (
     <>
       <AgentAvatar agentId={agent.id} name={agent.name} state={agent.state} />
@@ -37,7 +39,7 @@ function AgentChoice({ agent }: { agent: Agent }) {
           {agent.isTemplate && (
             <span className="text-2xs text-muted-foreground">Template</span>
           )}
-          {agent.role === 'shared' && (
+          {shared && (
             <span className="truncate text-2xs text-muted-foreground">
               Shared by {agent.owner.name}
             </span>
@@ -88,6 +90,7 @@ export function AgentPicker({
   onCreate?: () => void;
   compact?: boolean;
 }) {
+  const myId = useQuery(meQuery).data?.user.id;
   const selected = agents.find((a) => a.id === value);
   const description = useId();
   const placeholder = value
@@ -128,7 +131,7 @@ export function AgentPicker({
                 <span className="truncate">{selected.name}</span>
               </>
             ) : (
-              <AgentChoice agent={selected} />
+              <AgentChoice agent={selected} myId={myId} />
             )
           ) : (
             placeholder
@@ -170,7 +173,7 @@ export function AgentPicker({
                 value={agent.id}
                 textValue={agent.name}
               >
-                <AgentChoice agent={agent} />
+                <AgentChoice agent={agent} myId={myId} />
                 <Menu.ItemIndicator>
                   <Check className="size-4" />
                 </Menu.ItemIndicator>

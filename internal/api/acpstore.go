@@ -49,6 +49,17 @@ func (a *API) ownerHasHarness(ctx context.Context, userID, harnessID string) (bo
 	return row.OwnerID == userID, nil
 }
 
+// agentCanUseHarness reports whether actorID may select harnessID for an agent
+// owned by ownerID: any visible built-in harness, or a custom harness owned by
+// either the actor or the agent's owner.
+func (a *API) agentCanUseHarness(ctx context.Context, actorID, ownerID, harnessID string) (bool, error) {
+	ok, err := a.ownerHasHarness(ctx, actorID, harnessID)
+	if err != nil || ok || ownerID == "" || ownerID == actorID {
+		return ok, err
+	}
+	return a.ownerHasHarness(ctx, ownerID, harnessID)
+}
+
 // SearchAcpRegistry implements gen.StrictServerInterface.
 func (a *API) SearchAcpRegistry(ctx context.Context, req gen.SearchAcpRegistryRequestObject) (gen.SearchAcpRegistryResponseObject, error) {
 	if a.ACPStore == nil {

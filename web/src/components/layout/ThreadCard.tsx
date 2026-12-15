@@ -212,7 +212,8 @@ export function ThreadCard({
             title,
             agent.name,
             by,
-            agent.role === 'shared' && `shared by ${agent.owner.name}`,
+            (me ? agent.owner.id !== me : agent.role === 'shared') &&
+              `shared by ${agent.owner.name}`,
           ]
             .filter(Boolean)
             .join(' · ')}

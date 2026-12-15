@@ -160,11 +160,11 @@ export function NewChatPage() {
     );
 
   return (
-    <>
-      <TopBar>
+    <div className="starfield starfield-quiet relative flex min-h-0 flex-1 flex-col overflow-clip">
+      <TopBar className="[--edge-color:transparent]">
         <Crumb current>New thread</Crumb>
       </TopBar>
       {body}
-    </>
+    </div>
   );
 }

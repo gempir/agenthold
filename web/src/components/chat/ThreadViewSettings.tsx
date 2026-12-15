@@ -43,9 +43,9 @@ export function ThreadViewSettings() {
               {prefs.expandWork && <Check className="size-3.5" aria-hidden />}
             </span>
             <span className="grid gap-0.5">
-              <span>Expand tool calls and thinking</span>
+              <span>Expand thinking</span>
               <span className="text-2xs text-subtle-foreground">
-                Otherwise folded, showing the latest step while the agent works.
+                Show the full text of each thinking step.
               </span>
             </span>
           </MenuItem>

@@ -1,5 +1,5 @@
 import { useCallback, useSyncExternalStore } from 'react';
-import { useDraftImages } from '@/lib/attachments';
+import { moveDraftImages, useDraftImages } from '@/lib/attachments';
 
 const PREFIX = 'agenthold.draft.';
 const listeners = new Set<() => void>();
@@ -28,6 +28,23 @@ export function setDraft(key: string, text: string) {
     else memory.delete(key);
   }
   listeners.forEach((l) => l());
+}
+
+/**
+ * Carries an unsent draft (text and images) over to another key, e.g. when
+ * the new thread composer switches agents: the text stays in the box rather
+ * than the old agent keeping a draft. Text already under the target key is
+ * kept, before the moved text.
+ */
+export function moveDraft(from: string, to: string) {
+  if (from === to) return;
+  const text = getDraft(from);
+  if (text.trim()) {
+    const existing = getDraft(to);
+    setDraft(to, existing.trim() ? `${existing}\n\n${text}` : text);
+  }
+  setDraft(from, '');
+  moveDraftImages(from, to);
 }
 
 const subscribe = (l: () => void) => {

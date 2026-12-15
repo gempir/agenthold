@@ -16,7 +16,7 @@ import {
   useGitDraft,
 } from '@/components/agent/GitMeta';
 import { HarnessMeta } from '@/components/agent/HarnessMeta';
-import { agentDraftKey } from '@/lib/drafts';
+import { agentDraftKey, moveDraft } from '@/lib/drafts';
 import { DEFAULT_COMPOSER_PLACEHOLDER } from '@/components/chat/Composer';
 import { DraftChat } from '@/components/chat/DraftChat';
 import { Crumb, TopBar } from '@/components/layout/TopBar';
@@ -137,6 +137,7 @@ export function NewChatPage() {
               value={chosen.agent.id}
               onCreate={shell.openNewAgent}
               onChange={(agent) => {
+                moveDraft(agentDraftKey(chosen.agent.id), agentDraftKey(agent));
                 void navigate({ to: '/new', search: { agent }, replace: true });
                 setDraftMultiModels([]);
                 if (gitDraft.cwd) setGitDraft(EMPTY_GIT_DRAFT);

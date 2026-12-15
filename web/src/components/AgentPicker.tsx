@@ -101,19 +101,44 @@ export function AgentPicker({
         aria-describedby={description}
         disabled={disabled || (!agents.length && !onCreate && !emptyLabel)}
         className={cn(
-          'inline-flex min-h-8 max-w-full min-w-0 cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm text-foreground hover:bg-selected focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:cursor-default',
-          compact ? 'px-1.5 text-xs' : 'border border-input bg-hover',
+          'inline-flex max-w-full min-w-0 cursor-pointer items-center text-left focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:cursor-default',
+          // Compact sits in a composer's footer next to the model picker:
+          // one line, the same height and look as that trigger.
+          compact
+            ? 'gap-1.5 rounded-md px-1.5 py-1 hover:bg-accent hover:text-foreground disabled:opacity-60'
+            : 'min-h-8 gap-2 rounded-lg border border-input bg-hover px-2.5 py-1.5 text-sm text-foreground hover:bg-selected',
         )}
       >
         <span
           id={description}
-          className="flex min-w-0 flex-1 items-center gap-2"
+          className={cn(
+            'flex min-w-0 flex-1 items-center',
+            compact ? 'gap-1.5' : 'gap-2',
+          )}
         >
-          {selected ? <AgentChoice agent={selected} /> : placeholder}
+          {selected ? (
+            compact ? (
+              <>
+                <AgentAvatar
+                  name={selected.name}
+                  state={selected.state}
+                  className="size-4"
+                />
+                <span className="truncate">{selected.name}</span>
+              </>
+            ) : (
+              <AgentChoice agent={selected} />
+            )
+          ) : (
+            placeholder
+          )}
         </span>
         <ChevronDown
           aria-hidden
-          className="size-3.5 shrink-0 text-muted-foreground"
+          className={cn(
+            'shrink-0',
+            compact ? 'size-3 opacity-70' : 'size-3.5 text-muted-foreground',
+          )}
         />
       </Menu.Trigger>
       <Menu.Portal>

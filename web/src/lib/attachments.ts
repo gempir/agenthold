@@ -66,6 +66,17 @@ export function clearDraftImages(key: string) {
   updateDraftImages(key, emptyImages);
 }
 
+/** Moves the images of one draft onto another, after the target's own. */
+export function moveDraftImages(from: string, to: string) {
+  const moving = getDraftImages(from);
+  if (from === to || !moving.length) return;
+  updateDraftImages(
+    to,
+    [...getDraftImages(to), ...moving].slice(0, MAX_IMAGES),
+  );
+  updateDraftImages(from, emptyImages);
+}
+
 /** A non-image file waiting to be uploaded to the agent workspace on send. */
 export interface FileAttachment {
   id: string;
@@ -194,6 +205,14 @@ export function useAttachments(draftKey: string, agentId?: string) {
   const items = useDraftImages(draftKey);
   const [files, setFiles] = useState<FileAttachment[]>([]);
   const [error, setError] = useState<string | null>(null);
+  // Files uploaded ahead of sending live on the previous agent: upload them
+  // again on send when the draft moves to another agent.
+  const [filesAgent, setFilesAgent] = useState(agentId);
+  if (filesAgent !== agentId) {
+    setFilesAgent(agentId);
+    if (files.some((f) => f.uploadedPath))
+      setFiles(files.map((f) => ({ ...f, uploadedPath: undefined })));
+  }
 
   const add = useCallback(
     async (incoming: File[]) => {

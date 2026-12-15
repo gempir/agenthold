@@ -5107,7 +5107,7 @@ export interface components {
         CreatedAPIToken: components["schemas"]["APIToken"] & {
             token: string;
         };
-        /** @description Ordered follow-up prompts after the initial turn. Each runs in the same thread on successful completion of the previous turn. */
+        /** @description Ordered follow-up prompts after the initial turn. Use {{steps.1.output}} to insert the final text from step 1 of this run. Only earlier steps may be referenced. */
         WorkflowSteps: string[];
         ScheduleInput: {
             steps?: components["schemas"]["WorkflowSteps"];

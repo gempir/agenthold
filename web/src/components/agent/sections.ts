@@ -7,7 +7,6 @@ import {
   Settings2,
   Share2,
   Sparkles,
-  Zap,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -18,7 +17,6 @@ export type AgentSection =
   | 'skills'
   | 'services'
   | 'storage'
-  | 'triggers'
   | 'sharing'
   | 'activity';
 
@@ -75,13 +73,6 @@ export const AGENT_SECTIONS: {
     label: 'Storage',
     hint: 'Disks, thread workspaces and caches: what takes the space',
     icon: HardDrive,
-    show: () => true,
-  },
-  {
-    id: 'triggers',
-    label: 'Workflows',
-    hint: 'Schedules and webhooks',
-    icon: Zap,
     show: () => true,
   },
   {

@@ -95,14 +95,20 @@ func (a *API) userOf(ctx context.Context, userID string) gen.User {
 	return gen.User{Id: userID, Name: "(deleted user)"}
 }
 
-func workflowSteps(in *[]string) (string, error) {
+func workflowSteps(first string, in *[]string) (string, error) {
+	if err := trigger.ValidateReferences(first, 1); err != nil {
+		return "", badRequest(err.Error())
+	}
 	if in == nil {
 		return "[]", nil
 	}
 	if len(*in) > 49 {
 		return "", badRequest("a workflow can have at most 50 steps")
 	}
-	for _, prompt := range *in {
+	for i, prompt := range *in {
+		if err := trigger.ValidateReferences(prompt, i+2); err != nil {
+			return "", badRequest(err.Error())
+		}
 		if strings.TrimSpace(prompt) == "" || utf8.RuneCountInString(prompt) > 16000 {
 			return "", badRequest("each follow-up step needs a prompt of 1 to 16000 characters")
 		}
@@ -151,7 +157,7 @@ func (a *API) validSchedule(in gen.ScheduleInput) (scheduleFields, error) {
 	if err != nil {
 		return f, badRequest(err.Error())
 	}
-	f.steps, err = workflowSteps(in.Steps)
+	f.steps, err = workflowSteps(in.Prompt, in.Steps)
 	if err != nil {
 		return f, err
 	}
@@ -297,7 +303,7 @@ func (a *API) apiWebhook(ctx context.Context, w db.Webhook) gen.Webhook {
 
 // applyWebhookInput validates input into w (the signing secret is encrypted).
 func (a *API) applyWebhookInput(w *db.Webhook, in gen.WebhookInput) error {
-	steps, err := workflowSteps(in.Steps)
+	steps, err := workflowSteps(in.PromptTemplate, in.Steps)
 	if err != nil {
 		return err
 	}

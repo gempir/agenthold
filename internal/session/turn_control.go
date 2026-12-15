@@ -9,7 +9,61 @@ import (
 	"time"
 
 	acp "github.com/coder/acp-go-sdk"
+
+	"github.com/gempir/agenthold/internal/store/db"
 )
+
+// Only the final message after tools and retries is an answer.
+func foldAnswer(answer *strings.Builder, ev Event) {
+	switch ev.Type {
+	case EventUpdate:
+		var u struct {
+			Kind    string `json:"sessionUpdate"`
+			Content struct {
+				Text string `json:"text"`
+			} `json:"content"`
+		}
+		if json.Unmarshal(ev.Data, &u) != nil {
+			return
+		}
+		switch u.Kind {
+		case "agent_message_chunk":
+			answer.WriteString(u.Content.Text)
+		case "tool_call":
+			answer.Reset() // keep the final answer, not the narration before tools
+		}
+	case EventRetry:
+		var r retryEvent
+		if json.Unmarshal(ev.Data, &r) == nil && (r.Status == "waiting" || r.Status == "retrying") {
+			answer.Reset()
+		}
+	}
+}
+
+// TurnAnswer reads a specific completed turn, even if a new prompt has arrived.
+func (m *Manager) TurnAnswer(ctx context.Context, sessionID string, promptSeq int64) (string, error) {
+	var answer strings.Builder
+	for {
+		rows, err := m.store.ListSessionEvents(ctx, db.ListSessionEventsParams{SessionID: sessionID, Seq: promptSeq, Limit: 500})
+		if err != nil {
+			return "", err
+		}
+		for _, row := range rows {
+			switch row.Type {
+			case EventTurnEnd:
+				return strings.TrimSpace(answer.String()), nil
+			case EventPrompt:
+				return "", errors.New("another prompt interrupted the workflow response")
+			case EventUpdate, EventRetry:
+				foldAnswer(&answer, eventFromRow(row))
+			}
+			promptSeq = row.Seq
+		}
+		if len(rows) < 500 {
+			return "", errors.New("workflow response is incomplete")
+		}
+	}
+}
 
 // Ask prompts a session and waits for the turn to end. It returns the
 // agent's final message (the text after its last tool call).
@@ -31,27 +85,8 @@ func (m *Manager) Ask(ctx context.Context, sessionID, userID, userName, text str
 		select {
 		case ev := <-sub.C:
 			switch ev.Type {
-			case EventUpdate:
-				var u struct {
-					Kind    string `json:"sessionUpdate"`
-					Content struct {
-						Text string `json:"text"`
-					} `json:"content"`
-				}
-				if json.Unmarshal(ev.Data, &u) != nil {
-					continue
-				}
-				switch u.Kind {
-				case "agent_message_chunk":
-					answer.WriteString(u.Content.Text)
-				case "tool_call":
-					answer.Reset() // keep the final answer, not the narration before tools
-				}
-			case EventRetry:
-				var r retryEvent
-				if json.Unmarshal(ev.Data, &r) == nil && (r.Status == "waiting" || r.Status == "retrying") {
-					answer.Reset()
-				}
+			case EventUpdate, EventRetry:
+				foldAnswer(&answer, ev)
 			case EventError:
 				var e struct {
 					Message string `json:"message"`
@@ -98,27 +133,8 @@ func (m *Manager) WaitTurn(ctx context.Context, sessionID string) (string, error
 			answer.Reset()
 			lastErr = ""
 			lastStop = ""
-		case EventUpdate:
-			var u struct {
-				Kind    string `json:"sessionUpdate"`
-				Content struct {
-					Text string `json:"text"`
-				} `json:"content"`
-			}
-			if json.Unmarshal(ev.Data, &u) != nil {
-				return
-			}
-			switch u.Kind {
-			case "agent_message_chunk":
-				answer.WriteString(u.Content.Text)
-			case "tool_call":
-				answer.Reset()
-			}
-		case EventRetry:
-			var r retryEvent
-			if json.Unmarshal(ev.Data, &r) == nil && (r.Status == "waiting" || r.Status == "retrying") {
-				answer.Reset()
-			}
+		case EventUpdate, EventRetry:
+			foldAnswer(&answer, ev)
 		case EventError:
 			var e struct {
 				Message string `json:"message"`

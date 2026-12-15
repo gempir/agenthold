@@ -9,6 +9,7 @@ import {
   SquarePen,
   Sun,
   UserRound,
+  Workflow,
 } from 'lucide-react';
 import { meQuery } from '@/api/queries';
 import { ROLE_LABEL } from '@/lib/roles';
@@ -157,6 +158,16 @@ export function Footer({
           <Settings className="size-4" aria-hidden />
         </Link>
 
+        <Link
+          to="/workflows"
+          title="Workflows"
+          aria-label="Workflows"
+          aria-current={pathname === '/workflows' ? 'page' : undefined}
+          className={countNavCls(pathname === '/workflows')}
+        >
+          <Workflow className="size-4" aria-hidden />
+          <span className="hidden @min-[245px]:inline">Workflows</span>
+        </Link>
         <div className="ml-auto flex items-center gap-1">
           <button
             type="button"

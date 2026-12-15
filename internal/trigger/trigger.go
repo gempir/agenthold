@@ -60,7 +60,7 @@ var ErrNoAccess = errors.New("the trigger's creator no longer has access to the 
 
 // Fire prompts the session as the trigger's creator.
 func (r *Runner) Fire(ctx context.Context, agentID, sessionID, creatorID, source, text string, details map[string]any) error {
-	return r.fireStep(ctx, agentID, sessionID, creatorID, source, text, details, nil, 1)
+	return r.fireStep(ctx, agentID, sessionID, creatorID, source, text, details, nil, nil)
 }
 
 // Steps decodes the ordered follow-up prompts stored on a schedule or webhook.
@@ -72,10 +72,11 @@ func Steps(raw string) []string {
 
 // Workflow snapshots trusted prompts separately from the rendered webhook input.
 func (r *Runner) Workflow(ctx context.Context, agentID, sessionID, creatorID, source, text, raw string, details map[string]any) error {
-	return r.fireStep(ctx, agentID, sessionID, creatorID, source, text, details, Steps(raw), 1)
+	return r.fireStep(ctx, agentID, sessionID, creatorID, source, text, details, Steps(raw), nil)
 }
 
-func (r *Runner) fireStep(ctx context.Context, agentID, sessionID, creatorID, source, text string, details map[string]any, remaining []string, index int) error {
+func (r *Runner) fireStep(ctx context.Context, agentID, sessionID, creatorID, source, text string, details map[string]any, remaining, answers []string) error {
+	index := len(answers) + 1
 	agent, err := r.Store.GetAgent(ctx, agentID)
 	if err != nil {
 		return err
@@ -99,8 +100,24 @@ func (r *Runner) fireStep(ctx context.Context, agentID, sessionID, creatorID, so
 	}
 	var opts session.PromptOpts
 	if len(remaining) > 0 {
-		opts.Continue = func(nextCtx context.Context) error {
-			return r.fireStep(nextCtx, agentID, sessionID, creatorID, source, remaining[0], details, remaining[1:], index+1)
+		opts.Continue = func(nextCtx context.Context, promptSeq int64) error {
+			var answer string
+			if needsAnswer(remaining, index) {
+				reply, err := r.Sessions.TurnAnswer(nextCtx, sessionID, promptSeq)
+				if err != nil {
+					return err
+				}
+				if len(reply) > maxRenderedPrompt {
+					return fmt.Errorf("step %d response exceeds 256 KiB", index)
+				}
+				answer = reply
+			}
+			outputs := append(answers, answer)
+			prompt, err := renderStep(remaining[0], outputs)
+			if err != nil {
+				return err
+			}
+			return r.fireStep(nextCtx, agentID, sessionID, creatorID, source, prompt, details, remaining[1:], outputs)
 		}
 	}
 	if err := r.Sessions.PromptWith(ctx, sessionID, creatorID, user.Name+" ("+source+")", text, nil, opts); err != nil {

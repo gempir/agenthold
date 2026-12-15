@@ -2613,7 +2613,7 @@ type CreatedWebhook struct {
 	SignatureHeader string     `json:"signatureHeader"`
 	Signed          bool       `json:"signed"`
 
-	// Steps Ordered follow-up prompts after the initial turn. Each runs in the same thread on successful completion of the previous turn.
+	// Steps Ordered follow-up prompts after the initial turn. Use {{steps.1.output}} to insert the final text from step 1 of this run. Only earlier steps may be referenced.
 	Steps *WorkflowSteps `json:"steps,omitempty"`
 
 	// Url The secret delivery URL. Shown once.
@@ -3855,7 +3855,7 @@ type Schedule struct {
 	Prompt    string     `json:"prompt"`
 	SessionId string     `json:"sessionId"`
 
-	// Steps Ordered follow-up prompts after the initial turn. Each runs in the same thread on successful completion of the previous turn.
+	// Steps Ordered follow-up prompts after the initial turn. Use {{steps.1.output}} to insert the final text from step 1 of this run. Only earlier steps may be referenced.
 	Steps *WorkflowSteps `json:"steps,omitempty"`
 
 	// Timezone IANA time zone. Default UTC.
@@ -3870,7 +3870,7 @@ type ScheduleInput struct {
 	Name    string `json:"name"`
 	Prompt  string `json:"prompt"`
 
-	// Steps Ordered follow-up prompts after the initial turn. Each runs in the same thread on successful completion of the previous turn.
+	// Steps Ordered follow-up prompts after the initial turn. Use {{steps.1.output}} to insert the final text from step 1 of this run. Only earlier steps may be referenced.
 	Steps *WorkflowSteps `json:"steps,omitempty"`
 
 	// Timezone IANA time zone. Default UTC.
@@ -4532,7 +4532,7 @@ type Webhook struct {
 	SignatureHeader string     `json:"signatureHeader"`
 	Signed          bool       `json:"signed"`
 
-	// Steps Ordered follow-up prompts after the initial turn. Each runs in the same thread on successful completion of the previous turn.
+	// Steps Ordered follow-up prompts after the initial turn. Use {{steps.1.output}} to insert the final text from step 1 of this run. Only earlier steps may be referenced.
 	Steps *WorkflowSteps `json:"steps,omitempty"`
 }
 
@@ -4550,11 +4550,11 @@ type WebhookInput struct {
 	// SigningSecret Set to require HMAC-SHA256 signatures; "" removes it; omit to keep.
 	SigningSecret *string `json:"signingSecret,omitempty"`
 
-	// Steps Ordered follow-up prompts after the initial turn. Each runs in the same thread on successful completion of the previous turn.
+	// Steps Ordered follow-up prompts after the initial turn. Use {{steps.1.output}} to insert the final text from step 1 of this run. Only earlier steps may be referenced.
 	Steps *WorkflowSteps `json:"steps,omitempty"`
 }
 
-// WorkflowSteps Ordered follow-up prompts after the initial turn. Each runs in the same thread on successful completion of the previous turn.
+// WorkflowSteps Ordered follow-up prompts after the initial turn. Use {{steps.1.output}} to insert the final text from step 1 of this run. Only earlier steps may be referenced.
 type WorkflowSteps = []string
 
 // AgentId defines model for AgentId.

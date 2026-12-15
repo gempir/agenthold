@@ -47,8 +47,8 @@ type turn struct {
 
 // PromptOpts are optional settings of a turn.
 type PromptOpts struct {
-	// Continue starts the next workflow turn after normal completion, before queued messages.
-	Continue func(context.Context) error
+	// Continue receives the completed turn's prompt sequence before queued messages run.
+	Continue func(context.Context, int64) error
 
 	// Depth counts how many agents are between a human (or trigger) and this
 	// turn: 0 for people, n+1 for a turn another agent's depth-n turn started.
@@ -234,7 +234,7 @@ func (m *Manager) executeTurn(lctx context.Context, t *turn, spec turnSpec) {
 				Status:      "cancelled",
 				Reason:      spec.resumeReason,
 			})
-			m.finishTurn(lctx, t, spec.sess, nil, context.Canceled, 0, nil)
+			m.finishTurn(lctx, t, nil, context.Canceled, 0, spec)
 			return
 		}
 		m.setTurnRetry(t, &RetryState{
@@ -361,10 +361,11 @@ func (m *Manager) executeTurn(lctx context.Context, t *turn, spec turnSpec) {
 			Reason:      reason,
 		})
 	}
-	m.finishTurn(lctx, t, spec.sess, end, err, retriesExhausted, spec.opts.Continue)
+	m.finishTurn(lctx, t, end, err, retriesExhausted, spec)
 }
 
-func (m *Manager) finishTurn(lctx context.Context, t *turn, sess db.AgentSession, end map[string]any, err error, retriesExhausted int, next func(context.Context) error) {
+func (m *Manager) finishTurn(lctx context.Context, t *turn, end map[string]any, err error, retriesExhausted int, spec turnSpec) {
+	sess := spec.sess
 	sessionID := sess.ID
 	m.mu.Lock()
 	t.finished = true
@@ -423,8 +424,8 @@ func (m *Manager) finishTurn(lctx context.Context, t *turn, sess db.AgentSession
 	if err == nil && t.conn != nil {
 		m.probeLater(t.conn)
 	}
-	if next != nil && err == nil && !cancelled && end["stopReason"] == acp.StopReasonEndTurn {
-		if startErr := next(lctx); startErr == nil {
+	if next := spec.opts.Continue; next != nil && err == nil && !cancelled && end["stopReason"] == acp.StopReasonEndTurn {
+		if startErr := next(lctx, spec.promptSeq); startErr == nil {
 			return
 		} else {
 			_ = m.log.append(lctx, sessionID, EventNotice, "", map[string]string{"message": "Workflow stopped before the next step: " + startErr.Error()})

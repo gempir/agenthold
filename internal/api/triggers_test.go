@@ -84,8 +84,9 @@ func TestScheduleWakesSleepingAgent(t *testing.T) {
 	expect(t, "bad cron", alice.do("POST", "/agents/"+ag.Id+"/schedules", gen.ScheduleInput{Name: "x", Cron: "nope", Prompt: "x"}, nil), 400)
 	expect(t, "bad tz", alice.do("POST", "/agents/"+ag.Id+"/schedules", gen.ScheduleInput{Name: "x", Cron: "@daily", Timezone: ptr("Mars/Base"), Prompt: "x"}, nil), 400)
 	expect(t, "blank workflow step", alice.do("POST", "/agents/"+ag.Id+"/schedules", gen.ScheduleInput{Name: "x", Cron: "@daily", Prompt: "x", Steps: ptr([]string{" "})}, nil), 400)
+	expect(t, "forward reference", alice.do("POST", "/agents/"+ag.Id+"/schedules", gen.ScheduleInput{Name: "x", Cron: "@daily", Prompt: "go", Steps: ptr([]string{"{{steps.2.output}}"})}, nil), 400)
 	var sc gen.Schedule
-	expect(t, "create", alice.do("POST", "/agents/"+ag.Id+"/schedules", gen.ScheduleInput{Name: "nightly", Cron: "0 3 * * *", Timezone: ptr("Europe/Berlin"), Prompt: "nightly report please", Steps: ptr([]string{"review report", "publish summary"})}, &sc), 201)
+	expect(t, "create", alice.do("POST", "/agents/"+ag.Id+"/schedules", gen.ScheduleInput{Name: "nightly", Cron: "0 3 * * *", Timezone: ptr("Europe/Berlin"), Prompt: "nightly report please", Steps: ptr([]string{"review report", "publish summary {{steps.1.output}} and {{steps.2.output}}"})}, &sc), 201)
 	if sc.Steps == nil || len(*sc.Steps) != 2 || sc.SessionId == "" || !sc.NextRunAt.After(e.clock.Now()) {
 		t.Fatalf("schedule %+v", sc)
 	}
@@ -110,6 +111,15 @@ func TestScheduleWakesSleepingAgent(t *testing.T) {
 	alice.do("GET", "/sessions/"+sc.SessionId+"/events", nil, &evs)
 	if result := text(evs); !strings.Contains(result, "echo: review report") || strings.Index(result, "echo: publish summary") <= strings.Index(result, "echo: review report") {
 		t.Fatalf("workflow order: %s", result)
+	}
+	var lastPrompt string
+	for _, ev := range evs {
+		if ev.Type == "prompt" {
+			lastPrompt = ev.Data["text"].(string)
+		}
+	}
+	if !strings.Contains(lastPrompt, "echo: nightly report please") || !strings.Contains(lastPrompt, "echo: review report") {
+		t.Fatalf("missing step responses: %s", lastPrompt)
 	}
 	if !strings.Contains(text(evs), "echo: nightly report please") || evs[0].Data["user"].(map[string]any)["name"] != "Alice (schedule: nightly)" {
 		t.Fatalf("schedule run events %v", evs)

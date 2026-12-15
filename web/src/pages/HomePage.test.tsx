@@ -51,55 +51,39 @@ async function home() {
   return main;
 }
 
-it('groups cross-agent work by recent activity and keeps matching children when filtering', async () => {
+it('lists threads under their agent, with no page titles or create buttons', async () => {
   const main = await home();
-  const filters = within(main.getByRole('group', { name: 'Filter threads' }));
+  expect(main.queryByRole('heading', { name: 'Agents' })).toBeNull();
+  expect(main.queryByRole('heading', { name: 'Threads' })).toBeNull();
+  expect(main.queryByRole('link', { name: 'New thread' })).toBeNull();
+  expect(main.queryByRole('button', { name: 'New agent' })).toBeNull();
   const links = () =>
-    within(main.getByRole('list', { name: 'Agent threads' }))
-      .getAllByRole('link')
+    main
+      .getAllByRole('list', { name: 'Agent threads' })
+      .flatMap((l) => within(l).getAllByRole('link'))
       .map((a) => a.getAttribute('href'));
   expect(links()).toEqual([
-    '/a/builder?s=Plan',
-    '/a/review?s=Check',
     '/a/builder?s=Ship',
+    '/a/builder?s=Plan',
     '/a/lab?s=Experiment',
+    '/a/review?s=Check',
   ]);
-  await userEvent.click(filters.getByRole('button', { name: /^Settled/ }));
-  await waitFor(() => expect(links()).toEqual(['/a/review?s=Check']));
-  await userEvent.click(filters.getByRole('button', { name: /^Working/ }));
-  await waitFor(() => expect(links()).toEqual(['/a/builder?s=Ship']));
-  await userEvent.click(filters.getByRole('button', { name: /^Open/ }));
-  await waitFor(() => expect(links()).toHaveLength(3));
-  expect(main.queryByText('Check')).toBeNull();
 });
 
-it('selects an agent, including one without threads, and combines visibility filters', async () => {
+it('filters threads and agents from one menu', async () => {
   const main = await home();
-  await userEvent.click(main.getByRole('button', { name: /idle/ }));
-  expect(await main.findByText('No threads yet.')).toBeVisible();
-  expect(main.getByRole('link', { name: 'New thread' })).toHaveAttribute(
-    'href',
-    '/new?agent=idle',
+  await userEvent.click(main.getByRole('button', { name: 'Filters' }));
+  await userEvent.click(
+    main.getByRole('menuitemradio', { name: 'Settled threads' }),
   );
-  await userEvent.click(main.getByRole('button', { name: /review/ }));
-  expect(await main.findByText('Check')).toBeVisible();
-  expect(main.queryByText('Ship')).toBeNull();
-  await userEvent.click(main.getByRole('button', { name: /Agent filters/ }));
+  await waitFor(() => expect(main.queryByText('Ship')).toBeNull());
+  expect(main.getByText('Check')).toBeVisible();
+  await userEvent.click(
+    main.getByRole('menuitemradio', { name: 'All threads' }),
+  );
   await userEvent.click(
     main.getByRole('menuitemcheckbox', { name: 'Hide sleeping' }),
   );
-  expect(await main.findByText('Ship')).toBeVisible();
-  expect(main.queryByText('Check')).toBeNull();
-  expect(main.queryByRole('button', { name: /review/ })).toBeNull();
-  await userEvent.click(
-    main.getByRole('menuitemcheckbox', { name: 'Hide offline' }),
-  );
-  await waitFor(() => expect(main.queryByText('Experiment')).toBeNull());
-  expect(main.queryByRole('button', { name: /lab/ })).toBeNull();
-  expect(main.queryByText('Check')).toBeNull();
-  await userEvent.click(
-    main.getByRole('menuitemcheckbox', { name: 'Hide sleeping' }),
-  );
-  expect(await main.findByText('Check')).toBeVisible();
-  expect(main.queryByText('Experiment')).toBeNull();
+  await waitFor(() => expect(main.queryByText('Check')).toBeNull());
+  expect(main.getByText('Ship')).toBeVisible();
 });

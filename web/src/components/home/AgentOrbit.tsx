@@ -44,7 +44,7 @@ export function AgentOrbit({
       title={`${name} · ${status} · ${open} open ${open === 1 ? 'thread' : 'threads'}`}
       onClick={onSelect}
       style={style}
-      className="home-agent pressable relative flex min-w-0 cursor-pointer flex-col items-center rounded-2xl focus-visible:outline-2 focus-visible:outline-ring"
+      className="home-agent pressable relative flex w-full min-w-0 cursor-pointer flex-col items-center rounded-2xl focus-visible:outline-2 focus-visible:outline-ring"
     >
       <span
         className="home-planet relative grid place-items-center"

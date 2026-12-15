@@ -322,9 +322,9 @@ it('opens a thread from home and keeps the sidebar sorted and searchable', async
   });
   const { router } = renderApp('/');
   const home = within(await screen.findByRole('main'));
-  const list = await home.findByRole('list', { name: 'Agent threads' });
+  const newest = await home.findByText('Newest');
   expect(router.state.location.href).toBe('/');
-  await userEvent.click(within(list).getByText('Newest'));
+  await userEvent.click(newest);
   await waitFor(() => expect(router.state.location.href).toBe('/a/a2?s=s2'));
   const chats = await screen.findByRole('list', { name: 'Threads' });
   const rows = within(chats).getAllByRole('link');

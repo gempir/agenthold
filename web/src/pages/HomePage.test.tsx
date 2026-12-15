@@ -78,11 +78,9 @@ it('filters threads and agents from one menu', async () => {
   );
   await waitFor(() => expect(main.queryByText('Ship')).toBeNull());
   expect(main.getByText('Check')).toBeVisible();
-  await userEvent.click(main.getByRole('button', { name: /^Filters/ }));
   await userEvent.click(
     main.getByRole('menuitemradio', { name: 'All threads' }),
   );
-  await userEvent.click(main.getByRole('button', { name: /^Filters/ }));
   await userEvent.click(
     main.getByRole('menuitemcheckbox', { name: 'Hide sleeping' }),
   );

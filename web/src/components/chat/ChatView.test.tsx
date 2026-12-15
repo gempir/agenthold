@@ -166,7 +166,7 @@ it('answers an unresolved permission request', async () => {
   ).toEqual({ optionId: 'allow' });
 });
 
-it('shows completed tool calls directly in the thread', async () => {
+it('folds consecutive tool calls into one expandable work row', async () => {
   mockApi({});
   renderChat(true);
   const tool = (seq: number, id: string, title: string) =>
@@ -189,39 +189,98 @@ it('shows completed tool calls directly in the thread', async () => {
       }),
     );
   });
-  expect(await screen.findByText('Run ls')).toBeVisible();
-  expect(screen.queryByText('Worked')).toBeNull();
+  const row = await screen.findByRole('button', { name: /Worked/ });
+  expect(row).toHaveTextContent('2 tool calls');
+  expect(row).toHaveAttribute('aria-expanded', 'false');
+  expect(screen.queryByText('Run ls')).toBeNull();
+  await userEvent.click(row);
+  expect(screen.getByText('Run ls')).toBeVisible();
   expect(screen.getByText('Run make')).toBeVisible();
 });
 
-it('can expand thinking by default from thread view settings', async () => {
-  mockApi({});
-  renderChat(true);
-  act(() => {
-    FakeSocket.all[0].emit(
-      ev(1, 'update', {
-        sessionUpdate: 'agent_thought_chunk',
-        content: { type: 'text', text: 'Review the diff' },
-      }),
-    );
-  });
-  const thought = screen.getByRole('button', { name: /Thinking/ });
-  expect(thought).toHaveAttribute('aria-expanded', 'false');
-  await userEvent.click(
-    screen.getByRole('button', { name: 'Thread view settings' }),
-  );
-  await userEvent.click(
-    screen.getByRole('menuitemcheckbox', { name: /Expand thinking/ }),
-  );
-  expect(thought).toHaveAttribute('aria-expanded', 'true');
-});
-
-it('shows each live step with just one trailing Working indicator', () => {
+it('keeps a running work row folded, showing the latest step on one line', () => {
   mockApi({});
   renderChat(true);
   const sock = FakeSocket.all[0];
   act(() => {
     sock.emit({ type: 'status', running: true });
+    sock.emit(ev(1, 'prompt', { text: 'go' }));
+    sock.emit(
+      ev(2, 'update', {
+        sessionUpdate: 'agent_thought_chunk',
+        content: { type: 'text', text: 'Plan\n**Looking at the tests**' },
+      }),
+    );
+    sock.emit(
+      ev(3, 'update', {
+        sessionUpdate: 'tool_call',
+        toolCallId: 't1',
+        title: 'Run make',
+        kind: 'execute',
+        status: 'in_progress',
+      }),
+    );
+  });
+  const row = screen.getByRole('button', { name: /Run make/ });
+  expect(row).toHaveAttribute('aria-expanded', 'false');
+  expect(screen.getByTestId('work-step')).toHaveTextContent('Run make');
+
+  act(() => {
+    sock.emit(
+      ev(4, 'update', {
+        sessionUpdate: 'agent_thought_chunk',
+        content: { type: 'text', text: 'Now the docs' },
+      }),
+    );
+  });
+  expect(screen.getByTestId('work-step')).toHaveTextContent('Now the docs');
+});
+
+it('expands tool calls and thinking when the thread view setting says so', async () => {
+  mockApi({});
+  renderChat(true);
+  const sock = FakeSocket.all[0];
+  act(() => {
+    sock.emit(ev(1, 'prompt', { text: 'go' }));
+    sock.emit(
+      ev(2, 'update', {
+        sessionUpdate: 'tool_call',
+        toolCallId: 't1',
+        title: 'Run ls',
+        status: 'completed',
+      }),
+    );
+    sock.emit(
+      ev(3, 'update', {
+        sessionUpdate: 'tool_call',
+        toolCallId: 't2',
+        title: 'Run make',
+        status: 'completed',
+      }),
+    );
+  });
+  expect(screen.queryByText('Run ls')).toBeNull();
+  await userEvent.click(
+    screen.getByRole('button', { name: 'Thread view settings' }),
+  );
+  const option = screen.getByRole('menuitemcheckbox', {
+    name: /Expand tool calls and thinking/,
+  });
+  expect(option).toHaveAttribute('aria-checked', 'false');
+  await userEvent.click(option);
+  expect(option).toHaveAttribute('aria-checked', 'true');
+  expect(screen.getByText('Run ls')).toBeVisible();
+  expect(screen.getByRole('button', { name: /Worked/ })).toHaveAttribute(
+    'aria-expanded',
+    'true',
+  );
+});
+
+it('shows a work row failure only while its latest tool call is failed', () => {
+  mockApi({});
+  renderChat(true);
+  const sock = FakeSocket.all[0];
+  act(() => {
     sock.emit(ev(1, 'prompt', { text: 'go' }));
     sock.emit(
       ev(2, 'update', {
@@ -238,9 +297,8 @@ it('shows each live step with just one trailing Working indicator', () => {
       }),
     );
   });
-  expect(screen.getByText('Run make')).toBeVisible();
-  expect(screen.getByText('Thinking')).toBeVisible();
-  expect(screen.getByText('Working')).toBeVisible();
+  const row = screen.getByRole('button', { name: /Worked/ });
+  expect(row).toHaveTextContent('· failed');
 
   act(() => {
     sock.emit(
@@ -252,7 +310,7 @@ it('shows each live step with just one trailing Working indicator', () => {
       }),
     );
   });
-  expect(screen.getByText('Retry make')).toBeVisible();
+  expect(row).not.toHaveTextContent('· failed');
 
   act(() => {
     sock.emit(
@@ -263,6 +321,8 @@ it('shows each live step with just one trailing Working indicator', () => {
       }),
     );
   });
+  expect(row).not.toHaveTextContent('· failed');
+  fireEvent.click(row);
   expect(screen.getByRole('img', { name: 'failed' })).toBeVisible();
 });
 

@@ -11,6 +11,7 @@ function workflows(path = '/workflows') {
     owner: user,
     role: 'owner',
     state: 'running',
+    createdAt: '2026-03-01T00:00:00Z',
   };
   const { calls } = mockApi({
     'GET /me': { user, role: 'user' },

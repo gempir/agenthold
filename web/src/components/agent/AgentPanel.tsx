@@ -1,28 +1,34 @@
-import { lazy, Suspense, useEffect, type ReactNode } from 'react';
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import {
   ArrowUpLeft,
   ChevronRight,
   FileText,
-  FolderGit2,
-  GitBranch,
   Loader2,
   Maximize2,
   MessagesSquare,
   Minimize2,
-  Plus,
-  TriangleAlert,
+  Settings2,
+  Share2,
   X,
 } from 'lucide-react';
 import { sessionsQuery, type Agent, type Session } from '@/api/queries';
 import { FilesTab } from '@/components/FilesTab';
 import { GitTab } from '@/components/GitTab';
-import { LiveLog } from '@/components/chat/LiveLog';
 import { ErrorText, Loading } from '@/components/Spinner';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import { ThreadDetails } from '@/components/agent/ThreadDetails';
 import { AgentControls, AgentDetails } from '@/components/agent/AgentControls';
-import { useHarnessName } from '@/components/agent/HarnessMeta';
 import { AGENT_SECTIONS, type Access } from '@/components/agent/sections';
 import {
   isBuiltinTab,
@@ -39,8 +45,10 @@ import { FileViewer } from '@/components/workspace/FileViewer';
 import { composerKey } from '@/lib/composerContext';
 import { baseName, resolveFileRef } from '@/lib/files';
 import { useAgentActions } from '@/hooks/useAgentActions';
-import { relTime, useNow } from '@/lib/time';
 import { cn } from '@/lib/utils';
+import { readPref, writePref } from '@/components/layout/shell';
+
+const MIN_PANEL_WIDTH = 320;
 
 const TerminalTab = lazy(() =>
   import('@/components/TerminalTab').then((m) => ({ default: m.TerminalTab })),
@@ -67,9 +75,8 @@ export type PanelActions = {
 
 /**
  * The floating right-hand panel next to a thread: a tabbed workspace with the
- * changes, files, terminal and live activity of the agent, the agent's status
- * and other conversations, and tabs for open files and threads beside this
- * one.
+ * changes, files and terminal of the agent, its status and settings, and tabs
+ * for open files and threads beside this one.
  */
 export function AgentPanel({
   agent,
@@ -81,6 +88,9 @@ export function AgentPanel({
   onWide,
   onClose,
   actions,
+  onShare,
+  showUsage,
+  onShowUsage,
 }: {
   agent: Agent;
   access: Access;
@@ -91,19 +101,35 @@ export function AgentPanel({
   onWide: (w: boolean) => void;
   onClose: () => void;
   actions: PanelActions;
+  /** Opens the open thread's share dialog. */
+  onShare?: () => void;
+  /** Whether the top bar shows the machine's CPU, memory and disk. */
+  showUsage: boolean;
+  onShowUsage: (show: boolean) => void;
 }) {
+  const panel = useRef<HTMLElement>(null);
+  const drag = useRef<{ pointerId: number; x: number; width: number }>(null);
+  const [width, setWidth] = useState(
+    () => Number(readPref('panelWide.width', '')) || undefined,
+  );
+  const resize = (requested: number, save: boolean) => {
+    const layout = panel.current?.parentElement;
+    if (!layout) return;
+    const next = Math.min(
+      Math.max(MIN_PANEL_WIDTH, requested),
+      layout.clientWidth - MIN_PANEL_WIDTH,
+    );
+    setWidth(next);
+    if (save) writePref('panelWide.width', String(next));
+  };
+
   const tabs: { id: BuiltinTab; label: string }[] = [
     { id: 'overview', label: 'Overview' },
     { id: 'diff', label: 'Diff' },
     { id: 'files', label: 'Files' },
     { id: 'git', label: 'Git' },
     { id: 'preview', label: 'Preview' },
-    ...(access.canUse
-      ? [
-          { id: 'terminal' as const, label: 'Terminal' },
-          { id: 'activity' as const, label: 'Activity' },
-        ]
-      : []),
+    ...(access.canUse ? [{ id: 'terminal' as const, label: 'Terminal' }] : []),
   ];
   const open = usePanelTabs(agent.id, tab);
   // A link straight to a file or thread tab keeps it open like any other.
@@ -114,10 +140,21 @@ export function AgentPanel({
   const session = sessions.data?.find((s) => s.id === sessionId);
   const active = parseTab(tab);
   const fills =
-    tab === 'activity' ||
     tab === 'diff' ||
     tab === 'preview' ||
+    tab === 'terminal' ||
     active.kind !== 'builtin';
+  const [terminalState, setTerminalState] = useState(() => ({
+    agentId: agent.id,
+    mounted: tab === 'terminal',
+  }));
+  if (terminalState.agentId !== agent.id) {
+    setTerminalState({ agentId: agent.id, mounted: tab === 'terminal' });
+  } else if (tab === 'terminal' && !terminalState.mounted) {
+    setTerminalState({ agentId: agent.id, mounted: true });
+  }
+  const terminalMounted =
+    terminalState.agentId === agent.id && terminalState.mounted;
   return (
     <>
       <div
@@ -126,12 +163,63 @@ export function AgentPanel({
         className="fixed inset-x-0 top-(--vv-top,0px) z-30 h-(--vv-height,100dvh) bg-black/45 transition-opacity duration-200 xl:hidden starting:opacity-0"
       />
       <aside
+        ref={panel}
         aria-label="Agent panel"
+        style={
+          {
+            '--panel-wide-width': width ? `${width}px` : 'min(720px, 50vw)',
+            '--panel-min-width': `${MIN_PANEL_WIDTH}px`,
+          } as CSSProperties
+        }
         className={cn(
           'fixed top-(--vv-top,0px) right-0 z-30 flex h-(--vv-height,100dvh) w-[min(460px,100vw)] pt-[max(0.5rem,var(--safe-top))] pr-[max(0.5rem,var(--safe-right))] pb-[max(0.5rem,var(--safe-bottom-trim))] pl-[max(0.5rem,var(--safe-left))] transition-[translate,opacity] duration-300 ease-(--ease-spring) xl:static xl:top-auto xl:z-auto xl:h-auto xl:shrink-0 xl:p-0 motion-safe:starting:translate-x-8 starting:opacity-0',
-          wide && 'w-[min(720px,100vw)] xl:w-[min(720px,50vw)]',
+          wide &&
+            'w-[min(720px,100vw)] xl:relative xl:w-(--panel-wide-width) xl:max-w-[calc(100%-var(--panel-min-width))]',
         )}
       >
+        {wide && (
+          <div
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="Resize agent panel"
+            tabIndex={0}
+            onPointerDown={(e) => {
+              if (e.button !== 0 || drag.current || !panel.current) return;
+              drag.current = {
+                pointerId: e.pointerId,
+                x: e.clientX,
+                width: panel.current.getBoundingClientRect().width,
+              };
+              e.currentTarget.setPointerCapture(e.pointerId);
+            }}
+            onPointerMove={(e) => {
+              const start = drag.current;
+              if (start?.pointerId === e.pointerId)
+                resize(start.width + start.x - e.clientX, false);
+            }}
+            onPointerUp={(e) => {
+              const start = drag.current;
+              if (start?.pointerId === e.pointerId && start.x !== e.clientX)
+                resize(start.width + start.x - e.clientX, true);
+            }}
+            onLostPointerCapture={(e) => {
+              if (drag.current?.pointerId === e.pointerId) drag.current = null;
+            }}
+            onKeyDown={(e) => {
+              if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+              if (!panel.current) return;
+              e.preventDefault();
+              const delta = e.key === 'ArrowLeft' ? 16 : -16;
+              resize(panel.current.getBoundingClientRect().width + delta, true);
+            }}
+            className="group absolute inset-y-0 -left-1 z-10 hidden w-2.5 touch-none cursor-col-resize justify-center focus-visible:outline-none xl:flex"
+          >
+            <span
+              aria-hidden
+              className="my-5 w-0.5 rounded-full bg-border-strong opacity-0 transition-opacity delay-75 group-hover:opacity-100 group-focus-visible:opacity-100 group-active:opacity-100"
+            />
+          </div>
+        )}
         <div className="flex min-h-0 w-full flex-col overflow-hidden rounded-xl border border-border bg-background shadow-raised xl:rounded-none xl:border-y-0 xl:border-r-0 xl:border-divider xl:shadow-none">
           <div className="flex h-11 shrink-0 items-center gap-1 px-2">
             <div
@@ -157,6 +245,18 @@ export function AgentPanel({
                 </button>
               ))}
             </div>
+            {onShare && (
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                className="text-muted-foreground"
+                aria-label="Share thread"
+                title="Share thread"
+                onClick={onShare}
+              >
+                <Share2 className="size-4" />
+              </Button>
+            )}
             <Button
               variant="ghost"
               size="icon-sm"
@@ -204,11 +304,17 @@ export function AgentPanel({
               'min-h-0 flex-1',
               // These scroll on their own and take the panel's height.
               fills ? 'flex flex-col overflow-hidden' : 'overflow-y-auto p-4',
-              tab === 'activity' && 'p-4',
             )}
           >
             {tab === 'overview' && (
-              <Overview agent={agent} access={access} sessionId={sessionId} />
+              <Overview
+                agent={agent}
+                access={access}
+                session={session}
+                onOpenDiff={() => onTab('diff')}
+                showUsage={showUsage}
+                onShowUsage={onShowUsage}
+              />
             )}
             {tab === 'diff' && (
               <PanelDiff
@@ -257,20 +363,27 @@ export function AgentPanel({
                 actions={actions}
               />
             )}
-            {tab === 'activity' && access.canUse && (
-              <LiveLog key={agent.id} agentId={agent.id} live fill />
-            )}
-            {tab === 'terminal' && access.canUse && (
-              <>
+            {terminalMounted && access.canUse && (
+              <div
+                className={cn(
+                  'flex min-h-0 flex-1 flex-col',
+                  tab !== 'terminal' && 'hidden',
+                )}
+              >
                 {agent.state === 'sleeping' && (
-                  <p className="mb-2 text-sm text-muted-foreground">
+                  <p className="shrink-0 px-3 pt-2 text-sm text-muted-foreground">
                     Opening the terminal wakes the agent
                   </p>
                 )}
                 <Suspense fallback={<Loading />}>
-                  <TerminalTab agentId={agent.id} />
+                  <TerminalTab
+                    key={agent.id}
+                    agentId={agent.id}
+                    active={tab === 'terminal'}
+                    fill
+                  />
                 </Suspense>
-              </>
+              </div>
             )}
           </div>
         </div>
@@ -391,9 +504,15 @@ function ThreadTab({
         <ChatView
           sessionId={sessionId}
           agentId={agent.id}
+          session={s}
           subthreads={children}
-          canUse={access.canUse}
+          canUse={
+            access.canUse &&
+            s?.shareRole !== 'viewer' &&
+            s?.parentKind !== 'claude_subagent'
+          }
           agentState={agent.state}
+          agentName={agent.name}
           initialRunning={s?.running}
           compact
           onOpenFile={(p, line) =>
@@ -512,116 +631,60 @@ function Block({ title, children }: { title: string; children: ReactNode }) {
 function Overview({
   agent: a,
   access,
-  sessionId,
+  session,
+  onOpenDiff,
+  showUsage,
+  onShowUsage,
 }: {
   agent: Agent;
   access: Access;
-  sessionId?: string;
+  session?: Session;
+  onOpenDiff: () => void;
+  showUsage: boolean;
+  onShowUsage: (show: boolean) => void;
 }) {
-  const harness = useHarnessName(a.harness);
-  const sessions = useQuery(sessionsQuery(a.id));
-  const now = useNow(30_000);
   return (
     <div className="grid gap-4">
       <Block title="Status">
         <AgentControls agent={a} canUse={access.canUse} compact />
+        <label
+          title="CPU, memory and disk of the machine"
+          className="flex w-fit cursor-pointer items-center gap-2 text-sm"
+        >
+          <Checkbox
+            checked={showUsage}
+            onChange={(e) => onShowUsage(e.target.checked)}
+          />
+          Show resources in the top bar
+        </label>
       </Block>
 
-      <Block title="Harness">
-        <dl className="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-1.5 text-sm">
-          <dt className="text-muted-foreground">Harness</dt>
-          <dd>{harness}</dd>
-          <dt className="text-muted-foreground">Model</dt>
-          <dd>{a.model || 'default'}</dd>
-        </dl>
-        {a.credentialsInSandbox && (
-          <p className="flex items-center gap-1.5 text-xs text-warning">
-            <TriangleAlert className="size-3" aria-hidden />
-            credentials inside sandbox
-          </p>
-        )}
-      </Block>
-
-      <Block title="Threads">
-        {sessions.isPending && <Loading />}
-        <ErrorText error={sessions.error} />
-        <ul aria-label="Threads" className="-mx-2 grid grid-cols-1 gap-px">
-          {access.canUse && (
-            <li>
-              <Link
-                to="/a/$agentId"
-                params={{ agentId: a.id }}
-                search={(p) => ({ panel: p.panel })}
-                className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm text-muted-foreground hover:bg-accent/60 hover:text-foreground"
-              >
-                <Plus className="size-3.5" aria-hidden />
-                New thread
-              </Link>
-            </li>
-          )}
-          {sessions.data?.length === 0 && (
-            <li className="px-2 py-1 text-sm text-muted-foreground">
-              No threads yet.
-            </li>
-          )}
-          {sessions.data?.map((s) => (
-            <li key={s.id}>
-              <Link
-                to="/a/$agentId"
-                params={{ agentId: a.id }}
-                search={(p) => ({ s: s.id, panel: p.panel })}
-                aria-current={s.id === sessionId ? 'page' : undefined}
-                className={cn(
-                  'flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm hover:bg-accent/60',
-                  s.id === sessionId && 'bg-accent',
-                )}
-              >
-                <span className="grid min-w-0 flex-1">
-                  <span className="truncate">{s.title || 'New thread'}</span>
-                  {(s.git?.project || s.git?.branch) && (
-                    <span
-                      title={[s.git.project, s.git.branch]
-                        .filter(Boolean)
-                        .join(' · ')}
-                      className="flex min-w-0 items-center gap-2 truncate text-2xs text-subtle-foreground"
-                    >
-                      {s.git.project && (
-                        <span className="flex min-w-0 items-center gap-1">
-                          <FolderGit2 className="size-3 shrink-0" aria-hidden />
-                          <span className="truncate">{s.git.project}</span>
-                        </span>
-                      )}
-                      {s.git.branch && (
-                        <span className="flex min-w-0 items-center gap-1 font-mono">
-                          <GitBranch className="size-3 shrink-0" aria-hidden />
-                          <span className="truncate">{s.git.branch}</span>
-                        </span>
-                      )}
-                    </span>
-                  )}
-                </span>
-                {s.running ? (
-                  <Loader2
-                    role="img"
-                    aria-label="running"
-                    className="size-3.5 shrink-0 animate-spin text-info"
-                  />
-                ) : (
-                  <span className="shrink-0 text-2xs text-subtle-foreground tabular-nums">
-                    {relTime(s.updatedAt, now)}
-                  </span>
-                )}
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </Block>
+      {session && (
+        <ThreadDetails
+          agent={a}
+          session={session}
+          canUse={access.canUse}
+          onOpenDiff={onOpenDiff}
+        />
+      )}
 
       <Block title="Sandbox">
         <AgentDetails agent={a} />
       </Block>
 
-      <Block title="Manage">
+      <section className="grid gap-2 border-t pt-4">
+        <Link
+          to="/a/$agentId/settings"
+          params={{ agentId: a.id }}
+          className="group -mx-2 flex w-fit items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-medium text-muted-foreground hover:bg-accent/60 hover:text-foreground"
+        >
+          <Settings2 className="size-3.5" aria-hidden />
+          Settings
+          <ChevronRight
+            className="size-3 opacity-0 group-hover:opacity-100"
+            aria-hidden
+          />
+        </Link>
         <ul className="-mx-2 grid grid-cols-1 gap-px">
           {AGENT_SECTIONS.filter((s) => s.show(access)).map((s) => (
             <li key={s.id}>
@@ -649,7 +712,7 @@ function Overview({
             </li>
           ))}
         </ul>
-      </Block>
+      </section>
     </div>
   );
 }

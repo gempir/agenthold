@@ -59,7 +59,7 @@ Every user has one of three roles:
 
 | Role | May |
 | --- | --- |
-| **Admin** | Everything: the **Overview** (every node, machine and user), nodes and join tokens, picking the node of a new agent, the Slack connection, role overrides, and all a User may, with no agent limit. |
+| **Admin** | Everything: the **Overview** (every node, machine and user), nodes and join tokens, picking the node of a new agent, role overrides, and all a User may, with no agent limit. |
 | **User** | Use the agents it owns and the ones shared with it (threads, prompts, terminal, files) and create its own agents, up to `auth.user_max_agents` (default 2; templates and clones count). |
 | **Disabled** | Nothing. The user can sign in, but sees *"Your account has no access to this agenthold"* and can only sign out. Every API call but `GET /me` and sign-in/out answers 403, its API tokens and Slack link do nothing, its schedules and webhooks do not run, and its agents get no platform tools. |
 

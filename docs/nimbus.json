@@ -8,7 +8,7 @@
   "site": {
     "template": "docs",
     "api": {
-      "spec": "src/api/openapi.yaml"
+      "spec": "../api/openapi.yaml"
     }
   },
   "install": {

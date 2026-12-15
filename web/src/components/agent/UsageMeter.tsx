@@ -16,7 +16,7 @@ const tone = (pct: number) =>
       : 'var(--color-muted-foreground)';
 
 /**
- * A tiny CPU history sparkline and memory bar for the thread bar: how full the
+ * A tiny CPU history sparkline and memory and disk bars for the thread bar: how full the
  * agent's machine is right now. Renders nothing unless the machine is running
  * and reports usage.
  */
@@ -42,15 +42,23 @@ export function UsageMeter({
   const pct = (used?: number, total?: number) =>
     total && used !== undefined ? (used / total) * 100 : undefined;
   const mem = pct(u.memUsedBytes, u.memTotalBytes);
-  const disk = pct(u.homeUsedBytes, u.homeTotalBytes);
+  const homePct = pct(u.homeUsedBytes, u.homeTotalBytes);
+  const rootPct = pct(u.rootUsedBytes, u.rootTotalBytes);
+  const disk =
+    homePct === undefined && rootPct === undefined
+      ? undefined
+      : Math.max(homePct ?? 0, rootPct ?? 0);
   const bw = W / POINTS;
   const title = [
     cpu !== undefined ? `CPU ${Math.round(cpu)}%` : null,
     mem !== undefined
       ? `Memory ${bytes(u.memUsedBytes!)} of ${bytes(u.memTotalBytes!)} (${Math.round(mem)}%)`
       : null,
-    disk !== undefined
-      ? `Disk ${bytes(u.homeUsedBytes!)} of ${bytes(u.homeTotalBytes!)} (${Math.round(disk)}%)`
+    homePct !== undefined && u.homeUsedBytes !== undefined && u.homeTotalBytes
+      ? `Home disk ${bytes(u.homeUsedBytes)} of ${bytes(u.homeTotalBytes)} (${Math.round(homePct)}%)`
+      : null,
+    rootPct !== undefined && u.rootUsedBytes !== undefined && u.rootTotalBytes
+      ? `System disk ${bytes(u.rootUsedBytes)} of ${bytes(u.rootTotalBytes)} (${Math.round(rootPct)}%)`
       : null,
   ]
     .filter(Boolean)
@@ -102,7 +110,11 @@ export function UsageMeter({
       {disk !== undefined && (
         <Metric
           label="DISK"
-          value={gbOf(u.homeUsedBytes!, u.homeTotalBytes!)}
+          value={
+            u.homeUsedBytes !== undefined && u.homeTotalBytes
+              ? gbOf(u.homeUsedBytes, u.homeTotalBytes)
+              : `${Math.round(disk)}%`
+          }
           testId="usage-disk"
         >
           <Bar pct={disk} />

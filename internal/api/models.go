@@ -192,9 +192,6 @@ func (a *API) ListModels(ctx context.Context, req gen.ListModelsRequestObject) (
 	if err != nil {
 		return nil, err
 	}
-	if acc.Row.Agent.Kind == "app" {
-		return nil, errStatus(http.StatusConflict, session.ErrNoHarness.Error())
-	}
 	ag := acc.Row.Agent
 	if h := req.Params.Harness; h != nil && *h != ag.Harness {
 		// Another harness's catalog is for the one who may switch to it.
@@ -218,6 +215,42 @@ func (a *API) ListModels(ctx context.Context, req gen.ListModelsRequestObject) (
 	}
 	c.api.Login = &login
 	return gen.ListModels200JSONResponse(c.api), nil
+}
+
+// RefreshModels implements gen.StrictServerInterface.
+func (a *API) RefreshModels(ctx context.Context, req gen.RefreshModelsRequestObject) (gen.RefreshModelsResponseObject, error) {
+	acc, err := a.authz.Agent(ctx, me(ctx).ID, req.AgentId, authz.AgentPrompt)
+	if err != nil {
+		return nil, err
+	}
+	ag := acc.Row.Agent
+	if h := req.Params.Harness; h != nil && *h != ag.Harness {
+		if _, err := a.authz.Agent(ctx, me(ctx).ID, req.AgentId, authz.AgentConfigure); err != nil {
+			return nil, err
+		}
+		if ok, err := a.ownerHasHarness(ctx, me(ctx).ID, *h); err != nil {
+			return nil, err
+		} else if !ok {
+			return nil, badRequest(fmt.Sprintf("unknown harness %q", *h))
+		}
+		if err := a.requireInstalled(ctx, ag, *h); err != nil {
+			return nil, err
+		}
+		ag.Harness = *h
+	}
+	if err := a.Sessions.RefreshModels(ctx, ag.ID, ag.Harness); err != nil {
+		return nil, errStatus(http.StatusConflict, err.Error())
+	}
+	c, err := a.catalog(ctx, ag)
+	if err != nil {
+		return nil, err
+	}
+	login, err := a.agentLogin(ctx, ag)
+	if err != nil {
+		return nil, err
+	}
+	c.api.Login = &login
+	return gen.RefreshModels200JSONResponse(c.api), nil
 }
 
 // SetSessionModel implements gen.StrictServerInterface.

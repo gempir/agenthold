@@ -19,6 +19,7 @@ import { quotaFull, quotaText } from '@/lib/roles';
 import { AgentAvatar } from '@/components/AgentAvatar';
 import { AgentNameInput } from '@/components/AgentNameInput';
 import { AgentStateBadge } from '@/components/AgentStateBadge';
+import { AgentInstructionsInput } from '@/components/agent/AgentInstructionsInput';
 import { generateAgentName } from '@/lib/agentNames';
 import { ErrorText, Loading } from '@/components/Spinner';
 import { Badge } from '@/components/ui/badge';
@@ -48,7 +49,7 @@ export function AgentList({ agents }: { agents: Agent[] }) {
       {agents.map((a) => (
         <li key={a.id}>
           <Link
-            to="/a/$agentId"
+            to="/a/$agentId/settings"
             params={{ agentId: a.id }}
             className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-4 py-3 text-sm transition-colors hover:bg-hover"
           >
@@ -144,6 +145,11 @@ export function NewAgentDialog({ onClose }: { onClose: () => void }) {
   const [pickedHarnesses, setPickedHarnesses] = useState<string[]>();
   const defaultHarness = harnesses.data?.find((h) => h.default)?.id;
   const installs = pickedHarnesses ?? (defaultHarness ? [defaultHarness] : []);
+  const [harnessPick, setHarnessPick] = useState('');
+  const primaryHarness = installs.includes(harnessPick)
+    ? harnessPick
+    : installs[0];
+  const agents = useQuery(agentsQuery).data ?? [];
   const toggleHarness = (id: string, on: boolean) =>
     setPickedHarnesses(
       on ? [...installs, id] : installs.filter((x) => x !== id),
@@ -168,12 +174,27 @@ export function NewAgentDialog({ onClose }: { onClose: () => void }) {
     cpusN <= l.maxCpus &&
     memN >= l.minMemoryMb &&
     memN <= l.maxMemoryMb;
-  const [idle, setIdle] = useState('1440');
+  const [disk, setDisk] = useState('10');
+  const [idleHours, setIdleHours] = useState('24');
   // '' is a blank agent; otherwise the id of the template to clone. Only
   // templates you own can be cloned.
-  const templates = (useQuery(templatesQuery).data ?? []).filter(isOwner);
+  const allTemplates = useQuery(templatesQuery).data ?? [];
+  const templates = allTemplates.filter(isOwner);
   const [templateId, setTemplateId] = useState('');
   const template = templates.find((t) => t.id === templateId);
+  const [memorySourcePick, setMemorySourcePick] = useState('');
+  const memorySources = [...agents, ...allTemplates].filter(
+    (a) => a.id !== template?.id,
+  );
+  const memorySourceAgentId =
+    memorySourcePick === template?.id ? '' : memorySourcePick;
+  const sourceUnavailable =
+    !!memorySourceAgentId &&
+    !memorySources.some((a) => a.id === memorySourceAgentId);
+  const [instructionDrafts, setInstructionDrafts] = useState<
+    Record<string, string>
+  >({});
+  const instructionDraft = instructionDrafts[templateId];
   // Admins may pick the node. '' is automatic placement.
   const meData = useQuery(meQuery).data;
   const admin = !!meData?.admin;
@@ -198,17 +219,27 @@ export function NewAgentDialog({ onClose }: { onClose: () => void }) {
         ? unwrap(
             api.POST('/agents/{agentId}/clone', {
               params: { path: { agentId: template.id } },
-              body: { name: name.trim() },
+              body: {
+                name: name.trim(),
+                ...(memorySourceAgentId && { memorySourceAgentId }),
+                ...(instructionDraft !== undefined && {
+                  instructions: instructionDraft,
+                }),
+              },
             }),
           )
         : unwrap(
             api.POST('/agents', {
               body: {
                 name: name.trim(),
+                ...(memorySourceAgentId && { memorySourceAgentId }),
                 cpus: cpusN,
                 memoryMb: memN,
-                idleMinutes: Number(idle),
+                diskGb: Number(disk),
+                idleMinutes: Math.round(Number(idleHours) * 60),
                 ...(installs.length > 0 && { harnesses: installs }),
+                ...(primaryHarness && { harness: primaryHarness }),
+                ...(instructionDraft && { instructions: instructionDraft }),
                 ...(imageId && { imageId }),
                 ...(pickNode && chosen && { nodeId: chosen.id }),
               },
@@ -224,12 +255,11 @@ export function NewAgentDialog({ onClose }: { onClose: () => void }) {
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent>
+      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>New agent</DialogTitle>
           <DialogDescription>
-            Creates an agent with its own sandbox, blank or cloned from a
-            template. You are its owner.
+            Set up a dedicated sandbox and instructions for your agent.
           </DialogDescription>
         </DialogHeader>
         <form
@@ -271,6 +301,40 @@ export function NewAgentDialog({ onClose }: { onClose: () => void }) {
               )
             }
           />
+          <AgentInstructionsInput
+            value={instructionDraft ?? template?.instructions ?? ''}
+            onChange={(value) =>
+              setInstructionDrafts((drafts) => ({
+                ...drafts,
+                [templateId]: value,
+              }))
+            }
+          />
+          {(memorySources.length > 0 || sourceUnavailable) && (
+            <label className="grid gap-1 text-sm">
+              Import memories from
+              <Select
+                value={memorySourceAgentId}
+                onChange={(e) => setMemorySourcePick(e.target.value)}
+              >
+                <option value="">
+                  {template ? 'Template only' : 'No import'}
+                </option>
+                {sourceUnavailable && (
+                  <option value={memorySourceAgentId} disabled>
+                    Source agent unavailable
+                  </option>
+                )}
+                {memorySources.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.name}
+                    {a.isTemplate ? ' (template)' : ''}
+                    {a.role === 'shared' ? ` (shared by ${a.owner.name})` : ''}
+                  </option>
+                ))}
+              </Select>
+            </label>
+          )}
           {template ? (
             <p className="text-sm text-muted-foreground">
               A copy of {template.name}: its files, {template.cpus} CPUs,{' '}
@@ -280,7 +344,7 @@ export function NewAgentDialog({ onClose }: { onClose: () => void }) {
             </p>
           ) : (
             <>
-              <div className="grid grid-cols-3 gap-3">
+              <div className="grid grid-cols-2 gap-3">
                 <label className="grid gap-1 text-sm">
                   CPUs
                   <Input
@@ -304,31 +368,72 @@ export function NewAgentDialog({ onClose }: { onClose: () => void }) {
                   />
                 </label>
                 <label className="grid gap-1 text-sm">
-                  Idle minutes
+                  Disk (GiB)
                   <Input
+                    required
                     type="number"
                     min={1}
-                    value={idle}
-                    onChange={(e) => setIdle(e.target.value)}
+                    max={1048576}
+                    value={disk}
+                    onChange={(e) => setDisk(e.target.value)}
+                  />
+                </label>
+                <label className="grid gap-1 text-sm">
+                  Sleep after (hours)
+                  <Input
+                    required
+                    type="number"
+                    min={1 / 60}
+                    max={168}
+                    step="any"
+                    value={idleHours}
+                    onChange={(e) => setIdleHours(e.target.value)}
                   />
                 </label>
               </div>
-              <fieldset className="grid gap-1.5 text-sm">
-                <legend className="mb-1">Install harnesses</legend>
-                {harnesses.data?.map((h) => (
-                  <label key={h.id} className="flex items-center gap-2">
-                    <Checkbox
-                      checked={installs.includes(h.id)}
-                      onChange={(e) => toggleHarness(h.id, e.target.checked)}
-                    />
-                    {h.name}
-                  </label>
-                ))}
-                <p className="text-xs text-muted-foreground">
-                  Every thread picks one of these; you can install more later
-                  from the thread's model picker.
-                </p>
-              </fieldset>
+              {!!harnesses.data?.length && (
+                <fieldset className="min-w-0 text-sm">
+                  <legend className="mb-1">Install harnesses</legend>
+                  <div className="flex flex-wrap gap-1.5">
+                    {harnesses.data.map((h) => (
+                      <label
+                        key={h.id}
+                        className="flex min-w-0 cursor-pointer items-center gap-1.5 rounded-lg border border-input px-2 py-1 hover:bg-hover has-checked:border-border-strong has-checked:bg-hover"
+                      >
+                        <Checkbox
+                          checked={installs.includes(h.id)}
+                          onChange={(e) =>
+                            toggleHarness(h.id, e.target.checked)
+                          }
+                        />
+                        <span className="min-w-0 wrap-anywhere">{h.name}</span>
+                      </label>
+                    ))}
+                  </div>
+                  {installs.length === 0 && (
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      Select at least one harness.
+                    </p>
+                  )}
+                  {installs.length > 1 && (
+                    <label className="mt-2 grid gap-1">
+                      Default harness
+                      <Select
+                        value={primaryHarness}
+                        onChange={(e) => setHarnessPick(e.target.value)}
+                      >
+                        {harnesses.data
+                          .filter((h) => installs.includes(h.id))
+                          .map((h) => (
+                            <option key={h.id} value={h.id}>
+                              {h.name}
+                            </option>
+                          ))}
+                      </Select>
+                    </label>
+                  )}
+                </fieldset>
+              )}
               {readyImages.length > 0 && (
                 <label className="grid gap-1 text-sm">
                   Image
@@ -408,7 +513,11 @@ export function NewAgentDialog({ onClose }: { onClose: () => void }) {
               disabled={
                 !name.trim() ||
                 full ||
+                sourceUnavailable ||
                 (!template && !resourcesValid) ||
+                (!template &&
+                  !!harnesses.data?.length &&
+                  installs.length === 0) ||
                 (pickNode && !!nodeProblem?.disabled) ||
                 create.isPending
               }

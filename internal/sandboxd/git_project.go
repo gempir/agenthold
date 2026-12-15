@@ -84,6 +84,9 @@ func (d *Daemon) gitChanges(ctx context.Context, req tunnel.GitRequest) (tunnel.
 	if out, err := d.runGit(ctx, gitShortTimeout, top, "rev-list", "--count", base+"..HEAD"); err == nil {
 		ch.Commits, _ = strconv.Atoi(strings.TrimSpace(out))
 	}
+	if n, ok := d.uniqueCommits(ctx, top); ok {
+		ch.Unique = &n
+	}
 	seen := map[string]bool{}
 	add := func(path, status string) {
 		if path == "" || seen[path] {
@@ -121,6 +124,23 @@ func (d *Daemon) gitChanges(ctx context.Context, req tunnel.GitRequest) (tunnel.
 	}
 	reply.Changes = ch
 	return reply, nil
+}
+
+// uniqueCommits counts the commits of HEAD that are on no other local branch
+// and no remote-tracking branch.
+func (d *Daemon) uniqueCommits(ctx context.Context, top string) (int, bool) {
+	args := []string{"rev-list", "--count", "HEAD", "--not"}
+	if out, err := d.runGit(ctx, gitShortTimeout, top, "symbolic-ref", "-q", "HEAD"); err == nil {
+		// --exclude takes the name without refs/heads/ before --branches.
+		args = append(args, "--exclude="+strings.TrimPrefix(strings.TrimSpace(out), "refs/heads/"))
+	}
+	args = append(args, "--branches", "--remotes")
+	out, err := d.runGit(ctx, gitShortTimeout, top, args...)
+	if err != nil {
+		return 0, false
+	}
+	n, err := strconv.Atoi(strings.TrimSpace(out))
+	return n, err == nil
 }
 
 func (d *Daemon) gitMerge(ctx context.Context, req tunnel.GitRequest) (tunnel.GitReply, error) {

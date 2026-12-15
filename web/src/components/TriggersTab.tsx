@@ -18,6 +18,107 @@ const browserTz = () => {
   }
 };
 
+function WorkflowEditor({
+  steps,
+  onChange,
+  webhook = false,
+}: {
+  steps: string[];
+  onChange: (steps: string[]) => void;
+  webhook?: boolean;
+}) {
+  function move(index: number, offset: number) {
+    const updated = [...steps];
+    const other = index + offset;
+    [updated[index], updated[other]] = [updated[other]!, updated[index]!];
+    onChange(updated);
+  }
+  return (
+    <fieldset className="grid min-w-0 gap-3">
+      <legend className="mb-1 text-sm font-medium">Workflow steps</legend>
+      <p className="text-xs text-muted-foreground">
+        Each step starts a new turn in this thread after the previous turn
+        succeeds.{' '}
+        {webhook && (
+          <>
+            Step 1 receives the request body at <code>{'{{payload}}'}</code> or
+            at the end.
+          </>
+        )}
+      </p>
+      {steps.map((value, i) => (
+        <div key={i} className="grid gap-1">
+          <div className="flex items-center gap-1">
+            <span className="mr-auto text-sm">Step {i + 1}</span>
+            {steps.length > 1 && (
+              <>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  disabled={i === 0}
+                  onClick={() => move(i, -1)}
+                >
+                  Up
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  disabled={i === steps.length - 1}
+                  onClick={() => move(i, 1)}
+                >
+                  Down
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  onClick={() =>
+                    onChange(steps.filter((_, index) => index !== i))
+                  }
+                >
+                  Remove
+                </Button>
+              </>
+            )}
+          </div>
+          <textarea
+            aria-label={
+              i === 0
+                ? webhook
+                  ? 'Prompt template'
+                  : 'Prompt'
+                : `Step ${i + 1} prompt`
+            }
+            className="min-h-20 w-full rounded-md border bg-background p-2 text-sm"
+            required
+            maxLength={i ? 16000 : undefined}
+            value={value}
+            onChange={(e) =>
+              onChange(
+                steps.map((step, index) =>
+                  index === i ? e.target.value : step,
+                ),
+              )
+            }
+          />
+        </div>
+      ))}
+      <Button
+        type="button"
+        className="justify-self-start"
+        variant="outline"
+        size="sm"
+        disabled={steps.length >= 50}
+        onClick={() => onChange([...steps, ''])}
+      >
+        Add step
+      </Button>
+    </fieldset>
+  );
+}
+
 function ScheduleForm({
   initial,
   busy,
@@ -32,17 +133,27 @@ function ScheduleForm({
   const [name, setName] = useState(initial?.name ?? '');
   const [cron, setCron] = useState(initial?.cron ?? '0 9 * * 1-5');
   const [tz, setTz] = useState(initial?.timezone ?? browserTz());
-  const [prompt, setPrompt] = useState(initial?.prompt ?? '');
+  const [steps, setSteps] = useState([
+    initial?.prompt ?? '',
+    ...(initial?.steps ?? []),
+  ]);
   const [enabled, setEnabled] = useState(initial?.enabled ?? true);
   return (
     <form
       className="grid gap-3 rounded-lg border p-4"
       onSubmit={(e) => {
         e.preventDefault();
-        onSubmit({ name, cron, timezone: tz, prompt, enabled });
+        onSubmit({
+          name,
+          cron,
+          timezone: tz,
+          prompt: steps[0]!,
+          steps: steps.slice(1),
+          enabled,
+        });
       }}
     >
-      <div className="grid grid-cols-3 gap-3">
+      <div className="grid sm:grid-cols-3 gap-3">
         <label className="grid gap-1 text-sm">
           Name
           <Input
@@ -66,16 +177,7 @@ function ScheduleForm({
           <Input value={tz} onChange={(e) => setTz(e.target.value)} />
         </label>
       </div>
-      <label className="grid gap-1 text-sm">
-        Prompt
-        <textarea
-          aria-label="Prompt"
-          className="min-h-20 rounded-md border bg-background p-2 text-sm"
-          value={prompt}
-          onChange={(e) => setPrompt(e.target.value)}
-          required
-        />
-      </label>
+      <WorkflowEditor steps={steps} onChange={setSteps} />
       <label className="flex items-center gap-2 text-sm">
         <input
           type="checkbox"
@@ -106,9 +208,10 @@ function WebhookForm({
   onSubmit: (v: components['schemas']['WebhookInput']) => void;
 }) {
   const [name, setName] = useState(initial?.name ?? '');
-  const [tpl, setTpl] = useState(
+  const [steps, setSteps] = useState([
     initial?.promptTemplate ?? 'Handle this event:\n{{payload}}',
-  );
+    ...(initial?.steps ?? []),
+  ]);
   const [secret, setSecret] = useState('');
   const [header, setHeader] = useState(
     initial?.signatureHeader ?? 'X-Hub-Signature-256',
@@ -121,7 +224,8 @@ function WebhookForm({
         e.preventDefault();
         onSubmit({
           name,
-          promptTemplate: tpl,
+          promptTemplate: steps[0]!,
+          steps: steps.slice(1),
           signatureHeader: header,
           enabled,
           ...(secret && { signingSecret: secret }),
@@ -137,18 +241,8 @@ function WebhookForm({
           required
         />
       </label>
-      <label className="grid gap-1 text-sm">
-        Prompt template (<code>{'{{payload}}'}</code> marks where the request
-        body goes)
-        <textarea
-          aria-label="Prompt template"
-          className="min-h-20 rounded-md border bg-background p-2 text-sm"
-          value={tpl}
-          onChange={(e) => setTpl(e.target.value)}
-          required
-        />
-      </label>
-      <div className="grid grid-cols-2 gap-3">
+      <WorkflowEditor steps={steps} onChange={setSteps} webhook />
+      <div className="grid sm:grid-cols-2 gap-3">
         <label className="grid gap-1 text-sm">
           Signing secret{' '}
           {initial?.signed
@@ -310,8 +404,8 @@ export function TriggersTab({
   return (
     <div className="flex flex-col gap-8">
       <p className="text-sm text-muted-foreground">
-        Schedules and webhooks prompt their own session as the person who
-        created them, and wake the agent if it sleeps.
+        Start a workflow on a schedule, with Run now, or from a webhook. Each
+        workflow has its own thread and runs as its creator.
       </p>
       <section className="flex flex-col gap-3">
         <div className="flex items-center justify-between">
@@ -345,6 +439,9 @@ export function TriggersTab({
             <li key={s.id} className="flex flex-col gap-2 p-3 text-sm">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="font-medium">{s.name}</span>
+                {s.steps?.length ? (
+                  <Badge variant="outline">{s.steps.length + 1} steps</Badge>
+                ) : null}
                 <code className="text-xs">{s.cron}</code>
                 <span className="text-xs text-muted-foreground">
                   {s.timezone}
@@ -361,7 +458,7 @@ export function TriggersTab({
                     variant="ghost"
                     onClick={() => onOpenSession(s.sessionId)}
                   >
-                    Open session
+                    Open thread
                   </Button>
                   {canUse && (
                     <Button
@@ -454,6 +551,9 @@ export function TriggersTab({
               <li key={w.id} className="flex flex-col gap-2 p-3 text-sm">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="font-medium">{w.name}</span>
+                  {w.steps?.length ? (
+                    <Badge variant="outline">{w.steps.length + 1} steps</Badge>
+                  ) : null}
                   {w.signed && <Badge variant="outline">signed</Badge>}
                   {!w.enabled && <Badge variant="outline">disabled</Badge>}
                   <span className="text-xs text-muted-foreground">
@@ -467,7 +567,7 @@ export function TriggersTab({
                       variant="ghost"
                       onClick={() => onOpenSession(w.sessionId)}
                     >
-                      Open session
+                      Open thread
                     </Button>
                     <Button
                       size="sm"

@@ -29,7 +29,7 @@ mounts:
   - location: "~/dev/agenthold"
     writable: true
 
-# Only the dev server port is forwarded to the Mac; guest-side listeners (spike, Firecracker
+# Only the dev server port is forwarded to the Mac; guest-side listeners (Firecracker
 # API sockets, proxies) stay inside the VM.
 portForwards:
   - guestPort: 8080

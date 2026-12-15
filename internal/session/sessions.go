@@ -1,0 +1,167 @@
+package session
+
+import (
+	"context"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/gempir/agenthold/internal/id"
+	"github.com/gempir/agenthold/internal/push"
+	"github.com/gempir/agenthold/internal/store/db"
+)
+
+// PlaceholderTitle is the title of a new thread until its first message
+// names it.
+const PlaceholderTitle = "New thread"
+
+// IsPlaceholderTitle reports whether t is a placeholder title, including the
+// one threads got before they were called threads.
+func IsPlaceholderTitle(t string) bool { return t == PlaceholderTitle || t == "New session" }
+
+// Create starts a new, empty session.
+func (m *Manager) Create(ctx context.Context, agentID, userID, title string) (db.AgentSession, error) {
+	return m.CreateWith(ctx, agentID, userID, title, CreateOpts{})
+}
+
+// CreateOpts are optional settings of a new session.
+type CreateOpts struct {
+	// Cwd is the harness's working directory, relative to the home ('' the
+	// home itself).
+	Cwd string
+	// GitProject, GitBranch and GitRepoPath describe the repository Cwd is in.
+	GitProject, GitBranch, GitRepoPath string
+	// Harness pins this session to a specific harness (e.g. "codex" for a
+	// sub-thread on a Claude Code agent); '' uses the agent's default harness.
+	Harness string
+	// PermissionMode sets the per-thread permission mode ('' defaults to full-access).
+	PermissionMode string
+	// ParentKind records how this session relates to its origin session
+	// ('subthread', 'side_chat', 'a2a', or '').
+	ParentKind string
+}
+
+// CreateWith is Create with options.
+func (m *Manager) CreateWith(ctx context.Context, agentID, userID, title string, opts CreateOpts) (db.AgentSession, error) {
+	now := time.Now().Unix()
+	permMode := NormalizePermissionMode(opts.PermissionMode)
+	s := db.AgentSession{
+		ID: id.New("ses"), AgentID: agentID, Title: title, Status: "idle",
+		CreatedBy: userID, CreatedAt: now, UpdatedAt: now,
+		PermissionMode: permMode, ParentKind: opts.ParentKind,
+	}
+	if s.Title == "" {
+		s.Title = PlaceholderTitle
+	}
+	if err := m.store.CreateAgentSession(ctx, db.CreateAgentSessionParams{ID: s.ID, AgentID: agentID, Title: s.Title, CreatedBy: userID, CreatedAt: now, UpdatedAt: now}); err != nil {
+		return s, err
+	}
+	if opts.Cwd != "" || opts.GitProject != "" || opts.GitBranch != "" || opts.GitRepoPath != "" {
+		if err := m.store.SetSessionGit(ctx, db.SetSessionGitParams{
+			Cwd: opts.Cwd, GitProject: opts.GitProject, GitBranch: opts.GitBranch, GitRepoPath: opts.GitRepoPath, ID: s.ID,
+		}); err != nil {
+			return s, err
+		}
+		s.Cwd, s.GitProject, s.GitBranch, s.GitRepoPath = opts.Cwd, opts.GitProject, opts.GitBranch, opts.GitRepoPath
+	}
+	if opts.Harness != "" {
+		if err := m.store.SetSessionHarness(ctx, db.SetSessionHarnessParams{Harness: opts.Harness, ID: s.ID}); err != nil {
+			return s, err
+		}
+		s.Harness = opts.Harness
+	}
+	if permMode != PermissionFullAccess {
+		if err := m.store.SetSessionPermissionMode(ctx, db.SetSessionPermissionModeParams{
+			PermissionMode: permMode, UpdatedAt: now, ID: s.ID,
+		}); err != nil {
+			return s, err
+		}
+	}
+	if opts.ParentKind != "" {
+		if err := m.store.SetSessionParentKind(ctx, db.SetSessionParentKindParams{
+			ParentKind: opts.ParentKind, ID: s.ID,
+		}); err != nil {
+			return s, err
+		}
+	}
+	return s, nil
+}
+
+// RecordSubthread appends a subthread status event to parentSessionID's log so
+// viewers see the sub-thread immediately and can jump into it while it runs.
+func (m *Manager) RecordSubthread(ctx context.Context, parentSessionID string, data map[string]any) error {
+	if parentSessionID == "" {
+		return nil
+	}
+	return m.log.append(ctx, parentSessionID, EventSubthread, "", data)
+}
+
+// RecordNotice appends a notice event to sessionID's log (e.g. a @teammate handoff).
+func (m *Manager) RecordNotice(ctx context.Context, sessionID, userID string, data map[string]any) error {
+	if sessionID == "" {
+		return nil
+	}
+	return m.log.append(ctx, sessionID, EventNotice, userID, data)
+}
+
+// BroadcastNotice sends an ephemeral real-time frame (such as
+// review_comments_updated) to every live subscriber of sessionID.
+func (m *Manager) BroadcastNotice(sessionID, typ string, payload map[string]any) {
+	if sessionID == "" {
+		return
+	}
+	m.log.broadcastNotice(sessionID, StreamNotice{Type: typ, Payload: payload})
+}
+
+// Subscribe returns events after `after` and a live subscription. A non-nil
+// viewer is shown to everyone else watching the session.
+func (m *Manager) Subscribe(ctx context.Context, sessionID string, after int64, viewer *Viewer) ([]Event, *Subscription, error) {
+	return m.log.subscribe(ctx, sessionID, after, viewer)
+}
+
+func titleFrom(text string) string {
+	t := strings.Join(strings.Fields(text), " ")
+	if utf8.RuneCountInString(t) > 60 {
+		t = string([]rune(t)[:60]) + "…"
+	}
+	if t == "" {
+		t = "Session"
+	}
+	return t
+}
+
+// Delete removes a session and its log.
+func (m *Manager) Delete(ctx context.Context, sessionID string) error {
+	if m.Running(sessionID) {
+		return ErrBusy
+	}
+	return m.store.Tx(ctx, func(q *db.Queries) error {
+		return deleteSessionWithClaudeSubagents(ctx, q, sessionID)
+	})
+}
+
+// notifySession suppresses completion alerts while the owner is viewing this thread.
+func (m *Manager) notifySession(ctx context.Context, id, title string, smart bool) {
+	if m.Notifier == nil {
+		return
+	}
+	sess, err := m.store.GetAgentSession(ctx, id)
+	if err != nil {
+		return
+	}
+	agent, err := m.store.GetAgent(ctx, sess.AgentID)
+	if err != nil {
+		return
+	}
+	if smart {
+		m.log.mu.Lock()
+		viewers := m.log.viewers(id)
+		m.log.mu.Unlock()
+		for _, v := range viewers {
+			if v.ID == agent.OwnerID {
+				return
+			}
+		}
+	}
+	m.Notifier.NotifyUser(ctx, agent.OwnerID, push.Notification{Title: title, Body: "Your thread needs your attention", URL: "/a/" + sess.AgentID + "?s=" + id, Tag: id})
+}

@@ -10,7 +10,6 @@ it('shows debounced message snippets and closes with Escape', async () => {
       role: 'user',
     },
     'GET /agents': [],
-    'GET /apps': [],
     'GET /projects': [],
     'GET /sessions/search': [
       {
@@ -36,7 +35,6 @@ it('opens a new thread with the macOS Option+N dead key', async () => {
   mockApi({
     'GET /me': { user: { id: 'u1', name: 'Alice' }, role: 'user' },
     'GET /agents': [],
-    'GET /apps': [],
     'GET /projects': [],
   });
   const { router } = renderApp('/projects');

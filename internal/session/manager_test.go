@@ -318,6 +318,36 @@ func TestTurn(t *testing.T) {
 	}
 }
 
+func TestAgentInstructionsOnActiveThread(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.ok("hello")
+
+	for _, instructions := range []string{"# Role\nReview changes.", "# Role\nWrite release notes."} {
+		if err := e.st.SetAgentInstructions(t.Context(), db.SetAgentInstructionsParams{ID: agentID, Instructions: instructions}); err != nil {
+			t.Fatal(err)
+		}
+		r := e.ok("continue")
+		if !strings.Contains(r.text, instructions+"\n\nUser message:\ncontinue") {
+			t.Fatalf("harness did not receive current instructions: %q", r.text)
+		}
+		for _, ev := range r.events {
+			if ev.Type == EventPrompt && strings.Contains(string(ev.Data), "AGENTS.md") {
+				t.Fatalf("instructions leaked into the user message: %s", ev.Data)
+			}
+		}
+	}
+	if r := e.ok("/compact"); r.text != "echo: /compact" {
+		t.Fatalf("slash command changed: %q", r.text)
+	}
+	if err := e.st.SetAgentInstructions(t.Context(), db.SetAgentInstructionsParams{ID: agentID}); err != nil {
+		t.Fatal(err)
+	}
+	if r := e.ok("continue"); r.text != "echo: continue" {
+		t.Fatalf("cleared instructions still sent: %q", r.text)
+	}
+}
+
 func TestHarnessMissing(t *testing.T) {
 	e := newEnv(t)
 	fake.SetCommand(filepath.Join(t.TempDir(), "no-such-agent"))
@@ -973,7 +1003,10 @@ func TestLegacyAskPolicyStillAutoApproves(t *testing.T) {
 // hungOpen is a sandbox whose node accepts the stream but never opens it
 // (a connected but hung edge node).
 func hungOpen(ctx context.Context, _ string, _ func(string)) (*tunnel.Session, error) {
-	return tunnel.NewClient(agentID, func(ctx context.Context, _ tunnel.Open) (io.ReadWriteCloser, error) {
+	return tunnel.NewClient(agentID, func(ctx context.Context, op tunnel.Open) (io.ReadWriteCloser, error) {
+		if op.Op != tunnel.OpHarness {
+			return nil, errors.New("not supported")
+		}
 		<-ctx.Done()
 		return nil, ctx.Err()
 	}), nil

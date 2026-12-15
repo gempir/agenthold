@@ -156,8 +156,8 @@ func TestGitSettings(t *testing.T) {
 	if inj == "" || inj != want {
 		t.Fatalf("egress injection %q, want %q", inj, want)
 	}
-	if e.egressInjection(ag.Id, "api.github.com") != want {
-		t.Fatal("the GitHub API does not get the token")
+	if e.egressInjection(ag.Id, "api.github.com") != "" {
+		t.Fatal("git credential should not inject into api.github.com")
 	}
 
 	// Others cannot see or delete it.

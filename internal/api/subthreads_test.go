@@ -208,9 +208,40 @@ func TestAgentHarnessesInstallAndConcurrentThreads(t *testing.T) {
 	expect(t, "thread on opencode", alice.do("POST", "/agents/"+ag.Id+"/sessions", map[string]any{"harness": "opencode"}, nil), 201)
 
 	// A clone keeps the installed set.
+	e.sandboxes.Wait()
 	var clone gen.Agent
 	expect(t, "clone", alice.do("POST", "/agents/"+ag.Id+"/clone", map[string]any{"name": "multi2"}, &clone), 201)
 	if len(clone.Harnesses) != 3 {
 		t.Fatalf("clone installed %v, want 3", clone.Harnesses)
 	}
+}
+
+func TestClaudeSubagentUsesParentReadAccess(t *testing.T) {
+	t.Parallel()
+	tm := newTeam(t)
+	ag := tm.agent.Id
+	var parent, child gen.Session
+	expect(t, "create parent", tm.alice.do("POST", "/agents/"+ag+"/sessions", map[string]string{"title": "Parent"}, &parent), 201)
+	expect(t, "create transcript", tm.alice.do("POST", "/agents/"+ag+"/sessions", map[string]string{"title": "Claude task"}, &child), 201)
+	ctx := context.Background()
+	if err := tm.e.store.SetSessionOrigin(ctx, db.SetSessionOriginParams{
+		ID: child.Id, OriginAgentID: ag, OriginSessionID: parent.Id,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := tm.e.store.SetSessionParentKind(ctx, db.SetSessionParentKindParams{ID: child.Id, ParentKind: db.ClaudeSubagent}); err != nil {
+		t.Fatal(err)
+	}
+	expect(t, "share parent", tm.alice.do("POST", "/sessions/"+parent.Id+"/shares", map[string]string{
+		"email": tm.emails["bob"], "role": "collaborator",
+	}, nil), 200)
+	var sessions []gen.Session
+	expect(t, "list visible sessions", tm.bob.do("GET", "/agents/"+ag+"/sessions", nil, &sessions), 200)
+	if len(sessions) != 2 || sessions[1].Id != child.Id ||
+		sessions[1].ShareRole == nil || *sessions[1].ShareRole != gen.ShareAccessViewer {
+		t.Fatalf("shared parent should include the read-only transcript: %+v", sessions)
+	}
+	expect(t, "read child", tm.bob.do("GET", "/sessions/"+child.Id+"/events", nil, nil), 200)
+	expect(t, "hide child from stranger", tm.dave.do("GET", "/sessions/"+child.Id+"/events", nil, nil), 404)
+	expect(t, "owner cannot start a turn in the transcript", tm.alice.do("POST", "/sessions/"+child.Id+"/subthreads", nil, nil), 403)
 }

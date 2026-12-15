@@ -181,6 +181,40 @@ func testConfigPushAndIntercept(t *testing.T, n Node, backend *Local) {
 	}
 }
 
+func TestBuilderEgress(t *testing.T) {
+	n := NewLocal(fake.New(t.TempDir()), nil)
+	ctx := t.Context()
+	ip := netip.MustParseAddr("10.213.0.2")
+	neighbor := netip.MustParseAddr("10.213.0.6")
+	remove := n.RegisterBuilderEgress("builder", ip)
+	defer remove()
+
+	// A controller config push cannot replace the builder identity or give it credentials.
+	if err := n.SetAgentConfigs(ctx, []AgentConfig{{
+		ID: "agent", Subnet: netip.PrefixFrom(ip, 32),
+		Injections: []secrets.Injection{{Value: "secret"}},
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	a, err := n.ProxyAgents().AgentForSource(ctx, ip)
+	if err != nil || a == nil || a.ID != "builder" || len(a.Injections) != 0 || len(a.Responders) != 0 {
+		t.Fatalf("builder identity: %#v, %v", a, err)
+	}
+	if a, err := n.ProxyAgents().AgentForSource(ctx, neighbor); err != nil || a != nil {
+		t.Fatalf("unexpected identity for another IP: %#v, %v", a, err)
+	}
+	if err := n.SetAgentConfigs(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	if a, err := n.ProxyAgents().AgentForSource(ctx, ip); err != nil || a == nil || a.ID != "builder" {
+		t.Fatalf("builder identity lost after config cleared: %#v, %v", a, err)
+	}
+	remove()
+	if a, err := n.ProxyAgents().AgentForSource(ctx, ip); err != nil || a != nil {
+		t.Fatalf("builder identity remained after cleanup: %#v, %v", a, err)
+	}
+}
+
 func TestCanceledNodeOperations(t *testing.T) { implementations(t, testCanceledNodeOperations) }
 
 func testCanceledNodeOperations(t *testing.T, n Node, backend *Local) {

@@ -17,6 +17,6 @@ func BaseSpec(a db.Agent) Spec {
 		AgentID:   a.ID,
 		Image:     a.Image,
 		Layers:    layers,
-		Resources: Resources{CPUs: a.Cpus, MemoryMB: a.MemoryMb},
+		Resources: Resources{CPUs: a.Cpus, MemoryMB: a.MemoryMb, DiskGB: a.DiskGb},
 	}
 }

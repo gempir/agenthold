@@ -1,77 +1,29 @@
-import { useCallback, useId, useState, type ReactNode } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import {
-  Link,
-  useNavigate,
-  useParams,
-  useRouterState,
-  useSearch,
-} from '@tanstack/react-router';
-import {
-  AlarmClock,
-  AlertCircle,
-  AppWindow,
-  Bell,
-  Bot,
-  Check,
-  ChevronLeft,
-  ChevronRight,
-  Clock,
-  Layers,
-  Loader2,
-  LogOut,
-  Moon,
-  MoreHorizontal,
-  PenLine,
-  Pencil,
-  Pin,
-  PinOff,
-  Plus,
-  Radar,
-  RotateCw,
-  Search,
-  Settings,
-  SquarePen,
-  Sun,
-  Undo2,
-  UserRound,
-  Users,
-  Workflow,
-} from 'lucide-react';
+import { useCallback, useEffect, useId, useState, type ReactNode } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link, useParams, useSearch } from '@tanstack/react-router';
+import { ChevronRight, Layers, PenLine, Search } from 'lucide-react';
 import { api, unwrap } from '@/api/client';
-import {
-  appsQuery,
-  meQuery,
-  modelsQuery,
-  type Agent,
-  type SessionGit,
-} from '@/api/queries';
-import { bytes, mib, vcpus } from '@/lib/overview';
-import { ROLE_LABEL } from '@/lib/roles';
-import { AgentStateDot } from '@/components/AgentStateBadge';
-import { AgentAvatar, blobCss, blobFor } from '@/components/AgentAvatar';
-import { Avatar } from '@/components/Avatar';
-import { HarnessIcon } from '@/components/HarnessIcon';
+import { harnessesQuery, meQuery, type Agent } from '@/api/queries';
 import { ErrorText } from '@/components/Spinner';
-import { Menu, MenuItem, MenuSeparator } from '@/components/ui/menu';
-import {
-  readPref,
-  useShell,
-  writePref,
-  type SidebarView,
-} from '@/components/layout/shell';
+import { readPref, useShell, writePref } from '@/components/layout/shell';
 import { useChatIndex, type ChatEntry } from '@/hooks/useChatIndex';
 import { useJustFinished } from '@/hooks/useJustFinished';
-import { useLogout } from '@/hooks/useLogout';
-import { useRename } from '@/hooks/useRename';
 import { UndoToast, type UndoAction } from '@/components/layout/UndoToast';
 import { useSettle } from '@/hooks/useSettle';
-import { getTheme, setTheme, type Theme } from '@/lib/theme';
-import { agentDraftKey, useDraft, useHasDraft } from '@/lib/drafts';
+import { prefetchSessionHistory } from '@/lib/sessionCache';
+import { agentDraftKey, useDraft } from '@/lib/drafts';
 import { useDraftImages } from '@/lib/attachments';
-import { effectiveModel, shortModelName } from '@/lib/models';
-import { relTime, untilTime, useNow } from '@/lib/time';
+import { useNow } from '@/lib/time';
 import { cn } from '@/lib/utils';
+import { AgentsSidebarView } from './SidebarAgents';
+import {
+  SettledRow,
+  SubthreadRows,
+  ThreadCard,
+  gitOf,
+  scheduledWake,
+} from './ThreadCard';
+import { Footer, NewThreadLink } from './SidebarFooter';
 
 const SETTLED_PREVIEW = 10;
 const SETTLED_PAGE = 50;
@@ -79,14 +31,6 @@ const SETTLED_PAGE = 50;
 export const SETTLED_OPEN_PREF = 'sidebar.settledOpen';
 /** localStorage key (agenthold.<key>) of the Scheduled section's fold. */
 export const SCHEDULED_OPEN_PREF = 'sidebar.scheduledOpen';
-
-/** When the server continues an idle thread with its agent's scheduled
- * wake-up (a due one runs within seconds). */
-export function scheduledWake(session: ChatEntry['session']) {
-  if (session.snoozed || session.running || !session.wakesAt) return undefined;
-  const at = new Date(session.wakesAt).getTime();
-  return Number.isFinite(at) ? at : undefined;
-}
 
 /** The command palette's shortcut, as shown in the search field. */
 const SEARCH_KEYS = /mac|iphone|ipad/i.test(
@@ -97,22 +41,15 @@ const SEARCH_KEYS = /mac|iphone|ipad/i.test(
 
 /** Who may settle: whoever may send prompts to the agent. */
 const canUse = (c: ChatEntry) =>
-  c.agent.role === 'owner' || c.agent.role === 'shared';
-
-const SNOOZE_OPTIONS = [
-  { label: '1 hour', hours: 1 },
-  { label: '3 hours', hours: 3 },
-  { label: 'Tomorrow 9:00 AM', tomorrow: true },
-  { label: 'Indefinitely', indefinite: true },
-] as const;
+  c.session.parentKind !== 'claude_subagent' &&
+  (c.agent.role === 'owner' || c.agent.role === 'shared');
 
 export function Sidebar() {
   const me = useQuery(meQuery);
-  const apps = useQuery(appsQuery);
+  const harnesses = useQuery(harnessesQuery);
   const index = useChatIndex();
   const params = useParams({ strict: false }) as {
     agentId?: string;
-    appId?: string;
   };
   const search = useSearch({ strict: false }) as { s?: string };
   const { sidebarView: view, setSidebarView: setView } = useShell();
@@ -205,6 +142,39 @@ export function Sidebar() {
     search.s,
   );
 
+  // Quietly warm the tails of the top active threads in the background so
+  // switching threads (even without hovering, e.g. on touch or via Cmd+K) is instant.
+  const warmKey = index.active
+    .filter((c) => c.session.id !== search.s)
+    .slice(0, 6)
+    .map((c) => `${c.session.id}:${c.session.updatedAt}`)
+    .join(',');
+  useEffect(() => {
+    if (!warmKey) return;
+    if (typeof window === 'undefined' || 'Bun' in globalThis) return;
+    const targets = warmKey.split(',').map((pair) => {
+      const idx = pair.indexOf(':');
+      return { id: pair.slice(0, idx), updatedAt: pair.slice(idx + 1) };
+    });
+    let cancelled = false;
+    const run = async () => {
+      for (let i = 0; i < targets.length && !cancelled; i += 2) {
+        if (document.visibilityState === 'hidden') return;
+        const batch = targets.slice(i, i + 2);
+        await Promise.all(
+          batch.map((t) =>
+            prefetchSessionHistory(t.id, { updatedAt: t.updatedAt }),
+          ),
+        );
+      }
+    };
+    const timer = window.setTimeout(() => void run(), 150);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [warmKey]);
+
   const setScheduledOpen = (o: boolean) => {
     setScheduledOpenState(o);
     writePref(SCHEDULED_OPEN_PREF, o ? '1' : '0');
@@ -229,20 +199,62 @@ export function Sidebar() {
       session.git?.branch ?? '',
       session.project?.name ?? '',
     );
+  const nativeChildren = new Map<string, ChatEntry[]>();
+  const entries = [...index.active, ...index.settled];
+  const byId = new Map(entries.map((c) => [c.session.id, c]));
+  const nativeParents = new Map<string, ChatEntry>();
+  for (const entry of entries) {
+    const { session } = entry;
+    if (
+      session.pinnedAt ||
+      session.parentKind !== 'claude_subagent' ||
+      !session.origin
+    )
+      continue;
+    const parent = byId.get(session.origin.sessionId);
+    if (!parent) continue;
+    nativeParents.set(session.id, parent);
+    const children = nativeChildren.get(parent.session.id) ?? [];
+    children.push(entry);
+    nativeChildren.set(parent.session.id, children);
+  }
+  for (const children of nativeChildren.values()) {
+    children.sort((a, b) =>
+      a.session.createdAt.localeCompare(b.session.createdAt),
+    );
+  }
+  const visibleAncestors = new Set<string>();
+  for (const entry of entries) {
+    if (!threadMatches(entry)) continue;
+    let parent = nativeParents.get(entry.session.id);
+    while (parent && !visibleAncestors.has(parent.session.id)) {
+      visibleAncestors.add(parent.session.id);
+      parent = nativeParents.get(parent.session.id);
+    }
+  }
+  const rootMatches = (entry: ChatEntry) =>
+    !nativeParents.has(entry.session.id) &&
+    (visibleAncestors.has(entry.session.id) || threadMatches(entry));
   const allSnoozed = index.active.filter((c) => c.session.snoozed);
-  const snoozed = allSnoozed.filter(threadMatches);
+  const snoozed = allSnoozed.filter(rootMatches);
   // Threads whose agent scheduled a wake-up wait in their own section,
   // soonest first.
   const allScheduled = index.active
     .filter((c) => scheduledWake(c.session) !== undefined)
     .sort((a, b) => scheduledWake(a.session)! - scheduledWake(b.session)!);
-  const scheduled = allScheduled.filter(threadMatches);
+  const scheduled = allScheduled.filter(rootMatches);
   const scheduledIds = new Set(allScheduled.map((c) => c.session.id));
-  const active = index.active.filter(
+  const active = entries.filter(
     (c) =>
-      !c.session.snoozed && !scheduledIds.has(c.session.id) && threadMatches(c),
+      rootMatches(c) &&
+      (c.session.settledAt
+        ? Boolean(c.session.pinnedAt)
+        : !c.session.snoozed && !scheduledIds.has(c.session.id)),
   );
-  const settled = index.settled.filter(threadMatches);
+  const allSettled = index.settled.filter(
+    (entry) => !entry.session.pinnedAt && !nativeParents.has(entry.session.id),
+  );
+  const settled = allSettled.filter(rootMatches);
   // The compact sub-thread rows show one level. Keep deeper threads and
   // pinned threads at the top level so every thread remains visible.
   const activeById = new Map(active.map((c) => [c.session.id, c]));
@@ -293,7 +305,14 @@ export function Sidebar() {
     <li key={c.session.id}>
       <ThreadCard
         chat={c}
-        subthreads={childrenByParent.get(c.session.id)}
+        harnessMeta={harnesses.data?.find(
+          (h) => h.id === (c.session.harness || c.agent.harness),
+        )}
+        subthreads={[
+          ...(childrenByParent.get(c.session.id) ?? []),
+          ...(nativeChildren.get(c.session.id) ?? []),
+        ]}
+        nativeChildren={nativeChildren}
         activeSessionId={search.s}
         now={now}
         active={search.s === c.session.id}
@@ -301,7 +320,9 @@ export function Sidebar() {
         doneIds={done}
         me={me.data?.user.id}
         canManage={canUse(c)}
-        onSettle={canUse(c) ? () => settleThread(c, true) : undefined}
+        onToggleSettled={
+          canUse(c) ? () => settleThread(c, !c.session.settledAt) : undefined
+        }
         onTogglePin={
           canUse(c)
             ? () => void change(c, c.session.pinnedAt ? 'unpin' : 'pin')
@@ -325,7 +346,7 @@ export function Sidebar() {
         <Link
           to="/"
           aria-label="agenthold"
-          title="agenthold"
+          title="Home"
           onClick={() => setView('threads')}
           className="pressable shrink-0 rounded-lg focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
         >
@@ -347,7 +368,7 @@ export function Sidebar() {
           </button>
           <input
             type="search"
-            aria-label="Search threads, agents and apps"
+            aria-label="Search threads and agents"
             placeholder="Search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
@@ -401,7 +422,7 @@ export function Sidebar() {
 
           {(allSnoozed.length > 0 ||
             allScheduled.length > 0 ||
-            index.settled.length > 0) && (
+            allSettled.length > 0) && (
             <div className="scroll-edge-b relative flex max-h-[55%] shrink-0 flex-col px-2 pb-1">
               {allSnoozed.length > 0 && (
                 <ThreadSection
@@ -433,10 +454,10 @@ export function Sidebar() {
                   {scheduled.map(renderThread)}
                 </ThreadSection>
               )}
-              {index.settled.length > 0 && (
+              {allSettled.length > 0 && (
                 <ThreadSection
                   label="Settled"
-                  count={q ? settled.length : index.settled.length}
+                  count={q ? settled.length : allSettled.length}
                   open={showSettled}
                   onToggle={() => setSettledOpen(!showSettled)}
                 >
@@ -446,15 +467,24 @@ export function Sidebar() {
                     </li>
                   )}
                   {settled.slice(0, settledLimit).map((c) => (
-                    <SettledRow
-                      key={c.session.id}
-                      chat={c}
-                      now={now}
-                      active={search.s === c.session.id}
-                      onUnsettle={
-                        canUse(c) ? () => settleThread(c, false) : undefined
-                      }
-                    />
+                    <li key={c.session.id}>
+                      <SettledRow
+                        chat={c}
+                        now={now}
+                        active={search.s === c.session.id}
+                        onUnsettle={
+                          canUse(c) ? () => settleThread(c, false) : undefined
+                        }
+                      />
+                      <SubthreadRows
+                        subthreads={nativeChildren.get(c.session.id)}
+                        activeSessionId={search.s}
+                        doneIds={done}
+                        now={now}
+                        title={c.session.title}
+                        nativeChildren={nativeChildren}
+                      />
+                    </li>
                   ))}
                   {settled.length > settledLimit && (
                     <li>
@@ -487,17 +517,8 @@ export function Sidebar() {
         />
       )}
 
-      {view === 'apps' && (
-        <AppsSidebarView query={q} onBack={() => setView('threads')} />
-      )}
-
       <UndoToast action={undo} onClose={closeUndo} />
-      <Footer
-        view={view}
-        onView={setView}
-        agentsCount={index.agents.length}
-        appsCount={apps.data?.length ?? 0}
-      />
+      <Footer view={view} onView={setView} agentsCount={index.agents.length} />
     </nav>
   );
 }
@@ -583,1026 +604,5 @@ function ThreadSection({
         {open && children}
       </ul>
     </section>
-  );
-}
-
-function AgentsSidebarView({
-  agents,
-  loading,
-  error,
-  query: q,
-  currentAgentId,
-  onBack,
-}: {
-  agents: ReturnType<typeof useChatIndex>['agents'];
-  loading: boolean;
-  error: unknown;
-  query: string;
-  currentAgentId?: string;
-  onBack: () => void;
-}) {
-  const shell = useShell();
-  return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex h-8 shrink-0 items-center gap-1 px-2">
-        <button
-          type="button"
-          onClick={onBack}
-          aria-label="Back to threads"
-          className="pressable flex h-7 items-center gap-1 rounded-lg pr-2 pl-1 text-xs font-medium text-muted-foreground hover:bg-hover hover:text-foreground"
-        >
-          <ChevronLeft className="size-3.5" aria-hidden />
-          <span>Agents</span>
-        </button>
-        <button
-          type="button"
-          onClick={shell.openNewAgent}
-          aria-label="New agent"
-          title="New agent"
-          className="pressable ml-auto flex size-7 items-center justify-center rounded-lg text-muted-foreground hover:bg-hover hover:text-foreground"
-        >
-          <Plus className="size-4" />
-        </button>
-      </div>
-      <div className="min-h-0 flex-1 overflow-y-auto px-2 py-1">
-        <ErrorText error={error} />
-        <ul aria-label="Agents" className="grid grid-cols-1 gap-px">
-          {loading && agents.length === 0 && <SkeletonRows n={3} />}
-          {!loading && agents.length === 0 && (
-            <li className="px-2.5 py-2 text-xs text-subtle-foreground">
-              {q ? 'No matching agents.' : 'No agents yet.'}
-            </li>
-          )}
-          {agents.map(({ agent }) => {
-            const current = currentAgentId === agent.id;
-            const move = agent.move;
-            const pct =
-              move && move.totalBytes > 0
-                ? Math.min(
-                    100,
-                    Math.round((move.doneBytes / move.totalBytes) * 100),
-                  )
-                : 0;
-            return (
-              <li key={agent.id} className="group relative">
-                <Link
-                  to="/a/$agentId/settings"
-                  params={{ agentId: agent.id }}
-                  aria-current={current ? 'page' : undefined}
-                  className={cn(
-                    'flex flex-col rounded-lg py-1.5 pr-8 pl-2.5 transition-colors hover:bg-hover',
-                    current && 'bg-selected',
-                  )}
-                >
-                  <span className="flex min-w-0 items-center gap-2">
-                    <AgentAvatar
-                      name={agent.name}
-                      state={agent.state}
-                      className="size-5"
-                    />
-                    <span
-                      className={cn('min-w-0 flex-1 truncate', 'font-medium')}
-                    >
-                      {agent.name}
-                    </span>
-                    {agent.role === 'shared' && (
-                      <Users
-                        className="size-3.5 shrink-0 text-subtle-foreground"
-                        aria-label={`shared by ${agent.owner.name}`}
-                      />
-                    )}
-                  </span>
-                  <span className="truncate pl-7 text-2xs text-subtle-foreground">
-                    {agentMeta(agent)}
-                  </span>
-                  {move && (
-                    <span className="grid gap-1 pl-5">
-                      <span className="truncate text-xs text-muted-foreground">
-                        Moving to {move.toNodeName}
-                        {move.state === 'copying' && ` · ${pct}%`}
-                      </span>
-                      <span
-                        role="progressbar"
-                        aria-label={`Moving ${agent.name}`}
-                        aria-valuemin={0}
-                        aria-valuemax={100}
-                        aria-valuenow={pct}
-                        className="h-1 overflow-hidden rounded-full bg-hover"
-                      >
-                        <span
-                          className="block h-full bg-primary transition-[width]"
-                          style={{ width: `${pct}%` }}
-                        />
-                      </span>
-                    </span>
-                  )}
-                </Link>
-                <Link
-                  to="/a/$agentId"
-                  params={{ agentId: agent.id }}
-                  aria-label={`New thread with ${agent.name}`}
-                  title="New thread"
-                  className="absolute top-1.5 right-1 flex size-6 items-center justify-center rounded-md text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 hover:bg-selected hover:text-foreground focus-visible:opacity-100 [@media(hover:none)]:opacity-100"
-                >
-                  <Plus className="size-3.5" />
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
-      </div>
-    </div>
-  );
-}
-
-/** "2 vCPU · 4 GiB · 3.1 GiB disk · korriban": an agent's size and node. */
-export function agentMeta(a: Agent): string {
-  return [
-    `${vcpus(a.cpus)} vCPU`,
-    mib(a.memoryMb),
-    a.diskBytes != null && `${bytes(a.diskBytes)} disk`,
-    a.nodeName,
-  ]
-    .filter(Boolean)
-    .join(' · ');
-}
-
-/** Apps: machines without a harness, reached at their URLs. */
-function AppsSidebarView({
-  query: q,
-  onBack,
-}: {
-  query: string;
-  onBack: () => void;
-}) {
-  const qc = useQueryClient();
-  const navigate = useNavigate();
-  const params = useParams({ strict: false }) as { appId?: string };
-  const apps = useQuery(appsQuery);
-  const create = useMutation({
-    mutationFn: (name: string) => unwrap(api.POST('/apps', { body: { name } })),
-    onSuccess: async (app) => {
-      await qc.invalidateQueries({ queryKey: appsQuery.queryKey });
-      await navigate({ to: '/apps/$appId', params: { appId: app.id } });
-    },
-  });
-  const all = apps.data ?? [];
-  const list = all.filter((a) => !q || a.name.toLowerCase().includes(q));
-  const promptNewApp = () => {
-    const name = globalThis.prompt?.('Name of the new app')?.trim();
-    if (name) create.mutate(name);
-  };
-  return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex h-8 shrink-0 items-center gap-1 px-2">
-        <button
-          type="button"
-          onClick={onBack}
-          aria-label="Back to threads"
-          className="pressable flex h-7 items-center gap-1 rounded-lg pr-2 pl-1 text-xs font-medium text-muted-foreground hover:bg-hover hover:text-foreground"
-        >
-          <ChevronLeft className="size-3.5" aria-hidden />
-          <span>Apps</span>
-        </button>
-        <button
-          type="button"
-          disabled={create.isPending}
-          onClick={promptNewApp}
-          aria-label="New app"
-          title="New app"
-          className="pressable ml-auto flex size-7 items-center justify-center rounded-lg text-muted-foreground hover:bg-hover hover:text-foreground disabled:opacity-50"
-        >
-          <Plus className="size-4" />
-        </button>
-      </div>
-      <div className="min-h-0 flex-1 overflow-y-auto px-2 py-1">
-        <ErrorText error={apps.error ?? create.error} />
-        <ul aria-label="Apps" className="grid grid-cols-1 gap-0.5">
-          {apps.isPending && <SkeletonRows n={3} />}
-          {apps.isSuccess && list.length === 0 && (
-            <li className="px-2.5 py-2 text-xs text-subtle-foreground">
-              {q
-                ? 'No matching apps.'
-                : 'No apps yet. Agents create them with deploy_app.'}
-            </li>
-          )}
-          {list.map((a) => (
-            <li key={a.id}>
-              <Link
-                to="/apps/$appId"
-                params={{ appId: a.id }}
-                aria-current={params.appId === a.id ? 'page' : undefined}
-                title={a.url || a.name}
-                className={cn(
-                  'grid grid-cols-1 rounded-lg px-2.5 py-1.5 transition-colors hover:bg-hover',
-                  params.appId === a.id && 'bg-selected',
-                )}
-              >
-                <span className="flex min-w-0 items-center gap-2">
-                  <AgentStateDot state={a.state} />
-                  <span className="min-w-0 flex-1 truncate font-medium">
-                    {a.name}
-                  </span>
-                </span>
-                {a.url && (
-                  <span className="truncate pl-5 text-2xs text-subtle-foreground">
-                    {a.url.replace(/^https?:\/\//, '').replace(/\/$/, '')}
-                  </span>
-                )}
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </div>
-    </div>
-  );
-}
-
-/**
- * A thread row: crisp two-line layout with zero extra vertical gap, and an
- * inline hover/focus action strip (Pin, Settle / Wake, and More menu for Snooze)
- * anchored cleanly in the top-right slot where the timestamp lives.
- */
-function ThreadCard({
-  chat: { session, agent },
-  subthreads,
-  activeSessionId,
-  now,
-  active,
-  done,
-  doneIds,
-  me,
-  canManage,
-  onSettle,
-  onTogglePin,
-  onSnooze,
-  onWake,
-  settling,
-}: {
-  chat: ChatEntry;
-  subthreads?: ChatEntry[];
-  activeSessionId?: string;
-  now: number;
-  active: boolean;
-  done: boolean;
-  doneIds: Set<string>;
-  me?: string;
-  canManage: boolean;
-  onSettle?: () => void;
-  onTogglePin?: () => void;
-  onSnooze?: (until?: string) => void;
-  onWake?: () => void;
-  settling: boolean;
-}) {
-  const [menuOpen, setMenuOpen] = useState(false);
-  const [renaming, setRenaming] = useState(false);
-  const rename = useRename();
-  const title = session.title || 'New thread';
-  const hasDraft = useHasDraft(session.id);
-  const pinned = Boolean(session.pinnedAt);
-  const by =
-    session.origin != null
-      ? session.origin.agentId === agent.id
-        ? 'sub-thread'
-        : `from ${session.origin.agentName}`
-      : me && session.createdBy.id !== me
-        ? `by ${session.createdBy.name}`
-        : null;
-
-  // Idle, but not finished: it has follow-ups queued or sub-threads still working.
-  const waiting =
-    (session.queuedCount ?? 0) > 0 ||
-    Boolean(subthreads?.some((c) => c.session.running));
-
-  // Idle, but tasks it left running (a monitor, a background shell, a
-  // subagent) still work and will wake it.
-  const tasks = session.running ? [] : (session.backgroundTasks ?? []);
-  const watching = tasks.length > 0;
-
-  const working = session.running || waiting || watching;
-  // The agent's own color, so the spinner matches its blob.
-  const tint = blobCss(blobFor(agent.name).colors[0]);
-
-  // The model the thread works on, in the timer's quiet style.
-  const catalog = useQuery({
-    ...modelsQuery(
-      agent.id,
-      session.harness && session.harness !== agent.harness
-        ? session.harness
-        : undefined,
-    ),
-    enabled: canManage,
-    staleTime: 5 * 60_000,
-  }).data;
-  const modelId = effectiveModel(
-    catalog,
-    session.model?.model || agent.model || '',
-  );
-  const modelLabel = modelId ? shortModelName(catalog, modelId) : '';
-
-  const wakeAt = scheduledWake(session);
-  const status = hasDraft ? (
-    <span className="flex shrink-0 items-center gap-1 text-2xs font-medium text-warning">
-      <PenLine className="size-3" aria-hidden />
-      Draft
-    </span>
-  ) : session.running && session.retry ? (
-    <span
-      className="flex shrink-0 items-center gap-1 text-2xs font-medium text-warning tabular-nums"
-      title={
-        session.retry.reason
-          ? `Retrying (${session.retry.attempt}/${session.retry.maxAttempts}): ${session.retry.reason}`
-          : `Retrying (${session.retry.attempt}/${session.retry.maxAttempts})`
-      }
-    >
-      <RotateCw className="size-3 animate-spin" aria-hidden />
-      Retry {session.retry.attempt}/{session.retry.maxAttempts}
-    </span>
-  ) : watching ? (
-    <span
-      className="flex min-w-0 items-center gap-1 text-2xs font-medium text-info"
-      title={tasks
-        .map((t) => t.description?.trim() || 'Background task')
-        .join('\n')}
-    >
-      <Radar className="size-3 shrink-0" aria-hidden />
-      <span className="truncate">
-        Watching
-        {tasks[0]?.description?.trim()
-          ? ` · ${tasks[0].description.trim()}`
-          : ''}
-        {tasks.length > 1 ? ` +${tasks.length - 1}` : ''}
-      </span>
-    </span>
-  ) : wakeAt !== undefined ? (
-    <span
-      className="flex shrink-0 items-center gap-0.5 text-2xs font-medium text-info tabular-nums"
-      title={`The agent continues at ${new Date(wakeAt).toLocaleTimeString()}`}
-    >
-      <AlarmClock className="size-3" aria-hidden />
-      {untilTime(session.wakesAt!, now)}
-    </span>
-  ) : session.lastTurnFailed ? (
-    <span className="flex shrink-0 items-center gap-0.5 text-2xs font-medium text-destructive">
-      <AlertCircle className="size-3" aria-hidden />
-      Failed
-    </span>
-  ) : done ? (
-    <span className="flex shrink-0 items-center gap-0.5 text-2xs font-medium text-success">
-      <Check className="size-3" aria-hidden />
-      Done
-    </span>
-  ) : (
-    <span className="shrink-0 text-2xs text-subtle-foreground/60 tabular-nums">
-      {relTime(session.updatedAt, now)}
-    </span>
-  );
-
-  const saveRename = (value: string) => {
-    setRenaming(false);
-    const next = value.trim();
-    if (next && next !== session.title)
-      rename.mutate({ session, title: next.slice(0, 200) });
-  };
-
-  const actionBtn =
-    'pressable flex size-6 items-center justify-center rounded-[7px] text-muted-foreground hover:bg-selected hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50';
-
-  return (
-    <div>
-      <div className={cn('group/thread relative', menuOpen && 'z-20')}>
-        <Link
-          to="/a/$agentId"
-          params={{ agentId: agent.id }}
-          search={{ s: session.id }}
-          aria-current={active ? 'page' : undefined}
-          className={cn(
-            'grid grid-cols-1 gap-0.5 rounded-lg px-2.5 py-1.5 transition-colors hover:bg-hover',
-            active && 'bg-selected',
-            menuOpen && 'bg-hover',
-          )}
-        >
-          <span
-            className={cn(
-              'flex min-w-0 items-center gap-1.5 text-sm leading-5 font-medium text-foreground',
-              canManage &&
-                (session.snoozed
-                  ? 'group-focus-within/thread:pr-24 group-hover/thread:pr-24 [@media(hover:none)]:pr-24'
-                  : 'group-focus-within/thread:pr-26 group-hover/thread:pr-26 [@media(hover:none)]:pr-9'),
-              menuOpen && (session.snoozed ? 'pr-24' : 'pr-26'),
-            )}
-          >
-            {pinned && (
-              <Pin
-                role="img"
-                aria-label="Pinned"
-                className="size-3 shrink-0 text-muted-foreground"
-              />
-            )}
-            {renaming ? (
-              <input
-                autoFocus
-                aria-label="Thread title"
-                defaultValue={session.title}
-                maxLength={200}
-                onFocus={(e) => e.currentTarget.select()}
-                onClick={(e) => e.preventDefault()}
-                onBlur={(e) => saveRename(e.currentTarget.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') saveRename(e.currentTarget.value);
-                  if (e.key === 'Escape') setRenaming(false);
-                }}
-                className="min-w-0 flex-1 rounded border border-border bg-background px-1 py-0 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              />
-            ) : (
-              <span className="min-w-0 flex-1 truncate">{title}</span>
-            )}
-            {working && (
-              <span
-                className={cn(
-                  'ml-1 flex shrink-0 items-center',
-                  canManage &&
-                    'group-focus-within/thread:hidden group-hover/thread:hidden',
-                  menuOpen && 'hidden',
-                )}
-              >
-                <Loader2
-                  role="img"
-                  aria-label={
-                    session.running
-                      ? 'running'
-                      : watching
-                        ? 'watching in the background'
-                        : 'waiting'
-                  }
-                  style={{ color: tint }}
-                  className={cn(
-                    'size-3.5 shrink-0',
-                    session.running && 'animate-spin',
-                    watching && 'animate-[spin_3s_linear_infinite]',
-                  )}
-                />
-              </span>
-            )}
-          </span>
-          <span className="flex h-4 min-w-0 items-center gap-1.5 text-2xs text-subtle-foreground">
-            <AgentAvatar
-              name={agent.name}
-              state={agent.state}
-              active={working}
-              className="size-4"
-            />
-            {modelLabel && (
-              <span
-                className="max-w-[45%] min-w-0 shrink-0 truncate text-subtle-foreground/60"
-                title={modelLabel}
-              >
-                {modelLabel}
-              </span>
-            )}
-            {by && (
-              <span className="max-w-[45%] min-w-0 shrink-0 truncate text-muted-foreground">
-                {by}
-              </span>
-            )}
-            {session.origin && <Bot className="size-3 shrink-0" aria-hidden />}
-            {agent.role === 'shared' && (
-              <Users
-                className="size-3 shrink-0"
-                aria-label={`shared by ${agent.owner.name}`}
-              />
-            )}
-            <span
-              className={cn(
-                'ml-auto flex shrink-0 items-center',
-                canManage &&
-                  'group-focus-within/thread:hidden group-hover/thread:hidden',
-                menuOpen && 'hidden',
-              )}
-            >
-              {status}
-            </span>
-          </span>
-        </Link>
-
-        {canManage && (
-          <div
-            className={cn(
-              'absolute top-1 right-1 flex items-center rounded-lg bg-popover p-px opacity-0 shadow-control transition-opacity duration-100 [@media(hover:none)]:bg-transparent [@media(hover:none)]:shadow-none group-focus-within/thread:opacity-100 group-hover/thread:opacity-100 [@media(hover:none)]:opacity-100',
-              menuOpen && 'z-10 opacity-100',
-            )}
-          >
-            {onTogglePin && (
-              <button
-                type="button"
-                aria-label={pinned ? 'Unpin' : 'Pin'}
-                title={pinned ? 'Unpin' : 'Pin'}
-                onClick={onTogglePin}
-                className={cn(
-                  actionBtn,
-                  !session.snoozed && '[@media(hover:none)]:hidden',
-                  pinned && 'text-foreground',
-                )}
-              >
-                {pinned ? (
-                  <PinOff className="size-3" aria-hidden />
-                ) : (
-                  <Pin className="size-3" aria-hidden />
-                )}
-              </button>
-            )}
-            {session.snoozed ? (
-              onWake && (
-                <button
-                  type="button"
-                  aria-label="Wake"
-                  title="Wake thread"
-                  onClick={onWake}
-                  className="pressable inline-flex h-6 items-center gap-1 rounded-[7px] px-1.5 text-2xs font-medium text-muted-foreground hover:bg-selected hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-                >
-                  <Bell className="size-3" aria-hidden />
-                  Wake
-                </button>
-              )
-            ) : (
-              <>
-                <Menu
-                  align="end"
-                  onOpenChange={setMenuOpen}
-                  trigger={({ open, toggle }) => (
-                    <button
-                      type="button"
-                      className={cn(
-                        actionBtn,
-                        open && 'bg-selected text-foreground',
-                      )}
-                      aria-label={`Actions for ${title}`}
-                      aria-haspopup="menu"
-                      aria-expanded={open}
-                      title="More actions"
-                      onClick={toggle}
-                    >
-                      <MoreHorizontal className="size-3.5" aria-hidden />
-                    </button>
-                  )}
-                >
-                  {(close) => (
-                    <>
-                      {onTogglePin && (
-                        <MenuItem
-                          onClick={() => {
-                            onTogglePin();
-                            close();
-                          }}
-                        >
-                          {pinned ? (
-                            <PinOff
-                              className="size-3.5 text-muted-foreground"
-                              aria-hidden
-                            />
-                          ) : (
-                            <Pin
-                              className="size-3.5 text-muted-foreground"
-                              aria-hidden
-                            />
-                          )}
-                          {pinned ? 'Unpin' : 'Pin'}
-                        </MenuItem>
-                      )}
-                      <MenuItem
-                        onClick={() => {
-                          setRenaming(true);
-                          close();
-                        }}
-                      >
-                        <Pencil
-                          className="size-3.5 text-muted-foreground"
-                          aria-hidden
-                        />
-                        Rename
-                      </MenuItem>
-                      {onSettle && (
-                        <MenuItem
-                          onClick={() => {
-                            onSettle();
-                            close();
-                          }}
-                        >
-                          <Check
-                            className="size-3.5 text-muted-foreground"
-                            aria-hidden
-                          />
-                          Settle
-                        </MenuItem>
-                      )}
-                      {onSnooze && (
-                        <>
-                          <MenuSeparator />
-                          <span className="flex items-center gap-1.5 px-2 py-1 text-2xs font-medium text-subtle-foreground">
-                            <Clock className="size-3" aria-hidden />
-                            Snooze
-                          </span>
-                          {SNOOZE_OPTIONS.map((opt) => (
-                            <MenuItem
-                              key={opt.label}
-                              className="pl-7.5"
-                              onClick={() => {
-                                if ('indefinite' in opt) {
-                                  onSnooze(undefined);
-                                } else if ('tomorrow' in opt) {
-                                  const tomorrow = new Date();
-                                  tomorrow.setDate(tomorrow.getDate() + 1);
-                                  tomorrow.setHours(9, 0, 0, 0);
-                                  onSnooze(tomorrow.toISOString());
-                                } else {
-                                  onSnooze(
-                                    new Date(
-                                      Date.now() + opt.hours * 3600000,
-                                    ).toISOString(),
-                                  );
-                                }
-                                close();
-                              }}
-                            >
-                              {opt.label}
-                            </MenuItem>
-                          ))}
-                        </>
-                      )}
-                    </>
-                  )}
-                </Menu>
-                {onSettle && (
-                  <button
-                    type="button"
-                    onClick={onSettle}
-                    disabled={settling}
-                    aria-label={`Settle thread ${title}`}
-                    title="Settle thread"
-                    className="pressable inline-flex h-6 items-center rounded-[7px] px-1.5 text-2xs font-medium text-muted-foreground hover:bg-selected hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50 [@media(hover:none)]:hidden"
-                  >
-                    Settle
-                  </button>
-                )}
-              </>
-            )}
-          </div>
-        )}
-      </div>
-
-      {subthreads && subthreads.length > 0 && (
-        <ul
-          aria-label={`Sub-threads of ${title}`}
-          className="relative mb-1 ml-4 grid grid-cols-1 pl-2.5 before:absolute before:inset-y-1 before:left-0 before:w-px before:bg-border"
-        >
-          {subthreads.map(({ session: sub, agent: subAgent }) => {
-            const subActive = activeSessionId === sub.id;
-            const subDone = doneIds.has(sub.id);
-            const subTitle = sub.title || 'Sub-thread';
-            return (
-              <li key={sub.id}>
-                <Link
-                  to="/a/$agentId"
-                  params={{ agentId: subAgent.id }}
-                  search={{ s: sub.id }}
-                  aria-current={subActive ? 'page' : undefined}
-                  title={subTitle}
-                  className={cn(
-                    'flex h-6.5 items-center gap-1.5 rounded-lg pr-2.5 pl-2 text-xs text-muted-foreground transition-colors hover:bg-hover hover:text-foreground',
-                    subActive && 'bg-selected text-foreground',
-                  )}
-                >
-                  <HarnessIcon
-                    harness={sub.harness || subAgent.harness}
-                    className="size-3 shrink-0"
-                  />
-                  <span className="min-w-0 flex-1 truncate">{subTitle}</span>
-                  {sub.running && sub.retry ? (
-                    <span
-                      className="flex shrink-0 items-center gap-0.5 text-2xs font-medium text-warning tabular-nums"
-                      title={
-                        sub.retry.reason
-                          ? `Retrying (${sub.retry.attempt}/${sub.retry.maxAttempts}): ${sub.retry.reason}`
-                          : `Retrying (${sub.retry.attempt}/${sub.retry.maxAttempts})`
-                      }
-                    >
-                      <RotateCw className="size-3 animate-spin" aria-hidden />
-                      {sub.retry.attempt}/{sub.retry.maxAttempts}
-                    </span>
-                  ) : sub.running ? (
-                    <Loader2
-                      role="img"
-                      aria-label="running"
-                      className="size-3 shrink-0 animate-spin text-info"
-                    />
-                  ) : sub.lastTurnFailed ? (
-                    <AlertCircle
-                      role="img"
-                      aria-label="failed"
-                      className="size-3 shrink-0 text-destructive"
-                    />
-                  ) : subDone ? (
-                    <Check
-                      className="size-3 shrink-0 text-success"
-                      aria-hidden
-                    />
-                  ) : (
-                    <span className="shrink-0 text-2xs text-subtle-foreground tabular-nums">
-                      {relTime(sub.updatedAt, now)}
-                    </span>
-                  )}
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-    </div>
-  );
-}
-
-/** A settled thread: compact, with Unsettle on hover. */
-function SettledRow({
-  chat: { session, agent },
-  now,
-  active,
-  onUnsettle,
-}: {
-  chat: ChatEntry;
-  now: number;
-  active: boolean;
-  onUnsettle?: () => void;
-}) {
-  const title = session.title || 'New thread';
-  const hasDraft = useHasDraft(session.id);
-  return (
-    <li className="group relative">
-      <Link
-        to="/a/$agentId"
-        params={{ agentId: agent.id }}
-        search={{ s: session.id }}
-        aria-current={active ? 'page' : undefined}
-        title={[title, agent.name, session.git?.project, session.git?.branch]
-          .filter(Boolean)
-          .join(' · ')}
-        className={cn(
-          'flex h-7 items-center gap-2 rounded-lg px-2.5 transition-colors hover:bg-hover',
-          active && 'bg-selected',
-        )}
-      >
-        <AgentAvatar name={agent.name} state={agent.state} className="size-4" />
-        <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground group-hover:text-foreground">
-          {title}
-        </span>
-        <span
-          className={cn(
-            'shrink-0 text-2xs text-subtle-foreground/60 tabular-nums',
-            onUnsettle &&
-              'group-focus-within:invisible group-hover:invisible [@media(hover:none)]:invisible',
-          )}
-        >
-          {hasDraft ? (
-            <span className="flex items-center gap-1 font-medium text-warning">
-              <PenLine className="size-3" aria-hidden />
-              Draft
-            </span>
-          ) : (
-            relTime(session.updatedAt, now)
-          )}
-        </span>
-      </Link>
-      {onUnsettle && (
-        <button
-          type="button"
-          onClick={onUnsettle}
-          aria-label={`Unsettle thread ${title}`}
-          title="Unsettle thread"
-          className="absolute top-0.5 right-1 flex size-6 cursor-pointer items-center justify-center rounded-lg text-muted-foreground opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 hover:bg-selected hover:text-foreground focus-visible:opacity-100 [@media(hover:none)]:opacity-100"
-        >
-          <Undo2 className="size-3.5" />
-        </button>
-      )}
-    </li>
-  );
-}
-
-/** Where a thread works: its repository, or for a project thread the
- * project and the thread's branch. */
-const gitOf = (s: ChatEntry['session']): SessionGit | undefined =>
-  s.git ??
-  (s.project && { project: s.project.name, branch: s.project.branch ?? '' });
-
-function SkeletonRows({ n, tall }: { n: number; tall?: boolean }) {
-  return (
-    <>
-      {Array.from({ length: n }, (_, i) => (
-        <li
-          key={i}
-          aria-hidden
-          className={cn(
-            'mx-2 my-1 animate-pulse rounded-lg bg-hover',
-            tall ? 'h-9' : 'h-6',
-          )}
-        />
-      ))}
-    </>
-  );
-}
-
-/** Bottom menu bar: profile icon, settings button, workflows, and Agents/Apps switchers. */
-function Footer({
-  view,
-  onView,
-  agentsCount,
-  appsCount,
-}: {
-  view: SidebarView;
-  onView: (v: SidebarView) => void;
-  agentsCount: number;
-  appsCount: number;
-}) {
-  const shell = useShell();
-  const navigate = useNavigate();
-  const pathname = useRouterState({ select: (s) => s.location.pathname });
-  const me = useQuery(meQuery);
-  const logout = useLogout();
-  const [theme, setThemeState] = useState<Theme>(getTheme);
-  const user = me.data?.user;
-  const inSettings = pathname.startsWith('/settings');
-  const inWorkflows = pathname.startsWith('/workflows');
-
-  const iconNavCls = (active: boolean) =>
-    cn(
-      'pressable flex size-8 shrink-0 items-center justify-center rounded-lg focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
-      active
-        ? 'bg-selected text-foreground'
-        : 'text-muted-foreground hover:bg-hover hover:text-foreground',
-    );
-
-  const countNavCls = (active: boolean) =>
-    cn(
-      'pressable flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2 text-xs font-medium focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
-      active
-        ? 'bg-selected text-foreground'
-        : 'text-muted-foreground hover:bg-hover hover:text-foreground',
-    );
-
-  return (
-    <div className="@container relative z-10 shrink-0 px-2 pt-1 pb-[max(0.5rem,var(--safe-bottom-trim))]">
-      <div className="flex items-center gap-1">
-        <Menu
-          side="top"
-          align="start"
-          trigger={({ open, toggle }) => (
-            <button
-              type="button"
-              aria-haspopup="menu"
-              aria-expanded={open}
-              aria-label="Account menu"
-              title={user?.name ?? 'Account'}
-              onClick={toggle}
-              className={iconNavCls(open)}
-            >
-              {user ? (
-                <Avatar name={user.name} url={user.avatarUrl} size="sm" />
-              ) : (
-                <UserRound className="size-4" aria-hidden />
-              )}
-            </button>
-          )}
-        >
-          {(close) => (
-            <>
-              {user && (
-                <>
-                  <div className="flex items-center gap-2 px-2 py-1.5">
-                    <Avatar name={user.name} url={user.avatarUrl} size="sm" />
-                    <div className="grid min-w-0 leading-tight">
-                      <span className="truncate text-sm font-medium">
-                        {user.name}
-                      </span>
-                      {me.data?.role && (
-                        <span className="text-xs text-muted-foreground">
-                          {ROLE_LABEL[me.data.role]}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                  <MenuSeparator />
-                </>
-              )}
-              <MenuItem
-                onClick={() => {
-                  close();
-                  shell.openNewAgent();
-                }}
-              >
-                <Bot className="size-4 text-muted-foreground" aria-hidden />
-                New agent
-              </MenuItem>
-              <MenuItem
-                onClick={() => {
-                  close();
-                  void navigate({ to: '/settings/profile' });
-                }}
-              >
-                <UserRound
-                  className="size-4 text-muted-foreground"
-                  aria-hidden
-                />
-                Profile
-              </MenuItem>
-              <MenuItem
-                onClick={() => {
-                  const next = theme === 'dark' ? 'light' : 'dark';
-                  setTheme(next);
-                  setThemeState(next);
-                }}
-              >
-                {theme === 'dark' ? (
-                  <Sun className="size-4 text-muted-foreground" aria-hidden />
-                ) : (
-                  <Moon className="size-4 text-muted-foreground" aria-hidden />
-                )}
-                {theme === 'dark' ? 'Light theme' : 'Dark theme'}
-              </MenuItem>
-              <MenuSeparator />
-              <MenuItem
-                onClick={() => {
-                  close();
-                  logout.mutate();
-                }}
-              >
-                <LogOut className="size-4 text-muted-foreground" aria-hidden />
-                Sign out
-              </MenuItem>
-            </>
-          )}
-        </Menu>
-
-        <Link
-          to="/settings"
-          aria-label="Settings"
-          title="Settings"
-          aria-current={inSettings ? 'page' : undefined}
-          className={iconNavCls(inSettings)}
-        >
-          <Settings className="size-4" aria-hidden />
-        </Link>
-
-        <Link
-          to="/workflows"
-          aria-label="Workflows"
-          title="Workflows"
-          aria-current={inWorkflows ? 'page' : undefined}
-          className={iconNavCls(inWorkflows)}
-        >
-          <Workflow className="size-4" aria-hidden />
-        </Link>
-
-        <div className="ml-auto flex items-center gap-1">
-          <button
-            type="button"
-            aria-pressed={view === 'agents'}
-            aria-label={`Agents (${agentsCount})`}
-            title="Agents"
-            onClick={() => onView(view === 'agents' ? 'threads' : 'agents')}
-            className={countNavCls(view === 'agents')}
-          >
-            <Bot className="size-4 shrink-0" aria-hidden />
-            <span className="text-2xs tabular-nums">{agentsCount}</span>
-          </button>
-
-          {appsCount > 0 && (
-            <button
-              type="button"
-              aria-pressed={view === 'apps'}
-              aria-label={`Apps (${appsCount})`}
-              title="Apps"
-              onClick={() => onView(view === 'apps' ? 'threads' : 'apps')}
-              className={countNavCls(view === 'apps')}
-            >
-              <AppWindow className="size-4 shrink-0" aria-hidden />
-              <span className="text-2xs tabular-nums">{appsCount}</span>
-            </button>
-          )}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-/** New thread: opens the new-thread page, where agent, model and project are picked. */
-function NewThreadLink() {
-  return (
-    <Link
-      to="/new"
-      aria-label="New thread"
-      aria-keyshortcuts="Alt+N"
-      title="New thread (Option + N)"
-      className="pressable inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-    >
-      <SquarePen className="size-4" />
-    </Link>
   );
 }

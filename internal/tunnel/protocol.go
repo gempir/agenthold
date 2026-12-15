@@ -27,14 +27,6 @@ const (
 	// Every action but logs answers with a ServicesReply; logs answers with
 	// OK, then data frames of log output, then (without Follow) an EOF frame.
 	OpService = "service"
-	// OpFSTar streams a directory out of the sandbox as a tar archive (data
-	// frames, then EOF). OpFSUntar extracts the tar archive in the data frames
-	// that follow into a new directory inside the home and answers OK after
-	// the EOF frame. sandboxd does both as root through an os.Root (it never
-	// follows a symlink out of the directory) and gives extracted entries to
-	// the agent account.
-	OpFSTar   = "fs.tar"
-	OpFSUntar = "fs.untar"
 	// OpFSSymlink points the symlink Path (inside the home) at Target,
 	// replacing what is there atomically.
 	OpFSSymlink = "fs.symlink"
@@ -88,10 +80,8 @@ type Open struct {
 	// service
 	Service *ServiceRequest `json:"service,omitempty"`
 
-	// fs.tar: paths (relative to Path) left out of the archive; MaxBytes
-	// bounds the archive (fs.tar and fs.untar).
-	Exclude  []string `json:"exclude,omitempty"`
-	MaxBytes int64    `json:"maxBytes,omitempty"`
+	// MaxBytes bounds output from exec and file reads.
+	MaxBytes int64 `json:"maxBytes,omitempty"`
 	// fs.symlink
 	Target string `json:"target,omitempty"`
 	// exec: the working directory (default the home) and the time limit in
@@ -455,8 +445,12 @@ type FileSearchReply struct {
 // GitChangeSet answers GitChanges. Files are relative to the repository root;
 // Status is git's letter (A, M, D, R, ...; "?" untracked).
 type GitChangeSet struct {
-	Base      string          `json:"base"`
-	Commits   int             `json:"commits"`
+	Base    string `json:"base"`
+	Commits int    `json:"commits"`
+	// Unique counts the commits of HEAD that no other local branch and no
+	// remote-tracking branch holds: work that exists only here. Nil from a
+	// sandboxd that does not report it.
+	Unique    *int            `json:"unique,omitempty"`
 	Dirty     bool            `json:"dirty,omitempty"`
 	Files     []GitFileChange `json:"files,omitempty"`
 	Truncated bool            `json:"truncated,omitempty"`

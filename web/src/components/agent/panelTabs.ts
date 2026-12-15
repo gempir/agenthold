@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react';
 
 /** The workspace tabs every panel has. */
 export type BuiltinTab =
-  'overview' | 'diff' | 'git' | 'files' | 'preview' | 'terminal' | 'activity';
+  'overview' | 'diff' | 'git' | 'files' | 'preview' | 'terminal';
 
 /**
  * A right-panel tab: a built-in one, a workspace file ("file:<path>" with an
@@ -19,7 +19,6 @@ const BUILTIN: readonly string[] = [
   'files',
   'preview',
   'terminal',
-  'activity',
 ];
 
 export const isBuiltinTab = (v: unknown): v is BuiltinTab =>
@@ -30,8 +29,7 @@ export const isPanelTab = (v: unknown): v is PanelTab =>
   (typeof v === 'string' && /^(file|thread):./.test(v) && v.length < 2048);
 
 /** Tabs only those who may use the agent get. */
-export const panelTabNeedsUse = (t: PanelTab) =>
-  t === 'terminal' || t === 'activity';
+export const panelTabNeedsUse = (t: PanelTab) => t === 'terminal';
 
 export const fileTab = (path: string, line?: number): DynamicTab =>
   `file:${path}${line ? `:${line}` : ''}`;

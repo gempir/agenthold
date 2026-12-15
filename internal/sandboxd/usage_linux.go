@@ -39,3 +39,29 @@ func fsUsage(path string) (total, used uint64) {
 	}
 	return total, total - free
 }
+
+// fsFullness reports how full path's filesystem is (0..1) from an unprivileged
+// user's perspective, taking the higher of non-root block usage (Bavail) and
+// inode usage (Ffree). Returns 0 when the filesystem cannot be inspected.
+func fsFullness(path string) float64 {
+	var fs unix.Statfs_t
+	if unix.Statfs(path, &fs) != nil || fs.Bsize <= 0 {
+		return 0
+	}
+	var full float64
+	if fs.Blocks > 0 {
+		avail := fs.Bavail
+		if avail > fs.Blocks {
+			avail = fs.Blocks
+		}
+		if r := float64(fs.Blocks-avail) / float64(fs.Blocks); r > full {
+			full = r
+		}
+	}
+	if fs.Files > 0 && fs.Ffree <= fs.Files {
+		if r := float64(fs.Files-fs.Ffree) / float64(fs.Files); r > full {
+			full = r
+		}
+	}
+	return full
+}

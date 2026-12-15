@@ -15,7 +15,10 @@ test('start a thread with an agent', async ({ page }) => {
   await page.getByRole('button', { name: 'New agent' }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('Name').fill(name);
-  await dialog.getByLabel('Harness').selectOption('fake');
+  await dialog.getByRole('checkbox', { name: 'Scripted test agent' }).check();
+  const defaultHarness = dialog.getByLabel('Default harness');
+  if (await defaultHarness.isVisible())
+    await defaultHarness.selectOption('fake');
   await dialog.getByRole('button', { name: 'Create' }).click();
 
   // A new agent opens on a blank thread; the sidebar lists it.

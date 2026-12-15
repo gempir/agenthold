@@ -775,7 +775,8 @@ func (d *Daemon) gitWorktreeRemove(ctx context.Context, req tunnel.GitRequest) (
 		args = append(args, "--force")
 	}
 	args = append(args, "--", top)
-	out, err := d.runGit(ctx, gitShortTimeout, main, args...)
+	// Long: it deletes the whole work tree, node_modules and build output too.
+	out, err := d.runGit(ctx, gitLongTimeout, main, args...)
 	if err != nil {
 		return tunnel.GitReply{}, err
 	}

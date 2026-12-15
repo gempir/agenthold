@@ -26,6 +26,10 @@ if [[ $EUID -ne 0 ]]; then
   exec sudo -E env "PATH=$PATH" bash "${BASH_SOURCE[0]}" "$@"
 fi
 
+# Layer directories also cover the base image's paths, including /usr.
+# Keep them traversable by the unprivileged guest user.
+umask 022
+
 OUT=""
 ZSTD=1
 while (($#)); do

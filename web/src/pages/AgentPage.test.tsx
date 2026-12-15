@@ -61,13 +61,42 @@ it('renders agent list with state badges', async () => {
   renderApp('/settings/agents');
   const main = await screen.findByRole('main');
   const one = (await within(main).findByText('one')).closest('a')!;
+  expect(one).toHaveAttribute('href', '/a/a1/settings');
   expect(within(one).getByText('Running')).toHaveAttribute(
     'data-state',
     'running',
   );
   const two = within(main).getByText('two').closest('a')!;
+  expect(two).toHaveAttribute('href', '/a/a2/settings');
   expect(within(two).getByText('Error')).toBeInTheDocument();
   expect(within(two).getByText('Reset pending')).toBeInTheDocument();
+});
+
+it('opens agent settings when clicking an agent in the settings list', async () => {
+  const a1 = agent({
+    id: 'a1',
+    name: 'lavender',
+    state: 'running',
+    role: 'owner',
+  });
+  mockApi({
+    'GET /me': me,
+    'GET /agents': [a1],
+    'GET /agents?template=true': [],
+    'GET /agents/a1': a1,
+    'GET /agents/a1/sessions': [],
+    'GET /harnesses': [],
+  });
+  const { router } = renderApp('/settings/agents');
+  const main = await screen.findByRole('main');
+  const row = (await within(main).findByText('lavender')).closest('a')!;
+  await userEvent.click(row);
+  await waitFor(() =>
+    expect(router.state.location.pathname).toBe('/a/a1/settings'),
+  );
+  expect(
+    await screen.findByRole('navigation', { name: 'Agent settings' }),
+  ).toBeVisible();
 });
 
 it('shows Start for a sleeping agent and hides owner controls from a shared user', async () => {
@@ -233,7 +262,11 @@ it('shared user chats but sees no activity, owner settings or share form', async
     await screen.findByRole('textbox', { name: 'Message' }),
   ).toBeInTheDocument();
 
-  await userEvent.click(screen.getByRole('link', { name: 'Agent settings' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Agent panel' }));
+  const panel = await screen.findByRole('complementary', {
+    name: 'Agent panel',
+  });
+  await userEvent.click(within(panel).getByRole('link', { name: 'Settings' }));
   const nav = await screen.findByRole('navigation', { name: 'Agent settings' });
   expect(within(nav).queryByRole('link', { name: 'Terminal' })).toBeNull();
   expect(within(nav).queryByRole('link', { name: 'Audit log' })).toBeNull();
@@ -264,7 +297,7 @@ class FakeSocket {
   close() {}
 }
 
-it('lands in the most recent thread across agents', async () => {
+it('opens a thread from home and keeps the sidebar sorted and searchable', async () => {
   stubGlobal('WebSocket', FakeSocket);
   mockApi({
     'GET /me': me,
@@ -288,6 +321,10 @@ it('lands in the most recent thread across agents', async () => {
     'GET /agents/a2': agent({ id: 'a2', name: 'two', state: 'running' }),
   });
   const { router } = renderApp('/');
+  const home = within(await screen.findByRole('main'));
+  const newest = await home.findByText('Newest');
+  expect(router.state.location.href).toBe('/');
+  await userEvent.click(newest);
   await waitFor(() => expect(router.state.location.href).toBe('/a/a2?s=s2'));
   const chats = await screen.findByRole('list', { name: 'Threads' });
   const rows = within(chats).getAllByRole('link');
@@ -296,16 +333,19 @@ it('lands in the most recent thread across agents', async () => {
     expect.stringContaining('Older'),
   ]);
   expect(rows[0]).toHaveAttribute('aria-current', 'page');
-  expect(rows[0].querySelector('.agent-avatar[data-active]')).not.toBeNull();
+  expect(within(rows[0]).getByRole('img', { name: 'running' })).toBeVisible();
   // The sidebar search filters threads.
   await userEvent.type(
-    screen.getByRole('searchbox', { name: 'Search threads, agents and apps' }),
+    screen.getByRole('searchbox', { name: 'Search threads and agents' }),
     'old',
   );
   expect(within(chats).getAllByRole('link')).toHaveLength(1);
+  await userEvent.click(screen.getByRole('link', { name: 'agenthold' }));
+  expect(await home.findByText('Newest')).toBeVisible();
+  expect(router.state.location.href).toBe('/');
 });
 
-it('does not land in an agent that is being deleted', async () => {
+it('omits agents being deleted from home and the sidebar', async () => {
   stubGlobal('WebSocket', FakeSocket);
   mockApi({
     'GET /me': me,
@@ -328,7 +368,10 @@ it('does not land in an agent that is being deleted', async () => {
     'GET /agents/a1': agent({ id: 'a1', name: 'one', state: 'running' }),
   });
   const { router } = renderApp('/');
-  await waitFor(() => expect(router.state.location.href).toBe('/a/a1?s=s1'));
+  const home = within(await screen.findByRole('main'));
+  expect(await home.findByText('Older')).toBeVisible();
+  expect(router.state.location.href).toBe('/');
+  expect(home.queryByText('two')).toBeNull();
   const chats = await screen.findByRole('list', { name: 'Threads' });
   expect(within(chats).queryByText('Newest')).not.toBeInTheDocument();
 });
@@ -367,7 +410,7 @@ it('starts a thread from the draft composer', async () => {
   );
 });
 
-it('toggles the agent panel with its threads and manage links', async () => {
+it('toggles the agent panel with its settings links', async () => {
   stubGlobal('WebSocket', FakeSocket);
   mockApi({
     'GET /me': me,
@@ -383,12 +426,9 @@ it('toggles the agent panel with its threads and manage links', async () => {
     name: 'Agent panel',
   });
   expect(router.state.location.search).toEqual({ s: 's1', panel: 'overview' });
-  const list = within(panel).getByRole('list', { name: 'Threads' });
-  expect(within(list).getByText('Fix the build')).toBeVisible();
-  expect(within(panel).getByRole('link', { name: /Triggers/ })).toHaveAttribute(
-    'href',
-    '/a/a1/settings?tab=triggers',
-  );
+  expect(
+    within(panel).getByRole('link', { name: /Workflows/ }),
+  ).toHaveAttribute('href', '/a/a1/settings?tab=triggers');
   await userEvent.click(
     within(panel).getByRole('button', { name: 'Close panel' }),
   );
@@ -467,82 +507,69 @@ it('a new thread starts with the model picked in the composer', async () => {
   });
 });
 
-const logLines = [
-  {
-    seq: 1,
-    at: '2030-01-01T00:00:00Z',
-    level: 'info',
-    source: 'machine',
-    message: 'wake: machine started, waiting for sandboxd took=420ms',
-  },
-  {
-    seq: 2,
-    at: '2030-01-01T00:00:01Z',
-    level: 'warn',
-    source: 'tunnel',
-    message: 'tunnel: rejected err="invalid boot token"',
-  },
-];
-
-it('streams the activity log in its own panel tab', async () => {
-  stubGlobal('WebSocket', FakeSocket);
-  const { calls } = mockApi({
-    'GET /me': me,
-    'GET /harnesses': [],
-    'GET /agents/a1': agent({ role: 'owner', state: 'running' }),
-    'GET /agents/a1/sessions': [session()],
-    'GET /agents/a1/activity': logLines,
-  });
-  const { router } = renderApp('/a/a1?s=s1&panel=activity');
-  const panel = await screen.findByRole('complementary', {
-    name: 'Agent panel',
-  });
-  const tab = within(panel).getByRole('tab', { name: 'Activity' });
-  expect(tab).toHaveAttribute('aria-selected', 'true');
-  expect(await within(panel).findByText(/invalid boot token/)).toBeVisible();
-  expect(within(panel).getByTestId('live-log')).toHaveTextContent(
-    'waiting for sandboxd',
-  );
-  expect(calls.some((c) => c.key === 'GET /agents/a1/activity')).toBe(true);
-  // The workspace tabs: Overview, Diff, Files, Git, Preview, Terminal, Activity.
-  expect(
-    within(panel)
-      .getAllByRole('tab')
-      .map((t) => t.textContent),
-  ).toEqual([
-    'Overview',
-    'Diff',
-    'Files',
-    'Git',
-    'Preview',
-    'Terminal',
-    'Activity',
-  ]);
-  await userEvent.click(within(panel).getByRole('tab', { name: 'Overview' }));
-  expect(router.state.location.search).toEqual({ s: 's1', panel: 'overview' });
-  expect(screen.queryByTestId('live-log')).toBeNull();
-});
-
-it('shows the Activity tab of the panel while the chat waits', async () => {
+it('shows the workspace tabs in the panel', async () => {
   stubGlobal('WebSocket', FakeSocket);
   mockApi({
     'GET /me': me,
     'GET /harnesses': [],
-    'GET /agents/a1': agent({ role: 'owner', state: 'sleeping' }),
-    'GET /agents/a1/sessions': [session({ running: true })],
-    'GET /agents/a1/activity': logLines,
+    'GET /agents/a1': agent({ role: 'owner', state: 'running' }),
+    'GET /agents/a1/sessions': [session()],
   });
-  const { router } = renderApp('/a/a1?s=s1');
-  await userEvent.click(
-    await screen.findByRole('button', { name: 'Agent panel' }),
-  );
-  expect(screen.queryByRole('button', { name: /happening/ })).toBeNull();
-  await userEvent.click(await screen.findByRole('tab', { name: 'Activity' }));
-  expect(router.state.location.search).toEqual({ s: 's1', panel: 'activity' });
+  const { router } = renderApp('/a/a1?s=s1&panel=diff');
   const panel = await screen.findByRole('complementary', {
     name: 'Agent panel',
   });
-  expect(await within(panel).findByText(/invalid boot token/)).toBeVisible();
+  expect(
+    within(panel)
+      .getAllByRole('tab')
+      .map((t) => t.textContent),
+  ).toEqual(['Overview', 'Diff', 'Files', 'Git', 'Preview', 'Terminal']);
+  await userEvent.click(within(panel).getByRole('tab', { name: 'Overview' }));
+  expect(router.state.location.search).toEqual({ s: 's1', panel: 'overview' });
+  // Settings live in the panel; the thread's top bar has no link to them.
+  expect(within(panel).getByRole('link', { name: 'Settings' })).toHaveAttribute(
+    'href',
+    '/a/a1/settings',
+  );
+  expect(within(panel).queryByRole('list', { name: 'Threads' })).toBeNull();
+  expect(screen.queryByRole('link', { name: 'Agent settings' })).toBeNull();
+  expect(screen.queryByRole('button', { name: /settle/i })).toBeNull();
+});
+
+it('shares the thread and shows resources from the panel', async () => {
+  stubGlobal('WebSocket', FakeSocket);
+  localStorage.removeItem('agenthold.usageMeter');
+  mockApi({
+    'GET /me': me,
+    'GET /harnesses': [],
+    'GET /agents/a1': agent({ role: 'owner', state: 'running' }),
+    'GET /agents/a1/sessions': [session()],
+    'GET /agents/a1/usage': {
+      usage: { cpuPercent: 12, sampledAt: '2030-01-01T00:00:00Z' },
+    },
+  });
+  renderApp('/a/a1?s=s1&panel=overview');
+  const panel = await screen.findByRole('complementary', {
+    name: 'Agent panel',
+  });
+  // The top bar keeps only the panel toggle.
+  expect(screen.getAllByRole('button', { name: 'Share thread' })).toHaveLength(
+    1,
+  );
+  expect(screen.queryByRole('button', { name: 'Thread details' })).toBeNull();
+  // Resources are off by default; the panel turns them on.
+  expect(screen.queryByTestId('usage-meter')).toBeNull();
+  const toggle = within(panel).getByRole('checkbox', { name: /resources/ });
+  expect(toggle).not.toBeChecked();
+  await userEvent.click(toggle);
+  expect(await screen.findByTestId('usage-meter')).toBeInTheDocument();
+  expect(localStorage.getItem('agenthold.usageMeter')).toBe('1');
+  await userEvent.click(toggle);
+  expect(screen.queryByTestId('usage-meter')).toBeNull();
+  await userEvent.click(
+    within(panel).getByRole('button', { name: 'Share thread' }),
+  );
+  expect(await screen.findByRole('dialog')).toBeVisible();
 });
 
 const harnessTypes = [
@@ -864,7 +891,6 @@ it('the sidebar groups threads under their project header', async () => {
   mockApi({
     'GET /me': me,
     'GET /harnesses': [],
-    'GET /apps': [],
     'GET /agents': [agent({ id: 'a1', state: 'running' })],
     'GET /agents/a1': agent({ id: 'a1', state: 'running' }),
     'GET /agents/a1/sessions': [
@@ -897,7 +923,6 @@ it('the sidebar search matches threads by project and branch', async () => {
   mockApi({
     'GET /me': me,
     'GET /harnesses': [],
-    'GET /apps': [],
     'GET /agents': [agent({ id: 'a1', state: 'running' })],
     'GET /agents/a1': agent({ id: 'a1', state: 'running' }),
     'GET /agents/a1/sessions': [
@@ -921,7 +946,7 @@ it('the sidebar search matches threads by project and branch', async () => {
     expect(within(chats).getAllByRole('link')).toHaveLength(2),
   );
   const search = screen.getByRole('searchbox', {
-    name: 'Search threads, agents and apps',
+    name: 'Search threads and agents',
   });
   await userEvent.type(search, 'storefr');
   expect(within(chats).getAllByRole('link')).toHaveLength(1);

@@ -13,6 +13,9 @@ import (
 // sandbox, including rebuilds.
 type ID string
 
+// MaxDiskGB bounds the size of the writable disks in GiB.
+const MaxDiskGB = 1 << 20
+
 // Resources limits a sandbox. Zero means "driver default / unlimited".
 type Resources struct {
 	CPUs     float64 // fractional cores
@@ -54,15 +57,6 @@ type Status struct {
 	GatewayIP string
 	// Subnet is the sandbox's network, used to attribute its traffic.
 	Subnet netip.Prefix
-	// BaseStale is only ever set by an edge node running a release before G1
-	// (host-delivered sandboxd): its system disk sits on an older base than
-	// the node's current one, so its guest boots the older sandboxd baked
-	// into that base. No driver of this release sets it.
-	//
-	// TODO(G1+1): remove BaseStale and ErrBaseStale one release after G1,
-	// once no supported node can run a release before G1 (edge nodes run
-	// their controller's release, see the version rules of D1a).
-	BaseStale bool
 }
 
 // Boot is the per-boot configuration for sandboxd. The driver knows how the
@@ -131,6 +125,12 @@ type DiskAccounter interface {
 	AllocatedDiskBytes(ctx context.Context) (uint64, error)
 	// SandboxDiskBytes is the space each sandbox's disks occupy, by id.
 	SandboxDiskBytes(ctx context.Context) (map[ID]uint64, error)
+}
+
+// DiskSizer is implemented by drivers whose machines' disks have a size: the
+// space a new machine can grow to take on the node.
+type DiskSizer interface {
+	NewSandboxDiskBytes() uint64
 }
 
 // HomeExport describes the home disk a HomeMover exports.
@@ -202,6 +202,8 @@ type PlaceRequest struct {
 	// MemoryMB is the memory the agent is configured with. A requested node
 	// must have at least this much available.
 	MemoryMB int64
+	// DiskGB is the configured writable disk size in GiB. Zero uses the node default.
+	DiskGB int64
 	// AllowedArches restricts placement to nodes whose CPU architecture
 	// matches one of the listed values (empty allows any architecture).
 	AllowedArches []string

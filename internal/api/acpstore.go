@@ -16,7 +16,6 @@ import (
 	"github.com/gempir/agenthold/internal/authz"
 	"github.com/gempir/agenthold/internal/harness"
 	"github.com/gempir/agenthold/internal/id"
-	"github.com/gempir/agenthold/internal/session"
 	"github.com/gempir/agenthold/internal/store/db"
 )
 
@@ -522,9 +521,6 @@ func (a *API) InstallAgentHarness(ctx context.Context, req gen.InstallAgentHarne
 		return nil, badRequest("harness is required")
 	}
 	ag := acc.Row.Agent
-	if ag.Kind == "app" {
-		return nil, errStatus(http.StatusConflict, session.ErrNoHarness.Error())
-	}
 	h := strings.TrimSpace(req.Body.Harness)
 	if ok, err := a.ownerHasHarness(ctx, me(ctx).ID, h); err != nil {
 		return nil, err

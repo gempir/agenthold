@@ -1,0 +1,125 @@
+/* A field of faint fixed stars fades away before the first thread. */
+.home-sky {
+  isolation: isolate;
+  overflow: clip;
+}
+.home-sky::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 auto;
+  height: 23rem;
+  background:
+    radial-gradient(circle, var(--border-strong) 0.75px, transparent 1px) 2px
+      6px / 47px 59px,
+    radial-gradient(circle, var(--border-strong) 0.75px, transparent 1.15px)
+      21px 13px / 79px 71px,
+    radial-gradient(circle, var(--subtle-foreground) 0.65px, transparent 1px)
+      15px 32px / 139px 109px,
+    radial-gradient(
+      ellipse at 50% 50%,
+      color-mix(in oklch, var(--violet) 6%, transparent),
+      transparent 70%
+    );
+  mask-image: linear-gradient(transparent, black 27%, black 57%, transparent);
+}
+
+.home-col {
+  flex: 1 0 33.333%;
+  max-width: 13rem;
+  @container (width < 21rem) {
+    flex-basis: 50%;
+  }
+  @container (width >= 34rem) {
+    flex-basis: 25%;
+  }
+  @container (width >= 49rem) {
+    flex-basis: 16.666%;
+  }
+}
+.home-planet {
+  width: min(78%, 9.5rem);
+  aspect-ratio: 1;
+  transition: scale 400ms var(--ease-spring);
+}
+.home-planet::before {
+  content: '';
+  position: absolute;
+  inset: -35%;
+  background: radial-gradient(circle, var(--tint), transparent 66%);
+  opacity: 0.24;
+  pointer-events: none;
+  transition: opacity 300ms;
+}
+.home-orbit {
+  color: var(--tint);
+  border-radius: 50%;
+  border: 1px solid color-mix(in oklch, currentColor 32%, transparent);
+  transition: border-color 200ms;
+}
+.home-orbit::before,
+.home-orbit::after {
+  content: '';
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+}
+.home-orbit::before {
+  inset: -6%;
+  background: repeating-conic-gradient(
+    currentColor 0deg 1deg,
+    transparent 1deg 7.5deg
+  );
+  mask-image: radial-gradient(closest-side, transparent 96%, black 97%);
+  opacity: 0.38;
+}
+.home-orbit::after {
+  inset: 28% -13%;
+  rotate: var(--tilt);
+  border: 1px solid var(--glow);
+  opacity: 0.42;
+}
+.home-satellite {
+  position: absolute;
+  top: -3px;
+  left: calc(50% - 2px);
+  width: 5px;
+  height: 5px;
+  background: currentColor;
+  border-radius: 50%;
+  &.lit {
+    background: var(--foreground);
+    box-shadow: 0 0 6px 2px currentColor;
+  }
+}
+.home-agent:is(:hover, :focus-visible, [aria-pressed='true']) {
+  .home-planet {
+    scale: 1.08;
+  }
+  .home-planet::before {
+    opacity: 0.42;
+  }
+  .home-orbit {
+    border-color: currentColor;
+  }
+}
+.home-agents:has([aria-pressed='true'])
+  .home-agent[aria-pressed='false']:not(:hover, :focus-visible)
+  .home-planet {
+  opacity: 0.55;
+}
+@keyframes home-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .home-satellites[data-working='true'] {
+    animation: home-spin 35s linear infinite;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .home-planet {
+    transition: none;
+  }
+}

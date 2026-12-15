@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net"
 	"net/netip"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -23,10 +24,16 @@ import (
 type sizedNode struct {
 	*Local
 	memory uint64
+	// diskFull: the node has 1 GiB free and a new machine's disks take 18.
+	diskFull bool
 }
 
 func (n *sizedNode) Capacity(context.Context) (Capacity, error) {
-	return Capacity{CPUs: 4, MemoryBytes: n.memory, DiskBytes: 1 << 30, MemoryTotalBytes: 8 << 30, DiskAllocatedBytes: 5 << 20}, nil
+	c := Capacity{Arch: runtime.GOARCH, CPUs: 4, MemoryBytes: n.memory, DiskBytes: 1 << 30, MemoryTotalBytes: 8 << 30, DiskAllocatedBytes: 5 << 20}
+	if n.diskFull {
+		c.NewSandboxDiskBytes = 18 << 30
+	}
+	return c, nil
 }
 
 type edge struct {
@@ -228,6 +235,35 @@ func TestPlaceOnRefusesUnusableNodes(t *testing.T) {
 	// Automatic placement is unchanged by any of this.
 	if p, err := f.c.Place(t.Context()); err != nil || p.NodeID != small.id {
 		t.Fatalf("automatic placement %+v %v", p, err)
+	}
+}
+
+func TestPlacementSkipsNodesWithoutDisk(t *testing.T) {
+	t.Parallel()
+	f := newClusterFixture(t, nil)
+	small := f.addEdge("node_small", 1<<30)
+	big := f.addEdge("node_big", 8<<30)
+	big.backend.diskFull = true
+	// The most memory, but no room for a new machine's disks.
+	if p, err := f.c.Place(t.Context()); err != nil || p.NodeID != small.id {
+		t.Fatalf("placement %+v %v", p, err)
+	}
+	if p, err := f.c.PlaceOn(t.Context(), sandbox.PlaceRequest{AllowedArches: []string{runtime.GOARCH}}); err != nil || p.NodeID != small.id {
+		t.Fatalf("placement by arch %+v %v", p, err)
+	}
+	var unavailable *sandbox.NodeUnavailableError
+	if _, err := f.c.PlaceOn(t.Context(), sandbox.PlaceRequest{NodeID: big.id}); !errors.As(err, &unavailable) || !strings.Contains(err.Error(), "1 GiB of free disk, a new machine needs 18 GiB") {
+		t.Fatalf("pinned to a full node: %v", err)
+	}
+	if _, err := f.c.PlaceOn(t.Context(), sandbox.PlaceRequest{NodeID: big.id, DiskGB: 2}); !errors.As(err, &unavailable) || !strings.Contains(err.Error(), "a new machine needs 2 GiB") {
+		t.Fatalf("pinned with custom disk size: %v", err)
+	}
+	if p, err := f.c.PlaceOn(t.Context(), sandbox.PlaceRequest{DiskGB: 1}); err != nil || p.NodeID != big.id {
+		t.Fatalf("placement with a smaller disk %+v %v", p, err)
+	}
+	small.backend.diskFull = true
+	if _, err := f.c.Place(t.Context()); !errors.Is(err, sandbox.ErrNoCapacity) || !strings.Contains(err.Error(), "18 GiB of free disk") {
+		t.Fatalf("all nodes full: %v", err)
 	}
 }
 

@@ -1,17 +1,17 @@
 ---
 title: "Git and GitHub"
-description: "Git and the GitHub CLI in agents: connecting your GitHub account, HTTPS credentials injected by the proxy, who can use them, repositories, branches and worktrees, and project and branch tracking on threads."
+description: "Git in agents: connecting your GitHub account, HTTPS credentials injected by the proxy, who can use them, repositories, branches and worktrees, and project and branch tracking on threads."
 ---
 
-Agents work in git repositories the way a developer does. They clone, switch branches, create worktrees, push
-and use the GitHub CLI, all inside their home directory. The sandbox never holds a
+Agents work in git repositories the way a developer does. They clone, switch branches, create worktrees and push,
+all inside their home directory. The sandbox never holds a
 credential for a git host. Your account holds the author identity and the tokens, and the egress proxy adds
 the tokens to requests as they leave the sandbox. An agent can push to a repository
 without ever seeing the token.
 
-## Git and the GitHub CLI in the base image
+## Git in the base image
 
-The base image ships `git`, `git-lfs`, `openssh-client` and the GitHub CLI `gh` (Debian's package). The git
+The base image ships `git`, `git-lfs` and `openssh-client`. The git
 defaults are in `/etc/gitconfig`, which is written when the image is built:
 
 - `init.defaultBranch main`, `push.autoSetupRemote true`, `advice.detachedHead false`, `core.autocrlf input`
@@ -23,14 +23,11 @@ defaults are in `/etc/gitconfig`, which is written when the image is built:
 
 These are system defaults, so a user's `~/.gitconfig` and a repository's `.git/config` still override them.
 
-The environment of every sandbox sets a few more variables:
+The environment of every sandbox sets:
 
 | Variable | Value | Why |
 | --- | --- | --- |
 | `GIT_TERMINAL_PROMPT` | `0` | git fails instead of waiting for a username or password, so a missing credential shows up as an error, not a hang |
-| `GH_TOKEN`, `GH_ENTERPRISE_TOKEN` | `agenthold-proxy-github-token` | a marker, not a secret: `gh` needs a token before it sends anything, and the proxy replaces the marker (see [GitHub CLI](#github-cli)) |
-| `GH_PROMPT_DISABLED` | `1` | `gh` never asks interactive questions that an agent cannot answer. Pass flags instead |
-| `GH_NO_UPDATE_NOTIFIER`, `GH_NO_EXTENSION_UPDATE_NOTIFIER` | `1` | no update notices in agent output |
 
 ## Author identity
 
@@ -78,39 +75,34 @@ this for a GitHub token when the server has no GitHub app, or for GitLab or a cu
 token with an optional label and username, encrypted at rest with the master key like provider logins (see
 [egress](/egress/#credential-injection)).
 
-The egress proxy adds the credential as HTTP Basic auth to HTTPS requests for that host. For `github.com` it
-also covers `api.github.com` and `uploads.github.com`, where `gh` and scripts send API calls and release
-uploads. The presets set the username: `x-access-token` for GitHub, `oauth2` for GitLab and `git` for other
-hosts. You can override it. The token never enters the sandbox, and the proxy adds the `Authorization` header
-only to requests for the credential's hosts. It never adds it to plain HTTP.
+The egress proxy adds the credential as HTTP Basic auth to HTTPS requests for that host. The presets set the
+username: `x-access-token` for GitHub, `oauth2` for GitLab and `git` for other hosts. You can override it. The
+token never enters the sandbox, and the proxy adds the `Authorization` header only to requests for the
+credential's host. It never adds it to plain HTTP.
 
 Remove a credential with `DELETE /api/v1/me/git/credentials/{credentialId}`.
 
 ## GitHub CLI
 
-`gh` works in every agent without `gh auth login`:
+`gh` is managed separately from **Settings → Git** as a CLI tool. Install it from the **GitHub CLI (gh)**
+starter template in **Settings → Tools** (for your own agents) or **Settings → Admin → Tools** (for your
+organization), then sign in under **Settings → Tools** with one of three methods:
 
-```sh
-gh auth status                       # shows the connected account
-gh repo clone owner/repo
-gh api repos/owner/repo/issues
-```
+- **Sign in with browser** (default): runs `gh auth login --web` for GitHub.com over HTTPS in a throwaway home on
+  one of your sandboxes. Copy the one-time code, open `github.com/login/device`, and approve; the resulting
+  `~/.config/gh/hosts.yml` is stored encrypted and synced into your sandboxes.
+- **Personal access token**: the link opens GitHub's new-token page with the name `agenthold` and the usual
+  scopes pre-filled. The egress proxy swaps the `GH_TOKEN` placeholder on requests to `api.github.com` and
+  `uploads.github.com`, keeping the token out of sandboxes.
+- **Credentials file**: paste `~/.config/gh/hosts.yml` from a machine where you are signed in (it only holds
+  the token if you signed in with `--insecure-storage`).
 
-`gh` sends the marker from `GH_TOKEN` in its `Authorization` header. When the agent's owner has a credential for
-`github.com`, the proxy replaces the whole header with that credential, so GitHub sees the owner's token. When
-there is none, the proxy answers the request itself with `401` and a message that says to connect GitHub in
-**Settings → Git**. GitHub itself would only answer "Bad credentials". Git over HTTPS uses the same credential, so
-`git push` and `gh` act as the same account. `gh` uses HTTPS for git by default. Keep it that way: SSH
-remotes get no credential from agenthold.
-
-Two cases need a change inside the sandbox:
-
-- **Your own login inside the sandbox.** If you prefer `gh auth login` there, run `unset GH_TOKEN` first,
-  because `gh` uses `GH_TOKEN` when it is set. The token then lives in the agent's home and the agent can read
-  it. If the owner also has a `github.com` credential, the proxy still replaces the header with that credential.
-- **GitHub Enterprise Server.** Set `GH_HOST=ghe.example.com` (or pass `--hostname`). `GH_ENTERPRISE_TOKEN`
-  already holds the marker, and the proxy injects the credential for that host, both for git and for its
-  `/api/v3` API.
+Other tools can offer several sign-in methods the same way: `auth` is the default method and
+`auth.alternatives` lists the others (one per mode: `token`, `oauth2`, `cli_login`, or `file`). Each method can
+set its own `env`, applied only while it is in use. While another method is in use, those variables are set
+empty, so a stale `GH_TOKEN` (from the token method, an image or an older sandbox boot) cannot shadow the
+`hosts.yml` a browser sign-in wrote or make `gh auth login` refuse to run. If a sign-in fails, the page shows
+what the login command printed.
 
 ## Who can use your credentials
 

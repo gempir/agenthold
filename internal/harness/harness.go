@@ -71,6 +71,9 @@ type Adapter struct {
 	// CredentialPaths are files where the harness keeps subscription logins,
 	// relative to the agent's home.
 	CredentialPaths []string
+	// SkillsDir is the home-relative directory where the harness discovers
+	// user-level skills (each a <slug>/SKILL.md folder).
+	SkillsDir string
 	// AutoAuthenticate lists login methods the client may call on its own
 	// when the harness asks for authentication (methods backed by
 	// environment variables, such as API keys provided as secrets).

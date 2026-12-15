@@ -1,7 +1,7 @@
 package session
 
 import (
-	"bufio"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -10,7 +10,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"sync/atomic"
+	"time"
 
 	acp "github.com/coder/acp-go-sdk"
 
@@ -22,20 +22,22 @@ import (
 // protocol (`codex app-server`) directly over NDJSON stdio, matching T3 Code's
 // effect-codex-app-server + CodexAdapterV2.
 type codexProtoClient struct {
+	stdioRPC[int64, jsonRPCMessage]
 	conn *harnessConn
-	rw   io.ReadWriteCloser
 
-	wmu     sync.Mutex
-	nextID  atomic.Int64
-	mu      sync.Mutex
-	pending map[int64]chan jsonRPCMessage
-	turns   map[string]*codexActiveTurn // threadId -> active turn
-	state   map[string]*codexThreadCfg  // threadId -> chosen model/effort/fast
-	catalog []ConfigOption
-	byModel map[string][]ConfigOption
-	done    chan struct{}
-	once    sync.Once
+	mu       sync.Mutex
+	turns    map[string]*codexActiveTurn // threadId -> active turn
+	state    map[string]*codexThreadCfg  // threadId -> chosen model/effort/fast
+	catalog  []ConfigOption
+	byModel  map[string][]ConfigOption
+	modelsAt time.Time
+	done     chan struct{}
+	once     sync.Once
 }
+
+// codexModelRefreshAge is how long a Codex connection reuses its in-memory
+// model list before re-querying `model/list` when opening or resuming a thread.
+var codexModelRefreshAge = 5 * time.Minute
 
 type codexThreadCfg struct {
 	model   string
@@ -99,13 +101,12 @@ func (p *procRWC) Close() error {
 
 func newCodexProtoClientRW(c *harnessConn, rw io.ReadWriteCloser) *codexProtoClient {
 	p := &codexProtoClient{
-		conn:    c,
-		rw:      rw,
-		pending: map[int64]chan jsonRPCMessage{},
-		turns:   map[string]*codexActiveTurn{},
-		state:   map[string]*codexThreadCfg{},
-		done:    make(chan struct{}),
+		conn:  c,
+		turns: map[string]*codexActiveTurn{},
+		state: map[string]*codexThreadCfg{},
+		done:  make(chan struct{}),
 	}
+	p.rw = rw
 	go p.readLoop()
 	return p
 }
@@ -119,12 +120,9 @@ func (p *codexProtoClient) Close() {
 }
 
 func (p *codexProtoClient) failPending(err error) {
+	p.failAll(jsonRPCMessage{Error: &jsonRPCError{Code: -32001, Message: err.Error()}})
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	for id, ch := range p.pending {
-		ch <- jsonRPCMessage{Error: &jsonRPCError{Code: -32001, Message: err.Error()}}
-		delete(p.pending, id)
-	}
 	for tid, t := range p.turns {
 		select {
 		case t.done <- codexTurnResult{err: err}:
@@ -134,69 +132,27 @@ func (p *codexProtoClient) failPending(err error) {
 	}
 }
 
-func (p *codexProtoClient) writeLine(v any) error {
-	b, err := json.Marshal(v)
-	if err != nil {
-		return err
-	}
-	b = append(b, '\n')
-	p.wmu.Lock()
-	defer p.wmu.Unlock()
-	_, err = p.rw.Write(b)
-	return err
-}
-
 func (p *codexProtoClient) request(ctx context.Context, method string, params any) (json.RawMessage, error) {
-	id := p.nextID.Add(1)
-	ch := make(chan jsonRPCMessage, 1)
-	p.mu.Lock()
-	select {
-	case <-p.done:
-		p.mu.Unlock()
-		return nil, errors.New("codex app-server connection closed")
-	default:
-	}
-	p.pending[id] = ch
-	p.mu.Unlock()
-
-	idRaw, _ := json.Marshal(id)
 	var paramsRaw json.RawMessage
 	if params != nil {
 		var err error
 		paramsRaw, err = json.Marshal(params)
 		if err != nil {
-			p.mu.Lock()
-			delete(p.pending, id)
-			p.mu.Unlock()
 			return nil, err
 		}
 	}
-	if err := p.writeLine(jsonRPCMessage{
-		JSONRPC: "2.0",
-		ID:      idRaw,
-		Method:  method,
-		Params:  paramsRaw,
-	}); err != nil {
-		p.mu.Lock()
-		delete(p.pending, id)
-		p.mu.Unlock()
+	id := p.nextID.Add(1)
+	idRaw, _ := json.Marshal(id)
+	msg, err := p.call(ctx, id, p.done, func() error {
+		return p.writeLine(jsonRPCMessage{JSONRPC: "2.0", ID: idRaw, Method: method, Params: paramsRaw})
+	}, "codex app-server connection closed", "codex app-server exited")
+	if err != nil {
 		return nil, err
 	}
-
-	select {
-	case msg := <-ch:
-		if msg.Error != nil {
-			return nil, &acp.RequestError{Code: msg.Error.Code, Message: msg.Error.Message, Data: msg.Error.Data}
-		}
-		return msg.Result, nil
-	case <-ctx.Done():
-		p.mu.Lock()
-		delete(p.pending, id)
-		p.mu.Unlock()
-		return nil, ctx.Err()
-	case <-p.done:
-		return nil, errors.New("codex app-server exited")
+	if msg.Error != nil {
+		return nil, &acp.RequestError{Code: msg.Error.Code, Message: msg.Error.Message, Data: msg.Error.Data}
 	}
+	return msg.Result, nil
 }
 
 func (p *codexProtoClient) notify(method string, params any) error {
@@ -213,22 +169,12 @@ func (p *codexProtoClient) notify(method string, params any) error {
 
 func (p *codexProtoClient) readLoop() {
 	defer p.Close()
-	br := bufio.NewReaderSize(p.rw, 64*1024)
-	for {
-		line, err := br.ReadBytes('\n')
-		if len(line) > 0 {
-			if p.conn != nil {
-				p.conn.alive()
-			}
-			var msg jsonRPCMessage
-			if json.Unmarshal(line, &msg) == nil {
-				p.dispatch(msg)
-			}
+	p.readLines(p.conn, func(line []byte) {
+		var msg jsonRPCMessage
+		if json.Unmarshal(line, &msg) == nil {
+			p.dispatch(msg)
 		}
-		if err != nil {
-			return
-		}
-	}
+	})
 }
 
 func (p *codexProtoClient) dispatch(msg jsonRPCMessage) {
@@ -236,13 +182,7 @@ func (p *codexProtoClient) dispatch(msg jsonRPCMessage) {
 	if msg.Method == "" && len(msg.ID) > 0 {
 		var id int64
 		if json.Unmarshal(msg.ID, &id) == nil {
-			p.mu.Lock()
-			ch := p.pending[id]
-			delete(p.pending, id)
-			p.mu.Unlock()
-			if ch != nil {
-				ch <- msg
-			}
+			p.resolve(id, msg)
 		}
 		return
 	}
@@ -279,10 +219,11 @@ func (p *codexProtoClient) Initialize(ctx context.Context) (acp.InitializeRespon
 	}
 	_ = json.Unmarshal(raw, &initRes)
 
-	opts, byModel := p.fetchModels(ctx)
+	opts, byModel, _ := p.fetchModels(ctx)
 	p.mu.Lock()
 	p.catalog = opts
 	p.byModel = byModel
+	p.modelsAt = time.Now()
 	p.mu.Unlock()
 
 	ver := initRes.Version
@@ -311,6 +252,7 @@ func (p *codexProtoClient) Initialize(ctx context.Context) (acp.InitializeRespon
 }
 
 type codexModelEntry struct {
+	ID                        string `json:"id"`
 	Model                     string `json:"model"`
 	DisplayName               string `json:"displayName"`
 	Description               string `json:"description"`
@@ -322,7 +264,7 @@ type codexModelEntry struct {
 	} `json:"supportedReasoningEfforts"`
 }
 
-func (p *codexProtoClient) fetchModels(ctx context.Context) ([]ConfigOption, map[string][]ConfigOption) {
+func (p *codexProtoClient) fetchModels(ctx context.Context) ([]ConfigOption, map[string][]ConfigOption, error) {
 	var all []codexModelEntry
 	cursor := ""
 	for range 10 {
@@ -332,13 +274,19 @@ func (p *codexProtoClient) fetchModels(ctx context.Context) ([]ConfigOption, map
 		}
 		raw, err := p.request(ctx, "model/list", params)
 		if err != nil {
+			if len(all) == 0 {
+				return nil, nil, err
+			}
 			break
 		}
 		var page struct {
 			Data       []codexModelEntry `json:"data"`
 			NextCursor string            `json:"nextCursor"`
 		}
-		if json.Unmarshal(raw, &page) != nil {
+		if err := json.Unmarshal(raw, &page); err != nil {
+			if len(all) == 0 {
+				return nil, nil, err
+			}
 			break
 		}
 		all = append(all, page.Data...)
@@ -348,7 +296,7 @@ func (p *codexProtoClient) fetchModels(ctx context.Context) ([]ConfigOption, map
 		cursor = page.NextCursor
 	}
 	if len(all) == 0 {
-		return nil, nil
+		return nil, nil, nil
 	}
 	mo := ConfigOption{
 		ID:       "model",
@@ -360,18 +308,22 @@ func (p *codexProtoClient) fetchModels(ctx context.Context) ([]ConfigOption, map
 	byModel := map[string][]ConfigOption{}
 	var defaultModelOpts []ConfigOption
 	for _, m := range all {
+		modelID := cmp.Or(strings.TrimSpace(m.Model), strings.TrimSpace(m.ID))
+		if modelID == "" {
+			continue
+		}
 		name := strings.TrimSpace(m.DisplayName)
 		if name == "" {
-			name = m.Model
+			name = modelID
 		}
 		mo.Values = append(mo.Values, ConfigValue{
-			Value:       m.Model,
+			Value:       modelID,
 			Name:        name,
 			Description: m.Description,
 			Group:       "OpenAI",
 		})
 		if m.IsDefault || mo.Current == "" {
-			mo.Current = m.Model
+			mo.Current = modelID
 		}
 		var mOpts []ConfigOption
 		if len(m.SupportedReasoningEfforts) > 0 {
@@ -402,13 +354,63 @@ func (p *codexProtoClient) fetchModels(ctx context.Context) ([]ConfigOption, map
 			Type:    "boolean",
 			Current: "false",
 		})
-		byModel[m.Model] = mOpts
-		if m.Model == mo.Current {
+		byModel[modelID] = mOpts
+		if modelID == mo.Current {
 			defaultModelOpts = mOpts
 		}
 	}
+	if len(mo.Values) == 0 {
+		return nil, nil, nil
+	}
 	opts := append([]ConfigOption{mo}, defaultModelOpts...)
-	return opts, byModel
+	return opts, byModel, nil
+}
+
+// RefreshModels re-queries `model/list` on the live Codex app-server and
+// updates both the client's cached catalog and any active threads' options.
+func (p *codexProtoClient) RefreshModels(ctx context.Context) ([]ConfigOption, map[string][]ConfigOption, error) {
+	opts, byModel, err := p.fetchModels(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	if len(opts) == 0 {
+		return nil, nil, nil
+	}
+	p.mu.Lock()
+	p.catalog = opts
+	p.byModel = byModel
+	p.modelsAt = time.Now()
+	tids := make([]string, 0, len(p.state))
+	for tid := range p.state {
+		tids = append(tids, tid)
+	}
+	p.mu.Unlock()
+	if p.conn != nil {
+		for _, tid := range tids {
+			tOpts := p.threadOptions(tid)
+			p.conn.mu.Lock()
+			if _, tracked := p.conn.config[tid]; tracked {
+				p.conn.config[tid] = tOpts
+			}
+			p.conn.mu.Unlock()
+		}
+	}
+	return opts, byModel, nil
+}
+
+func (p *codexProtoClient) refreshModelsAfterTurn() bool { return true }
+
+func (p *codexProtoClient) refreshIfStale(ctx context.Context) {
+	p.mu.Lock()
+	stale := !p.modelsAt.IsZero() && (len(p.catalog) == 0 || time.Since(p.modelsAt) >= codexModelRefreshAge)
+	p.mu.Unlock()
+	if !stale {
+		return
+	}
+	opts, byModel, err := p.RefreshModels(ctx)
+	if err == nil && len(opts) > 0 && p.conn != nil && p.conn.m != nil {
+		p.conn.m.observeOptions(p.conn, "", opts, byModel, true)
+	}
 }
 
 func (p *codexProtoClient) Authenticate(_ context.Context, _ string) error {
@@ -508,6 +510,7 @@ func (p *codexProtoClient) NewSession(ctx context.Context, cwd string, mcp []acp
 	if p.conn != nil {
 		p.conn.setCommands(res.Thread.ID, codexCommands)
 	}
+	p.refreshIfStale(ctx)
 	return res.Thread.ID, p.threadOptions(res.Thread.ID), nil
 }
 
@@ -538,6 +541,7 @@ func (p *codexProtoClient) ResumeSession(ctx context.Context, sessionID, cwd str
 	if p.conn != nil {
 		p.conn.setCommands(sessionID, codexCommands)
 	}
+	p.refreshIfStale(ctx)
 	return p.threadOptions(sessionID), nil
 }
 
@@ -1052,14 +1056,7 @@ func (p *codexProtoClient) compactTrigger(threadID string) string {
 }
 
 func (p *codexProtoClient) emitRawUpdate(threadID string, update map[string]any) {
-	if p.conn == nil {
-		return
-	}
-	raw, err := json.Marshal(update)
-	if err != nil {
-		return
-	}
-	p.conn.emitRawUpdate(threadID, raw)
+	emitUpdate(p.conn, threadID, update)
 }
 
 func capitalize(s string) string {

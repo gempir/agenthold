@@ -14,6 +14,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"sync"
 )
 
 // FrameType tags a frame.
@@ -30,18 +31,49 @@ const (
 // MaxFrame bounds a single frame's payload.
 const MaxFrame = 1 << 20
 
-// WriteFrame writes one frame.
+const (
+	stackFrameBuf = 4096
+	poolFrameBuf  = 32 * 1024
+)
+
+var frameBufPool = sync.Pool{
+	New: func() any {
+		b := make([]byte, 5+poolFrameBuf)
+		return &b
+	},
+}
+
+// WriteFrame writes one frame in a single Write call so multiplexed transports
+// (such as yamux over WebSocket) do not split the header and payload across
+// separate frames.
 func WriteFrame(w io.Writer, t FrameType, payload []byte) error {
 	if len(payload) > MaxFrame {
 		return fmt.Errorf("frame too large: %d", len(payload))
 	}
-	var hdr [5]byte
-	hdr[0] = byte(t)
-	binary.BigEndian.PutUint32(hdr[1:], uint32(len(payload)))
-	if _, err := w.Write(hdr[:]); err != nil {
+	n := 5 + len(payload)
+	if len(payload) <= stackFrameBuf {
+		var buf [5 + stackFrameBuf]byte
+		buf[0] = byte(t)
+		binary.BigEndian.PutUint32(buf[1:5], uint32(len(payload)))
+		copy(buf[5:], payload)
+		_, err := w.Write(buf[:n])
 		return err
 	}
-	_, err := w.Write(payload)
+	if len(payload) <= poolFrameBuf {
+		bp := frameBufPool.Get().(*[]byte)
+		buf := (*bp)[:n]
+		buf[0] = byte(t)
+		binary.BigEndian.PutUint32(buf[1:5], uint32(len(payload)))
+		copy(buf[5:], payload)
+		_, err := w.Write(buf)
+		frameBufPool.Put(bp)
+		return err
+	}
+	buf := make([]byte, n)
+	buf[0] = byte(t)
+	binary.BigEndian.PutUint32(buf[1:5], uint32(len(payload)))
+	copy(buf[5:], payload)
+	_, err := w.Write(buf)
 	return err
 }
 

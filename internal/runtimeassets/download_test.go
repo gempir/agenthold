@@ -43,7 +43,7 @@ var bigFixtureBlob struct {
 func bigFixture(t *testing.T) (fixtureManifest, fstest.MapFS, []byte, []byte) {
 	t.Helper()
 	bigFixtureBlob.once.Do(func() {
-		raw := make([]byte, 1<<20)
+		raw := make([]byte, 1<<19)
 		rng := rand.NewChaCha8([32]byte{1})
 		_, _ = rng.Read(raw)
 		enc, err := zstd.NewWriter(nil)
@@ -773,7 +773,7 @@ func TestUnreachableSourceDoesNotBlockTheNextOne(t *testing.T) {
 	tune0 := tune
 	tune = func(d *downloader) {
 		tune0(d)
-		d.unreachable, d.unreachableOnly = 150*time.Millisecond, 400*time.Millisecond
+		d.unreachable, d.unreachableOnly = 50*time.Millisecond, 120*time.Millisecond
 		d.giveUp = time.Minute
 	}
 	m, files, raw, compressed := bigFixture(t)
@@ -798,7 +798,7 @@ func TestUnreachableSourceDoesNotBlockTheNextOne(t *testing.T) {
 	// The only source gets the longer allowance, then the error says so.
 	start = time.Now()
 	_, err := prepareT(t.Context(), privateDir(t), files, good.Client(), Options{AssetsURL: deadURL + "/dl/", Log: slog.New(slog.DiscardHandler)})
-	if err == nil || !strings.Contains(err.Error(), "delivered no data") || time.Since(start) < 400*time.Millisecond {
+	if err == nil || !strings.Contains(err.Error(), "delivered no data") || time.Since(start) < 120*time.Millisecond {
 		t.Fatalf("err=%v after %s", err, time.Since(start))
 	}
 }

@@ -238,10 +238,6 @@ func TestDowngradeCutsAccessAtOnce(t *testing.T) {
 	}
 	_ = res.Body.Close()
 	expect(t, "agents by token", res.StatusCode, 403)
-	// In-process callers (Slack) get nothing either.
-	if _, _, err := e.auth.UserContext(t.Context(), id); err == nil {
-		t.Fatal("UserContext for a Disabled user")
-	}
 }
 
 func TestAgentQuota(t *testing.T) {

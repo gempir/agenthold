@@ -248,3 +248,13 @@ func (m *Manager) deliverSideChatHandoff(ctx context.Context, conn *harnessConn,
 	notice(fmt.Sprintf("Seeded side chat context from parent thread (%d conversation items).", len(sel.Messages)))
 	return RenderHistory(sess.OriginSessionID, sel), sel.CoveredToSeq
 }
+
+// WorkspaceRemoved makes the next turn of the session prepare its working
+// directory again: its workspace was removed, so the harness must not go on
+// in the directory it had loaded the session in.
+func (m *Manager) WorkspaceRemoved(sess db.AgentSession) {
+	if sess.AcpSessionID == "" {
+		return
+	}
+	m.forgetHarnessSession(sess.AgentID, sess.Harness, sess.AcpHarness, sess.AcpSessionID)
+}

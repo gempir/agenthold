@@ -1,5 +1,5 @@
-// Package store owns database connections, migrations and the engine-neutral
-// query contract. SQLite is the default; PostgreSQL uses the native pgx driver.
+// Package store owns the SQLite database: connections, migrations and the
+// sqlc-generated queries in package db.
 package store
 
 import (
@@ -10,100 +10,37 @@ import (
 	"fmt"
 	"net/url"
 	"path/filepath"
-	"strings"
 	"sync"
 	"time"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/pressly/goose/v3"
 	sqliteDriver "modernc.org/sqlite" // cgo-free SQLite driver
 
 	"github.com/gempir/agenthold/internal/store/db"
-	"github.com/gempir/agenthold/internal/store/postgres"
-	"github.com/gempir/agenthold/internal/store/sqlite"
 )
 
-//go:embed migrations/sqlite/*.sql migrations/postgres/*.sql
+//go:embed migrations/*.sql
 var migrations embed.FS
 
-//go:generate go run ./cmd/adaptergen -root ../..
-
-// Engine identifies the database dialect.
-type Engine string
-
-// Supported database engines.
-const (
-	SQLite     Engine = "sqlite"
-	PostgreSQL Engine = "postgres"
-)
-
-// ErrSnapshotUnsupported identifies databases managed with external backup tools.
-var ErrSnapshotUnsupported = errors.New("snapshot backup is only supported for SQLite; use PostgreSQL backup tools")
-
-// Store exposes canonical queries independently of the underlying sqlc engine.
-// DB is available for operational queries; application queries belong in sqlc.
+// Store exposes the sqlc queries. DB is available for operational queries;
+// application queries belong in sqlc.
 type Store struct {
 	DB *sql.DB
 	*db.Queries
-	engine    Engine
 	closeOnce sync.Once
 	closeErr  error
 }
 
-// Open opens a SQLite path, sqlite:<path>, or postgres[ql]:// URL and migrates
-// the database. Bare :memory: creates a private SQLite database.
-func Open(ctx context.Context, location string) (*Store, error) {
+// Open opens (creating if needed) the SQLite database at path and migrates
+// it. ":memory:" creates a private in-memory database.
+func Open(ctx context.Context, path string) (*Store, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	engine, path, err := parseLocation(location)
-	if err != nil {
-		return nil, err
-	}
-	if engine == PostgreSQL {
-		return openPostgres(ctx, path)
+	if path == "" {
+		return nil, errors.New("database path must not be empty")
 	}
 	return openSQLite(ctx, path)
-}
-
-func parseLocation(location string) (Engine, string, error) {
-	if location == "" {
-		return "", "", errors.New("database location must not be empty")
-	}
-	if strings.HasPrefix(location, "postgres://") || strings.HasPrefix(location, "postgresql://") {
-		return PostgreSQL, location, nil
-	}
-	if strings.HasPrefix(location, "sqlite:") {
-		u, err := url.Parse(location)
-		if err != nil {
-			return "", "", errors.New("invalid SQLite URL")
-		}
-		if u.Host != "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
-			return "", "", errors.New("SQLite URL must be sqlite:<path> without query parameters")
-		}
-		path := u.Path
-		if u.Opaque != "" {
-			path, err = url.PathUnescape(u.Opaque)
-			if err != nil {
-				return "", "", errors.New("invalid SQLite path encoding")
-			}
-		}
-		if path == "" {
-			return "", "", errors.New("SQLite URL requires a file path or in-memory database name")
-		}
-		return SQLite, path, nil
-	}
-	// Paths remain convenient for tests and internal callers. Explicit URLs
-	// select an engine; unsupported URL schemes must never create local files.
-	if strings.Contains(location, ":") {
-		if u, err := url.Parse(location); err != nil || u.Scheme != "" {
-			if location != ":memory:" {
-				return "", "", errors.New("unsupported database URL scheme (want sqlite, postgres, or postgresql)")
-			}
-		}
-	}
-	return SQLite, location, nil
 }
 
 func openSQLite(ctx context.Context, path string) (*Store, error) {
@@ -141,12 +78,11 @@ func openSQLite(ctx context.Context, path string) (*Store, error) {
 			_ = sqlDB.Close()
 			return nil, err
 		}
-	} else if err = migrate(ctx, sqlDB, SQLite); err != nil {
+	} else if err = migrate(ctx, sqlDB); err != nil {
 		_ = sqlDB.Close()
 		return nil, err
 	}
-	qdb := sqlite.New(sqlDB)
-	return &Store{DB: sqlDB, engine: SQLite, Queries: db.New(qdb, func(tx *sql.Tx) db.Querier { return qdb.WithTx(tx) })}, nil
+	return &Store{DB: sqlDB, Queries: db.New(sqlDB)}, nil
 }
 
 // sqliteMemoryTemplate holds a once-migrated in-memory SQLite database so
@@ -178,7 +114,7 @@ func restoreSQLiteTemplate(ctx context.Context, dst *sql.DB) error {
 			sqliteMemoryTemplate.err = fmt.Errorf("open SQLite template: %w", err)
 			return
 		}
-		if err := migrate(context.Background(), tpl, SQLite); err != nil {
+		if err := migrate(context.Background(), tpl); err != nil {
 			_ = tpl.Close()
 			sqliteMemoryTemplate.err = err
 			return
@@ -211,54 +147,21 @@ func restoreSQLiteTemplate(ctx context.Context, dst *sql.DB) error {
 	})
 }
 
-func openPostgres(ctx context.Context, location string) (*Store, error) {
-	if !strings.HasPrefix(location, "postgres://") && !strings.HasPrefix(location, "postgresql://") {
-		return nil, errors.New("PostgreSQL URL must begin with postgres:// or postgresql://")
-	}
-	cfg, err := pgx.ParseConfig(location)
-	if err != nil {
-		return nil, errors.New("invalid PostgreSQL connection URL")
-	}
-	sqlDB := stdlib.OpenDB(*cfg)
-	sqlDB.SetMaxOpenConns(8)
-	sqlDB.SetMaxIdleConns(2)
-	sqlDB.SetConnMaxIdleTime(5 * time.Minute)
-	s := &Store{DB: sqlDB, engine: PostgreSQL}
-	if err = sqlDB.PingContext(ctx); err != nil {
-		_ = s.Close()
-		return nil, fmt.Errorf("open PostgreSQL database: %w", err)
-	}
-	if err = migrate(ctx, sqlDB, PostgreSQL); err != nil {
-		_ = s.Close()
-		return nil, err
-	}
-	qdb := postgres.New(sqlDB)
-	s.Queries = db.New(postgresQueries{qdb}, func(tx *sql.Tx) db.Querier { return postgresQueries{qdb.WithTx(tx)} })
-	return s, nil
-}
-
-func migrate(ctx context.Context, sqlDB *sql.DB, engine Engine) error {
-	dialect, dir := goose.DialectSQLite3, "migrations/sqlite"
-	if engine == PostgreSQL {
-		dialect, dir = goose.DialectPostgres, "migrations/postgres"
-	}
+func migrate(ctx context.Context, sqlDB *sql.DB) error {
 	// Parallel work gets reserved migration numbers, so a migration
 	// can arrive after a higher-numbered one was applied. Applying it late is
 	// safe only while that holds: each reserved migration must be independent
 	// of the lower-numbered ones that may still apply later (no dependency on
 	// their tables or columns), and applied migrations are never edited.
-	provider, err := goose.NewProvider(dialect, sqlDB, mustSub(migrations, dir), goose.WithAllowOutofOrder(true))
+	provider, err := goose.NewProvider(goose.DialectSQLite3, sqlDB, mustSub(migrations, "migrations"), goose.WithAllowOutofOrder(true))
 	if err != nil {
 		return fmt.Errorf("migrations: %w", err)
 	}
 	if _, err = provider.Up(ctx); err != nil {
-		return fmt.Errorf("migrate %s: %w", engine, err)
+		return fmt.Errorf("migrate: %w", err)
 	}
 	return nil
 }
-
-// Engine reports the selected database dialect.
-func (s *Store) Engine() Engine { return s.engine }
 
 // Tx runs fn atomically, committing only if fn returns nil.
 func (s *Store) Tx(ctx context.Context, fn func(q *db.Queries) error) error {
@@ -287,11 +190,8 @@ func (s *Store) RenameAgentSessionTitle(ctx context.Context, id, title string) e
 }
 
 // Snapshot writes a consistent SQLite copy while the server keeps running.
-// path must not exist. PostgreSQL uses the operator's external backup tools.
+// path must not exist.
 func (s *Store) Snapshot(ctx context.Context, path string) error {
-	if s.engine != SQLite {
-		return ErrSnapshotUnsupported
-	}
 	_, err := s.DB.ExecContext(ctx, "VACUUM INTO ?", path)
 	return err
 }

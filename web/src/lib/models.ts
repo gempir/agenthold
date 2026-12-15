@@ -13,7 +13,7 @@ export interface Choice {
 
 export const toChoice = (c?: ModelChoice | null): Choice => ({
   model: c?.model ?? '',
-  options: { ...(c?.options ?? {}) },
+  options: { ...c?.options },
 });
 
 export interface ModelGroup {

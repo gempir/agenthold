@@ -4,6 +4,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type CSSProperties,
   type DragEvent,
   type ReactNode,
 } from 'react';
@@ -22,6 +23,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { blobCss, blobFor } from '@/components/AgentAvatar';
 import {
   Dialog,
   DialogContent,
@@ -105,6 +107,7 @@ export function Composer({
   meta,
   className,
   agentId,
+  agentName,
   cwd,
   sessionId,
   attachments = [],
@@ -139,6 +142,8 @@ export function Composer({
   meta?: ReactNode;
   className?: string;
   agentId?: string;
+  /** Tints the box with the agent's color. */
+  agentName?: string;
   cwd?: string;
   sessionId?: string;
   /** Images waiting to be sent. */
@@ -354,15 +359,18 @@ export function Composer({
     }
   };
 
+  const tint = agentName ? blobCss(blobFor(agentName).colors[0]) : undefined;
   const hasChipsRow = contextChips.length > 0 || fileAttachments.length > 0;
 
   return (
     <form
       className={cn(
         'relative rounded-2xl border border-border bg-card shadow-control transition-[border-color,box-shadow] duration-150 focus-within:border-border-strong',
+        tint && 'agent-tint',
         dragging && 'border-ring ring-3 ring-ring/30',
         className,
       )}
+      style={tint ? ({ '--agent-tint': tint } as CSSProperties) : undefined}
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}

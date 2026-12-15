@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/gempir/agenthold/internal/api/gen"
-	"github.com/gempir/agenthold/internal/apps"
 	"github.com/gempir/agenthold/internal/audit"
 	"github.com/gempir/agenthold/internal/authz"
 	"github.com/gempir/agenthold/internal/id"
@@ -331,9 +330,6 @@ func (a *API) projectAgent(ctx context.Context, agentID string) (db.Agent, error
 	ag := acc.Row.Agent
 	if ag.IsTemplate == 1 {
 		return db.Agent{}, sandbox.ErrTemplate
-	}
-	if ag.Kind == apps.KindApp {
-		return db.Agent{}, badRequest("apps run no threads")
 	}
 	return ag, nil
 }

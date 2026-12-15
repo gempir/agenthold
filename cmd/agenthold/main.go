@@ -25,7 +25,6 @@ import (
 	"github.com/gempir/agenthold/internal/activity"
 
 	"github.com/gempir/agenthold/internal/api"
-	"github.com/gempir/agenthold/internal/apps"
 	"github.com/gempir/agenthold/internal/audit"
 	"github.com/gempir/agenthold/internal/auth"
 	"github.com/gempir/agenthold/internal/clis"
@@ -51,18 +50,20 @@ import (
 	"github.com/gempir/agenthold/internal/runtimeassets"
 	"github.com/gempir/agenthold/internal/sandbox"
 	"github.com/gempir/agenthold/internal/sandbox/firecracker"
+	"github.com/gempir/agenthold/internal/sandboxd"
 	"github.com/gempir/agenthold/internal/scripts"
 	"github.com/gempir/agenthold/internal/secrets"
 	"github.com/gempir/agenthold/internal/server"
+	"github.com/gempir/agenthold/internal/services"
 	"github.com/gempir/agenthold/internal/session"
-	slackapp "github.com/gempir/agenthold/internal/slack"
+	"github.com/gempir/agenthold/internal/skills"
+	"github.com/gempir/agenthold/internal/storage"
 	"github.com/gempir/agenthold/internal/store"
 	"github.com/gempir/agenthold/internal/store/db"
 	"github.com/gempir/agenthold/internal/tools"
 	"github.com/gempir/agenthold/internal/trigger"
 	"github.com/gempir/agenthold/internal/tunnel"
 	"github.com/gempir/agenthold/internal/version"
-	"github.com/gempir/agenthold/internal/workflows"
 	"github.com/gempir/agenthold/web"
 )
 
@@ -90,6 +91,10 @@ func main() {
 			err = runHashPassword(os.Args[2:])
 		case "install":
 			err = runInstall(os.Args[2:])
+		case "tools":
+			err = sandboxd.RunToolsCLI(os.Args[2:], os.Stdin, os.Stdout, os.Stderr)
+		case "skills":
+			err = sandboxd.RunSkillsCLI(os.Args[2:], os.Stdin, os.Stdout, os.Stderr)
 		case "node":
 			err = runNode(os.Args[2:])
 		default:
@@ -116,8 +121,8 @@ func run() error {
 		return nil
 	}
 
-	// Records that name an agent also feed its live activity log (the chat's
-	// "what is happening" view), debug ones included.
+	// Records that name an agent also feed its activity log (what last
+	// happened, reported when a wake fails), debug ones included.
 	activityLog := activity.New()
 	serverLog := activity.NewServerLog()
 	logger := slog.New(activity.Tap(slog.NewJSONHandler(os.Stderr, nil), activityLog, serverLog))
@@ -138,7 +143,7 @@ func run() error {
 	}
 	driverName := cfg.Sandbox.LocalDriver(firecracker.KVMPresent())
 	cfg.Sandbox.Driver = driverName
-	st, err := store.Open(ctx, cfg.Database.URL)
+	st, err := store.Open(ctx, cfg.DatabasePath())
 	if err != nil {
 		return err
 	}
@@ -193,6 +198,57 @@ func run() error {
 	directory.Git = gitSvc
 	cliSvc := &clis.Service{Store: st, Box: box, Audit: auditLog, Log: logger.With("component", "clis"), Invalidate: directory.Invalidate}
 	directory.CLIs = cliSvc
+	skillsSvc := &skills.Service{
+		Store: st,
+		Audit: auditLog,
+		Log:   logger.With("component", "skills"),
+		ToolSkills: func(tctx context.Context, ag db.Agent) ([]skills.DeliveredSkill, error) {
+			resolved, err := cliSvc.ToolSkills(tctx, ag)
+			if err != nil {
+				return nil, err
+			}
+			out := make([]skills.DeliveredSkill, 0, len(resolved))
+			for _, r := range resolved {
+				files := make([]skills.SkillFile, 0, len(r.Files))
+				for _, f := range r.Files {
+					files = append(files, skills.SkillFile{Path: f.Path, Content: f.Content, Executable: f.Executable})
+				}
+				out = append(out, skills.DeliveredSkill{
+					Slug:        r.Slug,
+					Name:        r.Name,
+					Description: r.Description,
+					Content:     r.Content,
+					Files:       files,
+					ToolSlug:    r.ToolSlug,
+					ToolName:    r.ToolName,
+					ToolScope:   r.ToolScope,
+				})
+			}
+			return out, nil
+		},
+	}
+	cliSvc.FetchSkill = func(fctx context.Context, source, skillID, skillPath string) (*clis.ToolSkillConfig, error) {
+		rem, err := skillsSvc.FetchRemoteSkill(fctx, source, skillID, skillPath)
+		if err != nil {
+			return nil, err
+		}
+		files := make([]clis.ToolSkillFile, 0, len(rem.Files))
+		for _, f := range rem.Files {
+			files = append(files, clis.ToolSkillFile{Path: f.Path, Content: f.Content, Executable: f.Executable})
+		}
+		return &clis.ToolSkillConfig{
+			Slug:        rem.Slug,
+			Name:        rem.Name,
+			Description: rem.Description,
+			Content:     rem.Content,
+			Files:       files,
+			Source:      rem.SourceRepo,
+			SourcePath:  rem.Path,
+			SourceSkill: rem.SkillID,
+			SourceRef:   rem.SourceRef,
+			SourceURL:   rem.SourceURL,
+		}, nil
+	}
 
 	// The built-in node exists only when this host runs VMs (or uses the fake driver).
 	clusterCfg := node.ClusterConfig{Store: st, CA: ca, Log: logger}
@@ -273,37 +329,70 @@ func run() error {
 		if userID != "" {
 			if rows, err := st.ListUserAgents(pctx, userID); err == nil {
 				for _, r := range rows {
-					if r.Agent.OwnerID == userID && r.Agent.Kind != "app" {
+					if r.Agent.OwnerID == userID {
 						agents = append(agents, r.Agent)
 					}
 				}
 			}
 		} else if rows, err := st.ListAllMachines(pctx); err == nil {
 			for _, r := range rows {
-				if r.Agent.Kind != "app" {
-					agents = append(agents, r.Agent)
-				}
+				agents = append(agents, r.Agent)
 			}
 		}
 		for _, ag := range agents {
 			if ok, err := cluster.Connected(pctx, ag.ID); err == nil && ok {
-				if err := cliSvc.Prepare(pctx, ag, node.Client(cluster, ag.ID)); err != nil {
+				ts := node.Client(cluster, ag.ID)
+				if err := cliSvc.Prepare(pctx, ag, ts); err != nil {
 					logger.Warn("sync cli files to running agent", "agent", ag.ID, "err", err)
+				}
+				if err := skillsSvc.Prepare(pctx, ag, ts); err != nil {
+					logger.Warn("sync tool skills to running agent", "agent", ag.ID, "err", err)
 				}
 			}
 		}
 	}
-	appsMgr := &apps.Manager{Store: st, Node: cluster, Audit: auditLog, Limits: cfg.Apps, Log: logger}
+	skillsSvc.PushAgentFiles = func(pctx context.Context, agentID string) {
+		if agentID != "" {
+			ag, err := st.GetAgent(pctx, agentID)
+			if err != nil {
+				return
+			}
+			if ok, err := cluster.Connected(pctx, ag.ID); err == nil && ok {
+				if err := skillsSvc.Prepare(pctx, ag, node.Client(cluster, ag.ID)); err != nil {
+					logger.Warn("sync agent skills to running agent", "agent", ag.ID, "err", err)
+				}
+			}
+			return
+		}
+		rows, err := st.ListAllMachines(pctx)
+		if err != nil {
+			return
+		}
+		for _, r := range rows {
+			if ok, err := cluster.Connected(pctx, r.Agent.ID); err == nil && ok {
+				if err := skillsSvc.Prepare(pctx, r.Agent, node.Client(cluster, r.Agent.ID)); err != nil {
+					logger.Warn("sync global skills to running agent", "agent", r.Agent.ID, "err", err)
+				}
+			}
+		}
+	}
+	servicesMgr := &services.Manager{Store: st, Node: cluster}
 	sandboxes := sandbox.NewManagerWithNode(st, cluster, specForAgent, sandbox.Options{
 		LastActivity:  activityLog.Last,
 		TunnelPort:    tunnelPort,
-		BootFiles:     sandbox.MergeBootFiles(appsMgr.BootFiles, gitSvc.BootFiles),
+		BootFiles:     sandbox.MergeBootFiles(servicesMgr.BootFiles, gitSvc.BootFiles),
 		PrepareLayers: imageMgr.PrepareLayers,
 	}, logger)
-	appsMgr.Sandboxes = sandboxes
 	sandboxes.OnChange(func(string, sandbox.Phase) { directory.Invalidate() })
 	defer sandboxes.Close()
+	cleanRetiredSandboxes := func(ctx context.Context, nodeID string) {
+		if err := cluster.CleanRetiredSandboxes(ctx, nodeID); err != nil {
+			logger.Error("clean retired sandboxes", "node", nodeID, "err", err)
+		}
+	}
+	cleanRetiredSandboxes(ctx, node.LocalID)
 	cluster.OnConnect(func(ctx context.Context, nodeID string) {
+		cleanRetiredSandboxes(ctx, nodeID)
 		if err := pusher.Sync(ctx); err != nil {
 			logger.Error("push proxy configuration", "node", nodeID, "err", err)
 		}
@@ -350,6 +439,7 @@ func run() error {
 	sessions.SetResolver(harnessResolver)
 	sessions.SetLogins(loginSvc)
 	sessions.SetCLIs(cliSvc)
+	sessions.SetSkills(skillsSvc)
 	sessions.SetMemories(memorySvc)
 	sessions.SetModelProbe(true)
 	sessions.SetAudit(auditLog)
@@ -360,9 +450,10 @@ func run() error {
 	go harnessVersions.Run(ctx)
 	projects := &project.Service{
 		Store: st, Machine: project.NodeMachine(cluster), Sessions: sessions, Log: logger,
-		Scripts:  &scripts.Runner{Apps: appsMgr, Log: logger.With("component", "scripts")},
-		CLIGuide: cliSvc.GuideSection,
-		Memories: memorySvc,
+		Scripts:     &scripts.Runner{Services: servicesMgr, Log: logger.With("component", "scripts")},
+		CLIGuide:    cliSvc.GuideSection,
+		SkillsGuide: skillsSvc.GuideSection,
+		Memories:    memorySvc,
 	}
 	sessions.SetWorkspaces(projects)
 	go (&session.AutoSettler{Store: st, Audit: auditLog, Log: logger}).Run(ctx)
@@ -372,7 +463,11 @@ func run() error {
 	go cliSvc.Run(ctx)
 	runner := &trigger.Runner{Store: st, Sessions: sessions, Audit: auditLog}
 	go (&trigger.Scheduler{Runner: runner, Log: logger.With("component", "trigger")}).Run(ctx)
-	platformTools := tools.Provider{PlatformCommand: sandbox.SandboxdDir + "/sandboxd"}
+	platformTools := tools.Provider{
+		PlatformCommand: sandbox.SandboxdDir + "/sandboxd",
+		Store:           st,
+		CLIs:            cliSvc,
+	}
 	if driverName == "fake" {
 		// Runs on this machine: the server's own binary needs the explicit subcommand.
 		platformTools.PlatformCommand = cfg.Sandbox.SandboxdPath
@@ -391,14 +486,13 @@ func run() error {
 		}
 		logger.Info("preview URLs enabled", "host_suffix", cfg.Preview.HostSuffix)
 		if u, err := url.Parse(cfg.PublicURL); err == nil && config.PreviewSameSite(cfg.Preview.HostSuffix, u.Hostname()) {
-			logger.Warn("preview hosts share a registrable domain with public_url: apps can make same-site requests to agenthold; "+
+			logger.Warn("preview hosts share a registrable domain with public_url: preview sites can make same-site requests to agenthold; "+
 				"use a separate domain for full isolation", "host_suffix", cfg.Preview.HostSuffix, "public_url", cfg.PublicURL)
 		}
 		go previewSvc.Run(ctx, 10*time.Minute, logger)
 	}
-	appsMgr.Preview = previewSvc
 	platformSvc := &platform.Service{
-		Store: st, Sessions: sessions, Audit: auditLog, Log: logger, Preview: previewSvc, Apps: appsMgr, Projects: projects, Memories: memorySvc,
+		Store: st, Sessions: sessions, Audit: auditLog, Log: logger, Preview: previewSvc, Services: servicesMgr, Projects: projects, Memories: memorySvc, CLIs: cliSvc, Skills: skillsSvc, Images: imageMgr,
 	}
 	go func() {
 		for {
@@ -420,6 +514,18 @@ func run() error {
 		Log: logger, Interval: cfg.Sandbox.IdleCheckInterval,
 	}
 	go sleeper.Run(ctx)
+	janitor := &storage.Janitor{
+		Store: st, Machine: project.NodeMachine(cluster), Sessions: sessions, Audit: auditLog,
+		Log: logger.With("component", "janitor"),
+	}
+	go janitor.Run(ctx)
+	diskMonitor := &storage.Monitor{
+		Store: st, Log: logger.With("component", "disks"), OnLow: janitor.Poke,
+		Stats: func(ctx context.Context, agentID string) (tunnel.Stats, error) {
+			return node.Client(cluster, agentID).Stats(ctx)
+		},
+	}
+	go diskMonitor.Run(ctx)
 	sandboxes.OnChange(func(agentID string, p sandbox.Phase) {
 		if p == sandbox.PhaseRunning {
 			tracker.Touch(agentID) // a fresh boot starts the idle clock
@@ -434,37 +540,15 @@ func run() error {
 
 	apiSrv := api.New(api.Deps{
 		Push: pushSvc, Store: st, Auth: authSvc, PublicURL: cfg.PublicURL, Sandboxes: sandboxes, Node: cluster, Nodes: cluster, Limits: cfg.Sandbox,
-		Box: box, Egress: directory, Sessions: sessions, Idle: sleeper, Audit: auditLog, Triggers: runner, Logins: loginSvc, Git: gitSvc, CLIs: cliSvc,
-		Projects: projects,
+		Box: box, Egress: directory, Sessions: sessions, Idle: sleeper, Audit: auditLog, Triggers: runner, Logins: loginSvc, Git: gitSvc, CLIs: cliSvc, Skills: skillsSvc,
+		Projects: projects, Janitor: janitor, Disks: diskMonitor,
 		Memories: memorySvc,
-		Preview:  previewSvc, Identity: identity, Apps: appsMgr, Images: imageMgr, Activity: activityLog, ServerLog: serverLog,
+		Preview:  previewSvc, Identity: identity, Services: servicesMgr, Images: imageMgr, ServerLog: serverLog,
 		ACPStore: acpCatalog, Harnesses: harnessResolver, HarnessVersions: harnessVersions,
 		ShowTestHarness: cfg.TestHarness || driverName == "fake", UserMaxAgents: cfg.Auth.UserMaxAgents,
 	})
 	sessions.SetWaker(apiSrv.Wake)
-	appsMgr.Wake = apiSrv.Wake
 	sandboxes.SetBusy(sessions.AgentBusy)
-	workflowEngine := workflows.NewEngine(workflows.Config{
-		Store:  st,
-		Agents: &workflows.SessionAgentRunner{Store: st, Sessions: sessions},
-		Shell:  &workflows.TunnelShellRunner{Store: st, Wake: apiSrv.Wake},
-		Log:    logger,
-	})
-	apiSrv.Workflows = workflowEngine
-	if err := workflowEngine.Start(ctx); err != nil {
-		logger.Error("start workflows engine", "err", err)
-	}
-	go workflowEngine.RunScheduler(ctx, 15*time.Second)
-	defer workflowEngine.Close()
-	// Slack acts through the API's handlers, as the linked users.
-	slackSvc := slackapp.New(slackapp.Options{
-		Store: st, Box: box, API: apiSrv, Auth: authSvc, Sessions: sessions, PublicURL: cfg.PublicURL, Log: logger,
-	})
-	apiSrv.Slack = slackSvc
-	if err := slackSvc.Start(ctx); err != nil {
-		logger.Error("start slack", "err", err)
-	}
-	defer slackSvc.Close()
 	sessions.ResumeInterrupted()
 
 	srvCfg := server.Config{Web: web.Dist(), Logger: logger, API: apiSrv.Mount, DL: downloads}
@@ -506,8 +590,20 @@ func run() error {
 // installed independently, including when egress is disabled (fail closed).
 func startEgress(ctx context.Context, cfg *config.Config, ca *egress.CA, dir egress.Agents, logger *slog.Logger) (err error) {
 	eg := cfg.Egress
+	allowPrivate, err := egress.ParsePrivateAllowlist(eg.AllowPrivate)
+	if err != nil {
+		return err
+	}
 	names := egress.NewNameCache()
-	proxy := &egress.Proxy{CA: ca, Agents: dir, Names: names, OriginalDst: egress.OriginalDst, Logger: logger, GuestPool: netip.MustParsePrefix(cfg.Sandbox.NetworkPool)}
+	proxy := &egress.Proxy{
+		CA:           ca,
+		Agents:       dir,
+		Names:        names,
+		OriginalDst:  egress.OriginalDst,
+		Logger:       logger,
+		GuestPool:    netip.MustParsePrefix(cfg.Sandbox.NetworkPool),
+		AllowPrivate: allowPrivate,
+	}
 	upstream := eg.DNSUpstream
 	if upstream == "" {
 		upstream = egress.UpstreamFromResolvConf()
@@ -556,7 +652,7 @@ func startEgress(ctx context.Context, cfg *config.Config, ca *egress.CA, dir egr
 	}()
 	go func() { _ = dns.ServeTCP(dln) }()
 	go func() { _ = dns.ServeUDP(dpc) }()
-	logger.Info("egress: proxy listening", "dns_upstream", upstream)
+	logger.Info("egress: proxy listening", "dns_upstream", upstream, "allow_private", eg.AllowPrivate)
 	return nil
 }
 

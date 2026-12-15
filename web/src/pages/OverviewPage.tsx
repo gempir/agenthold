@@ -410,7 +410,6 @@ function NodeRow({ node: n, now }: { node: OverviewNode; now: number }) {
 
 const COLUMNS: { key: SortKey; label: string }[] = [
   { key: 'name', label: 'Machine' },
-  { key: 'kind', label: 'Kind' },
   { key: 'owner', label: 'Owner' },
   { key: 'node', label: 'Node' },
   { key: 'state', label: 'State' },
@@ -508,15 +507,6 @@ function MachinesTable({
             </option>
           ))}
         </Select>
-        <Select
-          aria-label="Kind"
-          value={filter.kind}
-          onChange={(e) => set({ kind: e.target.value })}
-        >
-          <option value="">Agents and apps</option>
-          <option value="agent">Agents</option>
-          <option value="app">Apps</option>
-        </Select>
       </div>
       <Card className="overflow-x-auto">
         {machines.length === 0 ? (
@@ -577,11 +567,7 @@ function MachinesTable({
 
 function MachineLink({ m }: { m: OverviewMachine }) {
   const cls = 'font-medium text-foreground hover:underline';
-  return m.kind === 'app' ? (
-    <Link to="/apps/$appId" params={{ appId: m.id }} className={cls}>
-      {m.name}
-    </Link>
-  ) : (
+  return (
     <Link to="/a/$agentId" params={{ agentId: m.id }} className={cls}>
       {m.name}
     </Link>
@@ -614,11 +600,6 @@ function MachineRow({
             {[m.harness, m.model].filter(Boolean).join(' · ')}
           </div>
         )}
-      </td>
-      <td className={cn(mtd, 'whitespace-nowrap')}>
-        <Badge variant={m.kind === 'app' ? 'outline' : 'secondary'}>
-          {m.kind}
-        </Badge>
       </td>
       <td className={mtd}>
         <div

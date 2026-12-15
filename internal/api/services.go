@@ -14,10 +14,10 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/gempir/agenthold/internal/api/gen"
-	"github.com/gempir/agenthold/internal/apps"
 	"github.com/gempir/agenthold/internal/audit"
 	"github.com/gempir/agenthold/internal/auth"
 	"github.com/gempir/agenthold/internal/authz"
+	"github.com/gempir/agenthold/internal/services"
 	"github.com/gempir/agenthold/internal/store/db"
 	"github.com/gempir/agenthold/internal/tunnel"
 )
@@ -41,7 +41,7 @@ func apiServiceStatus(st tunnel.ServiceState) *gen.ServiceStatus {
 }
 
 func apiService(r db.Service, live map[string]tunnel.ServiceState) gen.Service {
-	s := apps.SpecOf(r)
+	s := services.SpecOf(r)
 	out := gen.Service{
 		Name: s.Name, Command: s.Command, Workdir: s.Workdir, Env: s.Env, Enabled: s.Enabled,
 		CreatedAt: ts(r.CreatedAt), UpdatedAt: ts(r.UpdatedAt),
@@ -64,14 +64,14 @@ func statesByName(sts []tunnel.ServiceState) map[string]tunnel.ServiceState {
 func (a *API) serviceOut(ctx context.Context, agentID, name string, live []tunnel.ServiceState) (gen.Service, error) {
 	r, err := a.Store.GetService(ctx, db.GetServiceParams{AgentID: agentID, Name: name})
 	if errors.Is(err, sql.ErrNoRows) {
-		return gen.Service{}, apps.ErrNotFound
+		return gen.Service{}, services.ErrNotFound
 	}
 	if err != nil {
 		return gen.Service{}, err
 	}
 	states := statesByName(live)
 	if live == nil {
-		states, _, _ = a.Apps.Status(ctx, agentID)
+		states, _, _ = a.Services.Status(ctx, agentID)
 	}
 	return apiService(r, states), nil
 }
@@ -81,12 +81,12 @@ func (a *API) ListServices(ctx context.Context, req gen.ListServicesRequestObjec
 	if _, err := a.authz.Agent(ctx, me(ctx).ID, req.AgentId, authz.AgentRead); err != nil {
 		return nil, err
 	}
-	rows, err := a.Apps.List(ctx, req.AgentId)
+	rows, err := a.Services.List(ctx, req.AgentId)
 	if err != nil {
 		return nil, err
 	}
 	out := gen.ListServices200JSONResponse{Services: []gen.Service{}}
-	live, running, err := a.Apps.Status(ctx, req.AgentId)
+	live, running, err := a.Services.Status(ctx, req.AgentId)
 	out.Running = running
 	if err != nil {
 		msg := err.Error()
@@ -116,7 +116,7 @@ func (a *API) PutService(ctx context.Context, req gen.PutServiceRequestObject) (
 	if err != nil {
 		return nil, err
 	}
-	spec := apps.Spec{Name: req.ServiceName, Command: req.Body.Command, Enabled: true}
+	spec := services.Spec{Name: req.ServiceName, Command: req.Body.Command, Enabled: true}
 	if req.Body.Workdir != nil {
 		spec.Workdir = *req.Body.Workdir
 	}
@@ -126,8 +126,8 @@ func (a *API) PutService(ctx context.Context, req gen.PutServiceRequestObject) (
 	if req.Body.Enabled != nil {
 		spec.Enabled = *req.Body.Enabled
 	}
-	_, live, err := a.Apps.Put(ctx, req.AgentId, spec)
-	var applyErr *apps.ApplyError
+	_, live, err := a.Services.Put(ctx, req.AgentId, spec)
+	var applyErr *services.ApplyError
 	if err != nil && !errors.As(err, &applyErr) {
 		return nil, err
 	}
@@ -149,8 +149,8 @@ func (a *API) DeleteService(ctx context.Context, req gen.DeleteServiceRequestObj
 	if err != nil {
 		return nil, err
 	}
-	err = a.Apps.Delete(ctx, req.AgentId, req.ServiceName)
-	var applyErr *apps.ApplyError
+	err = a.Services.Delete(ctx, req.AgentId, req.ServiceName)
+	var applyErr *services.ApplyError
 	if err != nil && !errors.As(err, &applyErr) {
 		return nil, err
 	}
@@ -177,7 +177,7 @@ func (a *API) serviceAction(ctx context.Context, agentID, name, action string, o
 // StartService implements gen.StrictServerInterface.
 func (a *API) StartService(ctx context.Context, req gen.StartServiceRequestObject) (gen.StartServiceResponseObject, error) {
 	s, err := a.serviceAction(ctx, req.AgentId, req.ServiceName, audit.ServiceStart, func() ([]tunnel.ServiceState, error) {
-		return a.Apps.SetEnabled(ctx, req.AgentId, req.ServiceName, true)
+		return a.Services.SetEnabled(ctx, req.AgentId, req.ServiceName, true)
 	})
 	if err != nil {
 		return nil, err
@@ -188,7 +188,7 @@ func (a *API) StartService(ctx context.Context, req gen.StartServiceRequestObjec
 // StopService implements gen.StrictServerInterface.
 func (a *API) StopService(ctx context.Context, req gen.StopServiceRequestObject) (gen.StopServiceResponseObject, error) {
 	s, err := a.serviceAction(ctx, req.AgentId, req.ServiceName, audit.ServiceStop, func() ([]tunnel.ServiceState, error) {
-		return a.Apps.SetEnabled(ctx, req.AgentId, req.ServiceName, false)
+		return a.Services.SetEnabled(ctx, req.AgentId, req.ServiceName, false)
 	})
 	if err != nil {
 		return nil, err
@@ -199,7 +199,7 @@ func (a *API) StopService(ctx context.Context, req gen.StopServiceRequestObject)
 // RestartService implements gen.StrictServerInterface.
 func (a *API) RestartService(ctx context.Context, req gen.RestartServiceRequestObject) (gen.RestartServiceResponseObject, error) {
 	s, err := a.serviceAction(ctx, req.AgentId, req.ServiceName, audit.ServiceRestart, func() ([]tunnel.ServiceState, error) {
-		return a.Apps.Restart(ctx, req.AgentId, req.ServiceName)
+		return a.Services.Restart(ctx, req.AgentId, req.ServiceName)
 	})
 	if err != nil {
 		return nil, err
@@ -220,7 +220,7 @@ func (a *API) GetServiceLogs(ctx context.Context, req gen.GetServiceLogsRequestO
 		return nil, badRequest("lines must be between 1 and 10000")
 	}
 	var buf bytes.Buffer
-	if err := a.Apps.Logs(ctx, req.AgentId, req.ServiceName, lines, false, &buf); err != nil {
+	if err := a.Services.Logs(ctx, req.AgentId, req.ServiceName, lines, false, &buf); err != nil {
 		return nil, err
 	}
 	return gen.GetServiceLogs200TextResponse(buf.String()), nil
@@ -238,7 +238,7 @@ func (a *API) streamServiceLogs(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, err)
 		return
 	}
-	if _, err := a.Apps.Get(r.Context(), agentID, name); err != nil {
+	if _, err := a.Services.Get(r.Context(), agentID, name); err != nil {
 		writeError(w, r, err)
 		return
 	}
@@ -253,7 +253,7 @@ func (a *API) streamServiceLogs(w http.ResponseWriter, r *http.Request) {
 	defer func() { _ = ws.CloseNow() }()
 	ctx := ws.CloseRead(r.Context())
 	defer a.guardSocket(ctx, u.ID, ws)()
-	err = a.Apps.Logs(ctx, agentID, name, lines, true, wsText{ctx: ctx, ws: ws})
+	err = a.Services.Logs(ctx, agentID, name, lines, true, wsText{ctx: ctx, ws: ws})
 	if err != nil && ctx.Err() == nil {
 		_, msg := toHTTP(err)
 		wctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)

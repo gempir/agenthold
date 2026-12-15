@@ -23,6 +23,7 @@ func init() {
 			return map[string]string{"NO_BROWSER": "1"}
 		},
 		CredentialPaths: []string{".codex/auth.json"},
+		SkillsDir:       ".codex/skills",
 		// Codex reports the models available to the current login. Until
 		// then, an empty model choice lets Codex select its own default.
 		FallbackModels: []harness.Model{

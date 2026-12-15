@@ -251,7 +251,7 @@ func (a *API) scriptRunner() *scripts.Runner {
 	if a.Projects != nil && a.Projects.Scripts != nil {
 		return a.Projects.Scripts
 	}
-	return &scripts.Runner{Apps: a.Apps}
+	return &scripts.Runner{Services: a.Services}
 }
 
 func apiScript(dir string, s scripts.Script, live map[string]tunnel.ServiceState) gen.ProjectScript {
@@ -300,8 +300,8 @@ func (a *API) GetProjectScripts(ctx context.Context, req gen.GetProjectScriptsRe
 		out.DefaultThreadEnvMode = &m
 	}
 	var live map[string]tunnel.ServiceState
-	if a.Apps != nil {
-		live, _, _ = a.Apps.Status(ctx, req.AgentId)
+	if a.Services != nil {
+		live, _, _ = a.Services.Status(ctx, req.AgentId)
 	}
 	for _, sc := range cfg.Scripts {
 		out.Scripts = append(out.Scripts, apiScript(dir, sc, live))
@@ -352,8 +352,8 @@ func (a *API) RunProjectScript(ctx context.Context, req gen.RunProjectScriptRequ
 	}
 	a.record(ctx, ag, audit.ScriptRun, sc.Name, details)
 	var live map[string]tunnel.ServiceState
-	if res.Service != "" && a.Apps != nil {
-		live, _, _ = a.Apps.Status(ctx, req.AgentId)
+	if res.Service != "" && a.Services != nil {
+		live, _, _ = a.Services.Status(ctx, req.AgentId)
 	}
 	out.Script = apiScript(dir, sc, live)
 	return out, nil

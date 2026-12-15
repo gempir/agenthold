@@ -82,6 +82,20 @@ func (c Checker) SessionRoleOf(ctx context.Context, userID string, sess db.Agent
 	if userID == "" {
 		return SessionNone, None, nil
 	}
+	if sess.ParentKind == db.ClaudeSubagent {
+		parent, err := c.Q.GetAgentSession(ctx, sess.OriginSessionID)
+		if errors.Is(err, sql.ErrNoRows) || (err == nil && parent.AgentID != sess.AgentID) {
+			return SessionNone, None, nil
+		}
+		if err != nil {
+			return SessionNone, None, err
+		}
+		role, agRole, err := c.SessionRoleOf(ctx, userID, parent, agent)
+		if CanSession(role, SessionRead) {
+			return SessionViewer, agRole, err
+		}
+		return SessionNone, agRole, err
+	}
 	agRole, err := c.RoleOf(ctx, userID, agent)
 	if err != nil {
 		return SessionNone, None, err

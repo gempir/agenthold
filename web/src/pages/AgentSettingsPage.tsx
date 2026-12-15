@@ -6,6 +6,7 @@ import { ActivityTab } from '@/components/ActivityTab';
 import { AgentAvatar } from '@/components/AgentAvatar';
 import { HarnessPanel } from '@/components/HarnessPanel';
 import { MemorySection } from '@/components/MemorySection';
+import { SkillsManager } from '@/components/skills/SkillsManager';
 import { ServicesTab } from '@/components/ServicesTab';
 import { SharingTab } from '@/components/SharingTab';
 import { Loading } from '@/components/Spinner';
@@ -21,6 +22,7 @@ import { CloneAgent, TemplateToggle } from '@/components/agent/CloneAgent';
 import { MoveAgent } from '@/components/agent/MoveAgent';
 import { AgentLoadError } from '@/components/agent/AgentLoadError';
 import { AGENT_SECTIONS, type AgentSection } from '@/components/agent/sections';
+import { StorageTab } from '@/components/agent/StorageTab';
 import {
   SettingsHeader,
   SettingsLayout,
@@ -142,8 +144,19 @@ function Section({
       return <HarnessPanel agent={a} isOwner={isOwner} onSaved={setAgent} />;
     case 'memory':
       return <MemorySection scope="agent" agentId={a.id} canEdit={isOwner} />;
+    case 'skills':
+      return (
+        <SkillsManager
+          scope="agent"
+          agentId={a.id}
+          canEdit={isOwner}
+          showInlineCreateButton
+        />
+      );
     case 'services':
       return <ServicesTab agentId={a.id} isOwner={isOwner} />;
+    case 'storage':
+      return <StorageTab agentId={a.id} canWrite={canUse} />;
     case 'triggers':
       return (
         <TriggersTab

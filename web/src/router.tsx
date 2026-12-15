@@ -19,9 +19,7 @@ import { AdminCLIsPage } from '@/pages/AdminCLIsPage';
 import { HarnessVersionsPage } from '@/pages/HarnessVersionsPage';
 import { AgentPage } from '@/pages/AgentPage';
 import { CLIsPage } from '@/pages/CLIsPage';
-import { GuestThreadPage } from '@/pages/GuestThreadPage';
 import { AgentSettingsPage } from '@/pages/AgentSettingsPage';
-import { AppPage, isAppSection, type AppSection } from '@/pages/AppPage';
 import { HomePage } from '@/pages/HomePage';
 import { GitSettingsPage } from '@/pages/GitSettingsPage';
 import { ImagesPage } from '@/pages/ImagesPage';
@@ -38,11 +36,9 @@ import {
 } from '@/pages/ProjectPage';
 import { ProjectsPage } from '@/pages/ProjectsPage';
 import { ProvidersPage } from '@/pages/ProvidersPage';
-import { SlackLinkPage } from '@/pages/SlackLinkPage';
-import { SlackPage } from '@/pages/SlackPage';
+import { SkillsPage } from '@/pages/SkillsPage';
 import { ThreadsSettingsPage } from '@/pages/ThreadsSettingsPage';
-import { WorkflowsPage } from '@/pages/WorkflowsPage';
-import { AgentsSettingsPage } from '@/pages/LibraryPages';
+import { AgentsSettingsPage } from '@/pages/AgentsSettingsPage';
 
 const str = (v: unknown) => (v == null || v === '' ? undefined : String(v));
 
@@ -63,15 +59,6 @@ const loginRoute = createRoute({
   },
 });
 
-const guestRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: '/guest/$token',
-  component: function GuestThread() {
-    const { token } = guestRoute.useParams();
-    return <GuestThreadPage token={token} />;
-  },
-});
-
 const appRoute = createRoute({
   getParentRoute: () => rootRoute,
   id: 'app',
@@ -81,6 +68,22 @@ const appRoute = createRoute({
 const indexRoute = createRoute({
   getParentRoute: () => appRoute,
   path: '/',
+  validateSearch: (
+    s: Record<string, unknown>,
+  ): {
+    agent?: string;
+    threads?: 'open' | 'working' | 'settled';
+    hideSleeping?: boolean;
+    hideOffline?: boolean;
+  } => ({
+    agent: str(s.agent),
+    threads:
+      s.threads === 'open' || s.threads === 'working' || s.threads === 'settled'
+        ? s.threads
+        : undefined,
+    hideSleeping: s.hideSleeping === true || undefined,
+    hideOffline: s.hideOffline === true || undefined,
+  }),
   component: HomePage,
 });
 
@@ -149,19 +152,6 @@ const overviewRedirectRoute = createRoute({
   },
 });
 
-const appPageRoute = createRoute({
-  getParentRoute: () => appRoute,
-  path: '/apps/$appId',
-  validateSearch: (s: Record<string, unknown>): { tab?: AppSection } => ({
-    ...(isAppSection(s.tab) && { tab: s.tab }),
-  }),
-  component: function AppRoute() {
-    const { appId } = appPageRoute.useParams();
-    const { tab } = appPageRoute.useSearch();
-    return <AppPage key={appId} appId={appId} tab={tab} />;
-  },
-});
-
 const parseProjectsSearch = (
   s: Record<string, unknown>,
 ): { new?: boolean } => ({
@@ -195,19 +185,6 @@ const pullsRedirectRoute = createRoute({
   path: '/pulls',
   beforeLoad: () => {
     throw redirect({ to: '/', replace: true });
-  },
-});
-
-// Where the Slack bot's "Connect your agenthold account" link lands.
-const slackLinkRoute = createRoute({
-  getParentRoute: () => appRoute,
-  path: '/slack/link',
-  validateSearch: (s: Record<string, unknown>): { code?: string } => ({
-    ...(str(s.code) && { code: str(s.code) }),
-  }),
-  component: function SlackLink() {
-    const { code } = slackLinkRoute.useSearch();
-    return <SlackLinkPage code={code} />;
   },
 });
 
@@ -268,6 +245,12 @@ const cliToolsRoute = createRoute({
   component: AdminCLIsPage,
 });
 
+const skillsRoute = createRoute({
+  getParentRoute: () => settingsRoute,
+  path: '/skills',
+  component: SkillsPage,
+});
+
 const harnessVersionsRoute = createRoute({
   getParentRoute: () => settingsRoute,
   path: '/harnesses',
@@ -310,12 +293,6 @@ const integrationsRedirectRoute = createRoute({
   },
 });
 
-const slackRoute = createRoute({
-  getParentRoute: () => settingsRoute,
-  path: '/slack',
-  component: SlackPage,
-});
-
 const threadsSettingsRoute = createRoute({
   getParentRoute: () => settingsRoute,
   path: '/threads',
@@ -337,27 +314,17 @@ const gitRoute = createRoute({
   component: GitSettingsPage,
 });
 
-const workflowsRoute = createRoute({
-  getParentRoute: () => appRoute,
-  path: '/workflows',
-  component: WorkflowsPage,
-});
-
 const routeTree = rootRoute.addChildren([
   loginRoute,
-  guestRoute,
   appRoute.addChildren([
     indexRoute,
     newChatRoute,
     agentRoute,
     agentSettingsRoute,
-    appPageRoute,
     projectsRedirectRoute,
     projectRoute,
     pullsRedirectRoute,
-    workflowsRoute,
     overviewRedirectRoute,
-    slackLinkRoute,
     settingsRoute.addChildren([
       settingsIndexRoute,
       profileRoute,
@@ -368,12 +335,12 @@ const routeTree = rootRoute.addChildren([
       agentsSettingsRoute,
       integrationsRedirectRoute,
       tokensRoute,
-      slackRoute,
       gitRoute,
       providersRoute,
       clisRoute,
       imagesRoute,
       cliToolsRoute,
+      skillsRoute,
       harnessVersionsRoute,
       nodesRoute,
     ]),
@@ -393,7 +360,7 @@ export function createAppRouter(
   const onError = (e: unknown) => {
     if (!(e instanceof ApiError) || e.status !== 401) return;
     const loc = router.state.location;
-    if (loc.pathname === '/login' || loc.pathname.startsWith('/guest/')) return;
+    if (loc.pathname === '/login') return;
     void router.navigate({ to: '/login', search: { redirect: loc.href } });
   };
   const queryClient = new QueryClient({

@@ -26,12 +26,28 @@ type protoClient interface {
 	Close()
 }
 
+// modelRefresher is implemented by drivers that can re-query their harness's
+// model catalog on a live connection (e.g. Codex `model/list`, Claude
+// `initialize`).
+type modelRefresher interface {
+	RefreshModels(ctx context.Context) ([]ConfigOption, map[string][]ConfigOption, error)
+}
+
+// turnModelRefresher is implemented by drivers whose model refresh is a cheap
+// RPC on the existing process (Codex `model/list`), safe to run after a turn
+// so newly available models appear without restarting the harness.
+type turnModelRefresher interface {
+	modelRefresher
+	refreshModelsAfterTurn() bool
+}
+
 // backgroundReporter is implemented by drivers whose harness runs background
 // tasks (such as Claude Code's Monitors and background shells) that outlive
-// the turn that started them.
+// the turn that started them, or starts turns on its own when one finishes.
 type backgroundReporter interface {
 	backgroundTasks(nativeID string) int
 	backgroundTaskList(nativeID string) []BackgroundTask
+	selfTurnRunning(nativeID string) bool
 }
 
 // BackgroundTask is a harness task (a Monitor, a background shell, a

@@ -26,7 +26,6 @@ import (
 
 	"github.com/gempir/agenthold/internal/api"
 	"github.com/gempir/agenthold/internal/api/gen"
-	"github.com/gempir/agenthold/internal/apps"
 	"github.com/gempir/agenthold/internal/audit"
 	"github.com/gempir/agenthold/internal/auth"
 	"github.com/gempir/agenthold/internal/auth/authtest"
@@ -56,12 +55,14 @@ import (
 	"github.com/gempir/agenthold/internal/scripts"
 	"github.com/gempir/agenthold/internal/secrets"
 	"github.com/gempir/agenthold/internal/server"
+	"github.com/gempir/agenthold/internal/services"
 	"github.com/gempir/agenthold/internal/session"
+	"github.com/gempir/agenthold/internal/skills"
 	"github.com/gempir/agenthold/internal/store"
+	"github.com/gempir/agenthold/internal/store/db"
 	"github.com/gempir/agenthold/internal/tools"
 	"github.com/gempir/agenthold/internal/trigger"
 	"github.com/gempir/agenthold/internal/tunnel"
-	"github.com/gempir/agenthold/internal/workflows"
 )
 
 type env struct {
@@ -78,6 +79,7 @@ type env struct {
 	logins    *logins.Service
 	git       *git.Service
 	clis      *clis.Service
+	skills    *skills.Service
 	store     *store.Store
 	sessions  *session.Manager
 	tracker   *idle.Tracker
@@ -87,16 +89,14 @@ type env struct {
 	// edge is set when AGENTHOLD_TEST_NODE=remote.
 	edge *edgeNode
 	// Previews are served at <name>.apps.test on the test server.
-	preview   *preview.Service
-	identity  *preview.Signer
-	platform  *platform.Service
-	apps      *apps.Manager
-	images    *images.Manager
-	acpStore  *acpstore.Catalog
-	workflows *workflows.Engine
+	preview  *preview.Service
+	identity *preview.Signer
+	platform *platform.Service
+	services *services.Manager
+	images   *images.Manager
+	acpStore *acpstore.Catalog
 
-	// api, auth and box are the in-process API and its services (the Slack
-	// integration calls the handlers directly).
+	// api, auth and box are the in-process API and its services.
 	api  *api.API
 	auth *auth.Service
 	box  *secrets.Box
@@ -176,7 +176,6 @@ func TestMain(m *testing.M) {
 	api.SetRoleRecheck(50 * time.Millisecond)
 	sandboxd.SetBrowserTiming(0, 0)
 	sandboxd.SetServiceTiming(50*time.Millisecond, 200*time.Millisecond, time.Second, 500*time.Millisecond)
-	apps.WaitPortPoll = 30 * time.Millisecond
 	goroutinesBefore := goroutines()
 	code := m.Run()
 	if code == 0 && !checkNoGoroutinesLeft(goroutinesBefore) {
@@ -264,19 +263,18 @@ func newEnvOpts(t *testing.T, configure func(*config.Config), remote bool) *env 
 	e.images = images.NewManager(images.Config{
 		Store: st, DataDir: t.TempDir(), Nodes: imgNodes, ExplicitProxyPort: 15002,
 	})
-	e.apps = &apps.Manager{Store: st, Node: n, Audit: &audit.Log{Store: st}, Limits: cfg.Apps}
+	e.services = &services.Manager{Store: st, Node: n}
 	e.directory = &egress.Directory{Store: st}
 	e.git = &git.Service{Store: st, Box: box, Audit: &audit.Log{Store: st}, Invalidate: e.directory.Invalidate}
 	e.directory.Git = e.git
-	e.clis = &clis.Service{Store: st, Box: box, Audit: &audit.Log{Store: st}, Invalidate: e.directory.Invalidate}
+	e.clis = &clis.Service{Store: st, Box: box, Audit: &audit.Log{Store: st}, HTTP: &http.Client{Timeout: 5 * time.Second}, Invalidate: e.directory.Invalidate}
 	e.directory.CLIs = e.clis
 	e.activity = activity.New()
 	activityLog := slog.New(activity.Tap(slog.DiscardHandler, e.activity))
 	e.sandboxes = sandbox.NewManagerWithNode(st, n, egress.SpecFunc(st, 15002), sandbox.Options{
-		TunnelPort: port, ConnectTimeout: 10 * time.Second, BootFiles: sandbox.MergeBootFiles(e.apps.BootFiles, e.git.BootFiles),
+		TunnelPort: port, ConnectTimeout: 10 * time.Second, BootFiles: sandbox.MergeBootFiles(e.services.BootFiles, e.git.BootFiles),
 		LastActivity: e.activity.Last, PrepareLayers: e.images.PrepareLayers,
 	}, activityLog)
-	e.apps.Sandboxes = e.sandboxes
 	t.Cleanup(func() {
 		// Finish the background operations first: one still starting a
 		// sandbox would otherwise start its in-process sandboxd after the
@@ -296,22 +294,60 @@ func newEnvOpts(t *testing.T, configure func(*config.Config), remote bool) *env 
 	e.acpStore = acpstore.NewCatalog(t.TempDir())
 	resolver := &acpstore.Resolver{Store: st, Catalog: e.acpStore}
 	e.clock = &clock{t: time.Now()}
+	e.skills = &skills.Service{
+		Store: st,
+		Audit: &audit.Log{Store: st},
+		Now:   e.clock.Now,
+		ToolSkills: func(tctx context.Context, ag db.Agent) ([]skills.DeliveredSkill, error) {
+			resolved, err := e.clis.ToolSkills(tctx, ag)
+			if err != nil {
+				return nil, err
+			}
+			out := make([]skills.DeliveredSkill, 0, len(resolved))
+			for _, r := range resolved {
+				files := make([]skills.SkillFile, 0, len(r.Files))
+				for _, f := range r.Files {
+					files = append(files, skills.SkillFile{Path: f.Path, Content: f.Content, Executable: f.Executable})
+				}
+				out = append(out, skills.DeliveredSkill{
+					Slug: r.Slug, Name: r.Name, Description: r.Description, Content: r.Content, Files: files,
+					ToolSlug: r.ToolSlug, ToolName: r.ToolName, ToolScope: r.ToolScope,
+				})
+			}
+			return out, nil
+		},
+	}
+	e.clis.FetchSkill = func(fctx context.Context, source, skillID, skillPath string) (*clis.ToolSkillConfig, error) {
+		rem, err := e.skills.FetchRemoteSkill(fctx, source, skillID, skillPath)
+		if err != nil {
+			return nil, err
+		}
+		files := make([]clis.ToolSkillFile, 0, len(rem.Files))
+		for _, f := range rem.Files {
+			files = append(files, clis.ToolSkillFile{Path: f.Path, Content: f.Content, Executable: f.Executable})
+		}
+		return &clis.ToolSkillConfig{
+			Slug: rem.Slug, Name: rem.Name, Description: rem.Description, Content: rem.Content, Files: files,
+			Source: rem.SourceRepo, SourcePath: rem.Path, SourceSkill: rem.SkillID, SourceRef: rem.SourceRef, SourceURL: rem.SourceURL,
+		}, nil
+	}
 	memSvc := &memory.Service{Store: st, Now: e.clock.Now}
 	e.sessions = session.NewManager(st, nil, activityLog)
+	e.sessions.SetRetryBackoffs([]time.Duration{5 * time.Millisecond, 10 * time.Millisecond, 15 * time.Millisecond})
 	e.sessions.SetResolver(resolver)
 	e.sessions.SetLogins(e.logins)
 	e.sessions.SetCLIs(e.clis)
+	e.sessions.SetSkills(e.skills)
 	e.sessions.SetMemories(memSvc)
 	e.sessions.SetAudit(&audit.Log{Store: st})
-	e.projects = &project.Service{Store: st, Machine: project.NodeMachine(n), Sessions: e.sessions, Scripts: &scripts.Runner{Apps: e.apps}, CLIGuide: e.clis.GuideSection, Memories: memSvc}
+	e.projects = &project.Service{Store: st, Machine: project.NodeMachine(n), Sessions: e.sessions, Scripts: &scripts.Runner{Services: e.services}, CLIGuide: e.clis.GuideSection, SkillsGuide: e.skills.GuideSection, Memories: memSvc}
 	e.sessions.SetWorkspaces(e.projects)
 	e.logins.Restart = e.sessions.Restart
-	e.sessions.SetTools(tools.Provider{PlatformCommand: sandboxdBin})
+	e.sessions.SetTools(tools.Provider{PlatformCommand: sandboxdBin, Store: st, CLIs: e.clis})
 	e.preview = &preview.Service{Store: st, Hosts: preview.NewHosts(".apps.test", srv.URL)}
 	e.identity = sharedSigner
-	e.apps.Preview = e.preview
 	platformSvc := &platform.Service{
-		Store: st, Sessions: e.sessions, Audit: &audit.Log{Store: st}, Preview: e.preview, Apps: e.apps, Projects: e.projects, Memories: memSvc,
+		Store: st, Sessions: e.sessions, Audit: &audit.Log{Store: st}, Preview: e.preview, Services: e.services, Projects: e.projects, Memories: memSvc, CLIs: e.clis, Skills: e.skills, Images: e.images,
 		Now: e.clock.Now,
 	}
 	e.platform = platformSvc
@@ -346,21 +382,12 @@ func newEnvOpts(t *testing.T, configure func(*config.Config), remote bool) *env 
 		},
 		Store: st, Auth: authSvc, PublicURL: srv.URL, Sandboxes: e.sandboxes, Node: n, Nodes: nodes, Limits: cfg.Sandbox,
 		Box: box, Egress: e.directory, Sessions: e.sessions, Idle: e.sleeper, Audit: &audit.Log{Store: st}, ShowTestHarness: true,
-		Triggers: &trigger.Runner{Store: st, Sessions: e.sessions, Audit: &audit.Log{Store: st}}, Logins: e.logins, Git: e.git, CLIs: e.clis, Projects: e.projects, Memories: memSvc,
-		Preview: e.preview, Identity: e.identity, Apps: e.apps, Images: e.images, Activity: e.activity, UserMaxAgents: cfg.Auth.UserMaxAgents,
+		Triggers: &trigger.Runner{Store: st, Sessions: e.sessions, Audit: &audit.Log{Store: st}}, Logins: e.logins, Git: e.git, CLIs: e.clis, Skills: e.skills, Projects: e.projects, Memories: memSvc,
+		Preview: e.preview, Identity: e.identity, Services: e.services, Images: e.images, UserMaxAgents: cfg.Auth.UserMaxAgents,
 		ACPStore: e.acpStore, Harnesses: resolver, Now: e.clock.Now,
 	})
 	e.api, e.auth, e.box = a, authSvc, box
 	e.sessions.SetWaker(a.Wake)
-	e.apps.Wake = a.Wake
-	e.workflows = workflows.NewEngine(workflows.Config{
-		Store:  st,
-		Agents: &workflows.SessionAgentRunner{Store: st, Sessions: e.sessions},
-		Shell:  &workflows.TunnelShellRunner{Store: st, Wake: a.Wake},
-		Now:    e.clock.Now,
-	})
-	a.Workflows = e.workflows
-	t.Cleanup(e.workflows.Close)
 	e.sandboxes.SetBusy(e.sessions.AgentBusy)
 	e.scheduler.Runner = a.Triggers
 	e.sandboxes.OnChange(func(agentID string, p sandbox.Phase) {

@@ -30,7 +30,7 @@ export function ThreadsSettingsPage() {
     <>
       <SettingsHeader
         title="Threads"
-        description="A settled thread is done: it moves out of the active list into Settled, and a new message makes it active again. You, people you share an agent with, and the agent itself can settle threads."
+        description="A settled thread is done: unpinned threads move into Settled, and a new message makes the thread active again. You, people you share an agent with, and the agent itself can settle threads."
       />
       <div className="grid gap-6">
         <section className="grid gap-2">

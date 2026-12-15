@@ -133,7 +133,7 @@ export function ImagesPage() {
     <>
       <SettingsHeader
         title="Images"
-        description="VM images for agents and apps. Custom images build as read-only layers on top of agenthold Base and sync privately over mTLS to connected nodes."
+        description="VM images for agents. Custom images build as read-only layers on top of agenthold Base and sync privately over mTLS to connected nodes."
       />
       <ErrorText
         error={
@@ -282,7 +282,7 @@ export function ImagesPage() {
                           title={
                             img.isDefault
                               ? 'Reset default back to agenthold Base'
-                              : 'Make default for new agents and apps'
+                              : 'Make default for new agents'
                           }
                           onClick={() =>
                             defaultMut.mutate({
@@ -550,7 +550,7 @@ function ImageEditorDialog({
               checked={isDefault}
               onChange={(e) => setIsDefault(e.target.checked)}
             />
-            Use as installation default for new agents and apps
+            Use as installation default for new agents
           </label>
 
           <ErrorText error={save.error} />

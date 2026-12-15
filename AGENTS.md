@@ -15,7 +15,7 @@ image and harnesses layer natively and publishes the release into `/srv/agenthol
 switches to it (see the docs deploy page). Official GitHub releases (`release.yml`) are semver tags only (`v0.1.0`
 and later, publishing amd64 and arm64 binaries); `sha-*` GitHub releases are no longer used. GitHub CI (`ci.yml`)
 still builds and smoke-tests both amd64 and arm64 release binaries as workflow artifacts (`release-amd64`,
-`release-arm64`) on `main` and PRs, and `build-local.sh --tag v0.1.0` (or following a controller running a `v*` tag)
+`release-arm64`) on `main` pushes, and `build-local.sh --tag v0.1.0` (or following a controller running a `v*` tag)
 downloads binaries from GitHub Releases by default; kernels, base images and harness layers are never on GitHub. The
 controller advertises its node port as `192.168.178.100:8091` (Lima forwards 8091 to the LAN).
 

@@ -2,9 +2,11 @@ import {
   Activity,
   Brain,
   Cpu,
+  HardDrive,
   Server,
   Settings2,
   Share2,
+  Sparkles,
   Zap,
   type LucideIcon,
 } from 'lucide-react';
@@ -13,7 +15,9 @@ export type AgentSection =
   | 'general'
   | 'harness'
   | 'memory'
+  | 'skills'
   | 'services'
+  | 'storage'
   | 'triggers'
   | 'sharing'
   | 'activity';
@@ -53,6 +57,13 @@ export const AGENT_SECTIONS: {
     show: () => true,
   },
   {
+    id: 'skills',
+    label: 'Skills',
+    hint: 'Install skills from skills.sh or GitHub onto this agent alongside organization skills',
+    icon: Sparkles,
+    show: () => true,
+  },
+  {
     id: 'services',
     label: 'Services',
     hint: 'Commands kept running in the machine (dev servers, workers)',
@@ -60,8 +71,15 @@ export const AGENT_SECTIONS: {
     show: () => true,
   },
   {
+    id: 'storage',
+    label: 'Storage',
+    hint: 'Disks, thread workspaces and caches: what takes the space',
+    icon: HardDrive,
+    show: () => true,
+  },
+  {
     id: 'triggers',
-    label: 'Triggers',
+    label: 'Workflows',
     hint: 'Schedules and webhooks',
     icon: Zap,
     show: () => true,

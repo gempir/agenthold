@@ -27,10 +27,9 @@ import (
 
 // Config is the complete server configuration.
 type Config struct {
-	Listen    string   `yaml:"listen"`
-	PublicURL string   `yaml:"public_url"`
-	DataDir   string   `yaml:"data_dir"`
-	Database  Database `yaml:"database"`
+	Listen    string `yaml:"listen"`
+	PublicURL string `yaml:"public_url"`
+	DataDir   string `yaml:"data_dir"`
 	// DevProxy is the Vite dev server URL used in development.
 	DevProxy string `yaml:"dev_proxy"`
 	// TestHarness offers the scripted test harness (development and tests;
@@ -46,16 +45,21 @@ type Config struct {
 	Node Node `yaml:"node"`
 	// Preview configures preview URLs for ports exposed by machines.
 	Preview Preview `yaml:"preview"`
-	// Apps limits the apps agents create with deploy_app.
-	Apps Apps `yaml:"apps"`
 	// Git configures account-level git integrations.
 	Git Git `yaml:"git"`
-	// Executor and Org configured integrations that were removed (the
-	// Executor runtime, organization tools and skills). They are accepted and
-	// ignored so existing config files keep loading.
-	Executor yaml.Node `yaml:"executor"`
-	Org      yaml.Node `yaml:"org"`
+	// Retired keys are ignored so existing config files keep loading.
+	Executor   yaml.Node `yaml:"executor"`
+	Org        yaml.Node `yaml:"org"`
+	LegacyApps yaml.Node `yaml:"apps"`
+	// LegacyDatabase is the retired database.url: the database is always
+	// <data_dir>/agenthold.db. Validate rejects a url pointing elsewhere.
+	LegacyDatabase struct {
+		URL string `yaml:"url"`
+	} `yaml:"database"`
 }
+
+// DatabasePath is the SQLite database file.
+func (c *Config) DatabasePath() string { return filepath.Join(c.DataDir, "agenthold.db") }
 
 // Git configures account-level git integrations.
 type Git struct {
@@ -92,24 +96,6 @@ func (g GitHubConnect) Host() string {
 		return ""
 	}
 	return strings.ToLower(u.Hostname())
-}
-
-// Apps limits apps created by agents (users creating apps get the sandbox limits).
-type Apps struct {
-	// MaxPerAgent is how many apps one agent may have created. Default 3;
-	// 0 means agents cannot create apps.
-	MaxPerAgent *int `yaml:"max_per_agent"`
-	// MaxPerOwner is how many apps one user may own, however they were
-	// created. Default 10.
-	MaxPerOwner *int `yaml:"max_per_owner"`
-	// Resources of an app an agent creates unless it asks for others, and the
-	// most it may ask for. Defaults 1 vCPU / 1024 MB and 2 vCPUs / 2048 MB.
-	DefaultCPUs     float64 `yaml:"default_cpus"`
-	DefaultMemoryMB int64   `yaml:"default_memory_mb"`
-	MaxCPUs         float64 `yaml:"max_cpus"`
-	MaxMemoryMB     int64   `yaml:"max_memory_mb"`
-	// DeployMaxBytes bounds the directory a deploy copies. Default 2 GiB.
-	DeployMaxBytes int64 `yaml:"deploy_max_bytes"`
 }
 
 // Preview configures exposure (preview URLs).
@@ -226,12 +212,6 @@ type Node struct {
 	StateFile string `yaml:"state_file"`
 }
 
-// Database selects SQLite (the default) or an operator-managed PostgreSQL database.
-type Database struct {
-	// URL is sqlite:<path>, postgres://..., or postgresql://... .
-	URL string `yaml:"url"`
-}
-
 // Egress configures the proxy that is the sandboxes' only way out.
 type Egress struct {
 	// Disabled turns interception off: sandboxes then have no network access at all.
@@ -243,6 +223,12 @@ type Egress struct {
 	// DNSUpstream is the resolver used for sandboxes' queries. Default: the
 	// first nameserver in the server's /etc/resolv.conf.
 	DNSUpstream string `yaml:"dns_upstream"`
+	// AllowPrivate permits sandboxes on this node to reach private-network
+	// destinations (RFC 1918, 100.64.0.0/10, fc00::/7) matching any entry:
+	// exact hostnames, "*.domain" wildcards, IP addresses, or CIDRs.
+	// Loopback, link-local (including cloud metadata), the guest pool, and
+	// this host's own interface addresses remain unconditionally blocked.
+	AllowPrivate []string `yaml:"allow_private"`
 }
 
 // Secrets configures secret storage.
@@ -540,7 +526,7 @@ func applyEnv(cfg *Config) {
 	set(&cfg.Listen, "AGENTHOLD_LISTEN")
 	set(&cfg.PublicURL, "AGENTHOLD_PUBLIC_URL")
 	set(&cfg.DataDir, "AGENTHOLD_DATA_DIR")
-	set(&cfg.Database.URL, "AGENTHOLD_DATABASE_URL")
+	set(&cfg.LegacyDatabase.URL, "AGENTHOLD_DATABASE_URL")
 	set(&cfg.DevProxy, "AGENTHOLD_DEV_PROXY")
 	set(&cfg.Preview.HostSuffix, "AGENTHOLD_PREVIEW_HOST_SUFFIX")
 	set(&cfg.Sandbox.Firecracker.BaseURL, "AGENTHOLD_FIRECRACKER_BASE_URL")
@@ -561,32 +547,6 @@ func ApplyDefaults(cfg *Config) {
 	cfg.PublicURL = strings.TrimRight(cfg.PublicURL, "/")
 	if cfg.DataDir == "" {
 		cfg.DataDir = "data"
-	}
-	if cfg.Database.URL == "" {
-		cfg.Database.URL = "sqlite:" + filepath.Join(cfg.DataDir, "agenthold.db")
-	}
-
-	ap := &cfg.Apps
-	if ap.MaxPerAgent == nil {
-		ap.MaxPerAgent = intPtr(3)
-	}
-	if ap.MaxPerOwner == nil {
-		ap.MaxPerOwner = intPtr(10)
-	}
-	if ap.DefaultCPUs == 0 {
-		ap.DefaultCPUs = 1
-	}
-	if ap.DefaultMemoryMB == 0 {
-		ap.DefaultMemoryMB = MinMemoryMB
-	}
-	if ap.MaxCPUs == 0 {
-		ap.MaxCPUs = 2
-	}
-	if ap.MaxMemoryMB == 0 {
-		ap.MaxMemoryMB = 2048
-	}
-	if ap.DeployMaxBytes == 0 {
-		ap.DeployMaxBytes = 2 << 30
 	}
 
 	sb := &cfg.Sandbox
@@ -743,29 +703,8 @@ func (c *Config) Validate() error {
 	} else if sb.DefaultCPUs > sb.MaxCPUs {
 		errs = append(errs, errors.New("sandbox.default_cpus: must not exceed max_cpus"))
 	}
-	if ap := c.Apps; ap.MaxPerAgent == nil || *ap.MaxPerAgent < 0 || ap.MaxPerOwner == nil || *ap.MaxPerOwner < 0 || ap.DeployMaxBytes < 0 {
-		errs = append(errs, errors.New("apps.max_per_agent, apps.max_per_owner and apps.deploy_max_bytes: must not be negative"))
-	} else if ap.DefaultMemoryMB < MinMemoryMB || ap.DefaultMemoryMB > ap.MaxMemoryMB || ap.MaxMemoryMB > sb.MaxMemoryMB {
-		errs = append(errs, fmt.Errorf("apps.default_memory_mb and max_memory_mb: want %d <= default <= max <= sandbox.max_memory_mb", MinMemoryMB))
-	} else if ap.DefaultCPUs < 1 || ap.DefaultCPUs > ap.MaxCPUs || ap.MaxCPUs > sb.MaxCPUs {
-		errs = append(errs, errors.New("apps.default_cpus and max_cpus: want 1 <= default <= max <= sandbox.max_cpus"))
-	}
-	databaseURL, parseErr := url.Parse(c.Database.URL)
-	if parseErr != nil {
-		errs = append(errs, errors.New("database.url: invalid URL"))
-	} else {
-		switch databaseURL.Scheme {
-		case "sqlite":
-			if databaseURL.Host != "" || databaseURL.User != nil || databaseURL.Fragment != "" || databaseURL.RawQuery != "" || databaseURL.Opaque == "" && databaseURL.Path == "" {
-				errs = append(errs, errors.New("database.url: want sqlite:<path> without query parameters"))
-			}
-		case "postgres", "postgresql":
-			if databaseURL.Opaque != "" || databaseURL.Fragment != "" {
-				errs = append(errs, errors.New("database.url: invalid PostgreSQL URL"))
-			}
-		default:
-			errs = append(errs, errors.New("database.url: scheme must be sqlite, postgres, or postgresql"))
-		}
+	if u := c.LegacyDatabase.URL; u != "" && u != c.DatabasePath() && u != "sqlite:"+c.DatabasePath() {
+		errs = append(errs, fmt.Errorf("database.url (AGENTHOLD_DATABASE_URL) was removed: the database is %s; move it there and remove the setting", c.DatabasePath()))
 	}
 	if u, err := url.Parse(c.PublicURL); err != nil {
 		errs = append(errs, fmt.Errorf("public_url: %w", err))
@@ -801,6 +740,9 @@ func (c *Config) Validate() error {
 	}
 	if p, err := netip.ParsePrefix(c.Sandbox.NetworkPool); err != nil || !p.Addr().Is4() || p.Bits() < 8 || p.Bits() > 30 || p.Masked() != p {
 		errs = append(errs, fmt.Errorf("sandbox.network_pool: want an aligned IPv4 CIDR between /8 and /30, got %q", c.Sandbox.NetworkPool))
+	}
+	if _, err := ParsePrivateAllowlist(c.Egress.AllowPrivate); err != nil {
+		errs = append(errs, err)
 	}
 	if c.Sandbox.Firecracker.OverlayGB < 1 || c.Sandbox.Firecracker.HomeGB < 1 {
 		errs = append(errs, errors.New("sandbox.firecracker: overlay_gb and home_gb must be positive"))

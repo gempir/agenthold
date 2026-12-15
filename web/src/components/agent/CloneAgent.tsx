@@ -4,6 +4,7 @@ import { useNavigate } from '@tanstack/react-router';
 import { api, unwrap } from '@/api/client';
 import { agentsQuery, type Agent } from '@/api/queries';
 import { AgentNameInput } from '@/components/AgentNameInput';
+import { AgentInstructionsInput } from '@/components/agent/AgentInstructionsInput';
 import { ErrorText } from '@/components/Spinner';
 import { Button } from '@/components/ui/button';
 import {
@@ -22,6 +23,7 @@ export function CloneAgent({ agent }: { agent: Agent }) {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const [name, setName] = useState('');
+  const [instructionDraft, setInstructionDraft] = useState<string>();
   const [asTemplate, setAsTemplate] = useState(false);
   const template = agent.isTemplate;
 
@@ -30,7 +32,13 @@ export function CloneAgent({ agent }: { agent: Agent }) {
       unwrap(
         api.POST('/agents/{agentId}/clone', {
           params: { path: { agentId: agent.id } },
-          body: { name: name.trim(), ...(asTemplate && { asTemplate: true }) },
+          body: {
+            name: name.trim(),
+            ...(asTemplate && { asTemplate: true }),
+            ...(instructionDraft !== undefined && {
+              instructions: instructionDraft,
+            }),
+          },
         }),
       ),
     onSuccess: async (a) => {
@@ -82,6 +90,7 @@ export function CloneAgent({ agent }: { agent: Agent }) {
               template ? generateAgentName(existing) : `${agent.name} copy`,
             );
             setAsTemplate(false);
+            setInstructionDraft(undefined);
             setOpen(true);
           }}
         >
@@ -89,7 +98,7 @@ export function CloneAgent({ agent }: { agent: Agent }) {
         </Button>
       </div>
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent>
+        <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>
               {template ? 'New agent from template' : `Clone ${agent.name}`}
@@ -119,6 +128,10 @@ export function CloneAgent({ agent }: { agent: Agent }) {
                   ]),
                 )
               }
+            />
+            <AgentInstructionsInput
+              value={instructionDraft ?? agent.instructions ?? ''}
+              onChange={setInstructionDraft}
             />
             <label className="flex items-center gap-2 text-sm">
               <input

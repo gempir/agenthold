@@ -77,7 +77,6 @@ it('lists and creates shared project memories', async () => {
   const { calls } = mockApi({
     'GET /me': me,
     'GET /agents': [],
-    'GET /apps': [],
     'GET /projects': [project],
     'GET /projects/p1': project,
     'GET /projects/p1/memories': () => ({ body: list }),
@@ -174,7 +173,6 @@ it('imports memories from another agent in agent settings', async () => {
     'GET /agents/a1': a1,
     'GET /agents/a1/memories': () => ({ body: a1Mems }),
     'GET /agents/a2/memories': () => ({ body: a2Mems }),
-    'GET /apps': [],
     'GET /projects': [],
     'POST /agents/a1/memories/import': () => {
       const copied = mem({

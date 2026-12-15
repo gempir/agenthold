@@ -214,6 +214,7 @@ function WorkflowRow({
         <span className="ml-auto flex min-w-0 items-center gap-2 text-xs">
           <AgentAvatar
             className="size-4"
+            agentId={agent.id}
             name={agent.name}
             state={agent.state}
           />

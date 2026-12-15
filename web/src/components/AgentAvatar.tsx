@@ -1,6 +1,7 @@
 import { useId, type CSSProperties, type ReactNode } from 'react';
 import { isTransient, type SandboxState } from '@/api/queries';
 import { stateLabel } from '@/components/AgentStateBadge';
+import { useAgentWorking } from '@/hooks/useAgentWorking';
 import { cn } from '@/lib/utils';
 
 function hash(s: string): number {
@@ -92,9 +93,40 @@ export function moodFor(state: SandboxState): Mood {
 
 /** An agent's planet as an icon. Its look comes from the name. Given a state,
  * it also shows it: dimmed while asleep, grey when offline, pulsing while
- * waking or stopping, and a red dot marks errors. It turns faster while
- * `active`. Without a state it is decoration only. */
+ * waking or stopping, and a red dot marks errors. It turns while `active`;
+ * given only `agentId`, while any thread of that agent works. Without a state
+ * it is decoration only. */
 export function AgentAvatar({
+  agentId,
+  active,
+  ...props
+}: {
+  name: string;
+  /** Turn whenever this agent has a working thread (unless `active` says). */
+  agentId?: string;
+  state?: SandboxState;
+  /** Works right now: the planet turns. */
+  active?: boolean;
+  className?: string;
+}) {
+  if (agentId && active === undefined)
+    return <AgentAvatarLive agentId={agentId} {...props} />;
+  return <AgentGlobe active={active} {...props} />;
+}
+
+function AgentAvatarLive({
+  agentId,
+  ...props
+}: {
+  agentId: string;
+  name: string;
+  state?: SandboxState;
+  className?: string;
+}) {
+  return <AgentGlobe active={useAgentWorking(agentId)} {...props} />;
+}
+
+function AgentGlobe({
   name,
   state,
   active,
@@ -102,7 +134,6 @@ export function AgentAvatar({
 }: {
   name: string;
   state?: SandboxState;
-  /** Works right now: the planet turns faster. */
   active?: boolean;
   className?: string;
 }) {

@@ -8,14 +8,10 @@ import {
 } from 'lucide-react';
 import type { Session } from '@/api/queries';
 import { scheduledWake } from '@/components/layout/ThreadCard';
+import { isWorking } from '@/hooks/useAgentWorking';
 import { untilTime } from '@/lib/time';
 
-export function isWorking(s: Session) {
-  return (
-    !s.settledAt &&
-    (s.running || !!s.backgroundTasks?.length || !!s.queuedCount)
-  );
-}
+export { isWorking };
 
 export function ThreadStatus({
   session: s,

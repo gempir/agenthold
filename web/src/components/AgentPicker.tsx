@@ -30,7 +30,7 @@ function AgentChoice({ agent }: { agent: Agent }) {
   const disk = diskSize(agent);
   return (
     <>
-      <AgentAvatar name={agent.name} state={agent.state} />
+      <AgentAvatar agentId={agent.id} name={agent.name} state={agent.state} />
       <span className="grid min-w-0 flex-1 gap-0.5">
         <span className="flex min-w-0 items-center gap-2">
           <span className="truncate font-medium">{agent.name}</span>
@@ -120,6 +120,7 @@ export function AgentPicker({
             compact ? (
               <>
                 <AgentAvatar
+                  agentId={selected.id}
                   name={selected.name}
                   state={selected.state}
                   className="size-4"

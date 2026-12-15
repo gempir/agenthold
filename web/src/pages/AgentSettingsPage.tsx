@@ -65,7 +65,12 @@ export function AgentSettingsPage({
       crumbs={
         <>
           <Crumb>
-            <AgentAvatar name={a.name} state={a.state} className="size-4" />
+            <AgentAvatar
+              agentId={a.id}
+              name={a.name}
+              state={a.state}
+              className="size-4"
+            />
             <Link
               to="/a/$agentId"
               params={{ agentId }}

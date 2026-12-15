@@ -54,7 +54,7 @@ export function AgentList({ agents }: { agents: Agent[] }) {
             params={{ agentId: a.id }}
             className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-4 py-3 text-sm transition-colors hover:bg-hover"
           >
-            <AgentAvatar name={a.name} state={a.state} />
+            <AgentAvatar agentId={a.id} name={a.name} state={a.state} />
             <span className="font-medium text-foreground">{a.name}</span>
             <AgentStateBadge state={a.state} sleepsAt={a.sleepsAt} />
             {a.needsRebuild && (

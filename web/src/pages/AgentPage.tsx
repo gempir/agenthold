@@ -230,7 +230,12 @@ export function AgentPage({
         >
           {!selected && (
             <Crumb current={!selected} className="max-w-[45%] shrink-0">
-              <AgentAvatar name={a.name} state={a.state} className="size-5" />
+              <AgentAvatar
+                agentId={a.id}
+                name={a.name}
+                state={a.state}
+                className="size-5"
+              />
               <Link
                 to="/a/$agentId"
                 params={{ agentId }}

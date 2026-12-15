@@ -79,6 +79,7 @@ export function AgentsSidebarView({
                 >
                   <span className="flex min-w-0 items-center gap-2">
                     <AgentAvatar
+                      agentId={agent.id}
                       name={agent.name}
                       state={agent.state}
                       className="size-5"

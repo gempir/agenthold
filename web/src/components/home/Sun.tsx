@@ -1,131 +1,344 @@
-import { useId, type CSSProperties } from 'react';
+import { useEffect, useRef } from 'react';
 import { cn } from '@/lib/utils';
 
-type Prominence = {
-  /** Position around the limb in degrees (0 = right, -90 = top). */
-  angle: number;
-  /** Soft glowing plasma curtain filling the eruption volume. */
-  veil: string;
-  /** Primary sculpted plasma arch or billowing flare plume. */
-  body: string;
-  /** Incandescent magnetic core filament inside the plasma. */
-  core: string;
-  /** Fainter braided companion magnetic strands. */
-  strands?: string[];
-  /** Animation character: magnetic arch vs. rising eruptive plume. */
-  kind: 'loop' | 'flare';
-  /** Cycle duration in seconds. */
-  duration: number;
-  /** Negative delay so eruptions never move in lockstep. */
-  delay: number;
-};
+const VERTEX_SHADER = /* glsl */ `
+attribute vec2 aPos;
+varying vec2 vUv;
+void main() {
+  vUv = aPos;
+  gl_Position = vec4(aPos, 0.0, 1.0);
+}
+`;
+
+const FRAGMENT_SHADER = /* glsl */ `
+precision highp float;
+
+varying vec2 vUv;
+
+uniform float uTime;
+uniform float uLight;
+
+// 3D Simplex noise (Ashima Arts / Ian McEwan) — seamless, organic, isotropic.
+vec4 permute(vec4 x) { return mod(((x * 34.0) + 1.0) * x, 289.0); }
+vec4 taylorInvSqrt(vec4 r) { return 1.79284291400159 - 0.85373472095314 * r; }
+
+float snoise(vec3 v) {
+  const vec2 C = vec2(1.0 / 6.0, 1.0 / 3.0);
+  const vec4 D = vec4(0.0, 0.5, 1.0, 2.0);
+
+  vec3 i = floor(v + dot(v, C.yyy));
+  vec3 x0 = v - i + dot(i, C.xxx);
+
+  vec3 g = step(x0.yzx, x0.xyz);
+  vec3 l = 1.0 - g;
+  vec3 i1 = min(g.xyz, l.zxy);
+  vec3 i2 = max(g.xyz, l.zxy);
+
+  vec3 x1 = x0 - i1 + C.xxx;
+  vec3 x2 = x0 - i2 + C.yyy;
+  vec3 x3 = x0 - D.yyy;
+
+  i = mod(i, 289.0);
+  vec4 p = permute(
+    permute(
+      permute(i.z + vec4(0.0, i1.z, i2.z, 1.0)) +
+      i.y + vec4(0.0, i1.y, i2.y, 1.0)
+    ) +
+    i.x + vec4(0.0, i1.x, i2.x, 1.0)
+  );
+
+  float n_ = 1.0 / 7.0;
+  vec3 ns = n_ * D.wyz - D.xzx;
+
+  vec4 j = p - 49.0 * floor(p * ns.z * ns.z);
+  vec4 x_ = floor(j * ns.z);
+  vec4 y_ = floor(j - 7.0 * x_);
+
+  vec4 x = x_ * ns.x + ns.yyyy;
+  vec4 y = y_ * ns.x + ns.yyyy;
+  vec4 h = 1.0 - abs(x) - abs(y);
+
+  vec4 b0 = vec4(x.xy, y.xy);
+  vec4 b1 = vec4(x.zw, y.zw);
+
+  vec4 s0 = floor(b0) * 2.0 + 1.0;
+  vec4 s1 = floor(b1) * 2.0 + 1.0;
+  vec4 sh = -step(h, vec4(0.0));
+
+  vec4 a0 = b0.xzyw + s0.xzyw * sh.xxyy;
+  vec4 a1 = b1.xzyw + s1.xzyw * sh.zzww;
+
+  vec3 p0 = vec3(a0.xy, h.x);
+  vec3 p1 = vec3(a0.zw, h.y);
+  vec3 p2 = vec3(a1.xy, h.z);
+  vec3 p3 = vec3(a1.zw, h.w);
+
+  vec4 norm = taylorInvSqrt(vec4(dot(p0, p0), dot(p1, p1), dot(p2, p2), dot(p3, p3)));
+  p0 *= norm.x;
+  p1 *= norm.y;
+  p2 *= norm.z;
+  p3 *= norm.w;
+
+  vec4 m = max(0.6 - vec4(dot(x0, x0), dot(x1, x1), dot(x2, x2), dot(x3, x3)), 0.0);
+  m = m * m;
+  return 42.0 * dot(m * m, vec4(dot(p0, x0), dot(p1, x1), dot(p2, x2), dot(p3, x3)));
+}
+
+float fbm(vec3 p) {
+  float v = 0.0;
+  float a = 0.5;
+  for (int i = 0; i < 5; i++) {
+    v += a * snoise(p);
+    p = p * 2.04 + vec3(13.1, 7.7, 5.3);
+    a *= 0.5;
+  }
+  return v * 0.5 + 0.5;
+}
+
+float fbm3(vec3 p) {
+  float v = 0.0;
+  float a = 0.5;
+  for (int i = 0; i < 3; i++) {
+    v += a * snoise(p);
+    p = p * 2.08 + vec3(9.3, 4.1, 11.7);
+    a *= 0.5;
+  }
+  return v * 0.5 + 0.5;
+}
+
+mat2 rot2(float a) {
+  float c = cos(a), s = sin(a);
+  return mat2(c, -s, s, c);
+}
+
+// Blazing yellow-gold solar blackbody ramp: fiery orange crevices -> incandescent lemon-white.
+vec3 solarRamp(float h) {
+  h = clamp(h, 0.0, 1.0);
+  vec3 c0 = vec3(0.92, 0.28, 0.01); // fiery deep orange convection lanes
+  vec3 c1 = vec3(1.00, 0.55, 0.02); // glowing tangerine-amber
+  vec3 c2 = vec3(1.00, 0.84, 0.06); // blazing solar gold
+  vec3 c3 = vec3(1.00, 0.96, 0.34); // incandescent lemon-yellow
+  vec3 c4 = vec3(1.00, 0.99, 0.84); // white-hot plasma flare
+  vec3 col = mix(c0, c1, smoothstep(0.0, 0.30, h));
+  col = mix(col, c2, smoothstep(0.26, 0.60, h));
+  col = mix(col, c3, smoothstep(0.56, 0.86, h));
+  col = mix(col, c4, smoothstep(0.82, 1.00, h));
+  return col;
+}
+
+// Wispy, turbulent, billowing eruptive flare plume rising off the chromosphere.
+float flarePlume(
+  vec2 p,
+  float angle,
+  float maxH,
+  float baseW,
+  float bend,
+  float seed,
+  float t
+) {
+  vec2 d = rot2(-angle) * p; // +x points radially outward, y is tangent to limb
+  float ny = d.x - 0.96;
+  if (ny < -0.05 || ny > maxH + 0.16) return 0.0;
+
+  float life = 0.78 + 0.22 * sin(t * 0.38 + seed * 6.2831);
+  float h = maxH * life;
+  float frac = clamp(ny / max(h, 0.01), 0.0, 1.4);
+
+  // Domain-warp with animated turbulence so the eruption curls and feathers like real plasma.
+  vec3 np = vec3(d * 9.5 + vec2(seed * 7.1, 0.0), t * 0.19 + seed * 3.0);
+  float w1 = snoise(np);
+  float w2 = snoise(np * 2.4 + vec3(4.2, -3.1, t * 0.16));
+  float curl = bend * frac * frac + (w1 * 0.062 + w2 * 0.026) * (0.28 + frac);
+  float ty = d.y - curl;
+
+  // Slightly bulbous/feathery eruptive head while tapering delicately at the tip.
+  float width = baseW * mix(1.0, 0.44, pow(clamp(frac, 0.0, 1.0), 0.72)) +
+                0.024 * max(0.0, w1) * frac;
+  float radial = smoothstep(-0.02, 0.03, ny) * smoothstep(1.06, 0.36, frac);
+  float across = exp(-(ty * ty) / max(width * width, 0.00024));
+
+  // Fine burning wisps & filaments inside the plume.
+  float wisps = 0.52 + 0.72 * smoothstep(0.24, 0.76, fbm3(vec3(d * 17.0, t * 0.22 + seed)));
+  return radial * across * wisps * (0.72 + 0.28 * life);
+}
+
+// Delicate, jagged, broken coronal prominence arch arcing off the limb.
+float flareArch(
+  vec2 p,
+  float angle,
+  float halfSpan,
+  float peakH,
+  float seed,
+  float t
+) {
+  vec2 d = rot2(-angle) * p;
+  float ny = d.x - 0.965;
+  if (ny < -0.04 || ny > peakH + 0.14 || abs(d.y) > halfSpan + 0.14) return 0.0;
+
+  float life = 0.8 + 0.2 * sin(t * 0.31 + seed * 6.2831);
+  float h = peakH * life;
+
+  float u = d.y / halfSpan;
+  float archH = h * max(0.0, 1.0 - u * u);
+
+  vec3 np = vec3(d * 12.5 + vec2(seed * 5.3, 1.7), t * 0.18 + seed * 2.1);
+  float turb = snoise(np) * 0.028 + snoise(np * 2.3) * 0.012;
+  float distToArc = abs(ny - archH + turb);
+
+  // Fine bright plasma filament with soft fiery sheath.
+  float core = exp(-(distToArc * distToArc) / 0.00042);
+  float halo = exp(-(distToArc * distToArc) / 0.0026) * 0.42;
+  float spanMask = smoothstep(1.12, 0.8, abs(u)) * smoothstep(-0.02, 0.02, ny);
+  float breakup = smoothstep(0.2, 0.72, fbm3(vec3(d * 19.0, t * 0.22 + seed)));
+
+  return (core + halo) * spanMask * (0.48 + 0.78 * breakup);
+}
+
+void main() {
+  // Map [-1, 1] quad to [-2.8, 2.8] so the photosphere has radius 1.0
+  // and sweeping volumetric coronal streamers fade cleanly to 0 before the edge.
+  vec2 p = vUv * 2.8;
+  float r = length(p);
+  float t = uTime;
+
+  // --------------------------------------------------- 1. Volumetric Corona
+  float a = atan(p.y, p.x);
+  vec2 dir = vec2(cos(a), sin(a));
+  float dOut = max(0.0, r - 0.97);
+
+  // Broad sweeping plumes + medium rays + subtle fine texture -> organic fiery corona.
+  float raysBroad = fbm3(vec3(dir * 2.3, dOut * 0.30 - t * 0.055));
+  float raysMid   = fbm3(vec3(dir * 5.6, dOut * 0.48 - t * 0.095));
+  float raysFine  = fbm3(vec3(dir * 13.0, dOut * 0.72 - t * 0.14));
+
+  float streamer = raysBroad * 0.50 + raysMid * 0.34 + raysFine * 0.16;
+  float rayShape = pow(clamp(streamer * 1.24, 0.0, 1.35), 1.55);
+
+  float outerFade = smoothstep(2.74, 1.62, r);
+  float lightTighten = mix(1.0, 1.32, uLight);
+
+  // Separate intensity (alpha) from straight fiery hue so light mode NEVER turns grey/brown!
+  float innerGlow = exp(-dOut * 7.2 * lightTighten) * (0.88 + 0.25 * raysMid);
+  float midStreamers = exp(-dOut * 1.85 * lightTighten) * rayShape * mix(0.86, 0.62, uLight);
+  float wideBloom = exp(-dOut * 1.35 * lightTighten) * mix(0.24, 0.10, uLight);
+
+  float coronaAlpha = clamp((innerGlow * 0.9 + midStreamers * 0.85 + wideBloom * 0.6) * outerFade, 0.0, 1.0);
+
+  // Straight (unpremultiplied) fiery corona color: blazing gold near limb -> vivid fiery orange outside.
+  vec3 innerCoronaHue = vec3(1.00, 0.84, 0.16);
+  vec3 outerCoronaHue = mix(vec3(1.00, 0.43, 0.03), vec3(1.00, 0.52, 0.06), uLight);
+  float coronaHueMix = clamp(innerGlow / max(innerGlow + midStreamers * 1.15 + wideBloom, 0.001), 0.0, 1.0);
+  vec3 coronaHue = mix(outerCoronaHue, innerCoronaHue, pow(coronaHueMix, 0.75));
+
+  // ------------------------------------------------ 2. Limb Eruptions / Flares
+  float flare = 0.0;
+  // Hero billowing eruptive plume near upper-left (~10:30, like the reference).
+  flare += flarePlume(p, 2.28, 0.30, 0.068, 0.055, 0.13, t) * 1.25;
+  // Graceful curling prominence arch near 12:30.
+  flare += flareArch(p, 1.32, 0.20, 0.175, 0.21, t) * 1.08;
+  // Wispy curling flare jets & jagged spicule eruptions around the limb.
+  flare += flarePlume(p, 2.82, 0.21, 0.034, -0.048, 0.84, t) * 1.02;
+  flare += flarePlume(p, 0.38, 0.20, 0.032, -0.042, 0.29, t) * 0.98;
+  flare += flarePlume(p, -0.52, 0.22, 0.036, 0.052, 0.63, t) * 1.04;
+  flare += flarePlume(p, -1.52, 0.19, 0.034, -0.025, 0.91, t) * 0.96;
+  flare += flarePlume(p, -2.35, 0.17, 0.030, 0.035, 0.52, t) * 0.88;
+  // Secondary low broken prominence arches hugging close to the chromosphere.
+  flare += flareArch(p, -0.98, 0.18, 0.135, 0.58, t) * 0.92;
+  flare += flareArch(p, 1.88, 0.15, 0.12, 0.41, t) * 0.88;
+
+  // Bright golden-orange eruptions standing out against the deeper orange corona.
+  float flareAlpha = clamp(flare * 0.94, 0.0, 1.0);
+  float flareHeat = clamp(0.30 + flare * 0.38 + exp(-dOut * 9.0) * 0.16, 0.0, 0.78);
+  vec3 flareHue = solarRamp(flareHeat);
+
+  // ------------------------------------------------ 3. 3D Boiling Photosphere
+  float limbEdgeNoise = (snoise(vec3(dir * 24.0, t * 0.26)) * 0.5 + 0.5) * 0.022 +
+                        (snoise(vec3(dir * 48.0, t * 0.38)) * 0.5 + 0.5) * 0.009;
+  float discMask = smoothstep(1.008 + limbEdgeNoise, 0.968 + limbEdgeNoise * 0.5, r);
+
+  vec3 discCol = vec3(0.0);
+  if (discMask > 0.001) {
+    float rClamped = min(r, 0.999);
+    float z = sqrt(max(0.0, 1.0 - rClamped * rClamped));
+
+    // Rotate 3D sphere smoothly around slightly tilted solar axis.
+    vec3 sp = vec3(p.x, p.y, z);
+    sp.yz = rot2(0.18) * sp.yz;
+    sp.xz = rot2(t * 0.05) * sp.xz;
+
+    // 3D domain-warped FBM for rich boiling convection & crisp fine granulation.
+    vec3 warp = vec3(
+      fbm3(sp * 2.5 + vec3(0.0, t * 0.055, 0.0)),
+      fbm3(sp * 2.5 + vec3(5.2, 1.3, -t * 0.05)),
+      fbm3(sp * 2.5 + vec3(1.7, 9.2, t * 0.045))
+    ) - 0.5;
+
+    float coarse = fbm(sp * 3.6 + warp * 1.35 + vec3(0.0, 0.0, t * 0.08));
+    float fine   = fbm(sp * 10.5 - warp * 0.75 + vec3(t * 0.065, -t * 0.045, 0.0));
+    float micro  = snoise(sp * 24.0 + warp * 1.15 + vec3(0.0, t * 0.12, 0.0)) * 0.5 + 0.5;
+
+    // Scattered incandescent active regions across the solar face.
+    float activePatch = smoothstep(0.55, 0.85, fbm3(sp * 2.2 + warp * 0.65));
+
+    // Rich convective contrast: blazing yellow cells with glowing orange intergranular veins.
+    float heat = 0.36 + coarse * 0.44 + (fine - 0.5) * 0.34 + (micro - 0.5) * 0.16;
+    heat += activePatch * 0.30;
+
+    // Subtle deeper orange magnetic crevices.
+    float crevices = smoothstep(0.28, 0.14, coarse) * smoothstep(0.48, 0.24, fine);
+    heat -= crevices * 0.26;
+
+    // Gentle realistic limb darkening: blazing yellow across most of the disc,
+    // warming to rich fiery tangerine at the horizon.
+    float limb = pow(max(z, 0.001), 0.36);
+    heat = heat * mix(0.46, 1.04, limb);
+
+    float rimGlow = pow(1.0 - z, 3.0) * (0.24 + 0.24 * fine);
+    discCol = solarRamp(heat) + vec3(1.0, 0.50, 0.05) * rimGlow;
+    discCol += vec3(0.18, 0.15, 0.04) * smoothstep(0.74, 1.0, heat);
+  }
+
+  // --------------------------------------------------- 4. Clean Straight-Alpha Composite
+  // Composite flares over corona in straight color space so alpha never darkens the glow!
+  float outerAlpha = max(coronaAlpha, flareAlpha);
+  float flareBlend = flareAlpha / max(flareAlpha + coronaAlpha * 0.55, 0.001);
+  vec3 outerCol = mix(coronaHue, flareHue, clamp(flareBlend * (0.55 + 0.45 * flareAlpha), 0.0, 1.0));
+
+  vec3 col = mix(outerCol, discCol, discMask);
+  // Subtle bright flash right where eruptions break off the boiling photosphere edge.
+  col = mix(col, flareHue, flareAlpha * 0.35 * discMask * (1.0 - smoothstep(0.84, 0.98, r)));
+
+  float alpha = max(outerAlpha, discMask);
+
+  // Gentle highlight roll-off keeping golden luminosity rich without clipping harsh white.
+  col = clamp(col / (1.0 + col * 0.12) * 1.12, 0.0, 1.0);
+
+  // Premultiply ONCE at the very end for crisp, clean compositing on both dark & light themes.
+  gl_FragColor = vec4(col * alpha, alpha);
+}
+`;
+
+function compileShader(
+  gl: WebGLRenderingContext,
+  type: number,
+  source: string,
+): WebGLShader | null {
+  const shader = gl.createShader(type);
+  if (!shader) return null;
+  gl.shaderSource(shader, source);
+  gl.compileShader(shader);
+  if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+    gl.deleteShader(shader);
+    return null;
+  }
+  return shader;
+}
 
 /**
- * Three asymmetric solar prominences around the active limb belts.
- * Drawn in local coordinates where y = 0 sits just inside the chromosphere
- * and negative y rises outward into the corona.
- */
-const PROMINENCES: Prominence[] = [
-  // Hero coronal loop on the upper-right limb: layered magnetic plasma arch.
-  {
-    angle: -24,
-    veil: 'M -12 3 C -13 -9, -5.5 -19.5, 3 -18 C 10.5 -16.5, 13 -7.5, 10.5 3 Z',
-    body:
-      'M -11.5 3 C -13 -8, -5.2 -19.5, 2.8 -18.2 C 10 -16.8, 12.8 -7.2, 10 3 ' +
-      'L 6.6 3 C 8.4 -4.8, 6.2 -12.4, 1.6 -13.2 C -3.8 -14, -7.8 -6, -6.8 3 Z',
-    core: 'M -9 2 C -10.2 -6.6, -4 -16.2, 2.3 -15.6 C 7.6 -15, 10 -6.2, 8.2 2',
-    strands: [
-      'M -7.2 2 C -8.2 -5.2, -2.5 -12.8, 2.5 -12.4 C 6.6 -12, 8.2 -5, 6.8 2',
-      'M -4.8 2 C -5.4 -3.6, -1 -8.5, 2.6 -8.2 C 5.4 -8, 6.2 -3.2, 4.8 2',
-    ],
-    kind: 'loop',
-    duration: 15,
-    delay: -4.8,
-  },
-  // Eruptive solar flare plume on the lower-left limb: wispy curling plasma jet.
-  {
-    angle: 162,
-    veil:
-      'M -8 3 C -10 -5.5, -5.5 -14.5, 1.5 -18 C 7 -20.5, 11.5 -17, 9 -12 ' +
-      'C 6 -8.5, 4 -3.5, 4 3 Z',
-    body:
-      'M -7.5 3 C -9.5 -5, -5 -14.5, 2 -18 C 7 -20.2, 11 -16.8, 9 -12.8 ' +
-      'C 7.5 -15, 4.8 -15.6, 1.6 -13.8 C -2 -11.8, -3.2 -5.2, 0.4 3 Z',
-    core: 'M -4.6 2 C -6.2 -4.8, -2.8 -12.8, 2.5 -15.6 C 6.2 -17.4, 8.8 -15.6, 8.2 -13.2',
-    strands: [
-      'M -2.2 2 C -3.4 -4, -0.5 -10.5, 3.6 -12.4 C 6.4 -13.6, 8 -12, 7.2 -10.2',
-    ],
-    kind: 'flare',
-    duration: 12.5,
-    delay: -5.2,
-  },
-  // Subtle low magnetic prominence hugging the upper-left limb.
-  {
-    angle: -118,
-    veil: 'M -9 3 C -9 -4, -2.2 -9.5, 2.8 -8.8 C 7.5 -8.2, 9.5 -3.2, 8 3 Z',
-    body:
-      'M -8.6 3 C -8.8 -4, -2.2 -9.6, 2.8 -9 C 7.5 -8.2, 9.2 -3.2, 7.6 3 ' +
-      'L 5 3 C 5.8 -1.8, 4.6 -5.8, 1.8 -6.2 C -1.4 -6.6, -5.2 -2.8, -4.8 3 Z',
-    core: 'M -6.8 2 C -7 -3, -1.6 -7.6, 2.3 -7.2 C 5.8 -6.8, 7.2 -2.6, 6.2 2',
-    kind: 'loop',
-    duration: 18,
-    delay: -11.4,
-  },
-];
-
-/** Subtle magnetic active regions (faculae & tiny sunspot pores), tiled every 100 units. */
-const ACTIVE_REGIONS: {
-  x: number;
-  y: number;
-  rx: number;
-  ry: number;
-  rot: number;
-  spots: [dx: number, dy: number, r: number][];
-}[] = [
-  {
-    x: 32,
-    y: 37,
-    rx: 7.5,
-    ry: 4,
-    rot: -14,
-    spots: [
-      [-1.3, 0.3, 0.9],
-      [1.5, -0.4, 0.55],
-    ],
-  },
-  {
-    x: 72,
-    y: 62,
-    rx: 6.5,
-    ry: 3.6,
-    rot: 11,
-    spots: [
-      [0, 0, 0.85],
-      [2, 0.6, 0.48],
-    ],
-  },
-  {
-    x: 11,
-    y: 58,
-    rx: 5,
-    ry: 3,
-    rot: -8,
-    spots: [[0, 0, 0.55]],
-  },
-];
-
-/** Broad, faint, asymmetric coronal streamers behind the star. */
-const STREAMERS: [angle: number, rx: number, ry: number, opacity: number][] = [
-  [-24, 86, 26, 0.2],
-  [158, 82, 26, 0.18],
-  [52, 68, 22, 0.12],
-  [-124, 70, 22, 0.13],
-];
-
-/**
- * The solar system's star: an incandescent photosphere with realistic limb
- * darkening, cellular plasma granulation, active regions, a seamless corona,
- * and turbulent solar prominences & flares erupting off the limb.
+ * The solar system's star: a real-time WebGL 3D procedural photosphere with
+ * boiling convection granulation, blazing incandescent active regions,
+ * volumetric fiery orange coronal streamers, and wispy animated solar
+ * prominences erupting off the limb.
  */
 export function Sun({
   active = false,
@@ -134,412 +347,162 @@ export function Sun({
   active?: boolean;
   className?: string;
 }) {
-  const id = useId().replace(/[^\w-]/g, '');
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const activeRef = useRef(active);
+  useEffect(() => {
+    activeRef.current = active;
+  }, [active]);
 
-  const surfaceTile = (
-    <>
-      {ACTIVE_REGIONS.map((region, i) => (
-        <g key={`a${i}`}>
-          {/* Subtle bright faculae around the active magnetic belt */}
-          <ellipse
-            cx={region.x}
-            cy={region.y}
-            rx={region.rx}
-            ry={region.ry}
-            transform={`rotate(${region.rot} ${region.x} ${region.y})`}
-            fill="var(--sun-hot)"
-            fillOpacity="0.22"
-          />
-          {region.spots.map(([dx, dy, r], j) => (
-            <g key={j}>
-              <circle
-                cx={region.x + dx}
-                cy={region.y + dy}
-                r={r * 1.9}
-                fill="var(--sun-spot-penumbra)"
-                fillOpacity="0.34"
-              />
-              <circle
-                cx={region.x + dx}
-                cy={region.y + dy}
-                r={r}
-                fill="var(--sun-spot)"
-                fillOpacity="0.52"
-              />
-            </g>
-          ))}
-        </g>
-      ))}
-    </>
-  );
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+
+    let gl: WebGLRenderingContext | null = null;
+    try {
+      gl = canvas.getContext('webgl', {
+        alpha: true,
+        antialias: true,
+        depth: false,
+        stencil: false,
+        premultipliedAlpha: true,
+        powerPreference: 'low-power',
+      });
+    } catch {
+      return;
+    }
+    if (!gl) return;
+
+    const vs = compileShader(gl, gl.VERTEX_SHADER, VERTEX_SHADER);
+    const fs = compileShader(gl, gl.FRAGMENT_SHADER, FRAGMENT_SHADER);
+    if (!vs || !fs) {
+      if (vs) gl.deleteShader(vs);
+      if (fs) gl.deleteShader(fs);
+      return;
+    }
+
+    const program = gl.createProgram();
+    if (!program) {
+      gl.deleteShader(vs);
+      gl.deleteShader(fs);
+      return;
+    }
+    gl.attachShader(program, vs);
+    gl.attachShader(program, fs);
+    gl.linkProgram(program);
+    gl.deleteShader(vs);
+    gl.deleteShader(fs);
+
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+      gl.deleteProgram(program);
+      return;
+    }
+
+    const buffer = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    gl.bufferData(
+      gl.ARRAY_BUFFER,
+      new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]),
+      gl.STATIC_DRAW,
+    );
+
+    const aPos = gl.getAttribLocation(program, 'aPos');
+    const uTime = gl.getUniformLocation(program, 'uTime');
+    const uLight = gl.getUniformLocation(program, 'uLight');
+
+    gl.useProgram(program);
+    gl.enableVertexAttribArray(aPos);
+    gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+
+    const isLight = () => document.documentElement.dataset.theme === 'light';
+    const motionQuery =
+      typeof window.matchMedia === 'function'
+        ? window.matchMedia('(prefers-reduced-motion: reduce)')
+        : null;
+
+    let width = 0;
+    let height = 0;
+    const syncSize = () => {
+      const rect = canvas.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const nextW = Math.max(2, Math.round(rect.width * dpr));
+      const nextH = Math.max(2, Math.round(rect.height * dpr));
+      if (nextW !== width || nextH !== height) {
+        width = nextW;
+        height = nextH;
+        canvas.width = width;
+        canvas.height = height;
+        gl.viewport(0, 0, width, height);
+      }
+    };
+
+    // Start at a lively phase so the hero eruptions are visible right away.
+    let simTime = 3.6;
+    let lastNow = performance.now();
+    let raf = 0;
+
+    const draw = () => {
+      syncSize();
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      gl.uniform1f(uTime, simTime);
+      gl.uniform1f(uLight, isLight() ? 1.0 : 0.0);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    };
+
+    const tick = (now: number) => {
+      const dt = Math.min(0.1, Math.max(0, (now - lastNow) / 1000));
+      lastNow = now;
+      if (!document.hidden) {
+        simTime += dt * (activeRef.current ? 1.25 : 0.85);
+        draw();
+      }
+      raf = requestAnimationFrame(tick);
+    };
+
+    const startOrStatic = () => {
+      cancelAnimationFrame(raf);
+      raf = 0;
+      draw();
+      if (!motionQuery?.matches) {
+        lastNow = performance.now();
+        raf = requestAnimationFrame(tick);
+      }
+    };
+
+    startOrStatic();
+
+    const resizeObserver =
+      typeof ResizeObserver !== 'undefined'
+        ? new ResizeObserver(() => draw())
+        : null;
+    resizeObserver?.observe(canvas);
+
+    const themeObserver = new MutationObserver(() => draw());
+    themeObserver.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['data-theme'],
+    });
+
+    const onMotionChange = () => startOrStatic();
+    motionQuery?.addEventListener('change', onMotionChange);
+
+    return () => {
+      cancelAnimationFrame(raf);
+      resizeObserver?.disconnect();
+      themeObserver.disconnect();
+      motionQuery?.removeEventListener('change', onMotionChange);
+      gl.deleteBuffer(buffer);
+      gl.deleteProgram(program);
+    };
+  }, []);
 
   return (
     <span
       className={cn('sun block', className)}
       data-active={active || undefined}
+      aria-hidden
     >
-      <svg
-        viewBox="0 0 100 100"
-        className="sun-svg size-full overflow-visible"
-        aria-hidden
-      >
-        <defs>
-          <clipPath id={`${id}clip`}>
-            <circle cx="50" cy="50" r="46" />
-          </clipPath>
-
-          {/* Smooth multi-stop corona radiance (seamless falloff in dark & light themes) */}
-          <radialGradient id={`${id}corona`} cx="50%" cy="50%" r="50%">
-            <stop offset="35%" stopColor="var(--sun-hot)" stopOpacity="0.72" />
-            <stop
-              offset="43%"
-              stopColor="var(--sun-corona)"
-              stopOpacity="0.46"
-            />
-            <stop
-              offset="55%"
-              stopColor="var(--sun-corona-outer)"
-              stopOpacity="0.22"
-            />
-            <stop
-              offset="72%"
-              stopColor="var(--sun-corona-outer)"
-              stopOpacity="0.075"
-            />
-            <stop
-              offset="88%"
-              stopColor="var(--sun-corona-outer)"
-              stopOpacity="0.018"
-            />
-            <stop
-              offset="100%"
-              stopColor="var(--sun-corona-outer)"
-              stopOpacity="0"
-            />
-          </radialGradient>
-
-          {/* Photosphere base with physically motivated center-to-limb darkening */}
-          <radialGradient id={`${id}base`} cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stopColor="var(--sun-core)" />
-            <stop offset="32%" stopColor="var(--sun-hot)" />
-            <stop offset="68%" stopColor="var(--sun-mid)" />
-            <stop offset="89%" stopColor="var(--sun-edge)" />
-            <stop offset="100%" stopColor="var(--sun-limb)" />
-          </radialGradient>
-
-          {/* Spherical limb darkening glaze over the cellular granulation */}
-          <radialGradient id={`${id}limb`} cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stopColor="var(--sun-core)" stopOpacity="0.32" />
-            <stop offset="44%" stopColor="var(--sun-hot)" stopOpacity="0.08" />
-            <stop offset="68%" stopColor="var(--sun-edge)" stopOpacity="0" />
-            <stop offset="87%" stopColor="var(--sun-edge)" stopOpacity="0.28" />
-            <stop offset="96%" stopColor="var(--sun-limb)" stopOpacity="0.54" />
-            <stop offset="100%" stopColor="var(--sun-limb)" stopOpacity="0.7" />
-          </radialGradient>
-
-          {/* Coronal streamer fade */}
-          <radialGradient id={`${id}streamer`} cx="50%" cy="50%" r="50%">
-            <stop
-              offset="32%"
-              stopColor="var(--sun-corona)"
-              stopOpacity="0.52"
-            />
-            <stop
-              offset="68%"
-              stopColor="var(--sun-corona-outer)"
-              stopOpacity="0.16"
-            />
-            <stop
-              offset="100%"
-              stopColor="var(--sun-corona-outer)"
-              stopOpacity="0"
-            />
-          </radialGradient>
-
-          {/* Prominence plasma gradient: bright fiery base tapering translucently into the corona */}
-          <linearGradient
-            id={`${id}promGrad`}
-            x1="0"
-            y1="3"
-            x2="0"
-            y2="-20"
-            gradientUnits="userSpaceOnUse"
-          >
-            <stop offset="0%" stopColor="var(--sun-mid)" stopOpacity="0.96" />
-            <stop offset="30%" stopColor="var(--sun-edge)" stopOpacity="0.9" />
-            <stop
-              offset="72%"
-              stopColor="var(--sun-flare)"
-              stopOpacity="0.72"
-            />
-            <stop
-              offset="100%"
-              stopColor="var(--sun-flare)"
-              stopOpacity="0.32"
-            />
-          </linearGradient>
-
-          {/* Cellular solar granulation using turbulence (sharp boiling plasma cells) */}
-          <filter
-            id={`${id}gran`}
-            x="-5%"
-            y="-5%"
-            width="110%"
-            height="110%"
-            colorInterpolationFilters="sRGB"
-          >
-            <feTurbulence
-              type="turbulence"
-              baseFrequency="0.115"
-              numOctaves="4"
-              seed="7"
-              result="cells"
-            />
-            <feColorMatrix
-              in="cells"
-              type="matrix"
-              values="
-                -0.85  0   0   0   1.02
-                -1.35  0   0   0   0.92
-                -0.95  0   0   0   0.38
-                 0     0   0   0   0.62"
-            />
-          </filter>
-
-          {/* Finer secondary supergranulation mottling */}
-          <filter
-            id={`${id}fineGran`}
-            x="-5%"
-            y="-5%"
-            width="110%"
-            height="110%"
-            colorInterpolationFilters="sRGB"
-          >
-            <feTurbulence
-              type="fractalNoise"
-              baseFrequency="0.22"
-              numOctaves="3"
-              seed="23"
-              result="fine"
-            />
-            <feColorMatrix
-              in="fine"
-              type="matrix"
-              values="
-                1.3  0   0   0   0.15
-                0.75 0   0   0  -0.08
-                0.15 0   0   0  -0.12
-                0    0   0   0   0.36"
-            />
-          </filter>
-
-          {/* Subtle blur for rotating active regions and sunspots */}
-          <filter id={`${id}soft`} x="-25%" y="-25%" width="150%" height="150%">
-            <feGaussianBlur stdDeviation="0.75" />
-          </filter>
-
-          {/* Feathery turbulent displacement so prominences read as glowing magnetized plasma */}
-          <filter
-            id={`${id}plasma`}
-            x="-60%"
-            y="-60%"
-            width="220%"
-            height="220%"
-          >
-            <feTurbulence
-              type="fractalNoise"
-              baseFrequency="0.24"
-              numOctaves="3"
-              seed="7"
-              result="turb"
-            />
-            <feDisplacementMap
-              in="SourceGraphic"
-              in2="turb"
-              scale="3.6"
-              xChannelSelector="R"
-              yChannelSelector="G"
-              result="warped"
-            />
-            <feGaussianBlur in="warped" stdDeviation="0.7" />
-          </filter>
-
-          {/* Soft glowing outer sheath around prominences */}
-          <filter
-            id={`${id}flareGlow`}
-            x="-70%"
-            y="-70%"
-            width="240%"
-            height="240%"
-          >
-            <feGaussianBlur stdDeviation="2.6" />
-          </filter>
-
-          {/* Boiling chromospheric spicules softening the limb edge */}
-          <filter
-            id={`${id}spicules`}
-            x="-20%"
-            y="-20%"
-            width="140%"
-            height="140%"
-          >
-            <feTurbulence
-              type="turbulence"
-              baseFrequency="0.24"
-              numOctaves="3"
-              seed="19"
-              result="t"
-            />
-            <feDisplacementMap
-              in="SourceGraphic"
-              in2="t"
-              scale="2.8"
-              xChannelSelector="R"
-              yChannelSelector="G"
-              result="w"
-            />
-            <feGaussianBlur in="w" stdDeviation="0.65" />
-          </filter>
-        </defs>
-
-        {/* 1. Seamless outer corona radiance & broad asymmetric streamers */}
-        <circle
-          cx="50"
-          cy="50"
-          r="128"
-          fill={`url(#${id}corona)`}
-          className="sun-corona"
-        />
-        <g className="sun-streamers">
-          {STREAMERS.map(([angle, rx, ry, opacity], i) => (
-            <ellipse
-              key={i}
-              cx="50"
-              cy="50"
-              rx={rx}
-              ry={ry}
-              fill={`url(#${id}streamer)`}
-              fillOpacity={opacity}
-              transform={`rotate(${angle} 50 50)`}
-            />
-          ))}
-        </g>
-
-        {/* 2. Turbulent solar prominences & eruptive flares arcing off the limb */}
-        <g className="sun-prominences">
-          {PROMINENCES.map((p, i) => {
-            const rad = (p.angle * Math.PI) / 180;
-            const lx = 50 + Math.cos(rad) * 44.5;
-            const ly = 50 + Math.sin(rad) * 44.5;
-            const rot = p.angle + 90;
-            const dur = active ? p.duration * 0.78 : p.duration;
-            return (
-              <g
-                key={i}
-                transform={`translate(${lx.toFixed(2)} ${ly.toFixed(2)}) rotate(${rot})`}
-              >
-                <g
-                  className={
-                    p.kind === 'flare' ? 'sun-flare' : 'sun-prominence'
-                  }
-                  style={
-                    {
-                      '--dur': `${dur.toFixed(1)}s`,
-                      '--delay': `${p.delay.toFixed(1)}s`,
-                    } as CSSProperties
-                  }
-                >
-                  {/* Soft ambient plasma glow */}
-                  <path
-                    d={p.veil}
-                    fill="var(--sun-flare)"
-                    fillOpacity="0.38"
-                    filter={`url(#${id}flareGlow)`}
-                  />
-                  {/* Turbulent fiery plasma curtain, arch, and braided magnetic filaments */}
-                  <g filter={`url(#${id}plasma)`}>
-                    <path
-                      d={p.veil}
-                      fill={`url(#${id}promGrad)`}
-                      fillOpacity="0.24"
-                    />
-                    <path
-                      d={p.body}
-                      fill={`url(#${id}promGrad)`}
-                      fillOpacity="0.88"
-                    />
-                    <path
-                      d={p.core}
-                      fill="none"
-                      stroke="var(--sun-hot)"
-                      strokeWidth="0.9"
-                      strokeLinecap="round"
-                      strokeOpacity="0.72"
-                    />
-                    {p.strands?.map((d, j) => (
-                      <path
-                        key={j}
-                        d={d}
-                        fill="none"
-                        stroke="var(--sun-mid)"
-                        strokeWidth={j === 0 ? '0.75' : '0.6'}
-                        strokeLinecap="round"
-                        strokeOpacity={j === 0 ? '0.52' : '0.38'}
-                      />
-                    ))}
-                  </g>
-                </g>
-              </g>
-            );
-          })}
-        </g>
-
-        {/* 3. Boiling chromospheric spicules fringe around the limb */}
-        <circle
-          cx="50"
-          cy="50"
-          r="46.2"
-          fill="none"
-          stroke="var(--sun-edge)"
-          strokeWidth="2.8"
-          strokeOpacity="0.72"
-          filter={`url(#${id}spicules)`}
-        />
-
-        {/* 4. Photosphere: incandescent globe, cellular boiling granulation, active regions, limb darkening */}
-        <g clipPath={`url(#${id}clip)`}>
-          <circle cx="50" cy="50" r="46" fill={`url(#${id}base)`} />
-
-          {/* Cellular boiling plasma granulation */}
-          <rect
-            x="2"
-            y="2"
-            width="96"
-            height="96"
-            filter={`url(#${id}gran)`}
-            className="sun-cells"
-          />
-
-          {/* Finer granulation mottling */}
-          <rect
-            x="2"
-            y="2"
-            width="96"
-            height="96"
-            filter={`url(#${id}fineGran)`}
-            className="sun-granulation"
-          />
-
-          {/* Slowly rotating active faculae, filaments & sunspots */}
-          <g className="sun-spin" filter={`url(#${id}soft)`}>
-            <g>{surfaceTile}</g>
-            <g transform="translate(100 0)">{surfaceTile}</g>
-          </g>
-
-          {/* Spherical limb darkening so the star reads as a blazing 3D globe */}
-          <circle cx="50" cy="50" r="46" fill={`url(#${id}limb)`} />
-        </g>
-      </svg>
+      <canvas ref={canvasRef} className="sun-canvas" />
     </span>
   );
 }

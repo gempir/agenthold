@@ -47,43 +47,70 @@ async function home() {
   });
   renderApp('/');
   const main = within(await screen.findByRole('main'));
-  await main.findByText('Check');
+  await main.findByRole('button', { name: /^review,/ });
   return main;
 }
 
-it('lists threads under their agent, with no page titles or create buttons', async () => {
+it('draws each agent as a planet, without titles or create buttons', async () => {
   const main = await home();
   expect(main.queryByRole('heading', { name: 'Agents' })).toBeNull();
-  expect(main.queryByRole('heading', { name: 'Threads' })).toBeNull();
   expect(main.queryByRole('link', { name: 'New thread' })).toBeNull();
   expect(main.queryByRole('button', { name: 'New agent' })).toBeNull();
-  const links = () =>
+  expect(
     main
-      .getAllByRole('list', { name: 'Agent threads' })
-      .flatMap((l) => within(l).getAllByRole('link'))
-      .map((a) => a.getAttribute('href'));
-  expect(links()).toEqual([
-    '/a/builder?s=Ship',
-    '/a/builder?s=Plan',
-    '/a/lab?s=Experiment',
-    '/a/review?s=Check',
+      .getAllByRole('button', { name: /open threads?$/ })
+      .map((b) => b.getAttribute('aria-label')),
+  ).toEqual([
+    'builder, 1 working, 2 open threads',
+    'idle, Ready, 0 open threads',
+    'lab, Offline, 1 open thread',
+    'review, Asleep, 0 open threads',
   ]);
+  // Threads only show inside a planet; hovering tells what is working.
+  expect(main.queryByText('Ship')).toBeNull();
+  await userEvent.hover(main.getByRole('button', { name: /^builder,/ }));
+  expect(await screen.findByRole('tooltip')).toHaveTextContent('Ship');
 });
 
-it('filters threads and agents from one menu', async () => {
+it('dives into a planet to list its threads, and filters them', async () => {
   const main = await home();
-  await userEvent.click(main.getByRole('button', { name: 'Filters' }));
-  await userEvent.click(
-    main.getByRole('menuitemradio', { name: 'Settled threads' }),
+  await userEvent.click(main.getByRole('button', { name: /^builder,/ }));
+  const view = within(
+    await main.findByRole('region', { name: 'builder threads' }),
   );
-  await waitFor(() => expect(main.queryByText('Ship')).toBeNull());
-  expect(main.getByText('Check')).toBeVisible();
+  expect(view.getByRole('heading', { name: 'builder' })).toBeVisible();
+  const links = () =>
+    within(view.getByRole('list', { name: 'Agent threads' }))
+      .getAllByRole('link')
+      .map((a) => a.getAttribute('href'));
+  expect(links()).toEqual(['/a/builder?s=Ship', '/a/builder?s=Plan']);
+  const filters = within(view.getByRole('group', { name: 'Filter threads' }));
+  await userEvent.click(filters.getByRole('button', { name: /^Working/ }));
+  await waitFor(() => expect(links()).toEqual(['/a/builder?s=Ship']));
+  await userEvent.click(view.getByRole('button', { name: 'Next agent' }));
+  expect(
+    await main.findByRole('region', { name: 'idle threads' }),
+  ).toBeVisible();
+  await userEvent.click(main.getByRole('button', { name: /All agents/ }));
+  await waitFor(() =>
+    expect(main.queryByRole('region', { name: /threads$/ })).toBeNull(),
+  );
+});
+
+it('hides sleeping and offline planets from the filter menu', async () => {
+  const main = await home();
+  await userEvent.click(screen.getByRole('button', { name: 'Filters' }));
   await userEvent.click(
-    main.getByRole('menuitemradio', { name: 'All threads' }),
+    screen.getByRole('menuitemcheckbox', { name: 'Hide sleeping' }),
+  );
+  await waitFor(() =>
+    expect(main.queryByRole('button', { name: /^review,/ })).toBeNull(),
   );
   await userEvent.click(
-    main.getByRole('menuitemcheckbox', { name: 'Hide sleeping' }),
+    screen.getByRole('menuitemcheckbox', { name: 'Hide offline' }),
   );
-  await waitFor(() => expect(main.queryByText('Check')).toBeNull());
-  expect(main.getByText('Ship')).toBeVisible();
+  await waitFor(() =>
+    expect(main.queryByRole('button', { name: /^lab,/ })).toBeNull(),
+  );
+  expect(main.getByRole('button', { name: /^builder,/ })).toBeVisible();
 });

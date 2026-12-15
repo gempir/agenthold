@@ -11,15 +11,14 @@ function rearrange(steps: string[], from: number, to: number | null) {
   const order = steps.map((_, i) => i);
   order.splice(from, 1);
   if (to !== null) order.splice(to, 0, from);
-  let valid = true;
-  const result = order.map((old, index) =>
+
+  return order.map((old) =>
     steps[old]!.replace(reference, (_, number: string) => {
       const source = order.indexOf(Number(number) - 1);
-      if (source < 0 || source >= index) valid = false;
+      if (source < 0) return _;
       return '{{steps.' + (source + 1) + '.output}}';
     }),
   );
-  return valid ? result : null;
 }
 
 export function WorkflowSteps({
@@ -32,6 +31,12 @@ export function WorkflowSteps({
   webhook: boolean;
 }) {
   const inputs = useRef<Array<HTMLTextAreaElement | null>>([]);
+  const sources = steps.map(
+    (prompt) =>
+      new Set(
+        Array.from(prompt.matchAll(reference), (match) => Number(match[1]) - 1),
+      ),
+  );
   function change(i: number, value: string) {
     onChange(steps.map((step, j) => (i === j ? value : step)));
   }
@@ -51,7 +56,8 @@ export function WorkflowSteps({
       <legend className="mb-1 font-medium">Steps</legend>
       <p className="text-sm text-muted-foreground">
         Each step runs in the same thread. Insert a response to pass an earlier
-        step’s final text into a prompt.
+        step’s final text into a prompt. Remove its references before deleting a
+        step.
         {webhook && (
           <>
             {' '}
@@ -61,9 +67,7 @@ export function WorkflowSteps({
         )}
       </p>
       {steps.map((value, i) => {
-        const up = i > 0 ? rearrange(steps, i, i - 1) : null;
-        const down = i + 1 < steps.length ? rearrange(steps, i, i + 1) : null;
-        const remove = steps.length > 1 ? rearrange(steps, i, null) : null;
+        const blocked = sources.some((refs) => refs.has(i));
         return (
           <div
             key={i}
@@ -78,8 +82,8 @@ export function WorkflowSteps({
                     size="icon-sm"
                     variant="ghost"
                     aria-label={'Move step ' + (i + 1) + ' up'}
-                    disabled={!up}
-                    onClick={() => up && onChange(up)}
+                    disabled={i === 0 || sources[i]!.has(i - 1)}
+                    onClick={() => onChange(rearrange(steps, i, i - 1))}
                   >
                     <ArrowUp className="size-4" />
                   </Button>
@@ -88,8 +92,8 @@ export function WorkflowSteps({
                     size="icon-sm"
                     variant="ghost"
                     aria-label={'Move step ' + (i + 1) + ' down'}
-                    disabled={!down}
-                    onClick={() => down && onChange(down)}
+                    disabled={i === steps.length - 1 || sources[i + 1]!.has(i)}
+                    onClick={() => onChange(rearrange(steps, i, i + 1))}
                   >
                     <ArrowDown className="size-4" />
                   </Button>
@@ -98,8 +102,8 @@ export function WorkflowSteps({
                     size="icon-sm"
                     variant="ghost"
                     aria-label={'Remove step ' + (i + 1)}
-                    disabled={!remove}
-                    onClick={() => remove && onChange(remove)}
+                    disabled={blocked}
+                    onClick={() => onChange(rearrange(steps, i, null))}
                   >
                     <Trash2 className="size-4" />
                   </Button>

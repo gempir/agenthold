@@ -26,9 +26,10 @@ Tokens can expire, and you can revoke them at any time.
 
 ## Agent workflows
 
-Open **Agent settings → Workflows** and choose **Add schedule** or **Add webhook**.
-Write the first prompt, then use **Add step** for each follow-up. Move steps with
-**Up** and **Down**. Save the workflow and open its thread to see each turn.
+Open **Workflows** at the bottom of the left sidebar. Filter by agent or view all
+workflows together. Choose **New workflow**, select an agent you own, then choose
+**Schedule** or **Webhook**.
+Write the first prompt, then use **Add step** for each follow-up. Use the arrows to reorder steps. Save the workflow and open its thread to see each turn.
 
 For example, set a weekday schedule for `0 9 * * 1-5` and give the agent three steps.
 
@@ -44,6 +45,23 @@ A normal turn completion advances the workflow, even if the agent reports a prob
 in its reply. A turn error or cancellation stops it. Use Stop in the thread to
 interrupt a run. Edits apply to future runs. Pending steps do not survive a controller
 restart.
+
+### Pass an agent reply to a later step
+
+Place the cursor in a follow-up prompt and choose **Insert response**. Pick any
+earlier step. For example, step 3 can use both responses in the same prompt.
+
+```text
+Write a briefing based on {{steps.1.output}} and prioritize it using {{steps.2.output}}.
+```
+
+Step numbers start at 1. The editor updates references when you move steps.
+Remove references to a step before deleting it or moving it after a step that uses it.
+
+The runner inserts the final text after the last tool call from the specified turn
+of this run. It marks the response as untrusted data and leaves any placeholders
+inside it untouched. A missing text response or an expanded prompt larger than
+256 KiB stops the workflow with a notice in its thread.
 
 ### Manual and external signals
 
@@ -66,7 +84,7 @@ For example, send this body to `POST /api/v1/agents/{agentId}/schedules`.
   "cron": "0 9 * * 1-5",
   "timezone": "Europe/Berlin",
   "prompt": "List pull requests that need review.",
-  "steps": ["Flag failing builds.", "Draft a briefing with links."]
+  "steps": ["Flag failing builds.", "Draft a briefing with links using {{steps.1.output}} and {{steps.2.output}}."]
 }
 ```
 

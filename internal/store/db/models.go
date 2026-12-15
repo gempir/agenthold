@@ -453,6 +453,7 @@ type Schedule struct {
 	NextRunAt int64
 	LastRunAt sql.NullInt64
 	LastError string
+	StepsJson string
 }
 
 type Service struct {
@@ -584,4 +585,5 @@ type Webhook struct {
 	UpdatedAt       int64
 	LastDeliveryAt  sql.NullInt64
 	LastError       string
+	StepsJson       string
 }

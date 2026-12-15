@@ -426,10 +426,9 @@ it('toggles the agent panel with its settings links', async () => {
     name: 'Agent panel',
   });
   expect(router.state.location.search).toEqual({ s: 's1', panel: 'overview' });
-  expect(within(panel).getByRole('link', { name: /Triggers/ })).toHaveAttribute(
-    'href',
-    '/a/a1/settings?tab=triggers',
-  );
+  expect(
+    within(panel).getByRole('link', { name: /Workflows/ }),
+  ).toHaveAttribute('href', '/a/a1/settings?tab=triggers');
   await userEvent.click(
     within(panel).getByRole('button', { name: 'Close panel' }),
   );

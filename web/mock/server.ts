@@ -172,6 +172,20 @@ async function handle(req: Request): Promise<Response> {
       if (machine && !sub) return json(machine);
       if (sub === 'sessions')
         return json(fx.sessions.filter((s) => s.agentId === id));
+      if (sub === 'schedules' && id === 'a1')
+        return json([
+          {
+            id: 'daily',
+            sessionId: fx.sessions[0]?.id,
+            name: 'Morning review',
+            cron: '0 9 * * 1-5',
+            timezone: 'UTC',
+            enabled: true,
+            nextRunAt: new Date(Date.now() + 3600000).toISOString(),
+            prompt: 'Collect open issues.',
+            steps: ['Rank by impact.', 'Write a short briefing.'],
+          },
+        ]);
       if (sub === 'models') {
         const own = fx.agents.find((a) => a.id === id)?.harness ?? '';
         return json(fx.catalog(url.searchParams.get('harness') ?? own));

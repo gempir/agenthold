@@ -79,7 +79,7 @@ export const AGENT_SECTIONS: {
   },
   {
     id: 'triggers',
-    label: 'Triggers',
+    label: 'Workflows',
     hint: 'Schedules and webhooks',
     icon: Zap,
     show: () => true,

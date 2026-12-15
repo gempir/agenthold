@@ -189,8 +189,9 @@ it('folds consecutive tool calls into one expandable work row', async () => {
       }),
     );
   });
-  const row = await screen.findByRole('button', { name: /Worked/ });
+  const row = await screen.findByRole('button', { name: /tool call/ });
   expect(row).toHaveTextContent('2 tool calls');
+  expect(row).not.toHaveTextContent(/Worked|Working/);
   expect(row).toHaveAttribute('aria-expanded', 'false');
   expect(screen.queryByText('Run ls')).toBeNull();
   await userEvent.click(row);
@@ -270,7 +271,7 @@ it('expands tool calls and thinking when the thread view setting says so', async
   await userEvent.click(option);
   expect(option).toHaveAttribute('aria-checked', 'true');
   expect(screen.getByText('Run ls')).toBeVisible();
-  expect(screen.getByRole('button', { name: /Worked/ })).toHaveAttribute(
+  expect(screen.getByRole('button', { name: /tool call/ })).toHaveAttribute(
     'aria-expanded',
     'true',
   );
@@ -297,7 +298,7 @@ it('shows a work row failure only while its latest tool call is failed', () => {
       }),
     );
   });
-  const row = screen.getByRole('button', { name: /Worked/ });
+  const row = screen.getByRole('button', { name: /tool call/ });
   expect(row).toHaveTextContent('· failed');
 
   act(() => {

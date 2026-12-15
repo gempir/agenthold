@@ -342,16 +342,23 @@ function compileShader(
  */
 export function Sun({
   active = false,
+  paused = false,
   className,
 }: {
   active?: boolean;
+  /** Out of sight (the camera is inside a planet): stop rendering. */
+  paused?: boolean;
   className?: string;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const activeRef = useRef(active);
+  const pausedRef = useRef(paused);
   useEffect(() => {
     activeRef.current = active;
   }, [active]);
+  useEffect(() => {
+    pausedRef.current = paused;
+  }, [paused]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -421,11 +428,13 @@ export function Sun({
 
     let width = 0;
     let height = 0;
+    // The layout size, not getBoundingClientRect: that includes the camera's
+    // zoom transform (up to 14x), which would grow the canvas ~200 times over
+    // and reallocate it on every frame of the flight.
     const syncSize = () => {
-      const rect = canvas.getBoundingClientRect();
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const nextW = Math.max(2, Math.round(rect.width * dpr));
-      const nextH = Math.max(2, Math.round(rect.height * dpr));
+      const nextW = Math.max(2, Math.round(canvas.clientWidth * dpr));
+      const nextH = Math.max(2, Math.round(canvas.clientHeight * dpr));
       if (nextW !== width || nextH !== height) {
         width = nextW;
         height = nextH;
@@ -452,7 +461,7 @@ export function Sun({
     const tick = (now: number) => {
       const dt = Math.min(0.1, Math.max(0, (now - lastNow) / 1000));
       lastNow = now;
-      if (!document.hidden) {
+      if (!document.hidden && !pausedRef.current) {
         simTime += dt * (activeRef.current ? 1.25 : 0.85);
         draw();
       }

@@ -314,6 +314,15 @@
 }
 
 /* Pressed controls give way at once, and spring back. */
+/* A box tinted with its agent's color (--agent-tint, set inline). */
+@utility agent-tint {
+  background-color: color-mix(in oklch, var(--agent-tint) 9%, var(--card));
+  border-color: color-mix(in oklch, var(--agent-tint) 35%, var(--border));
+  &:focus-within {
+    border-color: color-mix(in oklch, var(--agent-tint) 60%, var(--border));
+  }
+}
+
 @utility pressable {
   transition:
     color 120ms ease-out,

@@ -148,7 +148,7 @@ function WorkStep({ item }: { item: ChatItem }) {
   );
 }
 
-/** Consecutive tool calls and thoughts folded into one "Worked" row. */
+/** Consecutive tool calls and thoughts folded into one row: a tally, or the step the agent is on. */
 const WorkGroup = memo(function WorkGroup({
   items,
   live,
@@ -179,12 +179,6 @@ const WorkGroup = memo(function WorkGroup({
             live && 'pulse-slow',
           )}
         >
-          {!live && (
-            <>
-              Worked
-              <span className="text-subtle-foreground">·</span>
-            </>
-          )}
           {step ? (
             <WorkStep
               key={step.kind === 'tool' ? `t-${step.id}` : `s-${step.seq}`}

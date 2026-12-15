@@ -11,6 +11,9 @@ function workflows(path = '/workflows') {
     owner: user,
     role: 'owner',
     state: 'running',
+    cpus: 4,
+    memoryMb: 8192,
+    diskGb: 32,
     createdAt: '2026-03-01T00:00:00Z',
   };
   const { calls } = mockApi({
@@ -93,4 +96,32 @@ it('redirects old settings links and keeps a response linked when a step moves',
       steps: ['Read the diff', 'Review{{steps.2.output}}'],
     }),
   );
+});
+
+it('shows the icon and the resource allocation in the agent menu and selected value', async () => {
+  workflows();
+  const filter = await screen.findByLabelText('Filter by agent');
+  await screen.findByText('Daily report');
+  await userEvent.click(filter);
+  const item = await screen.findByRole('menuitemradio', { name: /Writer/ });
+  function checkAgent(element: HTMLElement) {
+    expect(
+      within(element).getByRole('img', { name: 'Running' }),
+    ).toBeInTheDocument();
+    expect(within(element).getByTitle('CPUs')).toHaveTextContent('4 CPUs');
+    expect(within(element).getByTitle('Memory')).toHaveTextContent('8 GiB');
+    expect(within(element).getByTitle('Disk')).toHaveTextContent('32 GiB');
+  }
+  checkAgent(item);
+  await userEvent.click(item);
+  await waitFor(() => expect(filter).toHaveTextContent('Writer'));
+  checkAgent(filter);
+  await userEvent.click(screen.getByRole('button', { name: 'New workflow' }));
+  const agent = screen.getByLabelText('Agent');
+  checkAgent(agent);
+  await userEvent.click(agent);
+  expect(
+    await screen.findByRole('menuitemradio', { name: /Writer/ }),
+  ).toHaveAttribute('aria-checked', 'true');
+  expect(screen.queryByRole('menuitemradio', { name: /Reviewer/ })).toBeNull();
 });

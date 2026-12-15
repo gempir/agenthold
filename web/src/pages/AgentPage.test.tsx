@@ -369,7 +369,7 @@ it('omits agents being deleted from home and the sidebar', async () => {
   });
   const { router } = renderApp('/');
   const home = within(await screen.findByRole('main'));
-  expect(await home.findByText('Older')).toBeVisible();
+  expect(await home.findByRole('button', { name: /^one,/ })).toBeVisible();
   expect(router.state.location.href).toBe('/');
   expect(home.queryByText('two')).toBeNull();
   const chats = await screen.findByRole('list', { name: 'Threads' });

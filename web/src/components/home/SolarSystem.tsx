@@ -109,7 +109,7 @@ export function SolarSystem({
           '--phase': seeded(o.agent.name, 1).toFixed(3),
           '--size': `clamp(1.75rem, calc(var(--W) * ${(step * 0.5 * scale).toFixed(4)}), ${(6.5 * scale).toFixed(2)}rem)`,
         } as CSSProperties;
-        const isHovered = hovered === o.agent.id;
+        const isHovered = !zoomed && hovered === o.agent.id;
         const status = statusOf(o.agent, o.working.length);
         return (
           <div

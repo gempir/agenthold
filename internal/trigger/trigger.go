@@ -63,6 +63,7 @@ func (r *Runner) Fire(ctx context.Context, agentID, sessionID, creatorID, source
 	return r.fireStep(ctx, agentID, sessionID, creatorID, source, text, details, nil, 1)
 }
 
+// Steps decodes the ordered follow-up prompts stored on a schedule or webhook.
 func Steps(raw string) []string {
 	var steps []string
 	_ = json.Unmarshal([]byte(raw), &steps)

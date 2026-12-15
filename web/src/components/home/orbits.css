@@ -24,7 +24,7 @@
   mask-image: linear-gradient(transparent, black 27%, black 57%, transparent);
 }
 
-.home-agent {
+.home-col {
   flex: 1 0 33.333%;
   max-width: 13rem;
   @container (width < 21rem) {

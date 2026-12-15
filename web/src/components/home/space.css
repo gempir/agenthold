@@ -14,6 +14,8 @@
   --sun-mid: oklch(0.86 0.15 72);
   --sun-edge: oklch(0.7 0.18 45);
   --orbit-line: oklch(1 0 0 / 11%);
+  --stars: var(--stars-dark, none);
+  --glints: var(--glints-dark, none);
 }
 :root[data-theme='light'] {
   --star: oklch(0.3 0.02 275 / 22%);
@@ -24,12 +26,15 @@
   --sun-mid: oklch(0.88 0.15 78);
   --sun-edge: oklch(0.72 0.17 52);
   --orbit-line: oklch(0.3 0.02 275 / 14%);
+  --stars: var(--stars-ink, none);
+  --glints: var(--glints-ink, none);
 }
 
 /* ---------------------------------------------------------------- starfield */
 
-/* Fixed stars on three lattices that never line up, a faint nebula, and a
-   few stars that twinkle. Put on a positioned box; it paints behind content. */
+/* A scattered sky (lib/starfield.ts draws it), a faint nebula, and a few
+   brighter stars that slowly twinkle. Put on a positioned box; it paints
+   behind its content. */
 .starfield {
   isolation: isolate;
   &::before,
@@ -42,14 +47,7 @@
   }
   &::before {
     background:
-      radial-gradient(circle, var(--star) 0.7px, transparent 1px) 2px 6px / 47px
-        59px,
-      radial-gradient(circle, var(--star) 0.7px, transparent 1.1px) 21px 13px /
-        79px 71px,
-      radial-gradient(circle, var(--star-bright) 0.8px, transparent 1.2px) 15px
-        32px / 139px 109px,
-      radial-gradient(circle, var(--star) 0.6px, transparent 1px) 63px 90px /
-        173px 151px,
+      var(--stars) 0 0 / 1500px 1100px,
       radial-gradient(
         ellipse 60% 45% at 22% 30%,
         var(--nebula-a),
@@ -62,16 +60,12 @@
       );
   }
   &::after {
-    background:
-      radial-gradient(circle, var(--star-bright) 1px, transparent 1.6px) 37px
-        11px / 211px 193px,
-      radial-gradient(circle, var(--star-bright) 0.9px, transparent 1.5px) 120px
-        70px / 263px 229px;
-    opacity: 0.4;
+    background: var(--glints) 310px 170px / 1900px 1300px;
+    opacity: 0.55;
   }
   @media (prefers-reduced-motion: no-preference) {
     &::after {
-      animation: twinkle 5.5s ease-in-out infinite alternate;
+      animation: twinkle 9s ease-in-out infinite alternate;
     }
   }
 }
@@ -83,7 +77,7 @@
 }
 @keyframes twinkle {
   to {
-    opacity: 1;
+    opacity: 0.95;
   }
 }
 
@@ -168,10 +162,10 @@
 }
 @keyframes orb-depth {
   from {
-    scale: 0.8;
+    scale: 0.88;
   }
   to {
-    scale: 1.12;
+    scale: 1.06;
   }
 }
 .paused :is(.orb, .orb-x, .orb-depth) {
@@ -211,8 +205,8 @@
   position: absolute;
   left: -40%;
   right: -40%;
-  top: calc(50% - var(--size) * 0.31);
-  height: calc(var(--size) * 0.62);
+  top: calc(50% - var(--size) * 0.4);
+  height: calc(var(--size) * 0.8);
   rotate: var(--tilt);
   transform-style: flat;
 }
@@ -230,25 +224,29 @@
 }
 .planet-ring {
   position: absolute;
-  inset: 6% 2%;
-  border-radius: 50%;
-  border: max(1px, calc(var(--size) * 0.016)) solid
-    color-mix(in oklch, var(--glow) 60%, transparent);
-  box-shadow:
-    0 0 0 calc(var(--size) * 0.045)
-      color-mix(in oklch, var(--glow) 13%, transparent),
-    inset 0 0 0 calc(var(--size) * 0.03)
-      color-mix(in oklch, var(--glow) 9%, transparent);
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
   pointer-events: none;
+  opacity: 0.7;
+  ellipse {
+    fill: none;
+    stroke: color-mix(in oklch, var(--glow) 55%, oklch(0.97 0.01 90));
+    vector-effect: non-scaling-stroke;
+  }
   &.back {
     z-index: 1;
     clip-path: inset(0 0 50% 0);
-    opacity: 0.6;
+    opacity: 0.45;
   }
   &.front {
     z-index: 9;
     clip-path: inset(50% 0 0 0);
   }
+}
+:root[data-theme='light'] .planet-ring ellipse {
+  stroke: color-mix(in oklch, var(--glow) 70%, oklch(0.35 0.02 275));
 }
 .planet-moons {
   position: absolute;
@@ -273,8 +271,29 @@
   --tint: var(--subtle-foreground);
   --glow: var(--subtle-foreground);
 }
-.planet[data-state='sleeping'] .planet-body {
-  opacity: 0.75;
+/* The globe turns: slowly, faster while it works. */
+@media (prefers-reduced-motion: no-preference) {
+  .globe-spin {
+    animation: globe-spin var(--spin, 80s) linear infinite;
+  }
+}
+@keyframes globe-spin {
+  to {
+    transform: translateX(-100px);
+  }
+}
+.globe {
+  overflow: visible;
+  transition: filter 400ms;
+  &[data-mood='asleep'] {
+    filter: saturate(0.6) brightness(0.78);
+  }
+  &[data-mood='offline'] {
+    filter: grayscale(1) brightness(0.72) contrast(0.9);
+  }
+  &[data-transient] {
+    animation: pulse-slow 2.4s ease-in-out infinite;
+  }
 }
 
 /* --------------------------------------------------------------------- sun */
@@ -340,8 +359,8 @@
   container: space / size;
 }
 .solar {
-  --tilt-y: 0.48;
-  --W: min(92cqw, calc(82cqh / var(--tilt-y)));
+  --tilt-y: 0.66;
+  --W: min(92cqw, calc(86cqh / var(--tilt-y)));
   --sun: clamp(2.5rem, calc(var(--W) * 0.07), 6.5rem);
   position: absolute;
   left: 50%;

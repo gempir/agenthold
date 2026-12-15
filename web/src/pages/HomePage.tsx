@@ -168,7 +168,7 @@ export function HomePage() {
               aria-live="polite"
               className="pointer-events-none absolute bottom-[max(1rem,var(--safe-bottom))] left-5 font-mono text-2xs tracking-widest text-subtle-foreground uppercase"
             >
-              {n} {n === 1 ? 'planet' : 'planets'}
+              {n} {n === 1 ? 'agent' : 'agents'}
               {working > 0 && (
                 <>
                   {' · '}

@@ -9,8 +9,10 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"strings"
 	"time"
 
@@ -58,6 +60,21 @@ var ErrNoAccess = errors.New("the trigger's creator no longer has access to the 
 
 // Fire prompts the session as the trigger's creator.
 func (r *Runner) Fire(ctx context.Context, agentID, sessionID, creatorID, source, text string, details map[string]any) error {
+	return r.fireStep(ctx, agentID, sessionID, creatorID, source, text, details, nil, 1)
+}
+
+func Steps(raw string) []string {
+	var steps []string
+	_ = json.Unmarshal([]byte(raw), &steps)
+	return steps
+}
+
+// Workflow snapshots trusted prompts separately from the rendered webhook input.
+func (r *Runner) Workflow(ctx context.Context, agentID, sessionID, creatorID, source, text, raw string, details map[string]any) error {
+	return r.fireStep(ctx, agentID, sessionID, creatorID, source, text, details, Steps(raw), 1)
+}
+
+func (r *Runner) fireStep(ctx context.Context, agentID, sessionID, creatorID, source, text string, details map[string]any, remaining []string, index int) error {
 	agent, err := r.Store.GetAgent(ctx, agentID)
 	if err != nil {
 		return err
@@ -79,17 +96,25 @@ func (r *Runner) Fire(ctx context.Context, agentID, sessionID, creatorID, source
 	if authz.UserRole(user) == config.RoleDisabled {
 		return ErrNoAccess // a Disabled user's schedules and webhooks do nothing
 	}
-	if err := r.Sessions.Prompt(ctx, sessionID, creatorID, user.Name+" ("+source+")", text, nil); err != nil {
+	var opts session.PromptOpts
+	if len(remaining) > 0 {
+		opts.Continue = func(nextCtx context.Context) error {
+			return r.fireStep(nextCtx, agentID, sessionID, creatorID, source, remaining[0], details, remaining[1:], index+1)
+		}
+	}
+	if err := r.Sessions.PromptWith(ctx, sessionID, creatorID, user.Name+" ("+source+")", text, nil, opts); err != nil {
 		if errors.Is(err, session.ErrBusy) {
 			return ErrBusy
 		}
 		return err
 	}
-	if details == nil {
-		details = map[string]any{}
+	entry := maps.Clone(details)
+	if entry == nil {
+		entry = map[string]any{}
 	}
-	details["text"] = truncate(text, 500)
-	r.Audit.Record(ctx, audit.Entry{AgentID: agent.ID, UserID: creatorID, Action: audit.Prompt, Target: sessionID, Details: details})
+	entry["step"] = index
+	entry["text"] = truncate(text, 500)
+	r.Audit.Record(ctx, audit.Entry{AgentID: agent.ID, UserID: creatorID, Action: audit.Prompt, Target: sessionID, Details: entry})
 	return nil
 }
 
@@ -216,7 +241,7 @@ func (s *Scheduler) wakeups(ctx context.Context, now time.Time) {
 
 func (s *Scheduler) run(ctx context.Context, sc db.Schedule, now time.Time) {
 	next, nerr := Next(sc.Cron, sc.Timezone, now)
-	err := s.Runner.Fire(ctx, sc.AgentID, sc.SessionID, sc.CreatedBy, "schedule: "+sc.Name, sc.Prompt, map[string]any{"schedule": sc.Name})
+	err := s.Runner.Workflow(ctx, sc.AgentID, sc.SessionID, sc.CreatedBy, "schedule: "+sc.Name, sc.Prompt, sc.StepsJson, map[string]any{"schedule": sc.Name})
 	msg := ""
 	if err != nil {
 		msg = err.Error()

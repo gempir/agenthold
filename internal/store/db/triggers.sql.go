@@ -38,8 +38,8 @@ func (q *Queries) CreateAPIToken(ctx context.Context, arg CreateAPITokenParams) 
 }
 
 const createSchedule = `-- name: CreateSchedule :exec
-INSERT INTO schedules (id, agent_id, session_id, name, cron, timezone, prompt, enabled, created_by, created_at, updated_at, next_run_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO schedules (id, agent_id, session_id, name, cron, timezone, prompt, enabled, created_by, created_at, updated_at, next_run_at, steps_json)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 type CreateScheduleParams struct {
@@ -55,6 +55,7 @@ type CreateScheduleParams struct {
 	CreatedAt int64
 	UpdatedAt int64
 	NextRunAt int64
+	StepsJson string
 }
 
 func (q *Queries) CreateSchedule(ctx context.Context, arg CreateScheduleParams) error {
@@ -71,13 +72,14 @@ func (q *Queries) CreateSchedule(ctx context.Context, arg CreateScheduleParams) 
 		arg.CreatedAt,
 		arg.UpdatedAt,
 		arg.NextRunAt,
+		arg.StepsJson,
 	)
 	return err
 }
 
 const createWebhook = `-- name: CreateWebhook :exec
-INSERT INTO webhooks (id, agent_id, session_id, name, token_hash, prompt_template, signing_secret, signature_header, enabled, created_by, created_at, updated_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO webhooks (id, agent_id, session_id, name, token_hash, prompt_template, signing_secret, signature_header, enabled, created_by, created_at, updated_at, steps_json)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 type CreateWebhookParams struct {
@@ -93,6 +95,7 @@ type CreateWebhookParams struct {
 	CreatedBy       string
 	CreatedAt       int64
 	UpdatedAt       int64
+	StepsJson       string
 }
 
 func (q *Queries) CreateWebhook(ctx context.Context, arg CreateWebhookParams) error {
@@ -109,6 +112,7 @@ func (q *Queries) CreateWebhook(ctx context.Context, arg CreateWebhookParams) er
 		arg.CreatedBy,
 		arg.CreatedAt,
 		arg.UpdatedAt,
+		arg.StepsJson,
 	)
 	return err
 }
@@ -177,7 +181,7 @@ func (q *Queries) DisableAgentWebhooks(ctx context.Context, arg DisableAgentWebh
 }
 
 const dueSchedules = `-- name: DueSchedules :many
-SELECT id, agent_id, session_id, name, cron, timezone, prompt, enabled, created_by, created_at, updated_at, next_run_at, last_run_at, last_error FROM schedules WHERE enabled = 1 AND next_run_at <= ? ORDER BY next_run_at
+SELECT id, agent_id, session_id, name, cron, timezone, prompt, enabled, created_by, created_at, updated_at, next_run_at, last_run_at, last_error, steps_json FROM schedules WHERE enabled = 1 AND next_run_at <= ? ORDER BY next_run_at
 `
 
 func (q *Queries) DueSchedules(ctx context.Context, nextRunAt int64) ([]Schedule, error) {
@@ -204,6 +208,7 @@ func (q *Queries) DueSchedules(ctx context.Context, nextRunAt int64) ([]Schedule
 			&i.NextRunAt,
 			&i.LastRunAt,
 			&i.LastError,
+			&i.StepsJson,
 		); err != nil {
 			return nil, err
 		}
@@ -219,7 +224,7 @@ func (q *Queries) DueSchedules(ctx context.Context, nextRunAt int64) ([]Schedule
 }
 
 const getSchedule = `-- name: GetSchedule :one
-SELECT id, agent_id, session_id, name, cron, timezone, prompt, enabled, created_by, created_at, updated_at, next_run_at, last_run_at, last_error FROM schedules WHERE id = ?
+SELECT id, agent_id, session_id, name, cron, timezone, prompt, enabled, created_by, created_at, updated_at, next_run_at, last_run_at, last_error, steps_json FROM schedules WHERE id = ?
 `
 
 func (q *Queries) GetSchedule(ctx context.Context, id string) (Schedule, error) {
@@ -240,6 +245,7 @@ func (q *Queries) GetSchedule(ctx context.Context, id string) (Schedule, error) 
 		&i.NextRunAt,
 		&i.LastRunAt,
 		&i.LastError,
+		&i.StepsJson,
 	)
 	return i, err
 }
@@ -284,7 +290,7 @@ func (q *Queries) GetTokenUser(ctx context.Context, arg GetTokenUserParams) (Get
 }
 
 const getWebhook = `-- name: GetWebhook :one
-SELECT id, agent_id, session_id, name, token_hash, prompt_template, signing_secret, signature_header, enabled, created_by, created_at, updated_at, last_delivery_at, last_error FROM webhooks WHERE id = ?
+SELECT id, agent_id, session_id, name, token_hash, prompt_template, signing_secret, signature_header, enabled, created_by, created_at, updated_at, last_delivery_at, last_error, steps_json FROM webhooks WHERE id = ?
 `
 
 func (q *Queries) GetWebhook(ctx context.Context, id string) (Webhook, error) {
@@ -305,12 +311,13 @@ func (q *Queries) GetWebhook(ctx context.Context, id string) (Webhook, error) {
 		&i.UpdatedAt,
 		&i.LastDeliveryAt,
 		&i.LastError,
+		&i.StepsJson,
 	)
 	return i, err
 }
 
 const getWebhookByToken = `-- name: GetWebhookByToken :one
-SELECT id, agent_id, session_id, name, token_hash, prompt_template, signing_secret, signature_header, enabled, created_by, created_at, updated_at, last_delivery_at, last_error FROM webhooks WHERE token_hash = ?
+SELECT id, agent_id, session_id, name, token_hash, prompt_template, signing_secret, signature_header, enabled, created_by, created_at, updated_at, last_delivery_at, last_error, steps_json FROM webhooks WHERE token_hash = ?
 `
 
 func (q *Queries) GetWebhookByToken(ctx context.Context, tokenHash string) (Webhook, error) {
@@ -331,6 +338,7 @@ func (q *Queries) GetWebhookByToken(ctx context.Context, tokenHash string) (Webh
 		&i.UpdatedAt,
 		&i.LastDeliveryAt,
 		&i.LastError,
+		&i.StepsJson,
 	)
 	return i, err
 }
@@ -372,7 +380,7 @@ func (q *Queries) ListAPITokens(ctx context.Context, userID string) ([]ApiToken,
 }
 
 const listAgentSchedules = `-- name: ListAgentSchedules :many
-SELECT id, agent_id, session_id, name, cron, timezone, prompt, enabled, created_by, created_at, updated_at, next_run_at, last_run_at, last_error FROM schedules WHERE agent_id = ? ORDER BY name
+SELECT id, agent_id, session_id, name, cron, timezone, prompt, enabled, created_by, created_at, updated_at, next_run_at, last_run_at, last_error, steps_json FROM schedules WHERE agent_id = ? ORDER BY name
 `
 
 func (q *Queries) ListAgentSchedules(ctx context.Context, agentID string) ([]Schedule, error) {
@@ -399,6 +407,7 @@ func (q *Queries) ListAgentSchedules(ctx context.Context, agentID string) ([]Sch
 			&i.NextRunAt,
 			&i.LastRunAt,
 			&i.LastError,
+			&i.StepsJson,
 		); err != nil {
 			return nil, err
 		}
@@ -414,7 +423,7 @@ func (q *Queries) ListAgentSchedules(ctx context.Context, agentID string) ([]Sch
 }
 
 const listAgentWebhooks = `-- name: ListAgentWebhooks :many
-SELECT id, agent_id, session_id, name, token_hash, prompt_template, signing_secret, signature_header, enabled, created_by, created_at, updated_at, last_delivery_at, last_error FROM webhooks WHERE agent_id = ? ORDER BY name
+SELECT id, agent_id, session_id, name, token_hash, prompt_template, signing_secret, signature_header, enabled, created_by, created_at, updated_at, last_delivery_at, last_error, steps_json FROM webhooks WHERE agent_id = ? ORDER BY name
 `
 
 func (q *Queries) ListAgentWebhooks(ctx context.Context, agentID string) ([]Webhook, error) {
@@ -441,6 +450,7 @@ func (q *Queries) ListAgentWebhooks(ctx context.Context, agentID string) ([]Webh
 			&i.UpdatedAt,
 			&i.LastDeliveryAt,
 			&i.LastError,
+			&i.StepsJson,
 		); err != nil {
 			return nil, err
 		}
@@ -506,7 +516,7 @@ func (q *Queries) TouchAPIToken(ctx context.Context, arg TouchAPITokenParams) er
 }
 
 const updateSchedule = `-- name: UpdateSchedule :exec
-UPDATE schedules SET name = ?, cron = ?, timezone = ?, prompt = ?, enabled = ?, next_run_at = ?, updated_at = ? WHERE id = ?
+UPDATE schedules SET name = ?, cron = ?, timezone = ?, prompt = ?, enabled = ?, next_run_at = ?, updated_at = ?, steps_json = ? WHERE id = ?
 `
 
 type UpdateScheduleParams struct {
@@ -517,6 +527,7 @@ type UpdateScheduleParams struct {
 	Enabled   int64
 	NextRunAt int64
 	UpdatedAt int64
+	StepsJson string
 	ID        string
 }
 
@@ -529,13 +540,14 @@ func (q *Queries) UpdateSchedule(ctx context.Context, arg UpdateScheduleParams) 
 		arg.Enabled,
 		arg.NextRunAt,
 		arg.UpdatedAt,
+		arg.StepsJson,
 		arg.ID,
 	)
 	return err
 }
 
 const updateWebhook = `-- name: UpdateWebhook :exec
-UPDATE webhooks SET name = ?, prompt_template = ?, signing_secret = ?, signature_header = ?, enabled = ?, updated_at = ? WHERE id = ?
+UPDATE webhooks SET name = ?, prompt_template = ?, signing_secret = ?, signature_header = ?, enabled = ?, updated_at = ?, steps_json = ? WHERE id = ?
 `
 
 type UpdateWebhookParams struct {
@@ -545,6 +557,7 @@ type UpdateWebhookParams struct {
 	SignatureHeader string
 	Enabled         int64
 	UpdatedAt       int64
+	StepsJson       string
 	ID              string
 }
 
@@ -556,6 +569,7 @@ func (q *Queries) UpdateWebhook(ctx context.Context, arg UpdateWebhookParams) er
 		arg.SignatureHeader,
 		arg.Enabled,
 		arg.UpdatedAt,
+		arg.StepsJson,
 		arg.ID,
 	)
 	return err

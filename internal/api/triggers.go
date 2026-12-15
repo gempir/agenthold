@@ -3,11 +3,13 @@ package api
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/go-chi/chi/v5"
 
@@ -93,18 +95,42 @@ func (a *API) userOf(ctx context.Context, userID string) gen.User {
 	return gen.User{Id: userID, Name: "(deleted user)"}
 }
 
+func workflowSteps(in *[]string) (string, error) {
+	if in == nil {
+		return "[]", nil
+	}
+	if len(*in) > 49 {
+		return "", badRequest("a workflow can have at most 50 steps")
+	}
+	for _, prompt := range *in {
+		if strings.TrimSpace(prompt) == "" || utf8.RuneCountInString(prompt) > 16000 {
+			return "", badRequest("each follow-up step needs a prompt of 1 to 16000 characters")
+		}
+	}
+	raw, err := json.Marshal(*in)
+	return string(raw), err
+}
+
+func apiSteps(raw string) *[]string {
+	steps := trigger.Steps(raw)
+	if len(steps) == 0 {
+		return nil
+	}
+	return &steps
+}
+
 func (a *API) apiSchedule(ctx context.Context, s db.Schedule) gen.Schedule {
 	return gen.Schedule{
 		Id: s.ID, AgentId: s.AgentID, SessionId: s.SessionID, Name: s.Name, Cron: s.Cron, Timezone: s.Timezone,
-		Prompt: s.Prompt, Enabled: s.Enabled == 1, CreatedBy: a.userOf(ctx, s.CreatedBy), NextRunAt: ts(s.NextRunAt),
+		Prompt: s.Prompt, Steps: apiSteps(s.StepsJson), Enabled: s.Enabled == 1, CreatedBy: a.userOf(ctx, s.CreatedBy), NextRunAt: ts(s.NextRunAt),
 		LastRunAt: tsPtr(s.LastRunAt), LastError: s.LastError, CreatedAt: ts(s.CreatedAt),
 	}
 }
 
 type scheduleFields struct {
-	name, cron, tz, prompt string
-	enabled                bool
-	next                   time.Time
+	name, cron, tz, prompt, steps string
+	enabled                       bool
+	next                          time.Time
 }
 
 func (a *API) validSchedule(in gen.ScheduleInput) (scheduleFields, error) {
@@ -124,6 +150,10 @@ func (a *API) validSchedule(in gen.ScheduleInput) (scheduleFields, error) {
 	next, err := trigger.Next(f.cron, f.tz, a.Now())
 	if err != nil {
 		return f, badRequest(err.Error())
+	}
+	f.steps, err = workflowSteps(in.Steps)
+	if err != nil {
+		return f, err
 	}
 	f.next = next
 	return f, nil
@@ -172,11 +202,11 @@ func (a *API) CreateSchedule(ctx context.Context, req gen.CreateScheduleRequestO
 	now := a.Now().Unix()
 	s := db.Schedule{
 		ID: id.New("sch"), AgentID: req.AgentId, SessionID: sess.ID, Name: f.name, Cron: f.cron, Timezone: f.tz,
-		Prompt: f.prompt, Enabled: b2i(f.enabled), CreatedBy: me(ctx).ID, CreatedAt: now, UpdatedAt: now, NextRunAt: f.next.Unix(),
+		Prompt: f.prompt, StepsJson: f.steps, Enabled: b2i(f.enabled), CreatedBy: me(ctx).ID, CreatedAt: now, UpdatedAt: now, NextRunAt: f.next.Unix(),
 	}
 	if err := a.Store.CreateSchedule(ctx, db.CreateScheduleParams{
 		ID: s.ID, AgentID: s.AgentID, SessionID: s.SessionID, Name: s.Name, Cron: s.Cron, Timezone: s.Timezone,
-		Prompt: s.Prompt, Enabled: s.Enabled, CreatedBy: s.CreatedBy, CreatedAt: s.CreatedAt, UpdatedAt: s.UpdatedAt, NextRunAt: s.NextRunAt,
+		Prompt: s.Prompt, StepsJson: s.StepsJson, Enabled: s.Enabled, CreatedBy: s.CreatedBy, CreatedAt: s.CreatedAt, UpdatedAt: s.UpdatedAt, NextRunAt: s.NextRunAt,
 	}); err != nil {
 		return nil, err
 	}
@@ -210,9 +240,10 @@ func (a *API) UpdateSchedule(ctx context.Context, req gen.UpdateScheduleRequestO
 			return nil, err
 		}
 	}
+	s.StepsJson = f.steps
 	s.Name, s.Cron, s.Timezone, s.Prompt, s.Enabled, s.NextRunAt, s.UpdatedAt = f.name, f.cron, f.tz, f.prompt, b2i(f.enabled), f.next.Unix(), a.Now().Unix()
 	if err := a.Store.UpdateSchedule(ctx, db.UpdateScheduleParams{
-		Name: s.Name, Cron: s.Cron, Timezone: s.Timezone, Prompt: s.Prompt, Enabled: s.Enabled, NextRunAt: s.NextRunAt, UpdatedAt: s.UpdatedAt, ID: s.ID,
+		Name: s.Name, Cron: s.Cron, Timezone: s.Timezone, Prompt: s.Prompt, StepsJson: s.StepsJson, Enabled: s.Enabled, NextRunAt: s.NextRunAt, UpdatedAt: s.UpdatedAt, ID: s.ID,
 	}); err != nil {
 		return nil, err
 	}
@@ -240,7 +271,7 @@ func (a *API) RunSchedule(ctx context.Context, req gen.RunScheduleRequestObject)
 	if err := a.notTemplate(ctx, s.AgentID); err != nil {
 		return nil, err
 	}
-	if err := a.Triggers.Fire(ctx, s.AgentID, s.SessionID, s.CreatedBy, "schedule: "+s.Name, s.Prompt, map[string]any{"schedule": s.Name, "runBy": me(ctx).ID}); err != nil {
+	if err := a.Triggers.Workflow(ctx, s.AgentID, s.SessionID, s.CreatedBy, "schedule: "+s.Name, s.Prompt, s.StepsJson, map[string]any{"schedule": s.Name, "runBy": me(ctx).ID}); err != nil {
 		return nil, triggerErr(err)
 	}
 	return gen.RunSchedule202Response{}, nil
@@ -258,7 +289,7 @@ func triggerErr(err error) error {
 
 func (a *API) apiWebhook(ctx context.Context, w db.Webhook) gen.Webhook {
 	return gen.Webhook{
-		Id: w.ID, AgentId: w.AgentID, SessionId: w.SessionID, Name: w.Name, PromptTemplate: w.PromptTemplate,
+		Id: w.ID, AgentId: w.AgentID, SessionId: w.SessionID, Name: w.Name, PromptTemplate: w.PromptTemplate, Steps: apiSteps(w.StepsJson),
 		Signed: len(w.SigningSecret) > 0, SignatureHeader: w.SignatureHeader, Enabled: w.Enabled == 1,
 		CreatedBy: a.userOf(ctx, w.CreatedBy), LastDeliveryAt: tsPtr(w.LastDeliveryAt), LastError: w.LastError, CreatedAt: ts(w.CreatedAt),
 	}
@@ -266,6 +297,11 @@ func (a *API) apiWebhook(ctx context.Context, w db.Webhook) gen.Webhook {
 
 // applyWebhookInput validates input into w (the signing secret is encrypted).
 func (a *API) applyWebhookInput(w *db.Webhook, in gen.WebhookInput) error {
+	steps, err := workflowSteps(in.Steps)
+	if err != nil {
+		return err
+	}
+	w.StepsJson = steps
 	w.Name, w.PromptTemplate = strings.TrimSpace(in.Name), in.PromptTemplate
 	if w.Name == "" || len(w.Name) > 100 {
 		return badRequest("name must be 1 to 100 characters")
@@ -333,14 +369,14 @@ func (a *API) CreateWebhook(ctx context.Context, req gen.CreateWebhookRequestObj
 	}
 	w.SessionID = sess.ID
 	if err := a.Store.CreateWebhook(ctx, db.CreateWebhookParams{
-		ID: w.ID, AgentID: w.AgentID, SessionID: w.SessionID, Name: w.Name, TokenHash: w.TokenHash, PromptTemplate: w.PromptTemplate,
+		ID: w.ID, AgentID: w.AgentID, SessionID: w.SessionID, Name: w.Name, TokenHash: w.TokenHash, PromptTemplate: w.PromptTemplate, StepsJson: w.StepsJson,
 		SigningSecret: w.SigningSecret, SignatureHeader: w.SignatureHeader, Enabled: w.Enabled, CreatedBy: w.CreatedBy, CreatedAt: w.CreatedAt, UpdatedAt: w.UpdatedAt,
 	}); err != nil {
 		return nil, err
 	}
 	g := a.apiWebhook(ctx, w)
 	return gen.CreateWebhook201JSONResponse{
-		Id: g.Id, AgentId: g.AgentId, SessionId: g.SessionId, Name: g.Name, PromptTemplate: g.PromptTemplate, Signed: g.Signed,
+		Id: g.Id, AgentId: g.AgentId, SessionId: g.SessionId, Name: g.Name, PromptTemplate: g.PromptTemplate, Steps: g.Steps, Signed: g.Signed,
 		SignatureHeader: g.SignatureHeader, Enabled: g.Enabled, CreatedBy: g.CreatedBy, LastError: g.LastError, CreatedAt: g.CreatedAt,
 		Url: a.PublicURL + "/api/v1/hooks/" + token,
 	}, nil
@@ -374,7 +410,7 @@ func (a *API) UpdateWebhook(ctx context.Context, req gen.UpdateWebhookRequestObj
 	}
 	w.UpdatedAt = a.Now().Unix()
 	if err := a.Store.UpdateWebhook(ctx, db.UpdateWebhookParams{
-		Name: w.Name, PromptTemplate: w.PromptTemplate, SigningSecret: w.SigningSecret, SignatureHeader: w.SignatureHeader, Enabled: w.Enabled, UpdatedAt: w.UpdatedAt, ID: w.ID,
+		Name: w.Name, PromptTemplate: w.PromptTemplate, StepsJson: w.StepsJson, SigningSecret: w.SigningSecret, SignatureHeader: w.SignatureHeader, Enabled: w.Enabled, UpdatedAt: w.UpdatedAt, ID: w.ID,
 	}); err != nil {
 		return nil, err
 	}
@@ -426,7 +462,7 @@ func (a *API) deliver(w http.ResponseWriter, r *http.Request) {
 		ct = "unknown content type"
 	}
 	text := trigger.RenderWebhookPrompt(hook.PromptTemplate, ct, body)
-	if err := a.Triggers.Fire(ctx, hook.AgentID, hook.SessionID, hook.CreatedBy, "webhook: "+hook.Name, text, map[string]any{"webhook": hook.Name}); err != nil {
+	if err := a.Triggers.Workflow(ctx, hook.AgentID, hook.SessionID, hook.CreatedBy, "webhook: "+hook.Name, text, hook.StepsJson, map[string]any{"webhook": hook.Name}); err != nil {
 		record(err.Error())
 		writeError(w, r, triggerErr(err))
 		return

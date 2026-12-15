@@ -2613,6 +2613,9 @@ type CreatedWebhook struct {
 	SignatureHeader string     `json:"signatureHeader"`
 	Signed          bool       `json:"signed"`
 
+	// Steps Ordered follow-up prompts after the initial turn. Each runs in the same thread on successful completion of the previous turn.
+	Steps *WorkflowSteps `json:"steps,omitempty"`
+
 	// Url The secret delivery URL. Shown once.
 	Url string `json:"url"`
 }
@@ -3852,6 +3855,9 @@ type Schedule struct {
 	Prompt    string     `json:"prompt"`
 	SessionId string     `json:"sessionId"`
 
+	// Steps Ordered follow-up prompts after the initial turn. Each runs in the same thread on successful completion of the previous turn.
+	Steps *WorkflowSteps `json:"steps,omitempty"`
+
 	// Timezone IANA time zone. Default UTC.
 	Timezone string `json:"timezone"`
 }
@@ -3863,6 +3869,9 @@ type ScheduleInput struct {
 	Enabled *bool  `json:"enabled,omitempty"`
 	Name    string `json:"name"`
 	Prompt  string `json:"prompt"`
+
+	// Steps Ordered follow-up prompts after the initial turn. Each runs in the same thread on successful completion of the previous turn.
+	Steps *WorkflowSteps `json:"steps,omitempty"`
 
 	// Timezone IANA time zone. Default UTC.
 	Timezone *string `json:"timezone,omitempty"`
@@ -4522,6 +4531,9 @@ type Webhook struct {
 	SessionId       string     `json:"sessionId"`
 	SignatureHeader string     `json:"signatureHeader"`
 	Signed          bool       `json:"signed"`
+
+	// Steps Ordered follow-up prompts after the initial turn. Each runs in the same thread on successful completion of the previous turn.
+	Steps *WorkflowSteps `json:"steps,omitempty"`
 }
 
 // WebhookInput defines model for WebhookInput.
@@ -4537,7 +4549,13 @@ type WebhookInput struct {
 
 	// SigningSecret Set to require HMAC-SHA256 signatures; "" removes it; omit to keep.
 	SigningSecret *string `json:"signingSecret,omitempty"`
+
+	// Steps Ordered follow-up prompts after the initial turn. Each runs in the same thread on successful completion of the previous turn.
+	Steps *WorkflowSteps `json:"steps,omitempty"`
 }
+
+// WorkflowSteps Ordered follow-up prompts after the initial turn. Each runs in the same thread on successful completion of the previous turn.
+type WorkflowSteps = []string
 
 // AgentId defines model for AgentId.
 type AgentId = string

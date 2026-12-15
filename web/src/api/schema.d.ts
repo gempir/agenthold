@@ -5107,7 +5107,10 @@ export interface components {
         CreatedAPIToken: components["schemas"]["APIToken"] & {
             token: string;
         };
+        /** @description Ordered follow-up prompts after the initial turn. Each runs in the same thread on successful completion of the previous turn. */
+        WorkflowSteps: string[];
         ScheduleInput: {
+            steps?: components["schemas"]["WorkflowSteps"];
             name: string;
             /** @description Five fields (minute hour day month weekday) or @hourly, @daily, @weekly. */
             cron: string;
@@ -5130,6 +5133,7 @@ export interface components {
             createdAt: string;
         };
         WebhookInput: {
+            steps?: components["schemas"]["WorkflowSteps"];
             name: string;
             /** @description {{payload}} marks where the delimited request body goes; otherwise it is appended. */
             promptTemplate: string;
@@ -5140,6 +5144,7 @@ export interface components {
             enabled?: boolean;
         };
         Webhook: {
+            steps?: components["schemas"]["WorkflowSteps"];
             id: string;
             agentId: string;
             sessionId: string;

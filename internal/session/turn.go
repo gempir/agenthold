@@ -47,6 +47,9 @@ type turn struct {
 
 // PromptOpts are optional settings of a turn.
 type PromptOpts struct {
+	// Continue starts the next workflow turn after normal completion, before queued messages.
+	Continue func(context.Context) error
+
 	// Depth counts how many agents are between a human (or trigger) and this
 	// turn: 0 for people, n+1 for a turn another agent's depth-n turn started.
 	Depth int
@@ -231,7 +234,7 @@ func (m *Manager) executeTurn(lctx context.Context, t *turn, spec turnSpec) {
 				Status:      "cancelled",
 				Reason:      spec.resumeReason,
 			})
-			m.finishTurn(lctx, t, spec.sess, nil, context.Canceled, 0)
+			m.finishTurn(lctx, t, spec.sess, nil, context.Canceled, 0, nil)
 			return
 		}
 		m.setTurnRetry(t, &RetryState{
@@ -358,10 +361,10 @@ func (m *Manager) executeTurn(lctx context.Context, t *turn, spec turnSpec) {
 			Reason:      reason,
 		})
 	}
-	m.finishTurn(lctx, t, spec.sess, end, err, retriesExhausted)
+	m.finishTurn(lctx, t, spec.sess, end, err, retriesExhausted, spec.opts.Continue)
 }
 
-func (m *Manager) finishTurn(lctx context.Context, t *turn, sess db.AgentSession, end map[string]any, err error, retriesExhausted int) {
+func (m *Manager) finishTurn(lctx context.Context, t *turn, sess db.AgentSession, end map[string]any, err error, retriesExhausted int, next func(context.Context) error) {
 	sessionID := sess.ID
 	m.mu.Lock()
 	t.finished = true
@@ -419,6 +422,13 @@ func (m *Manager) finishTurn(lctx context.Context, t *turn, sess db.AgentSession
 	}
 	if err == nil && t.conn != nil {
 		m.probeLater(t.conn)
+	}
+	if next != nil && err == nil && !cancelled && end["stopReason"] == acp.StopReasonEndTurn {
+		if startErr := next(lctx); startErr == nil {
+			return
+		} else {
+			_ = m.log.append(lctx, sessionID, EventNotice, "", map[string]string{"message": "Workflow stopped before the next step: " + startErr.Error()})
+		}
 	}
 	// Auto-drain the persistent follow-up queue after normal completion, or
 	// immediately after a steer-initiated interruption. A manual Stop/cancel

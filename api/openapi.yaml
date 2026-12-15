@@ -6159,10 +6159,17 @@ components:
           properties:
             token: { type: string }
 
+    WorkflowSteps:
+      description: Ordered follow-up prompts after the initial turn. Each runs in the same thread on successful completion of the previous turn.
+      type: array
+      maxItems: 49
+      items: { type: string, minLength: 1, maxLength: 16000 }
+
     ScheduleInput:
       type: object
       required: [name, cron, prompt]
       properties:
+        steps: { $ref: "#/components/schemas/WorkflowSteps" }
         name: { type: string, minLength: 1, maxLength: 100 }
         cron: { type: string, description: 'Five fields (minute hour day month weekday) or @hourly, @daily, @weekly.' }
         timezone: { type: string, description: IANA time zone. Default UTC. }
@@ -6188,6 +6195,7 @@ components:
       type: object
       required: [name, promptTemplate]
       properties:
+        steps: { $ref: "#/components/schemas/WorkflowSteps" }
         name: { type: string, minLength: 1, maxLength: 100 }
         promptTemplate: { type: string, minLength: 1, description: '{{payload}} marks where the delimited request body goes; otherwise it is appended.' }
         signingSecret: { type: string, description: 'Set to require HMAC-SHA256 signatures; "" removes it; omit to keep.' }
@@ -6198,6 +6206,7 @@ components:
       type: object
       required: [id, agentId, sessionId, name, promptTemplate, signed, signatureHeader, enabled, createdBy, lastError, createdAt]
       properties:
+        steps: { $ref: "#/components/schemas/WorkflowSteps" }
         id: { type: string }
         agentId: { type: string }
         sessionId: { type: string }

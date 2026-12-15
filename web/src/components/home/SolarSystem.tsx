@@ -98,7 +98,7 @@ export function SolarSystem({
         className="solar-sun group"
         title={`${n} ${n === 1 ? 'agent' : 'agents'} · ${working} working · ${open} open ${open === 1 ? 'thread' : 'threads'}`}
       >
-        <Sun active={working > 0} />
+        <Sun active={working > 0} paused={zoomed} />
       </div>
       {orbiters.map((o, i) => {
         const { f, T, step } = orbitOf(i, n);

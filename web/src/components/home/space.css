@@ -75,6 +75,19 @@
   mask-image: linear-gradient(black, transparent 70%);
   opacity: 0.55;
 }
+/* A starfield that stays out of the way of the content in the middle: the sky
+   thins out towards the centre, where the greeting and composer sit. */
+.starfield-quiet::before,
+.starfield-quiet::after {
+  mask-image: radial-gradient(
+    ellipse 55% 50% at 50% 55%,
+    transparent 15%,
+    black 85%
+  );
+}
+.starfield-quiet::before {
+  opacity: 0.8;
+}
 @keyframes twinkle {
   to {
     opacity: 0.95;

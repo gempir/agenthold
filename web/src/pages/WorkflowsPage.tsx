@@ -1,4 +1,3 @@
-import { AgentPicker } from '@/components/AgentPicker';
 import { useState } from 'react';
 import {
   useMutation,
@@ -18,6 +17,7 @@ import {
 } from 'lucide-react';
 import { api, unwrap } from '@/api/client';
 import { agentsQuery, type Agent } from '@/api/queries';
+import { AgentPicker } from '@/components/AgentPicker';
 import type { components } from '@/api/schema';
 import { AgentAvatar } from '@/components/AgentAvatar';
 import { ErrorText, Loading } from '@/components/Spinner';

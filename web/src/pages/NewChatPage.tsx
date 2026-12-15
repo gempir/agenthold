@@ -1,14 +1,12 @@
-import { AgentPicker } from '@/components/AgentPicker';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate, useSearch } from '@tanstack/react-router';
 import { Bot, Plus } from 'lucide-react';
 import { meQuery, type PermissionMode, type Session } from '@/api/queries';
-
+import { AgentPicker } from '@/components/AgentPicker';
 import type { DraftModelTarget } from '@/components/ModelPicker';
 import { ErrorText, Loading } from '@/components/Spinner';
 import { Button } from '@/components/ui/button';
-
 import { AgentNotice } from '@/components/agent/AgentNotice';
 import {
   EMPTY_GIT_DRAFT,

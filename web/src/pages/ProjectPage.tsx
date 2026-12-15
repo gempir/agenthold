@@ -1,4 +1,3 @@
-import { AgentPicker } from '@/components/AgentPicker';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
@@ -22,13 +21,13 @@ import {
   type ProjectSourceResult,
   type ProjectThread,
 } from '@/api/queries';
+import { AgentPicker } from '@/components/AgentPicker';
 import { AgentStateDot } from '@/components/AgentStateBadge';
 import { MemorySection } from '@/components/MemorySection';
 import { ProjectForm } from '@/components/ProjectForm';
 import { ErrorText, Loading } from '@/components/Spinner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-
 import {
   SettingsHeader,
   SettingsLayout,

@@ -1,4 +1,3 @@
-import { AgentPicker } from '@/components/AgentPicker';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
@@ -15,6 +14,7 @@ import {
   sandboxLimitsQuery,
   type Agent,
 } from '@/api/queries';
+import { AgentPicker } from '@/components/AgentPicker';
 import { cn } from '@/lib/utils';
 import { quotaFull, quotaText } from '@/lib/roles';
 import { AgentAvatar } from '@/components/AgentAvatar';

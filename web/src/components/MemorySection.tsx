@@ -1,4 +1,3 @@
-import { AgentPicker } from '@/components/AgentPicker';
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -25,6 +24,7 @@ import {
   type MemoryInput,
   type MemoryPatch,
 } from '@/api/queries';
+import { AgentPicker } from '@/components/AgentPicker';
 import { ErrorText, Loading } from '@/components/Spinner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';

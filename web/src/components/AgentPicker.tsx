@@ -122,9 +122,13 @@ export function AgentPicker({
           align="start"
           sideOffset={5}
           collisionPadding={10}
-          className="material materialize z-[70] max-h-[min(22rem,var(--radix-dropdown-menu-content-available-height))] w-[max(19rem,var(--radix-dropdown-menu-trigger-width))] max-w-[calc(100vw-1.25rem)] overflow-y-auto overscroll-contain rounded-xl border border-border p-1 text-popover-foreground"
+          className="material materialize z-[70] flex flex-col max-h-[min(26rem,var(--radix-dropdown-menu-content-available-height))] w-[max(19rem,var(--radix-dropdown-menu-trigger-width))] max-w-[calc(100vw-1.25rem)] overflow-hidden rounded-xl border border-border p-1 text-popover-foreground"
         >
-          <Menu.RadioGroup value={value} onValueChange={onChange}>
+          <Menu.RadioGroup
+            className="min-h-0 overflow-y-auto overscroll-contain"
+            value={value}
+            onValueChange={onChange}
+          >
             {emptyLabel && (
               <Menu.RadioItem className={row} value="">
                 <span className="flex-1">{emptyLabel}</span>
@@ -149,8 +153,8 @@ export function AgentPicker({
           </Menu.RadioGroup>
           {onCreate && (
             <>
-              <Menu.Separator className="my-1 h-px bg-divider" />
-              <Menu.Item className={row} onSelect={onCreate}>
+              <Menu.Separator className="my-1 h-px shrink-0 bg-divider" />
+              <Menu.Item className={cn(row, 'shrink-0')} onSelect={onCreate}>
                 <Plus className="size-4" />
                 New agent
               </Menu.Item>

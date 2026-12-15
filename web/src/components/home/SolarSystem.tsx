@@ -17,7 +17,7 @@ export function orbitOf(i: number, n: number) {
   const step = Math.min(0.74 / n, 0.24);
   const f = 0.26 + step * (i + 1);
   // Kepler: the period grows with the orbit's size to the power of 1.5.
-  const T = 64 * Math.pow(f / 0.5, 1.5);
+  const T = 160 * Math.pow(f / 0.5, 1.5);
   return { f, T, step };
 }
 
@@ -107,7 +107,7 @@ export function SolarSystem({
           '--f': f,
           '--T': `${T.toFixed(1)}s`,
           '--phase': seeded(o.agent.name, 1).toFixed(3),
-          '--size': `clamp(1.75rem, calc(var(--W) * ${(step * 0.5 * scale).toFixed(4)}), ${(6.5 * scale).toFixed(2)}rem)`,
+          '--size': `clamp(1.5rem, calc(var(--W) * ${(step * 0.3 * scale).toFixed(4)}), ${(4.25 * scale).toFixed(2)}rem)`,
         } as CSSProperties;
         const isHovered = !zoomed && hovered === o.agent.id;
         const status = statusOf(o.agent, o.working.length);

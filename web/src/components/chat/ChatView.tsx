@@ -157,65 +157,33 @@ function Thought({ text }: { text: string }) {
   );
 }
 
-function workSummary(items: ChatItem[]): string {
-  const tools = items.filter((i) => i.kind === 'tool').length;
-  const thoughts = items.length - tools;
-  const parts = [];
-  if (tools) parts.push(`${tools} tool call${tools === 1 ? '' : 's'}`);
-  if (thoughts) parts.push('thinking');
-  return parts.join(', ');
-}
-
-/** Consecutive tool calls and thoughts folded into one "Worked" row. */
 function WorkGroup({
   items,
-  live,
   sessionId,
   canUse,
   running,
 }: {
   items: ChatItem[];
-  live: boolean;
   sessionId: string;
   canUse: boolean;
   running: boolean;
 }) {
-  // null follows the default: open while the agent is still on this step.
-  const [choice, setChoice] = useState<boolean | null>(null);
-  const open = choice ?? live;
-  const lastTool = items.filter((item) => item.kind === 'tool').at(-1);
-  const failed = lastTool?.status === 'failed';
   return (
-    <Disclosure
-      label={
-        <>
-          {live ? <span className="shimmer">Working</span> : 'Worked'}
-          <span className="text-subtle-foreground">
-            {' '}
-            · {workSummary(items)}
-          </span>
-          {failed && <span className="text-destructive"> · failed</span>}
-        </>
-      }
-      open={open}
-      onToggle={() => setChoice(!open)}
-    >
-      <div className="grid min-w-0 gap-px py-0.5">
-        {items.map((it, i) =>
-          it.kind === 'tool' ? (
-            <ToolCard
-              key={`${it.id}-${i}`}
-              tool={it}
-              sessionId={sessionId}
-              canUse={canUse}
-              running={running}
-            />
-          ) : it.kind === 'thought' ? (
-            <Thought key={`t-${it.seq}-${i}`} text={it.text} />
-          ) : null,
-        )}
-      </div>
-    </Disclosure>
+    <div className="grid min-w-0 gap-px py-0.5">
+      {items.map((it, i) =>
+        it.kind === 'tool' ? (
+          <ToolCard
+            key={`${it.id}-${i}`}
+            tool={it}
+            sessionId={sessionId}
+            canUse={canUse}
+            running={running}
+          />
+        ) : it.kind === 'thought' ? (
+          <Thought key={`t-${it.seq}-${i}`} text={it.text} />
+        ) : null,
+      )}
+    </div>
   );
 }
 
@@ -1429,7 +1397,6 @@ export default function ChatView({
               <WorkGroup
                 key={`w-${g.items[0].seq}-${i}`}
                 items={g.items}
-                live={running && i === groups.length - 1}
                 sessionId={sessionId}
                 canUse={canUse}
                 running={running}

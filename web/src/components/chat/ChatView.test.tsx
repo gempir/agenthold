@@ -161,7 +161,7 @@ it('answers an unresolved permission request', async () => {
   ).toEqual({ optionId: 'allow' });
 });
 
-it('folds consecutive tool calls into one expandable work row', async () => {
+it('shows completed tool calls directly in the thread', async () => {
   mockApi({});
   renderChat(true);
   const tool = (seq: number, id: string, title: string) =>
@@ -184,20 +184,17 @@ it('folds consecutive tool calls into one expandable work row', async () => {
       }),
     );
   });
-  const row = await screen.findByRole('button', { name: /Worked/ });
-  expect(row).toHaveTextContent('2 tool calls');
-  expect(row).toHaveAttribute('aria-expanded', 'false');
-  expect(screen.queryByText('Run ls')).toBeNull();
-  await userEvent.click(row);
-  expect(screen.getByText('Run ls')).toBeVisible();
+  expect(await screen.findByText('Run ls')).toBeVisible();
+  expect(screen.queryByText('Worked')).toBeNull();
   expect(screen.getByText('Run make')).toBeVisible();
 });
 
-it('shows a work row failure only while its latest tool call is failed', () => {
+it('shows each live step with just one trailing Working indicator', () => {
   mockApi({});
   renderChat(true);
   const sock = FakeSocket.all[0];
   act(() => {
+    sock.emit({ type: 'status', running: true });
     sock.emit(ev(1, 'prompt', { text: 'go' }));
     sock.emit(
       ev(2, 'update', {
@@ -214,8 +211,9 @@ it('shows a work row failure only while its latest tool call is failed', () => {
       }),
     );
   });
-  const row = screen.getByRole('button', { name: /Worked/ });
-  expect(row).toHaveTextContent('· failed');
+  expect(screen.getByText('Run make')).toBeVisible();
+  expect(screen.getByText('Thinking')).toBeVisible();
+  expect(screen.getByText('Working')).toBeVisible();
 
   act(() => {
     sock.emit(
@@ -227,7 +225,7 @@ it('shows a work row failure only while its latest tool call is failed', () => {
       }),
     );
   });
-  expect(row).not.toHaveTextContent('· failed');
+  expect(screen.getByText('Retry make')).toBeVisible();
 
   act(() => {
     sock.emit(
@@ -238,8 +236,6 @@ it('shows a work row failure only while its latest tool call is failed', () => {
       }),
     );
   });
-  expect(row).not.toHaveTextContent('· failed');
-  fireEvent.click(row);
   expect(screen.getByRole('img', { name: 'failed' })).toBeVisible();
 });
 

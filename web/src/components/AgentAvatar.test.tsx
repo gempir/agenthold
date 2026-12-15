@@ -15,29 +15,28 @@ const names = [
   'creator',
 ];
 
-it('draws the same blob for the same name, and different ones for others', () => {
+it('gives the same name the same colors, and different ones to others', () => {
   expect(blobFor('web-dev')).toEqual(blobFor('web-dev'));
-  expect(new Set(names.map((n) => blobFor(n).path)).size).toBe(names.length);
   const hues = new Set(names.map((n) => blobFor(n).colors[0].hue));
   expect(hues.size).toBeGreaterThan(7);
-});
-
-it('keeps the blob inside its box and its colors in range', () => {
   for (const n of [...names, '', 'a', 'agent 42', '🦊']) {
-    const b = blobFor(n);
-    expect(b.path).toMatch(/^M.*Z$/);
-    // Every anchor point lies within the 32×32 box.
-    const nums = b.path.match(/-?\d+(\.\d+)?/g)!.map(Number);
-    for (const v of nums) {
-      expect(v).toBeGreaterThanOrEqual(-1);
-      expect(v).toBeLessThanOrEqual(33);
-    }
-    for (const c of b.colors) {
+    for (const c of blobFor(n).colors) {
       expect(c.hue).toBeGreaterThanOrEqual(0);
       expect(c.hue).toBeLessThan(360);
       expect(Math.abs(c.dl)).toBeLessThanOrEqual(0.07);
     }
   }
+});
+
+it('keeps the colors agents always had', () => {
+  // Changing these would recolor every existing agent.
+  expect(blobFor('creator').colors.map((c) => c.hue)).toEqual([284, 324, 20]);
+});
+
+it('draws an agent as a planet globe', () => {
+  const { container } = render(<AgentAvatar name="creator" />);
+  const svg = container.querySelector('svg')!;
+  expect(svg).toHaveClass('agent-avatar', 'globe');
 });
 
 it('maps states to moods', () => {
@@ -48,7 +47,7 @@ it('maps states to moods', () => {
   expect(moodFor('unreachable')).toBe('offline');
 });
 
-it('labels the blob with the state, and hides it without one', () => {
+it('labels the planet with the state, and hides it without one', () => {
   const { getByRole, container } = render(
     <>
       <AgentAvatar name="x" state="sleeping" />

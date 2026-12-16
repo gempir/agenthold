@@ -47,7 +47,7 @@ import {
   type SessionGit,
 } from '@/api/queries';
 import { bytes, mib, vcpus } from '@/lib/overview';
-import { ROLE_LABEL } from '@/lib/roles';
+import { can, rolesText } from '@/lib/roles';
 import { AgentStateDot } from '@/components/AgentStateBadge';
 import { AgentAvatar, blobCss, blobFor } from '@/components/AgentAvatar';
 import { Avatar } from '@/components/Avatar';
@@ -602,6 +602,7 @@ function AgentsSidebarView({
   onBack: () => void;
 }) {
   const shell = useShell();
+  const me = useQuery(meQuery).data;
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex h-8 shrink-0 items-center gap-1 px-2">
@@ -614,15 +615,17 @@ function AgentsSidebarView({
           <ChevronLeft className="size-3.5" aria-hidden />
           <span>Agents</span>
         </button>
-        <button
-          type="button"
-          onClick={shell.openNewAgent}
-          aria-label="New agent"
-          title="New agent"
-          className="pressable ml-auto flex size-7 items-center justify-center rounded-lg text-muted-foreground hover:bg-hover hover:text-foreground"
-        >
-          <Plus className="size-4" />
-        </button>
+        {can(me, 'agents.create') && (
+          <button
+            type="button"
+            onClick={shell.openNewAgent}
+            aria-label="New agent"
+            title="New agent"
+            className="pressable ml-auto flex size-7 items-center justify-center rounded-lg text-muted-foreground hover:bg-hover hover:text-foreground"
+          >
+            <Plus className="size-4" />
+          </button>
+        )}
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-2 py-1">
         <ErrorText error={error} />
@@ -668,7 +671,11 @@ function AgentsSidebarView({
                     {agent.role === 'shared' && (
                       <Users
                         className="size-3.5 shrink-0 text-subtle-foreground"
-                        aria-label={`shared by ${agent.owner.name}`}
+                        aria-label={
+                          agent.team
+                            ? `team ${agent.team.name}`
+                            : `shared by ${agent.owner.name}`
+                        }
                       />
                     )}
                   </span>
@@ -1069,7 +1076,11 @@ function ThreadCard({
             {agent.role === 'shared' && (
               <Users
                 className="size-3 shrink-0"
-                aria-label={`shared by ${agent.owner.name}`}
+                aria-label={
+                  agent.team
+                    ? `team ${agent.team.name}`
+                    : `shared by ${agent.owner.name}`
+                }
               />
             )}
             <span
@@ -1481,9 +1492,9 @@ function Footer({
                       <span className="truncate text-sm font-medium">
                         {user.name}
                       </span>
-                      {me.data?.role && (
+                      {me.data && (
                         <span className="text-xs text-muted-foreground">
-                          {ROLE_LABEL[me.data.role]}
+                          {rolesText(me.data)}
                         </span>
                       )}
                     </div>
@@ -1491,15 +1502,17 @@ function Footer({
                   <MenuSeparator />
                 </>
               )}
-              <MenuItem
-                onClick={() => {
-                  close();
-                  shell.openNewAgent();
-                }}
-              >
-                <Bot className="size-4 text-muted-foreground" aria-hidden />
-                New agent
-              </MenuItem>
+              {can(me.data, 'agents.create') && (
+                <MenuItem
+                  onClick={() => {
+                    close();
+                    shell.openNewAgent();
+                  }}
+                >
+                  <Bot className="size-4 text-muted-foreground" aria-hidden />
+                  New agent
+                </MenuItem>
+              )}
               <MenuItem
                 onClick={() => {
                   close();

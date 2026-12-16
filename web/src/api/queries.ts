@@ -396,10 +396,30 @@ export const appQuery = (appId: string) =>
 
 export type AdminUser = components['schemas']['AdminUser'];
 
-/** Every user with its role. Admins only. */
+/** Every user with its roles. Needs users.manage. */
 export const adminUsersQuery = queryOptions({
   queryKey: ['admin', 'users'],
   queryFn: () => unwrap(api.GET('/admin/users')),
+  retry: false,
+});
+
+export type RoleInfo = components['schemas']['RoleInfo'];
+export type RoleList = components['schemas']['RoleList'];
+export type Team = components['schemas']['Team'];
+export type TeamAccess = components['schemas']['TeamAccess'];
+export type TeamMembership = components['schemas']['TeamMembership'];
+
+/** Every role with its permissions, and the permission catalog. Needs users.manage. */
+export const adminRolesQuery = queryOptions({
+  queryKey: ['admin', 'roles'],
+  queryFn: () => unwrap(api.GET('/admin/roles')),
+  retry: false,
+});
+
+/** Every team with its role grants. Needs users.manage. */
+export const adminTeamsQuery = queryOptions({
+  queryKey: ['admin', 'teams'],
+  queryFn: () => unwrap(api.GET('/admin/teams')),
   retry: false,
 });
 

@@ -30,6 +30,7 @@ import { NewChatPage } from '@/pages/NewChatPage';
 import { NodesPage } from '@/pages/NodesPage';
 import { LogsPage } from '@/pages/LogsPage';
 import { OverviewPage } from '@/pages/OverviewPage';
+import { UsersPage } from '@/pages/UsersPage';
 import { ProfilePage } from '@/pages/ProfilePage';
 import {
   isProjectSection,
@@ -238,6 +239,12 @@ const overviewRoute = createRoute({
   component: OverviewPage,
 });
 
+const usersRoute = createRoute({
+  getParentRoute: () => settingsRoute,
+  path: '/users',
+  component: UsersPage,
+});
+
 const logsRoute = createRoute({
   getParentRoute: () => settingsRoute,
   path: '/logs',
@@ -362,6 +369,7 @@ const routeTree = rootRoute.addChildren([
       settingsIndexRoute,
       profileRoute,
       overviewRoute,
+      usersRoute,
       logsRoute,
       threadsSettingsRoute,
       projectsSettingsRoute,

@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { MessageSquare } from 'lucide-react';
-import { agentQuery, type Agent } from '@/api/queries';
+import { agentQuery, meQuery, type Agent } from '@/api/queries';
 import { ActivityTab } from '@/components/ActivityTab';
 import { AgentAvatar } from '@/components/AgentAvatar';
 import { HarnessPanel } from '@/components/HarnessPanel';
@@ -19,6 +19,7 @@ import {
 } from '@/components/agent/AgentControls';
 import { CloneAgent, TemplateToggle } from '@/components/agent/CloneAgent';
 import { MoveAgent } from '@/components/agent/MoveAgent';
+import { AgentTeam } from '@/components/agent/AgentTeam';
 import { AgentLoadError } from '@/components/agent/AgentLoadError';
 import { AGENT_SECTIONS, type AgentSection } from '@/components/agent/sections';
 import {
@@ -27,6 +28,7 @@ import {
   SettingsNavItem,
 } from '@/components/layout/SettingsLayout';
 import { Crumb, CrumbSep, TopBar } from '@/components/layout/TopBar';
+import { can } from '@/lib/roles';
 import { accessOf } from '@/pages/AgentPage';
 
 /** Everything about an agent that is not a thread, one section at a time. */
@@ -118,6 +120,7 @@ function Section({
 }) {
   const qc = useQueryClient();
   const navigate = useNavigate();
+  const me = useQuery(meQuery).data;
   const { canUse, isOwner } = accessOf(a);
   const setAgent = (n: Agent) => qc.setQueryData(['agents', a.id], n);
   switch (section) {
@@ -132,7 +135,8 @@ function Section({
           {isOwner && (
             <AgentSettingsForm key={a.updatedAt} agent={a} onSaved={setAgent} />
           )}
-          {isOwner && <CloneAgent agent={a} />}
+          {isOwner && <AgentTeam agent={a} onSaved={setAgent} />}
+          {isOwner && can(me, 'agents.create') && <CloneAgent agent={a} />}
           {isOwner && <TemplateToggle agent={a} onSaved={setAgent} />}
           <MoveAgent agent={a} />
           {isOwner && <DeleteAgent agent={a} />}

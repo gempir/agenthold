@@ -21,9 +21,25 @@ export const user: S['User'] = {
 
 export const me: S['Me'] = {
   user,
-  role: 'admin',
+  active: true,
   admin: true,
-  agents: { used: 5, max: 10 },
+  roles: ['admin'],
+  permissions: [
+    'access',
+    'agents.create',
+    'agents.unlimited',
+    'users.manage',
+    'installation.manage',
+  ],
+  teams: [
+    {
+      id: 'team_infra',
+      name: 'Infra',
+      description: 'Runs the platform',
+      access: 'maintainer',
+    },
+  ],
+  agents: { used: 5 },
 };
 
 const agent = (
@@ -63,7 +79,10 @@ export const agents: S['Agent'][] = [
   agent('a1', 'creator', { nodeName: 'edge' }),
   agent('a2', 'web-dev', { state: 'sleeping' }),
   agent('a3', 'reviewer', { harness: 'codex' }),
-  agent('a4', 'infra', { state: 'starting' }),
+  agent('a4', 'infra', {
+    state: 'starting',
+    team: { id: 'team_infra', name: 'Infra' },
+  }),
   agent('a5', 'home-bot', { state: 'error', stateError: 'boot failed' }),
   agent('a6', 'lab-runner', {
     state: 'unreachable',
@@ -457,14 +476,124 @@ export const overview = (): S['AdminOverview'] => ({
 export const adminUsers: S['AdminUser'][] = [
   {
     user,
-    role: 'admin',
-    configRole: 'admin',
+    roles: ['admin'],
+    configRoles: ['admin'],
+    manualRoles: [],
+    disabled: false,
+    active: true,
     provider: 'local',
     username: 'dana',
     agents: 5,
     local: true,
     createdAt: ago(99_999),
     lastLoginAt: ago(60),
+  },
+  {
+    user: {
+      id: 'u2',
+      email: 'sam@example.com',
+      name: 'Sam',
+      avatarUrl: '',
+    },
+    roles: ['offline_access', 'ops', 'user'],
+    configRoles: ['offline_access', 'user'],
+    manualRoles: ['ops'],
+    disabled: false,
+    active: true,
+    provider: 'keycloak',
+    username: 'sam',
+    agents: 1,
+    local: false,
+    createdAt: ago(9_999),
+    lastLoginAt: ago(600),
+  },
+  {
+    user: {
+      id: 'u3',
+      email: 'kim@example.com',
+      name: 'Kim',
+      avatarUrl: '',
+    },
+    roles: [],
+    configRoles: [],
+    manualRoles: [],
+    disabled: false,
+    active: false,
+    provider: 'github',
+    username: 'kim',
+    agents: 0,
+    local: false,
+    createdAt: ago(300),
+  },
+];
+
+export const permissionCatalog: S['PermissionInfo'][] = [
+  {
+    id: 'access',
+    name: 'Use agenthold',
+    description:
+      'Sign in and use own, shared and team agents. Without it the user is disabled.',
+  },
+  {
+    id: 'agents.create',
+    name: 'Create agents',
+    description: 'Create and clone agents, up to auth.user_max_agents.',
+  },
+  {
+    id: 'agents.unlimited',
+    name: 'No agent limit',
+    description:
+      'Own any number of agents (auth.user_max_agents does not apply).',
+  },
+  {
+    id: 'users.manage',
+    name: 'Manage users',
+    description:
+      'Assign roles, disable users, and define roles, permissions and teams.',
+  },
+  {
+    id: 'installation.manage',
+    name: 'Manage the installation',
+    description:
+      'Overview, nodes, moving agents, images, CLI tools, Slack, providers, harness versions and the server log.',
+  },
+];
+
+export const roles: S['RoleInfo'][] = [
+  {
+    name: 'admin',
+    description: 'Manages the installation. Always has every permission.',
+    builtin: true,
+    permissions: permissionCatalog.map((p) => p.id),
+    users: 1,
+  },
+  {
+    name: 'user',
+    description: 'Uses its own, shared and team agents.',
+    builtin: true,
+    permissions: ['access'],
+    users: 1,
+  },
+  {
+    name: 'ops',
+    description: 'Platform team',
+    builtin: false,
+    permissions: ['access', 'agents.create'],
+    users: 1,
+  },
+];
+
+export const teams: S['Team'][] = [
+  {
+    id: 'team_infra',
+    name: 'Infra',
+    description: 'Runs the platform',
+    roles: [
+      { role: 'ops', access: 'maintainer' },
+      { role: 'user', access: 'member' },
+    ],
+    agents: 1,
+    createdAt: ago(5_000),
   },
 ];
 

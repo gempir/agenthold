@@ -15,6 +15,9 @@ import { NewAgentDialog } from './AgentsSection';
 
 const me = {
   user: { id: 'u1', email: 'a@x.io', name: 'Alice', avatarUrl: '' },
+  active: true,
+  permissions: ['access', 'agents.create'],
+  teams: [],
 };
 const agent = (over: Partial<Agent> = {}): Agent => ({
   id: 'a1',

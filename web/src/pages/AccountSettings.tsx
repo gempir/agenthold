@@ -16,6 +16,7 @@ import {
   Server,
   Terminal,
   UserRound,
+  UsersRound,
   type LucideIcon,
 } from 'lucide-react';
 import {
@@ -25,6 +26,7 @@ import {
 } from '@/components/layout/SettingsLayout';
 import { Crumb } from '@/components/layout/TopBar';
 import { meQuery, versionQuery } from '@/api/queries';
+import { can, type Permission } from '@/lib/roles';
 import { formatVersion } from '@/lib/version';
 
 type NavGroup = 'Account' | 'Workspace' | 'Administration';
@@ -38,8 +40,10 @@ export const ACCOUNT_SETTINGS_NAV: {
   label: string;
   icon: LucideIcon;
   group: NavGroup;
-  /** Only shown to admins (the local admin or auth.admins). */
+  /** Only shown to admins (the installation.manage permission). */
   admin?: boolean;
+  /** Only shown to users with this permission. */
+  permission?: Permission;
 }[] = [
   {
     to: '/settings/profile',
@@ -98,6 +102,13 @@ export const ACCOUNT_SETTINGS_NAV: {
     admin: true,
   },
   {
+    to: '/settings/users',
+    label: 'Users & roles',
+    icon: UsersRound,
+    group: 'Administration',
+    permission: 'users.manage',
+  },
+  {
     to: '/settings/logs',
     label: 'Logs',
     icon: ScrollText,
@@ -142,7 +153,8 @@ function isActive(to: string, path: string): boolean {
 
 export function AccountSettings() {
   const path = useRouterState({ select: (s) => s.location.pathname });
-  const admin = useQuery(meQuery).data?.admin ?? false;
+  const me = useQuery(meQuery).data;
+  const admin = me?.admin ?? false;
   const version = useQuery(versionQuery);
   const versionLabel = formatVersion(version.data);
   const versionTitle = version.data
@@ -150,7 +162,9 @@ export function AccountSettings() {
         .filter((s) => s && s !== 'unknown')
         .join(' · ')
     : undefined;
-  const visible = ACCOUNT_SETTINGS_NAV.filter((n) => !n.admin || admin);
+  const visible = ACCOUNT_SETTINGS_NAV.filter(
+    (n) => (!n.admin || admin) && (!n.permission || can(me, n.permission)),
+  );
   const groups = NAV_GROUPS.map((group) => ({
     group,
     items: visible.filter((n) => n.group === group),
@@ -159,7 +173,10 @@ export function AccountSettings() {
   return (
     <SettingsLayout
       navLabel="Account settings"
-      wide={path.startsWith('/settings/overview')}
+      wide={
+        path.startsWith('/settings/overview') ||
+        path.startsWith('/settings/users')
+      }
       crumbs={
         <Crumb current>
           <span>Settings</span>

@@ -57,6 +57,10 @@ it('submits the server defaults once limits loaded, never the input minimums', a
 const GIB = 1024 ** 3;
 const admin = {
   admin: true,
+  active: true,
+  roles: ['admin'],
+  permissions: ['access', 'agents.create', 'installation.manage'],
+  teams: [],
   user: { id: 'u1', name: 'Alice', email: 'a@example.com', avatarUrl: '' },
 };
 const node = (over: Record<string, unknown>) => ({
@@ -311,4 +315,40 @@ it('pre-fills a cute lowercase name, lets you reroll it, and still allows custom
   await userEvent.click(screen.getByRole('button', { name: 'Create' }));
   const posts = calls.filter((c) => c.key === 'POST /agents');
   expect(posts[posts.length - 1].body).toMatchObject({ name: 'custom-agent' });
+});
+
+it('creates the agent in a team the user picks', async () => {
+  const { calls } = mockApi({
+    'GET /sandbox/limits': limits,
+    'GET /harnesses': [],
+    'GET /me': {
+      ...admin,
+      admin: false,
+      teams: [
+        { id: 'team_infra', name: 'Infra', description: '', access: 'member' },
+      ],
+    },
+    'POST /agents': { status: 500, body: { error: 'stop' } },
+  });
+  renderDialog();
+  await userEvent.selectOptions(
+    await screen.findByLabelText('Belongs to'),
+    'team_infra',
+  );
+  await userEvent.click(screen.getByRole('button', { name: 'Create' }));
+  const post = calls.find((c) => c.key === 'POST /agents');
+  expect(post?.body).toMatchObject({ teamId: 'team_infra' });
+});
+
+it('explains that creating agents needs the agents.create permission', async () => {
+  mockApi({
+    'GET /sandbox/limits': limits,
+    'GET /harnesses': [],
+    'GET /me': { ...admin, admin: false, permissions: ['access'] },
+  });
+  renderDialog();
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    /agents\.create permission/,
+  );
+  expect(screen.getByRole('button', { name: 'Create' })).toBeDisabled();
 });

@@ -357,7 +357,7 @@ export function Sidebar() {
             <Layers className="size-4.5" />
           </span>
         </Link>
-        <div className="lens flex h-8 min-w-0 flex-1 items-center gap-2 rounded-lg bg-hover px-2 text-muted-foreground transition-[background-color,box-shadow] focus-within:bg-selected focus-within:ring-3 focus-within:ring-ring/30 hover:bg-selected">
+        <div className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-lg bg-hover px-2 text-muted-foreground transition-[background-color,box-shadow] focus-within:bg-selected focus-within:ring-3 focus-within:ring-ring/30 hover:bg-selected">
           <button
             type="button"
             aria-label="Open command palette"

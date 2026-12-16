@@ -225,7 +225,7 @@ export function HtmlRenderCard({
 
       <DialogPrimitive.Root open={fullscreen} onOpenChange={setFullscreen}>
         <DialogPrimitive.Portal>
-          <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/80 backdrop-blur-xs" />
+          <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/80" />
           <DialogPrimitive.Content
             aria-describedby={undefined}
             className="fixed inset-4 z-50 flex flex-col overflow-hidden rounded-xl border border-border bg-background shadow-raised focus:outline-none md:inset-8"

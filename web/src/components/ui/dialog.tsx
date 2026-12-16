@@ -14,7 +14,7 @@ function DialogContent({
 }: React.ComponentProps<typeof DialogPrimitive.Content>) {
   return (
     <DialogPrimitive.Portal>
-      <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/50 backdrop-blur-[2px] data-[state=closed]:animate-[fade-out_140ms_ease-in_forwards] data-[state=open]:animate-[fade-in_200ms_ease-out]" />
+      <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/50 data-[state=closed]:animate-[fade-out_140ms_ease-in_forwards] data-[state=open]:animate-[fade-in_200ms_ease-out]" />
       <DialogPrimitive.Content
         className={cn(
           'fixed left-1/2 top-1/2 z-50 grid w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 gap-4 rounded-2xl border border-border material p-5 text-popover-foreground data-[state=closed]:animate-[dialog-out_140ms_ease-in_forwards] data-[state=open]:animate-[dialog-in_320ms_var(--ease-spring)]',

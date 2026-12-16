@@ -8,12 +8,13 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        default: 'prism bg-primary text-primary-foreground hover:bg-primary/90',
+        default: 'bg-primary text-primary-foreground hover:bg-primary/90',
         destructive:
           'bg-destructive text-destructive-foreground hover:bg-destructive/90',
-        outline: 'lens bg-hover text-foreground hover:bg-selected',
+        outline:
+          'border border-border bg-hover text-foreground hover:bg-selected',
         secondary:
-          'lens bg-secondary text-secondary-foreground hover:bg-secondary/80',
+          'bg-secondary text-secondary-foreground hover:bg-secondary/80',
         ghost: 'hover:bg-hover hover:text-foreground',
         link: 'text-primary underline-offset-4 hover:underline',
       },

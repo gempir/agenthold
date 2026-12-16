@@ -234,7 +234,7 @@ export function ThreadCard({
           }
           className={cn(
             'grid grid-cols-1 gap-0.5 rounded-lg px-2.5 py-1.5 transition-colors group-hover/thread:bg-hover',
-            active && 'bg-selected',
+            active && 'orbit-selected bg-selected',
             menuOpen && 'bg-hover',
           )}
         >
@@ -541,7 +541,7 @@ export function SubthreadRows({
               }
               className={cn(
                 'flex h-6.5 items-center gap-1.5 rounded-lg pr-2.5 pl-2 text-xs text-muted-foreground transition-colors hover:bg-hover hover:text-foreground',
-                subActive && 'bg-selected text-foreground',
+                subActive && 'orbit-selected bg-selected text-foreground',
               )}
             >
               <HarnessIcon
@@ -622,7 +622,7 @@ export function SettledRow({
           .join(' · ')}
         className={cn(
           'flex h-7 items-center gap-2 rounded-lg px-2.5 transition-colors hover:bg-hover',
-          active && 'bg-selected',
+          active && 'orbit-selected bg-selected',
         )}
       >
         <AgentAvatar name={agent.name} state={agent.state} className="size-4" />

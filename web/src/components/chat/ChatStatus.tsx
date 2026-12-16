@@ -236,7 +236,11 @@ export function WorkingStatus({
       className="flex items-center gap-2 text-sm text-muted-foreground"
     >
       {agentName ? (
-        <AgentAvatar name={agentName} active className="size-4" />
+        <AgentAvatar
+          name={agentName}
+          active
+          className="size-[26px] drop-shadow-[0_0_6px_var(--selected)]"
+        />
       ) : (
         <Loader2
           className={cn(

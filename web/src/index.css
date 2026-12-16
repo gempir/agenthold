@@ -5,27 +5,27 @@
 @custom-variant dark (&:where(:root:not([data-theme='light']), :root:not([data-theme='light']) *));
 
 :root {
-  /* Surfaces: a graphite ladder, lighter means nearer. --sidebar is the window
+  /* Surfaces: midnight blue layers, lighter means nearer. --sidebar is the window
      everything rests on; --background is the content sheet laid on top of it. */
-  --sidebar: oklch(0.158 0.005 275);
-  --background: oklch(0.196 0.005 275);
+  --sidebar: #0b0e20;
+  --background: #090c19;
   --foreground: oklch(0.95 0.003 275);
-  --card: oklch(0.228 0.006 275);
+  --card: #151a30;
   --card-foreground: oklch(0.95 0.003 275);
-  --popover: oklch(0.256 0.007 275);
+  --popover: #1b203b;
   --popover-foreground: oklch(0.95 0.003 275);
   --terminal: oklch(0.135 0.004 275);
 
   /* Interactive & controls */
-  --primary: oklch(0.93 0.003 275);
-  --primary-foreground: oklch(0.19 0.006 275);
-  --secondary: oklch(0.27 0.007 275);
+  --primary: #bfcaff;
+  --primary-foreground: #101535;
+  --secondary: #292f50;
   --secondary-foreground: oklch(0.95 0.003 275);
-  --muted: oklch(0.262 0.006 275);
-  --muted-foreground: oklch(0.735 0.008 275);
-  --subtle-foreground: oklch(0.675 0.009 275);
-  --hover: oklch(1 0 0 / 5%);
-  --selected: oklch(1 0 0 / 9%);
+  --muted: #202640;
+  --muted-foreground: #b2bad6;
+  --subtle-foreground: #99a4c6;
+  --hover: #aabaff14;
+  --selected: #9faeff28;
   --accent: var(--selected);
   --accent-foreground: oklch(0.96 0 0);
 
@@ -45,9 +45,9 @@
   /* Borders & focus */
   --border: oklch(1 0 0 / 9%);
   --divider: oklch(1 0 0 / 6%);
-  --input: oklch(1 0 0 / 14%);
+  --input: #afbeff42;
   --border-strong: oklch(1 0 0 / 22%);
-  --ring: oklch(0.65 0.13 250);
+  --ring: #98adff;
 
   /* Radii & elevation */
   --radius: 0.5rem;
@@ -109,24 +109,24 @@
 }
 
 :root[data-theme='light'] {
-  --sidebar: oklch(0.955 0.003 275);
-  --background: oklch(0.996 0.001 275);
+  --sidebar: #e9edfc;
+  --background: #f6f8ff;
   --foreground: oklch(0.21 0.008 275);
-  --card: oklch(1 0 0);
+  --card: #ffffff;
   --card-foreground: oklch(0.17 0 0);
-  --popover: oklch(1 0 0);
+  --popover: #f8faff;
   --popover-foreground: oklch(0.17 0 0);
   --terminal: oklch(0.145 0 0);
 
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.95 0.004 275);
+  --primary: #414fad;
+  --primary-foreground: white;
+  --secondary: #e2e8ff;
   --secondary-foreground: oklch(0.19 0 0);
-  --muted: oklch(0.955 0.003 275);
-  --muted-foreground: oklch(0.45 0.01 275);
-  --subtle-foreground: oklch(0.51 0.01 275);
-  --hover: oklch(0 0 0 / 4%);
-  --selected: oklch(0 0 0 / 7%);
+  --muted: #e9edfa;
+  --muted-foreground: #505b7b;
+  --subtle-foreground: #606c8d;
+  --hover: #455ac010;
+  --selected: #5264da20;
   --accent: var(--selected);
   --accent-foreground: oklch(0.17 0 0);
 
@@ -144,9 +144,9 @@
 
   --border: oklch(0 0 0 / 9%);
   --divider: oklch(0 0 0 / 6%);
-  --input: oklch(0 0 0 / 16%);
+  --input: #374e9e44;
   --border-strong: oklch(0 0 0 / 24%);
-  --ring: oklch(0.55 0.15 250);
+  --ring: #5066ca;
 
   --edge: oklch(1 0 0 / 60%);
   --shadow-sheet: 0 0 0 0.5px oklch(0 0 0 / 9%), 0 1px 3px oklch(0 0 0 / 5%);
@@ -279,7 +279,8 @@
 /* A floating material: popovers, menus and dialogs. Content shows through, so
    the surface reads as a layer above it. */
 @utility material {
-  background: color-mix(in oklab, var(--popover) 88%, transparent);
+  background:
+    var(--sheen), color-mix(in oklab, var(--popover) 90%, transparent);
   backdrop-filter: blur(24px) saturate(170%);
   box-shadow: var(--shadow-raised);
   @media (prefers-reduced-transparency: reduce) {
@@ -486,4 +487,85 @@
   select {
     font-size: 16px;
   }
+}
+
+/* The same rim light catches the navigation, controls and floating panels. */
+:root {
+  --sheen: linear-gradient(155deg, #b8c5ff10, transparent 48%, #78dcff06);
+  --rim: #b6caff26;
+}
+:root[data-theme='light'] {
+  --sheen: linear-gradient(155deg, #ffffffad, transparent 48%, #8baaff0d);
+  --rim: #4559a626;
+}
+@utility sheen {
+  background-image: var(--sheen);
+}
+@utility lens {
+  background-image: var(--sheen);
+  box-shadow:
+    inset 0 0 0 1px var(--rim),
+    inset 0 1px #ffffff18,
+    0 6px 22px #03092312;
+}
+@utility field {
+  box-shadow: inset 0 2px 4px #03092310;
+}
+@utility prism {
+  background-image: linear-gradient(
+    115deg,
+    #80eaff42,
+    transparent 48%,
+    #b280ff52
+  );
+  box-shadow:
+    inset 0 1px #ffffff57,
+    0 2px 10px #647aff22;
+}
+@utility orbit-selected {
+  background-image: linear-gradient(
+    105deg,
+    #887aff30,
+    transparent 72%,
+    #58dcff14
+  );
+  box-shadow:
+    inset 0 0 0 1px var(--rim),
+    inset 3px 0 var(--ring);
+}
+.sky-rail {
+  background-image:
+    radial-gradient(ellipse 135% 55% at 0 8%, #7966ef2b, transparent),
+    radial-gradient(ellipse 115% 45% at 100% 100%, #29bbec1a, transparent);
+  box-shadow: inset -1px 0 var(--rim);
+}
+.sky-rail::before {
+  background-position: 35% 64%;
+  opacity: 0.7;
+}
+
+/* A cropped orbital chart behind the settings panels. */
+.settings-sky {
+  background-image:
+    radial-gradient(
+      circle at calc(100% - 108px) 144px,
+      var(--ring) 2px,
+      transparent 3px
+    ),
+    radial-gradient(
+      circle at calc(100% - 216px) 162px,
+      var(--subtle-foreground) 1px,
+      transparent 2px
+    ),
+    radial-gradient(circle at 100% 0, var(--nebula-a), transparent 380px),
+    radial-gradient(
+      circle at 100% 0,
+      transparent 179px,
+      var(--orbit-line) 180px,
+      transparent 181px 269px,
+      var(--orbit-line) 270px,
+      transparent 271px
+    );
+  background-repeat: no-repeat;
+  background-size: 100% 380px;
 }

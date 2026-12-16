@@ -43,7 +43,7 @@ export function Footer({
     cn(
       'pressable flex size-8 shrink-0 items-center justify-center rounded-lg focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
       active
-        ? 'bg-selected text-foreground'
+        ? 'orbit-selected bg-selected text-foreground'
         : 'text-muted-foreground hover:bg-hover hover:text-foreground',
     );
 
@@ -51,13 +51,13 @@ export function Footer({
     cn(
       'pressable flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2 text-xs font-medium focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
       active
-        ? 'bg-selected text-foreground'
+        ? 'orbit-selected bg-selected text-foreground'
         : 'text-muted-foreground hover:bg-hover hover:text-foreground',
     );
 
   return (
     <div className="@container relative z-10 shrink-0 px-2 pt-1 pb-[max(0.5rem,var(--safe-bottom-trim))]">
-      <div className="flex items-center gap-1">
+      <div className="lens flex items-center gap-1 rounded-2xl bg-hover p-1">
         <Menu
           side="top"
           align="start"

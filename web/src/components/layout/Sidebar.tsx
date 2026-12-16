@@ -340,7 +340,7 @@ export function Sidebar() {
   return (
     <nav
       aria-label="Sidebar"
-      className="starfield starfield-faint relative flex h-full w-full flex-col bg-sidebar pt-(--safe-top) pl-(--safe-left) text-sm [--edge-color:var(--sidebar)] [--edge-size:0.5rem]"
+      className="starfield sky-rail relative flex h-full w-full flex-col bg-sidebar pt-(--safe-top) pl-(--safe-left) text-sm [--edge-color:var(--sidebar)] [--edge-size:0.5rem]"
     >
       <div className="scroll-edge-t relative z-10 flex h-11 shrink-0 items-center gap-1 px-2.5">
         <Link
@@ -357,7 +357,7 @@ export function Sidebar() {
             <Layers className="size-4.5" />
           </span>
         </Link>
-        <div className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-lg bg-hover px-2 text-muted-foreground transition-[background-color,box-shadow] focus-within:bg-selected focus-within:ring-3 focus-within:ring-ring/30 hover:bg-selected">
+        <div className="lens flex h-8 min-w-0 flex-1 items-center gap-2 rounded-xl bg-hover px-2 text-muted-foreground transition-[background-color,box-shadow] focus-within:bg-selected focus-within:ring-3 focus-within:ring-ring/30 hover:bg-selected">
           <button
             type="button"
             aria-label="Open command palette"
@@ -542,7 +542,7 @@ function DraftRow({ agent, query }: { agent: Agent; query: string }) {
         to="/new"
         search={{ agent: agent.id }}
         activeOptions={{ exact: true }}
-        activeProps={{ className: 'bg-selected' }}
+        activeProps={{ className: 'orbit-selected bg-selected' }}
         title={`Draft · ${agent.name}`}
         className="flex min-w-0 items-center gap-2 rounded-lg px-2.5 py-1.5 hover:bg-hover"
       >

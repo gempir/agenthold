@@ -747,11 +747,11 @@ func TestLayerRecipeIsolatesToolScripts(t *testing.T) {
 }
 
 func TestRoleAllowed(t *testing.T) {
-	_, roles, err := ParseToolConfig(db.CliTool{AllowedRolesJson: "[]"})
-	if err != nil || !RoleAllowed([]string{"ops"}, roles) || RoleAllowed(nil, roles) {
+	_, roles, err := clis.ParseToolConfig(db.CliTool{AllowedRolesJson: "[]"})
+	if err != nil || !clis.RoleAllowed([]string{"ops"}, roles) || clis.RoleAllowed(nil, roles) {
 		t.Fatalf("unrestricted tool for active users: %v, %v", roles, err)
 	}
-	if !RoleAllowed([]string{"user", "ops"}, []string{"ops"}) || RoleAllowed([]string{"user"}, []string{"ops"}) {
+	if !clis.RoleAllowed([]string{"user", "ops"}, []string{"ops"}) || clis.RoleAllowed([]string{"user"}, []string{"ops"}) {
 		t.Fatal("custom role restriction")
 	}
 }

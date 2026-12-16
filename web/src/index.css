@@ -464,16 +464,14 @@
 
 /* Agent icons (AgentAvatar) are small planet globes (`.globe`, space.css).
    Small, they need a clearer cue: asleep and offline ones also fade, and one
-   whose agent works on the thread turns fast enough to see. */
+   whose agent works turns faster so it reads at icon size. */
 .agent-avatar {
+  --spin-active: 2s;
   transition:
     filter 300ms,
     opacity 300ms;
   &:is([data-mood='asleep'], [data-mood='offline']) {
     opacity: 0.6;
-  }
-  &[data-active]:not([data-mood='offline']) .globe-spin {
-    animation-duration: 6s;
   }
 }
 

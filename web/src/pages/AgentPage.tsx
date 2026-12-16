@@ -268,6 +268,7 @@ export function AgentPage({
                 <>
                   <Crumb className="max-w-[30%] shrink-0">
                     <AgentAvatar
+                      agentId={a.id}
                       name={a.name}
                       state={a.state}
                       className="size-4"

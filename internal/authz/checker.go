@@ -27,11 +27,18 @@ func (c Checker) RoleOf(ctx context.Context, userID string, a db.Agent) (Role, e
 	if userID == a.OwnerID {
 		return Owner, nil
 	}
+	team, err := c.TeamAccess(ctx, userID, a.TeamID)
+	if err != nil {
+		return None, err
+	}
+	if team == TeamMaintainer {
+		return Owner, nil
+	}
 	n, err := c.Q.IsSharedWith(ctx, db.IsSharedWithParams{AgentID: a.ID, UserID: userID})
 	if err != nil {
 		return None, err
 	}
-	return RoleOf(userID, a.OwnerID, n > 0), nil
+	return AgentRoleOf(userID, a.OwnerID, n > 0, team), nil
 }
 
 // Agent loads an agent if userID may perform action on it. Users who cannot
@@ -59,7 +66,7 @@ func (c Checker) Agent(ctx context.Context, userID, agentID string, action Actio
 }
 
 // CanDelegate reports whether agents owned by userID may message target:
-// the user owns target or it is shared with them.
+// the user owns target, it is shared with them or in one of their teams.
 func (c Checker) CanDelegate(ctx context.Context, userID string, target db.Agent) (bool, error) {
 	role, err := c.RoleOf(ctx, userID, target)
 	if err != nil {

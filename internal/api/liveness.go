@@ -23,11 +23,11 @@ var roleRecheck = 2 * time.Second
 // exists and is not Disabled. A database error counts as allowed (the next
 // check decides), so a short outage does not cut every connection.
 func (a *API) stillAllowed(ctx context.Context, userID string) bool {
-	u, err := a.Store.GetUser(ctx, userID)
+	acc, err := a.authz.UserAccessByID(ctx, userID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false
 	}
-	return err != nil || auth.Role(u) != config.RoleDisabled
+	return err != nil || acc.Active()
 }
 
 // guardUser calls onEnd once, from its own goroutine, when userID loses

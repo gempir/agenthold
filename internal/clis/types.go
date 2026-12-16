@@ -4,6 +4,7 @@
 package clis
 
 import (
+	"github.com/gempir/agenthold/internal/authz"
 	"bytes"
 	"encoding/base64"
 	"encoding/json"
@@ -249,16 +250,18 @@ func ParseToolConfig(row db.CliTool) (ToolConfig, []string, error) {
 	return cfg, roles, nil
 }
 
-// RoleAllowed reports whether role may access a tool with allowedRoles.
-func RoleAllowed(role string, allowedRoles []string) bool {
-	r := strings.ToLower(strings.TrimSpace(role))
-	if r == "admin" {
+// RoleAllowed reports whether a user with roles may use a tool restricted to
+// allowedRoles: the admin role always may, and an empty list allows anyone.
+func RoleAllowed(roles []string, allowedRoles []string) bool {
+	if slices.Contains(roles, "admin") || len(allowedRoles) == 0 {
 		return true
 	}
-	if len(allowedRoles) == 0 {
-		return true
+	for _, r := range roles {
+		if slices.Contains(allowedRoles, strings.ToLower(strings.TrimSpace(r))) {
+			return true
+		}
 	}
-	return slices.Contains(allowedRoles, r)
+	return false
 }
 
 // ValidateTool validates and normalizes a CLI tool's fields and configuration.
@@ -341,19 +344,16 @@ func ValidateTool(slug, name, description *string, cfg *ToolConfig, allowedRoles
 	}
 	cfg.Files = cleanFiles
 
-	// Allowed roles
-	var cleanRoles []string
+	// Allowed roles (none: everybody)
+	cleanRoles := []string{}
 	for _, r := range *allowedRoles {
-		r = strings.ToLower(strings.TrimSpace(r))
-		if r != "admin" && r != "user" {
-			return fmt.Errorf("%w: unknown role %q (use admin or user)", ErrValidation, r)
+		r, ok := authz.ParseRoleName(r)
+		if !ok || r == authz.DisabledRole {
+			return fmt.Errorf("%w: invalid role name %q", ErrValidation, r)
 		}
 		if !slices.Contains(cleanRoles, r) {
 			cleanRoles = append(cleanRoles, r)
 		}
-	}
-	if len(cleanRoles) == 0 {
-		cleanRoles = []string{"admin", "user"}
 	}
 	*allowedRoles = cleanRoles
 

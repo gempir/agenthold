@@ -9,32 +9,39 @@ import (
 	"fmt"
 	"log/slog"
 	"reflect"
+	"slices"
 	"strings"
 
 	"github.com/jmespath-community/go-jmespath"
 
+	"github.com/gempir/agenthold/internal/authz"
 	"github.com/gempir/agenthold/internal/config"
 	"github.com/gempir/agenthold/internal/store/db"
 )
 
-// Role precedence (docs/auth explains it to operators):
+// Role precedence (docs/auth explains it to operators). A user has any
+// number of roles: the ones sign-in configuration gives it (user_roles
+// source config) and the ones admins give it (source manual). The
+// configured ones:
 //
-//  1. The local admin (auth.local) is always Admin; no override applies.
-//  2. An admin's override in the Overview wins over configuration.
-//  3. The provider's gate: a strict provider (role_attribute_strict, or a
+//  1. The local admin (auth.local) always has admin.
+//  2. The provider's gate: a strict provider (role_attribute_strict, or a
 //     GitHub provider with github_allowed_ids) refuses a user its mapping
-//     gives no role.
-//  4. A verified e-mail address in auth.admins gives Admin, to a user the
-//     gate let through and the mapping did not explicitly make Disabled.
-//  5. The provider's own mapping: GitHub github_roles by user id, else
-//     github_allowed_ids gives User; OIDC role_attribute_path.
-//  6. Otherwise the provider's default_role, else auth.default_role
-//     (default Disabled).
+//     gives no role, unless an admin gave the user a role.
+//  3. The provider's own mapping: GitHub github_roles by user id (an id in
+//     github_allowed_ids gets at least user); OIDC role_attribute_path,
+//     which may yield one role or a list (Keycloak client roles). A mapping
+//     that yields disabled gives no roles at all.
+//  4. Nothing matched: the provider's default_role, else auth.default_role
+//     (default disabled: none).
+//  5. A verified e-mail address in auth.admins adds admin, unless the
+//     mapping yielded disabled.
 //
-// Steps 3 to 6 run at every sign-in and again for every user at server start
-// (configuration only changes with a restart). OIDC claims are not kept, so a
-// start re-uses the result the mapping had at the user's last sign-in, as
-// long as the mapping itself (its hash in identities.role_config) is the same.
+// An admin's Disable wins over all roles. Steps 2 to 5 run at every sign-in
+// and again for every user at server start (configuration only changes with
+// a restart). OIDC claims are not kept, so a start re-uses the result the
+// mapping had at the user's last sign-in, as long as the mapping itself (its
+// hash in identities.role_config) is the same.
 
 // roleExpr evaluates an OIDC role_attribute_path.
 type roleExpr struct {
@@ -82,31 +89,79 @@ var lenientContains = jmespath.FunctionEntry{
 // must not fail open.
 var errRoleEval = errors.New("role_attribute_path could not be evaluated")
 
-// eval returns the role the expression yields for claims, or "" when it
-// yields nothing or something that is not a role name.
-func (e *roleExpr) eval(claims map[string]any) (role config.Role, err error) {
+// eval returns the roles the expression yields for claims: a string is one
+// role, a list of strings is several. Values that are not role names are
+// skipped; nil when it yields nothing usable.
+func (e *roleExpr) eval(claims map[string]any) (roles []config.Role, err error) {
 	if e == nil {
-		return "", nil
+		return nil, nil
 	}
 	defer func() {
 		if r := recover(); r != nil {
-			role, err = "", fmt.Errorf("%w: %v", errRoleEval, r)
+			roles, err = nil, fmt.Errorf("%w: %v", errRoleEval, r)
 		}
 	}()
 	out, err := e.jp.Search(claims)
 	if err != nil {
-		return "", fmt.Errorf("%w: %w", errRoleEval, err)
+		return nil, fmt.Errorf("%w: %w", errRoleEval, err)
 	}
-	s, ok := out.(string)
-	if !ok {
-		return "", nil
+	var values []any
+	switch v := out.(type) {
+	case string:
+		values = []any{v}
+	case []any:
+		values = v
+	default:
+		return nil, nil
 	}
-	r, ok := config.ParseRole(s)
-	if !ok {
-		slog.Warn("role_attribute_path yields an unknown role (want Admin, User or Disabled)", "expr", e.src, "value", s)
-		return "", nil
+	for _, v := range values {
+		s, ok := v.(string)
+		if !ok {
+			continue
+		}
+		r, ok := config.ParseRole(s)
+		if !ok {
+			slog.Warn("role_attribute_path yields a value that is not a role name", "expr", e.src, "value", s)
+			continue
+		}
+		roles = append(roles, r)
 	}
-	return r, nil
+	return normalizeRoles(roles), nil
+}
+
+// normalizeRoles sorts and de-duplicates roles; a set holding disabled is
+// just disabled (no roles, explicitly).
+func normalizeRoles(roles []config.Role) []config.Role {
+	if len(roles) == 0 {
+		return nil
+	}
+	if slices.Contains(roles, config.RoleDisabled) {
+		return []config.Role{config.RoleDisabled}
+	}
+	out := slices.Clone(roles)
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
+// encodeRoles stores a mapping result in identities.provider_role.
+func encodeRoles(roles []config.Role) string {
+	parts := make([]string, len(roles))
+	for i, r := range roles {
+		parts[i] = string(r)
+	}
+	return strings.Join(parts, ",")
+}
+
+// decodeRoles reads identities.provider_role: comma-separated role names
+// (a single name before roles were sets).
+func decodeRoles(s string) []config.Role {
+	var out []config.Role
+	for _, part := range strings.Split(s, ",") {
+		if r, ok := config.ParseRole(part); ok {
+			out = append(out, r)
+		}
+	}
+	return normalizeRoles(out)
 }
 
 // mergeClaims overlays the ID token's claims on the userinfo response's,
@@ -142,17 +197,19 @@ func roleConfigHash(p config.Provider) string {
 	return hex.EncodeToString(sum[:8])
 }
 
-// githubRole is the mapping for a GitHub account id.
-func githubRole(p config.Provider, id string) config.Role {
-	for _, role := range []config.Role{config.RoleAdmin, config.RoleUser, config.RoleDisabled} {
-		if contains(p.GitHubRoles[role], id) {
-			return role
+// githubRoles is the mapping for a GitHub account id: every github_roles
+// entry that lists it, and user for an id in github_allowed_ids.
+func githubRoles(p config.Provider, id string) []config.Role {
+	var out []config.Role
+	for role, ids := range p.GitHubRoles {
+		if contains(ids, id) {
+			out = append(out, role)
 		}
 	}
-	if contains(p.GitHubAllowedIDs, id) {
-		return config.RoleUser
+	if len(out) == 0 && contains(p.GitHubAllowedIDs, id) {
+		out = append(out, config.RoleUser)
 	}
-	return ""
+	return normalizeRoles(out)
 }
 
 // strict reports whether a user nothing matched may not sign in at all.
@@ -160,28 +217,49 @@ func strict(p config.Provider) bool {
 	return p.RoleAttributeStrict || (p.Type == config.ProviderGitHub && len(p.GitHubAllowedIDs) > 0)
 }
 
-// configRole applies steps 3 to 6. allowed is false when sign-in is refused.
-func (s *Service) configRole(p config.Provider, providerRole config.Role, email string, emailVerified bool) (role config.Role, allowed bool) {
+// configRoles applies steps 2 to 5 to what the provider's mapping yielded.
+// allowed is false when the gate refuses the user.
+func (s *Service) configRoles(p config.Provider, providerRoles []config.Role, email string, emailVerified bool) (roles []config.Role, allowed bool) {
 	// The provider's gate comes first: auth.admins does not open it.
-	if providerRole == "" && strict(p) {
-		return config.RoleDisabled, false
+	if len(providerRoles) == 0 && strict(p) {
+		return nil, false
 	}
-	if emailVerified && s.admins.IsAdminEmail(email) && providerRole != config.RoleDisabled {
-		return config.RoleAdmin, true
+	if slices.Equal(providerRoles, []config.Role{config.RoleDisabled}) {
+		return nil, true
 	}
-	if providerRole != "" {
-		return providerRole, true
+	roles = slices.Clone(providerRoles)
+	if len(roles) == 0 {
+		def := p.DefaultRole
+		if def == "" {
+			def = s.admins.DefaultRole
+		}
+		if def != "" && def != config.RoleDisabled {
+			roles = append(roles, def)
+		}
 	}
-	if p.DefaultRole != "" {
-		return p.DefaultRole, true
+	if emailVerified && s.admins.IsAdminEmail(email) {
+		roles = append(roles, config.RoleAdmin)
 	}
-	if s.admins.DefaultRole != "" {
-		return s.admins.DefaultRole, true
-	}
-	return config.RoleDisabled, true
+	return normalizeRoles(roles), true
 }
 
-// ReconcileRoles re-evaluates every user's configured role against the
+// setConfigRoles replaces the roles configuration gives userID.
+func setConfigRoles(ctx context.Context, q *db.Queries, userID string, roles []config.Role) error {
+	if err := q.ClearUserRoles(ctx, db.ClearUserRolesParams{UserID: userID, Source: authz.SourceConfig}); err != nil {
+		return err
+	}
+	for _, r := range roles {
+		if r == config.RoleDisabled {
+			continue
+		}
+		if err := q.AddUserRole(ctx, db.AddUserRoleParams{UserID: userID, Source: authz.SourceConfig, Role: string(r)}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// ReconcileRoles re-evaluates every user's configured roles against the
 // current configuration. The server calls it at start, before serving, so a
 // role removed from the config file takes effect with the restart that
 // loads it, not at the user's next sign-in. An OIDC identity whose
@@ -192,9 +270,18 @@ func (s *Service) ReconcileRoles(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	current := map[string][]config.Role{}
+	all, err := s.store.ListAllUserRoles(ctx)
+	if err != nil {
+		return err
+	}
+	for _, r := range all {
+		if r.Source == authz.SourceConfig {
+			current[r.UserID] = append(current[r.UserID], config.Role(r.Role))
+		}
+	}
 	type user struct {
-		current string
-		role    config.Role
+		roles   []config.Role
 		signOut bool
 	}
 	users := map[string]*user{}
@@ -202,7 +289,7 @@ func (s *Service) ReconcileRoles(ctx context.Context) error {
 	for _, r := range rows {
 		u := users[r.UserID]
 		if u == nil {
-			u = &user{current: r.UserRole, role: config.RoleDisabled}
+			u = &user{}
 			users[r.UserID] = u
 			order = append(order, r.UserID)
 		}
@@ -217,10 +304,7 @@ func (s *Service) ReconcileRoles(ctx context.Context) error {
 				u.signOut = true
 			}
 		}
-		role := s.identityRole(r)
-		if role.Rank() > u.role.Rank() {
-			u.role = role
-		}
+		u.roles = append(u.roles, s.identityRoles(r)...)
 	}
 	changed, signedOut := 0, 0
 	for _, id := range order {
@@ -231,14 +315,16 @@ func (s *Service) ReconcileRoles(ctx context.Context) error {
 			}
 			signedOut++
 		}
-		if string(u.role) == u.current {
+		roles := normalizeRoles(u.roles) // identityRoles never yields disabled
+		old := normalizeRoles(current[id])
+		if slices.Equal(roles, old) {
 			continue
 		}
-		if err := s.store.SetUserRole(ctx, db.SetUserRoleParams{Role: string(u.role), ID: id}); err != nil {
+		if err := s.store.Tx(ctx, func(q *db.Queries) error { return setConfigRoles(ctx, q, id, roles) }); err != nil {
 			return err
 		}
 		changed++
-		slog.Info("user role changed by configuration", "user", id, "from", u.current, "to", u.role)
+		slog.Info("user roles changed by configuration", "user", id, "from", encodeRoles(old), "to", encodeRoles(roles))
 	}
 	if changed > 0 || signedOut > 0 {
 		slog.Info("re-evaluated user roles", "users", len(order), "changed", changed, "signedOutForNewRoleMapping", signedOut)
@@ -246,30 +332,32 @@ func (s *Service) ReconcileRoles(ctx context.Context) error {
 	return nil
 }
 
-func (s *Service) identityRole(r db.ListIdentitiesRow) config.Role {
+// identityRoles are the roles configuration gives one identity of a user
+// (the user has the union of all its identities' roles).
+func (s *Service) identityRoles(r db.ListIdentitiesRow) []config.Role {
 	if r.Provider == config.LocalProviderID {
 		if s.local != nil && r.Subject == s.local.username {
-			return config.RoleAdmin
+			return []config.Role{config.RoleAdmin}
 		}
-		return config.RoleDisabled
+		return nil
 	}
 	p, ok := s.providers[r.Provider]
 	if !ok {
-		return config.RoleDisabled // the provider is gone: nobody signs in with it
+		return nil // the provider is gone: nobody signs in with it
 	}
 	info := p.Info()
-	var providerRole config.Role
+	var providerRoles []config.Role
 	switch info.Type {
 	case config.ProviderGitHub:
-		providerRole = githubRole(info, r.Subject)
+		providerRoles = githubRoles(info, r.Subject)
 	default:
 		if info.RoleAttributePath != "" {
-			providerRole, _ = config.ParseRole(r.ProviderRole)
+			providerRoles = decodeRoles(r.ProviderRole)
 		}
 	}
-	role, allowed := s.configRole(info, providerRole, r.UserEmail, r.UserEmailVerified == 1)
+	roles, allowed := s.configRoles(info, providerRoles, r.UserEmail, r.UserEmailVerified == 1)
 	if !allowed {
-		return config.RoleDisabled
+		return nil
 	}
-	return role
+	return roles
 }

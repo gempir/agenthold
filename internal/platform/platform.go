@@ -182,7 +182,9 @@ func (p *Service) Call(ctx context.Context, callerID, sessionID, tool string, ar
 	// An agent acts for its owner: a Disabled owner's agents get nothing.
 	if owner, err := p.Store.GetUser(ctx, caller.OwnerID); err != nil {
 		return nil, err
-	} else if authz.UserRole(owner) == config.RoleDisabled {
+	} else if acc, err := (authz.Checker{Q: p.Store.Queries}).UserAccess(ctx, owner); err != nil {
+		return nil, err
+	} else if !acc.Active() {
 		return nil, errors.New("this agent's owner has no access to this agenthold")
 	}
 	if isSubthreadTool(tool) {

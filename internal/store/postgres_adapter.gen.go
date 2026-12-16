@@ -21,6 +21,18 @@ func (p postgresQueries) AddMemoryRepo(ctx context.Context, arg db.AddMemoryRepo
 	return p.q.AddMemoryRepo(ctx, postgres.AddMemoryRepoParams(arg))
 }
 
+func (p postgresQueries) AddRolePermission(ctx context.Context, arg db.AddRolePermissionParams) error {
+	return p.q.AddRolePermission(ctx, postgres.AddRolePermissionParams(arg))
+}
+
+func (p postgresQueries) AddTeamRole(ctx context.Context, arg db.AddTeamRoleParams) error {
+	return p.q.AddTeamRole(ctx, postgres.AddTeamRoleParams(arg))
+}
+
+func (p postgresQueries) AddUserRole(ctx context.Context, arg db.AddUserRoleParams) error {
+	return p.q.AddUserRole(ctx, postgres.AddUserRoleParams(arg))
+}
+
 func (p postgresQueries) AutoSettleSession(ctx context.Context, arg db.AutoSettleSessionParams) (int64, error) {
 	value, err := p.q.AutoSettleSession(ctx, postgres.AutoSettleSessionParams(arg))
 	return value, err
@@ -41,6 +53,18 @@ func (p postgresQueries) ClearDefaultImages(ctx context.Context) error {
 
 func (p postgresQueries) ClearProjectSessions(ctx context.Context, projectID string) error {
 	return p.q.ClearProjectSessions(ctx, projectID)
+}
+
+func (p postgresQueries) ClearRolePermissions(ctx context.Context, role string) error {
+	return p.q.ClearRolePermissions(ctx, role)
+}
+
+func (p postgresQueries) ClearTeamRoles(ctx context.Context, teamID string) error {
+	return p.q.ClearTeamRoles(ctx, teamID)
+}
+
+func (p postgresQueries) ClearUserRoles(ctx context.Context, arg db.ClearUserRolesParams) error {
+	return p.q.ClearUserRoles(ctx, postgres.ClearUserRolesParams(arg))
 }
 
 func (p postgresQueries) CompleteImageBuild(ctx context.Context, arg db.CompleteImageBuildParams) error {
@@ -113,9 +137,33 @@ func (p postgresQueries) CountOwnerApps(ctx context.Context, ownerID string) (in
 	return value, err
 }
 
+func (p postgresQueries) CountRoleHolders(ctx context.Context) ([]db.CountRoleHoldersRow, error) {
+	value, err := p.q.CountRoleHolders(ctx)
+	if err != nil {
+		return nil, err
+	}
+	result := make([]db.CountRoleHoldersRow, 0, len(value))
+	for _, row := range value {
+		result = append(result, db.CountRoleHoldersRow(row))
+	}
+	return result, nil
+}
+
 func (p postgresQueries) CountSessionQueuedMessages(ctx context.Context, sessionID string) (int64, error) {
 	value, err := p.q.CountSessionQueuedMessages(ctx, sessionID)
 	return value, err
+}
+
+func (p postgresQueries) CountTeamAgents(ctx context.Context) ([]db.CountTeamAgentsRow, error) {
+	value, err := p.q.CountTeamAgents(ctx)
+	if err != nil {
+		return nil, err
+	}
+	result := make([]db.CountTeamAgentsRow, 0, len(value))
+	for _, row := range value {
+		result = append(result, db.CountTeamAgentsRow(row))
+	}
+	return result, nil
 }
 
 func (p postgresQueries) CountUserCLICredentialsByTool(ctx context.Context, cliToolID string) (int64, error) {
@@ -220,6 +268,10 @@ func (p postgresQueries) CreatePushVAPIDKey(ctx context.Context, arg db.CreatePu
 	return p.q.CreatePushVAPIDKey(ctx, postgres.CreatePushVAPIDKeyParams(arg))
 }
 
+func (p postgresQueries) CreateRole(ctx context.Context, arg db.CreateRoleParams) error {
+	return p.q.CreateRole(ctx, postgres.CreateRoleParams(arg))
+}
+
 func (p postgresQueries) CreateSandbox(ctx context.Context, arg db.CreateSandboxParams) error {
 	return p.q.CreateSandbox(ctx, postgres.CreateSandboxParams(arg))
 }
@@ -254,6 +306,10 @@ func (p postgresQueries) CreateSlackLinkCode(ctx context.Context, arg db.CreateS
 
 func (p postgresQueries) CreateSlackThread(ctx context.Context, arg db.CreateSlackThreadParams) error {
 	return p.q.CreateSlackThread(ctx, postgres.CreateSlackThreadParams(arg))
+}
+
+func (p postgresQueries) CreateTeam(ctx context.Context, arg db.CreateTeamParams) error {
+	return p.q.CreateTeam(ctx, postgres.CreateTeamParams(arg))
 }
 
 func (p postgresQueries) CreateUser(ctx context.Context, arg db.CreateUserParams) error {
@@ -337,6 +393,10 @@ func (p postgresQueries) DeleteImage(ctx context.Context, id string) error {
 	return p.q.DeleteImage(ctx, id)
 }
 
+func (p postgresQueries) DeleteManualRoleGrants(ctx context.Context, role string) error {
+	return p.q.DeleteManualRoleGrants(ctx, role)
+}
+
 func (p postgresQueries) DeleteMemory(ctx context.Context, id string) error {
 	return p.q.DeleteMemory(ctx, id)
 }
@@ -381,6 +441,11 @@ func (p postgresQueries) DeletePushSubscription(ctx context.Context, arg db.Dele
 
 func (p postgresQueries) DeleteRemainingProjectMemories(ctx context.Context, projectID string) error {
 	return p.q.DeleteRemainingProjectMemories(ctx, projectID)
+}
+
+func (p postgresQueries) DeleteRole(ctx context.Context, name string) (int64, error) {
+	value, err := p.q.DeleteRole(ctx, name)
+	return value, err
 }
 
 func (p postgresQueries) DeleteSchedule(ctx context.Context, id string) error {
@@ -440,6 +505,11 @@ func (p postgresQueries) DeleteSlackUser(ctx context.Context, arg db.DeleteSlack
 
 func (p postgresQueries) DeleteStaleNodeJoinTokens(ctx context.Context, before int64) error {
 	return p.q.DeleteStaleNodeJoinTokens(ctx, before)
+}
+
+func (p postgresQueries) DeleteTeam(ctx context.Context, id string) (int64, error) {
+	value, err := p.q.DeleteTeam(ctx, id)
+	return value, err
 }
 
 func (p postgresQueries) DeleteUserCLICredential(ctx context.Context, arg db.DeleteUserCLICredentialParams) (int64, error) {
@@ -662,6 +732,11 @@ func (p postgresQueries) GetReleasedExposureName(ctx context.Context, name strin
 	return db.ExposureReleasedName(value), err
 }
 
+func (p postgresQueries) GetRole(ctx context.Context, name string) (db.Role, error) {
+	value, err := p.q.GetRole(ctx, name)
+	return db.Role(value), err
+}
+
 func (p postgresQueries) GetSandbox(ctx context.Context, agentID string) (db.Sandbox, error) {
 	value, err := p.q.GetSandbox(ctx, agentID)
 	return db.Sandbox(value), err
@@ -755,6 +830,11 @@ func (p postgresQueries) GetSlackThread(ctx context.Context, arg db.GetSlackThre
 func (p postgresQueries) GetSlackUser(ctx context.Context, arg db.GetSlackUserParams) (db.SlackUser, error) {
 	value, err := p.q.GetSlackUser(ctx, postgres.GetSlackUserParams(arg))
 	return db.SlackUser(value), err
+}
+
+func (p postgresQueries) GetTeam(ctx context.Context, id string) (db.Team, error) {
+	value, err := p.q.GetTeam(ctx, id)
+	return db.Team(value), err
 }
 
 func (p postgresQueries) GetTokenUser(ctx context.Context, arg db.GetTokenUserParams) (db.GetTokenUserRow, error) {
@@ -999,6 +1079,18 @@ func (p postgresQueries) ListAllSharedProjectMemories(ctx context.Context) ([]db
 	result := make([]db.Memory, 0, len(value))
 	for _, row := range value {
 		result = append(result, db.Memory(row))
+	}
+	return result, nil
+}
+
+func (p postgresQueries) ListAllUserRoles(ctx context.Context) ([]db.UserRole, error) {
+	value, err := p.q.ListAllUserRoles(ctx)
+	if err != nil {
+		return nil, err
+	}
+	result := make([]db.UserRole, 0, len(value))
+	for _, row := range value {
+		result = append(result, db.UserRole(row))
 	}
 	return result, nil
 }
@@ -1339,6 +1431,30 @@ func (p postgresQueries) ListRefreshableUserCLICredentials(ctx context.Context, 
 	return result, nil
 }
 
+func (p postgresQueries) ListRolePermissions(ctx context.Context) ([]db.RolePermission, error) {
+	value, err := p.q.ListRolePermissions(ctx)
+	if err != nil {
+		return nil, err
+	}
+	result := make([]db.RolePermission, 0, len(value))
+	for _, row := range value {
+		result = append(result, db.RolePermission(row))
+	}
+	return result, nil
+}
+
+func (p postgresQueries) ListRoles(ctx context.Context) ([]db.Role, error) {
+	value, err := p.q.ListRoles(ctx)
+	if err != nil {
+		return nil, err
+	}
+	result := make([]db.Role, 0, len(value))
+	for _, row := range value {
+		result = append(result, db.Role(row))
+	}
+	return result, nil
+}
+
 func (p postgresQueries) ListSandboxSubnets(ctx context.Context) ([]db.ListSandboxSubnetsRow, error) {
 	value, err := p.q.ListSandboxSubnets(ctx)
 	if err != nil {
@@ -1507,6 +1623,30 @@ func (p postgresQueries) ListSlackThreadsOfSession(ctx context.Context, sessionI
 	return result, nil
 }
 
+func (p postgresQueries) ListTeamRoles(ctx context.Context) ([]db.TeamRole, error) {
+	value, err := p.q.ListTeamRoles(ctx)
+	if err != nil {
+		return nil, err
+	}
+	result := make([]db.TeamRole, 0, len(value))
+	for _, row := range value {
+		result = append(result, db.TeamRole(row))
+	}
+	return result, nil
+}
+
+func (p postgresQueries) ListTeams(ctx context.Context) ([]db.Team, error) {
+	value, err := p.q.ListTeams(ctx)
+	if err != nil {
+		return nil, err
+	}
+	result := make([]db.Team, 0, len(value))
+	for _, row := range value {
+		result = append(result, db.Team(row))
+	}
+	return result, nil
+}
+
 func (p postgresQueries) ListUnfinishedSessions(ctx context.Context) ([]string, error) {
 	value, err := p.q.ListUnfinishedSessions(ctx)
 	if err != nil {
@@ -1563,6 +1703,18 @@ func (p postgresQueries) ListUserProviderLogins(ctx context.Context, userID stri
 	result := make([]db.ProviderLogin, 0, len(value))
 	for _, row := range value {
 		result = append(result, db.ProviderLogin(row))
+	}
+	return result, nil
+}
+
+func (p postgresQueries) ListUserRoles(ctx context.Context, userID string) ([]db.UserRole, error) {
+	value, err := p.q.ListUserRoles(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	result := make([]db.UserRole, 0, len(value))
+	for _, row := range value {
+		result = append(result, db.UserRole(row))
 	}
 	return result, nil
 }
@@ -1827,6 +1979,10 @@ func (p postgresQueries) SetAgentModel(ctx context.Context, arg db.SetAgentModel
 	return p.q.SetAgentModel(ctx, postgres.SetAgentModelParams(arg))
 }
 
+func (p postgresQueries) SetAgentTeam(ctx context.Context, arg db.SetAgentTeamParams) error {
+	return p.q.SetAgentTeam(ctx, postgres.SetAgentTeamParams(arg))
+}
+
 func (p postgresQueries) SetAgentTemplate(ctx context.Context, arg db.SetAgentTemplateParams) error {
 	return p.q.SetAgentTemplate(ctx, postgres.SetAgentTemplateParams(arg))
 }
@@ -1981,16 +2137,12 @@ func (p postgresQueries) SetUserCLICredentialRefreshError(ctx context.Context, a
 	return p.q.SetUserCLICredentialRefreshError(ctx, postgres.SetUserCLICredentialRefreshErrorParams(arg))
 }
 
+func (p postgresQueries) SetUserDisabled(ctx context.Context, arg db.SetUserDisabledParams) error {
+	return p.q.SetUserDisabled(ctx, postgres.SetUserDisabledParams(arg))
+}
+
 func (p postgresQueries) SetUserGuides(ctx context.Context, arg db.SetUserGuidesParams) error {
 	return p.q.SetUserGuides(ctx, postgres.SetUserGuidesParams(arg))
-}
-
-func (p postgresQueries) SetUserRole(ctx context.Context, arg db.SetUserRoleParams) error {
-	return p.q.SetUserRole(ctx, postgres.SetUserRoleParams(arg))
-}
-
-func (p postgresQueries) SetUserRoleOverride(ctx context.Context, arg db.SetUserRoleOverrideParams) error {
-	return p.q.SetUserRoleOverride(ctx, postgres.SetUserRoleOverrideParams(arg))
 }
 
 func (p postgresQueries) SetUserThreadAutoSettleDays(ctx context.Context, arg db.SetUserThreadAutoSettleDaysParams) error {
@@ -2066,6 +2218,10 @@ func (p postgresQueries) TrimPreviewSessions(ctx context.Context, arg db.TrimPre
 	return p.q.TrimPreviewSessions(ctx, postgres.TrimPreviewSessionsParams(arg))
 }
 
+func (p postgresQueries) UnassignTeamAgents(ctx context.Context, teamID string) error {
+	return p.q.UnassignTeamAgents(ctx, teamID)
+}
+
 func (p postgresQueries) UnpinSession(ctx context.Context, id string) (int64, error) {
 	value, err := p.q.UnpinSession(ctx, id)
 	return value, err
@@ -2126,6 +2282,10 @@ func (p postgresQueries) UpdateProjectSource(ctx context.Context, arg db.UpdateP
 	return p.q.UpdateProjectSource(ctx, postgres.UpdateProjectSourceParams(arg))
 }
 
+func (p postgresQueries) UpdateRole(ctx context.Context, arg db.UpdateRoleParams) error {
+	return p.q.UpdateRole(ctx, postgres.UpdateRoleParams(arg))
+}
+
 func (p postgresQueries) UpdateSchedule(ctx context.Context, arg db.UpdateScheduleParams) error {
 	return p.q.UpdateSchedule(ctx, postgres.UpdateScheduleParams(arg))
 }
@@ -2137,6 +2297,10 @@ func (p postgresQueries) UpdateSessionGitStatus(ctx context.Context, arg db.Upda
 func (p postgresQueries) UpdateSessionQueuedMessage(ctx context.Context, arg db.UpdateSessionQueuedMessageParams) (int64, error) {
 	value, err := p.q.UpdateSessionQueuedMessage(ctx, postgres.UpdateSessionQueuedMessageParams(arg))
 	return value, err
+}
+
+func (p postgresQueries) UpdateTeam(ctx context.Context, arg db.UpdateTeamParams) error {
+	return p.q.UpdateTeam(ctx, postgres.UpdateTeamParams(arg))
 }
 
 func (p postgresQueries) UpdateUserProfile(ctx context.Context, arg db.UpdateUserProfileParams) error {
@@ -2197,4 +2361,33 @@ func (p postgresQueries) UpsertUserCLICredential(ctx context.Context, arg db.Ups
 
 func (p postgresQueries) UpsertUserGitConfig(ctx context.Context, arg db.UpsertUserGitConfigParams) error {
 	return p.q.UpsertUserGitConfig(ctx, postgres.UpsertUserGitConfigParams(arg))
+}
+
+func (p postgresQueries) UserPermissions(ctx context.Context, userID string) ([]db.UserPermissionsRow, error) {
+	value, err := p.q.UserPermissions(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	result := make([]db.UserPermissionsRow, 0, len(value))
+	for _, row := range value {
+		result = append(result, db.UserPermissionsRow(row))
+	}
+	return result, nil
+}
+
+func (p postgresQueries) UserTeamAccess(ctx context.Context, arg db.UserTeamAccessParams) (string, error) {
+	value, err := p.q.UserTeamAccess(ctx, postgres.UserTeamAccessParams(arg))
+	return value, err
+}
+
+func (p postgresQueries) UserTeams(ctx context.Context, userID string) ([]db.UserTeamsRow, error) {
+	value, err := p.q.UserTeams(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	result := make([]db.UserTeamsRow, 0, len(value))
+	for _, row := range value {
+		result = append(result, db.UserTeamsRow(row))
+	}
+	return result, nil
 }

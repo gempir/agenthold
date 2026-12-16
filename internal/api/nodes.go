@@ -31,18 +31,6 @@ func (a *API) nodeInfos(ctx context.Context) ([]node.Info, error) {
 	return []node.Info{{ID: node.LocalID, Name: node.LocalID, Arch: runtime.GOARCH, Local: true, Connected: true, Version: version.Version}}, nil
 }
 
-// requireAdmin allows only users who manage the installation.
-func (a *API) requireAdmin(ctx context.Context) error {
-	u := me(ctx)
-	if u == nil {
-		return errUnauthorized
-	}
-	if !auth.IsAdmin(*u) {
-		return errStatus(http.StatusForbidden, "this is for admins only")
-	}
-	return nil
-}
-
 func apiNode(info node.Info) gen.NodeInfo {
 	out := gen.NodeInfo{Id: info.ID, Name: info.Name, Online: info.Connected, Local: info.Local, Agents: info.Agents}
 	if info.Arch != "" {

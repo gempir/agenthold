@@ -36,7 +36,7 @@ type activeCLILogin struct {
 	id           string
 	key          string
 	userID       string
-	userRole     string
+	userRole     []string
 	toolID       string
 	home         string
 	callbackMode string
@@ -192,7 +192,7 @@ func (a *API) StartCLILogin(ctx context.Context, req gen.StartCLILoginRequestObj
 		return nil, errNotFound
 	}
 	u := me(ctx)
-	role := string(authz.UserRole(*u))
+	role := a.myRoles(ctx)
 	tool, err := a.CLIs.GetTool(ctx, req.ToolId)
 	if err != nil {
 		return nil, mapCLIErr(err)

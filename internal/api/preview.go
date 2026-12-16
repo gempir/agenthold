@@ -194,7 +194,7 @@ func (a *API) previewVisitor(r *http.Request, e db.Exposure) (visitor, error) {
 	} else if c, err := r.Cookie(a.previewCookieName()); err == nil && c.Value != "" {
 		u, _ = a.Preview.SessionUser(r.Context(), c.Value, e) // a stale cookie means: sign in again
 	}
-	if u != nil && auth.Role(*u) == config.RoleDisabled {
+	if u != nil && !a.userActive(r.Context(), *u) {
 		u = nil // a Disabled user is nobody: only public exposures serve it
 	}
 	if u == nil {

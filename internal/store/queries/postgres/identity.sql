@@ -53,15 +53,9 @@ DELETE FROM login_states WHERE expires_at <= $1;
 -- name: SetIdentityProviderRole :exec
 UPDATE identities SET provider_role = $1, role_config = $2 WHERE provider = $3 AND subject = $4;
 
--- name: SetUserRole :exec
-UPDATE users SET role = $1 WHERE id = $2;
-
--- name: SetUserRoleOverride :exec
-UPDATE users SET role_override = $1, updated_at = $2 WHERE id = $3;
-
 -- name: ListIdentities :many
 -- Every identity with its user, for re-evaluating roles at start.
-SELECT identities.*, users.email AS user_email, users.email_verified AS user_email_verified, users.role AS user_role
+SELECT identities.*, users.email AS user_email, users.email_verified AS user_email_verified
 FROM identities JOIN users ON users.id = identities.user_id ORDER BY identities.user_id;
 
 -- name: ListUsersWithIdentity :many

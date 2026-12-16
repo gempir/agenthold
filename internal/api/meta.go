@@ -7,6 +7,7 @@ import (
 
 	"github.com/gempir/agenthold/internal/api/gen"
 	"github.com/gempir/agenthold/internal/auth"
+	"github.com/gempir/agenthold/internal/authz"
 	"github.com/gempir/agenthold/internal/config"
 	"github.com/gempir/agenthold/internal/version"
 )
@@ -32,13 +33,31 @@ func (a *API) ListAuthProviders(context.Context, gen.ListAuthProvidersRequestObj
 // GetMe implements gen.StrictServerInterface.
 func (a *API) GetMe(ctx context.Context, _ gen.GetMeRequestObject) (gen.GetMeResponseObject, error) {
 	u := me(ctx)
-	role := auth.Role(*u)
+	acc, err := a.access(ctx)
+	if err != nil {
+		return nil, err
+	}
 	used, err := a.Store.CountOwnedAgents(ctx, u.ID)
 	if err != nil {
 		return nil, err
 	}
-	quota := gen.AgentQuota{Used: int(used), Max: a.maxAgents(role)}
-	return gen.GetMe200JSONResponse{User: apiUser(*u), Admin: role == config.RoleAdmin, Role: gen.Role(role), Agents: quota}, nil
+	quota := gen.AgentQuota{Used: int(used), Max: a.maxAgents(acc)}
+	teams, err := a.myTeams(ctx, u.ID, acc)
+	if err != nil {
+		return nil, err
+	}
+	perms := []gen.Permission{}
+	for _, p := range acc.Permissions() {
+		perms = append(perms, gen.Permission(p))
+	}
+	roles := acc.Roles
+	if roles == nil {
+		roles = []string{}
+	}
+	return gen.GetMe200JSONResponse{
+		User: apiUser(*u), Active: acc.Active(), Admin: acc.Has(authz.PermInstallationManage),
+		Roles: roles, Permissions: perms, Teams: teams, Agents: quota,
+	}, nil
 }
 
 func validName(name string) (string, error) {

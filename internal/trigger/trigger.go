@@ -76,7 +76,9 @@ func (r *Runner) Fire(ctx context.Context, agentID, sessionID, creatorID, source
 	if err != nil {
 		return err
 	}
-	if authz.UserRole(user) == config.RoleDisabled {
+	if acc, err := (authz.Checker{Q: r.Store.Queries}).UserAccess(ctx, user); err != nil {
+		return err
+	} else if !acc.Active() {
 		return ErrNoAccess // a Disabled user's schedules and webhooks do nothing
 	}
 	if err := r.Sessions.Prompt(ctx, sessionID, creatorID, user.Name+" ("+source+")", text, nil); err != nil {

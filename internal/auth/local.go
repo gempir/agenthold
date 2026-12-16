@@ -59,7 +59,7 @@ func (s *Service) LocalLogin(ctx context.Context, username, pw, client, userAgen
 	if !pwOK || !userOK {
 		return "", ErrBadCredentials
 	}
-	userID, err := s.upsertUser(ctx, config.LocalProviderID, &Claims{Subject: l.username, Username: l.username, Name: l.username, ProviderRole: config.RoleAdmin}, config.RoleAdmin, true)
+	userID, err := s.upsertUser(ctx, config.LocalProviderID, &Claims{Subject: l.username, Username: l.username, Name: l.username, ProviderRoles: []config.Role{config.RoleAdmin}}, []config.Role{config.RoleAdmin}, true)
 	if err != nil {
 		return "", err
 	}

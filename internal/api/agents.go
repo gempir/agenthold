@@ -71,6 +71,11 @@ func (a *API) apiAgent(ctx context.Context, ag db.Agent, sb db.Sandbox, role aut
 	if ag.ClonedFrom != "" && role == authz.Owner {
 		result.ClonedFrom = &ag.ClonedFrom
 	}
+	if ag.TeamID != "" {
+		if t, err := a.Store.GetTeam(ctx, ag.TeamID); err == nil {
+			result.Team = &gen.TeamRef{Id: t.ID, Name: t.Name}
+		}
+	}
 	info := nodeByID(infos, sb.NodeID)
 	result.NodeId, result.NodeName = &info.ID, &info.Name
 	if info.Arch != "" {
@@ -162,6 +167,14 @@ func (a *API) ListAgents(ctx context.Context, req gen.ListAgentsRequestObject) (
 	if !want.Valid() {
 		return nil, badRequest("template must be true, false or all")
 	}
+	teams, err := a.Store.UserTeams(ctx, u.ID)
+	if err != nil {
+		return nil, err
+	}
+	teamAccess := map[string]string{}
+	for _, t := range teams {
+		teamAccess[t.ID] = t.Access
+	}
 	out := gen.ListAgents200JSONResponse{}
 	for _, r := range rows {
 		if r.Agent.Kind == apps.KindApp {
@@ -173,7 +186,9 @@ func (a *API) ListAgents(ctx context.Context, req gen.ListAgentsRequestObject) (
 		case want == gen.True && !t, want == gen.False && t:
 			continue
 		}
-		role := authz.RoleOf(u.ID, r.Agent.OwnerID, true) // listed: owned or shared
+		// Listed: owned, shared or in a team. A shared agent of a team the
+		// user maintains is under its control.
+		role := authz.AgentRoleOf(u.ID, r.Agent.OwnerID, true, teamAccess[r.Agent.TeamID])
 		ag, err := a.apiAgent(ctx, r.Agent, r.Sandbox, role, infos)
 		if err != nil {
 			return nil, err
@@ -216,6 +231,16 @@ func (a *API) CreateAgent(ctx context.Context, req gen.CreateAgentRequestObject)
 	}
 	if b.PermissionPolicy != nil {
 		s.policy = string(*b.PermissionPolicy)
+	}
+	if !a.can(ctx, authz.PermAgentsCreate) {
+		return nil, errStatus(http.StatusForbidden, "your account cannot create agents (it needs the agents.create permission); ask an admin")
+	}
+	teamID := ""
+	if b.TeamId != nil && strings.TrimSpace(*b.TeamId) != "" {
+		teamID = strings.TrimSpace(*b.TeamId)
+		if err := a.checkTeam(ctx, u.ID, teamID); err != nil {
+			return nil, err
+		}
 	}
 	if err := a.validateSettings(ctx, u.ID, "", &s); err != nil {
 		return nil, err
@@ -286,6 +311,11 @@ func (a *API) CreateAgent(ctx context.Context, req gen.CreateAgentRequestObject)
 				return err
 			}
 		}
+		if teamID != "" {
+			if err := q.SetAgentTeam(ctx, db.SetAgentTeamParams{TeamID: teamID, UpdatedAt: now, ID: agentID}); err != nil {
+				return err
+			}
+		}
 		var err error
 		provision, err = a.Sandboxes.ProvisionAt(ctx, q, agentID, place)
 		return err
@@ -298,7 +328,11 @@ func (a *API) CreateAgent(ctx context.Context, req gen.CreateAgentRequestObject)
 	if err != nil {
 		return nil, err
 	}
-	a.record(ctx, row.Agent, audit.AgentCreate, row.Agent.Name, map[string]any{"harness": s.harness})
+	details := map[string]any{"harness": s.harness}
+	if teamID != "" {
+		details["team"] = teamID
+	}
+	a.record(ctx, row.Agent, audit.AgentCreate, row.Agent.Name, details)
 	infos, err := a.nodeInfos(ctx)
 	if err != nil {
 		return nil, err
@@ -375,6 +409,16 @@ func (a *API) UpdateAgent(ctx context.Context, req gen.UpdateAgentRequestObject)
 	if err := a.validateSettings(ctx, me(ctx).ID, ag.Harness, &s); err != nil {
 		return nil, err
 	}
+	teamChanged := b.TeamId != nil && strings.TrimSpace(*b.TeamId) != ag.TeamID
+	newTeam := ag.TeamID
+	if teamChanged {
+		newTeam = strings.TrimSpace(*b.TeamId)
+		if newTeam != "" {
+			if err := a.checkTeam(ctx, me(ctx).ID, newTeam); err != nil {
+				return nil, err
+			}
+		}
+	}
 	newImageID, newImageRev, imageChanged, err := a.resolveMachineImagePatch(ctx, ag, b.ImageId, b.ImageRevision)
 	if err != nil {
 		return nil, err
@@ -425,6 +469,11 @@ func (a *API) UpdateAgent(ctx context.Context, req gen.UpdateAgentRequestObject)
 		}
 		if imageChanged {
 			if err := q.SetAgentImage(ctx, db.SetAgentImageParams{ImageID: newImageID, ImageRevision: newImageRev, UpdatedAt: now, ID: ag.ID}); err != nil {
+				return err
+			}
+		}
+		if teamChanged {
+			if err := q.SetAgentTeam(ctx, db.SetAgentTeamParams{TeamID: newTeam, UpdatedAt: now, ID: ag.ID}); err != nil {
 				return err
 			}
 		}
@@ -484,7 +533,7 @@ func (a *API) UpdateAgent(ctx context.Context, req gen.UpdateAgentRequestObject)
 	}
 	a.record(ctx, ag, audit.AgentUpdate, ag.Name, map[string]any{
 		"name": s.name, "cpus": s.cpus, "memoryMb": s.memoryMB, "idleMinutes": s.idleMinutes,
-		"harness": s.harness, "model": s.model, "modelOptions": options, "permissionPolicy": s.policy,
+		"harness": s.harness, "model": s.model, "modelOptions": options, "permissionPolicy": s.policy, "team": newTeam,
 	})
 	return gen.UpdateAgent200JSONResponse(g), nil
 }

@@ -168,8 +168,8 @@ paths:
       operationId: listAdminUsers
       tags: [admin]
       description: >-
-        Every user of this installation with its role: the role sign-in configuration gives it, the override an
-        admin set (if any) and the role that results. Admins only.
+        Every user of this installation with its roles: the ones sign-in configuration gives it, the ones an
+        admin gave it, and whether it is disabled. Needs the users.manage permission.
       responses:
         "200":
           description: The users, oldest first.
@@ -181,32 +181,24 @@ paths:
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
 
-  /admin/users/{userId}/role:
+  /admin/users/{userId}/roles:
     put:
-      operationId: setUserRoleOverride
+      operationId: setUserRoles
       tags: [admin]
       description: >-
-        Overrides a user's role (it then wins over configuration) or, with `override: null`, removes the override
-        so configuration decides again. Takes effect at the user's next request. Admins only; the local admin and
-        your own account cannot be changed.
+        Sets the roles an admin gives the user (on top of the ones configuration gives it) and whether it is
+        disabled (no role then grants anything). Takes effect at the user's next request. Needs users.manage;
+        your own account cannot be changed, and the local admin cannot be disabled.
       parameters:
         - { name: userId, in: path, required: true, schema: { type: string } }
       requestBody:
         required: true
         content:
           application/json:
-            schema:
-              type: object
-              required: [override]
-              properties:
-                override:
-                  type: string
-                  enum: [admin, user, disabled]
-                  nullable: true
-                  description: The role to give the user, or null to let configuration decide.
+            schema: { $ref: "#/components/schemas/UserRolesInput" }
       responses:
         "200":
-          description: The user with its new role.
+          description: The user with its new roles.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/AdminUser" }
@@ -215,6 +207,160 @@ paths:
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
+
+  /admin/roles:
+    get:
+      operationId: listRoles
+      tags: [admin]
+      description: Every role with its permissions, and every permission there is. Needs users.manage.
+      responses:
+        "200":
+          description: Roles (built-in first) and the permission catalog.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RoleList" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+    post:
+      operationId: createRole
+      tags: [admin]
+      description: >-
+        Defines a role. Users the configuration (role_attribute_path, github_roles) already gives a role of this
+        name get its permissions at once. Needs users.manage.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RoleInput" }
+      responses:
+        "201":
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RoleInfo" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+
+  /admin/roles/{role}:
+    parameters:
+      - { name: role, in: path, required: true, schema: { type: string } }
+    put:
+      operationId: updateRole
+      tags: [admin]
+      description: >-
+        Changes a role's description and permissions. The admin role always has every permission; its
+        permissions cannot be changed. Needs users.manage.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RolePatch" }
+      responses:
+        "200":
+          description: Updated.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RoleInfo" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+    delete:
+      operationId: deleteRole
+      tags: [admin]
+      description: >-
+        Deletes a role that is not built in. Admins' grants of it and its team memberships go with it;
+        configuration that still names it grants nothing until it is defined again. Needs users.manage.
+      responses:
+        "204": { description: Deleted. }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+
+  /admin/teams:
+    get:
+      operationId: listAdminTeams
+      tags: [admin]
+      description: Every team with the roles that make users members or maintainers. Needs users.manage.
+      responses:
+        "200":
+          description: Teams by name.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Team" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+    post:
+      operationId: createTeam
+      tags: [admin]
+      description: Creates a team. Needs users.manage.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TeamInput" }
+      responses:
+        "201":
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Team" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+
+  /admin/teams/{teamId}:
+    parameters:
+      - { name: teamId, in: path, required: true, schema: { type: string } }
+    put:
+      operationId: updateTeam
+      tags: [admin]
+      description: Renames a team and replaces its roles. Needs users.manage.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TeamInput" }
+      responses:
+        "200":
+          description: Updated.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Team" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+    delete:
+      operationId: deleteTeam
+      tags: [admin]
+      description: Deletes a team. Its agents stay with their owners. Needs users.manage.
+      responses:
+        "204": { description: Deleted. }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /teams:
+    get:
+      operationId: listMyTeams
+      tags: [agents]
+      description: The teams the signed-in user is in through its roles, with its access to each.
+      responses:
+        "200":
+          description: Teams by name.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/TeamMembership" }
+        "401": { $ref: "#/components/responses/Error" }
 
   /nodes:
     get:
@@ -637,8 +783,9 @@ paths:
       operationId: createAgent
       tags: [agents]
       description: >-
-        Create an agent. You become its owner. It is placed on the connected node with the most available
-        memory unless an admin names a node in `nodeId`.
+        Create an agent (needs the agents.create permission). You become its owner; with `teamId` it also
+        belongs to that team. It is placed on the connected node with the most available memory unless an
+        admin names a node in `nodeId`.
       requestBody:
         required: true
         content:
@@ -4972,19 +5119,120 @@ components:
 
     Me:
       type: object
-      required: [user, admin, role, agents]
+      required: [user, admin, active, roles, permissions, teams, agents]
       properties:
         user: { $ref: "#/components/schemas/User" }
-        role: { $ref: "#/components/schemas/Role" }
-        admin: { type: boolean, description: "The Admin role: manages the installation." }
+        active: { type: boolean, description: "The user may use agenthold (the access permission, not disabled). Otherwise it can only sign out." }
+        admin: { type: boolean, description: "The installation.manage permission: the installation-wide admin pages." }
+        roles: { type: array, items: { type: string }, description: The user's roles (those that are defined). }
+        permissions: { type: array, items: { $ref: "#/components/schemas/Permission" } }
+        teams: { type: array, items: { $ref: "#/components/schemas/TeamMembership" } }
         agents: { $ref: "#/components/schemas/AgentQuota" }
 
-    Role:
+    Permission:
       type: string
-      enum: [admin, user, disabled]
+      enum: [access, agents.create, agents.unlimited, users.manage, installation.manage]
+      x-enum-varnames: [PermissionAccess, PermissionAgentsCreate, PermissionAgentsUnlimited, PermissionUsersManage, PermissionInstallationManage]
       description: >-
-        What a user may do. admin: everything, including the installation-wide admin pages, with no agent limit.
-        user: its own and shared agents, and creating agents up to its quota. disabled: nothing but signing out.
+        access: use agenthold (own, shared and team agents); without it a user is disabled. agents.create: create
+        and clone agents. agents.unlimited: no auth.user_max_agents limit. users.manage: users, roles and teams.
+        installation.manage: the Overview, nodes, moving agents, images, CLI tools, Slack, providers, harness
+        versions and the server log.
+
+    PermissionInfo:
+      type: object
+      required: [id, name, description]
+      properties:
+        id: { $ref: "#/components/schemas/Permission" }
+        name: { type: string }
+        description: { type: string }
+
+    RoleInfo:
+      type: object
+      required: [name, description, builtin, permissions, users]
+      properties:
+        name: { type: string }
+        description: { type: string }
+        builtin: { type: boolean, description: "admin and user: cannot be deleted. admin always has every permission." }
+        permissions: { type: array, items: { $ref: "#/components/schemas/Permission" } }
+        users: { type: integer, description: Users that hold the role (from configuration or an admin). }
+
+    RoleList:
+      type: object
+      required: [roles, permissions]
+      properties:
+        roles: { type: array, items: { $ref: "#/components/schemas/RoleInfo" } }
+        permissions: { type: array, items: { $ref: "#/components/schemas/PermissionInfo" } }
+
+    RoleInput:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, description: "Lowercase letters, digits and _ . : - (up to 63), as configuration and identity providers name it." }
+        description: { type: string, maxLength: 200 }
+        permissions: { type: array, items: { $ref: "#/components/schemas/Permission" } }
+
+    RolePatch:
+      type: object
+      required: [permissions]
+      properties:
+        description: { type: string, maxLength: 200 }
+        permissions: { type: array, items: { $ref: "#/components/schemas/Permission" } }
+
+    UserRolesInput:
+      type: object
+      required: [roles, disabled]
+      properties:
+        roles: { type: array, items: { type: string }, description: The roles an admin gives the user (defined roles only). }
+        disabled: { type: boolean, description: Cut the user off whatever its roles. }
+
+    TeamAccess:
+      type: string
+      enum: [member, maintainer]
+      x-enum-varnames: [TeamAccessMember, TeamAccessMaintainer]
+      description: 'member: uses the team''s agents like a shared user. maintainer: controls them like their owner.'
+
+    TeamRoleGrant:
+      type: object
+      required: [role, access]
+      properties:
+        role: { type: string }
+        access: { $ref: "#/components/schemas/TeamAccess" }
+
+    Team:
+      type: object
+      required: [id, name, description, roles, agents, createdAt]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        description: { type: string }
+        roles: { type: array, items: { $ref: "#/components/schemas/TeamRoleGrant" }, description: Holders of these roles are in the team. }
+        agents: { type: integer }
+        createdAt: { type: string, format: date-time }
+
+    TeamInput:
+      type: object
+      required: [name, roles]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        description: { type: string, maxLength: 200 }
+        roles: { type: array, items: { $ref: "#/components/schemas/TeamRoleGrant" } }
+
+    TeamMembership:
+      type: object
+      required: [id, name, description, access]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        description: { type: string }
+        access: { $ref: "#/components/schemas/TeamAccess" }
+
+    TeamRef:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: string }
+        name: { type: string }
 
     AgentQuota:
       type: object
@@ -4995,16 +5243,18 @@ components:
 
     AdminUser:
       type: object
-      required: [user, role, configRole, provider, username, agents, local, createdAt]
+      required: [user, roles, configRoles, manualRoles, disabled, active, provider, username, agents, local, createdAt]
       properties:
         user: { $ref: "#/components/schemas/User" }
-        role: { $ref: "#/components/schemas/Role" }
-        configRole: { $ref: "#/components/schemas/Role" }
-        override: { $ref: "#/components/schemas/Role" }
+        roles: { type: array, items: { type: string }, description: "Every role the user holds, defined or not (configuration may name roles nobody defined yet)." }
+        configRoles: { type: array, items: { type: string }, description: Roles sign-in configuration gives the user. }
+        manualRoles: { type: array, items: { type: string }, description: Roles an admin gave the user. }
+        disabled: { type: boolean, description: An admin cut the user off. }
+        active: { type: boolean, description: "The user may use agenthold: not disabled, and a role grants access." }
         provider: { type: string, description: The provider id the user signs in with (local for auth.local). }
         username: { type: string }
         agents: { type: integer }
-        local: { type: boolean, description: The local admin; its role is always admin. }
+        local: { type: boolean, description: The local admin; configuration always gives it admin. }
         createdAt: { type: string, format: date-time }
         lastLoginAt: { type: string, format: date-time }
 
@@ -5149,7 +5399,9 @@ components:
     AgentRole:
       type: string
       enum: [owner, shared]
-      description: 'owner: full control. shared: use the agent (threads, terminal, files), not configure it.'
+      description: >-
+        owner: full control (the owner, or a maintainer of the agent's team). shared: use the agent (threads,
+        terminal, files), not configure it (shared with the user, or a member of the agent's team).
 
     Agent:
       type: object
@@ -5158,6 +5410,7 @@ components:
         id: { type: string }
         name: { type: string }
         owner: { $ref: "#/components/schemas/User" }
+        team: { $ref: "#/components/schemas/TeamRef" }
         nodeId: { type: string, description: Assigned node ID; absent before placement. }
         nodeName: { type: string, description: Assigned node name when known. }
         nodeArch: { type: string, description: CPU architecture of the assigned node when known. }
@@ -5233,6 +5486,9 @@ components:
           description: >-
             Custom image ID to build the machine from, "base" for the built-in base image,
             or omit to use the installation's default image.
+        teamId:
+          type: string
+          description: A team you are in (`GET /teams`); its members can use the agent, its maintainers control it.
         nodeId:
           type: string
           description: >-
@@ -5291,6 +5547,10 @@ components:
             Convert the machine to a template or back to a normal machine. It is stopped first (409 while it
             works on a prompt). Converting to a template disables its schedules and webhooks; they stay
             disabled when it is converted back, and cannot be enabled while it is a template.
+        teamId:
+          type: string
+          description: >-
+            Move the agent to a team you are in, or "" to make it the owner's only. Needs control of the agent.
         name: { type: string, minLength: 1, maxLength: 100 }
         cpus: { type: number }
         memoryMb: { type: integer, format: int64 }
@@ -7390,6 +7650,7 @@ components:
         allowedRoles:
           type: array
           items: { type: string }
+          description: Roles whose holders may use the tool (admin always may); empty for everybody.
         enabled: { type: boolean }
 
     CLITool:
@@ -7404,6 +7665,7 @@ components:
         allowedRoles:
           type: array
           items: { type: string }
+          description: Roles whose holders may use the tool (admin always may); empty for everybody.
         enabled: { type: boolean }
         hasClientSecret: { type: boolean }
         hasOrgCredential: { type: boolean }

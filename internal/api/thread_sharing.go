@@ -456,7 +456,7 @@ func (a *API) resolveGuestLink(ctx context.Context, r *http.Request) (db.Session
 	if err != nil {
 		return db.SessionGuestLink{}, db.AgentSession{}, db.Agent{}, errNotFound
 	}
-	if owner, err := a.Store.GetUser(ctx, ag.OwnerID); err != nil || authz.UserRole(owner) == config.RoleDisabled {
+	if active, err := a.authz.Active(ctx, ag.OwnerID); err != nil || !active {
 		return db.SessionGuestLink{}, db.AgentSession{}, db.Agent{}, errNotFound
 	}
 	return link, sess, ag, nil
@@ -672,7 +672,7 @@ func (a *API) streamGuestThread(w http.ResponseWriter, r *http.Request) {
 				_ = ws.Close(websocket.StatusPolicyViolation, "guest link ended")
 				return
 			}
-			if owner, err := a.Store.GetUser(ctx, ag.OwnerID); err != nil || authz.UserRole(owner) == config.RoleDisabled {
+			if active, err := a.authz.Active(ctx, ag.OwnerID); err != nil || !active {
 				_ = ws.Close(websocket.StatusPolicyViolation, accessEnded)
 				return
 			}

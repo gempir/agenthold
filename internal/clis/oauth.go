@@ -187,8 +187,8 @@ func (s *Service) oauthClientSecret(row db.CliTool) (string, error) {
 }
 
 // StartOAuthAuthCode starts an OAuth2 Authorization Code + PKCE (S256) flow.
-func (s *Service) StartOAuthAuthCode(ctx context.Context, userID, userRole, toolID, redirectURI string) (string, error) {
-	row, cfg, err := s.loadAllowedTool(ctx, toolID, userRole)
+func (s *Service) StartOAuthAuthCode(ctx context.Context, userID string, userRoles []string, toolID, redirectURI string) (string, error) {
+	row, cfg, err := s.loadAllowedTool(ctx, toolID, userRoles)
 	if err != nil {
 		return "", err
 	}
@@ -300,8 +300,8 @@ func (s *Service) FinishOAuthAuthCode(ctx context.Context, userID, state, code s
 }
 
 // StartOAuthDeviceFlow initiates an OAuth2 Device Authorization flow (RFC 8628).
-func (s *Service) StartOAuthDeviceFlow(ctx context.Context, userID, userRole, toolID string) (DeviceFlowStart, error) {
-	row, cfg, err := s.loadAllowedTool(ctx, toolID, userRole)
+func (s *Service) StartOAuthDeviceFlow(ctx context.Context, userID string, userRoles []string, toolID string) (DeviceFlowStart, error) {
+	row, cfg, err := s.loadAllowedTool(ctx, toolID, userRoles)
 	if err != nil {
 		return DeviceFlowStart{}, err
 	}

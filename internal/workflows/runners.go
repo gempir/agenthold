@@ -192,7 +192,9 @@ func authorizeOwnerAgent(ctx context.Context, st *store.Store, ownerID, agentID 
 	if err != nil {
 		return "", err
 	}
-	if authz.UserRole(user) == config.RoleDisabled {
+	if acc, err := (authz.Checker{Q: st.Queries}).UserAccess(ctx, user); err != nil {
+		return err
+	} else if !acc.Active() {
 		return "", errors.New("workflow owner is disabled")
 	}
 	return user.Name, nil

@@ -596,7 +596,7 @@ async function handle(req: Request): Promise<Response> {
       ...fx.sessions[0],
       id: `n${Date.now()}`,
       agentId: id,
-      title: String(body.text ?? body.title ?? '').slice(0, 60),
+      title: String(body.text ?? body.title ?? '').slice(0, 200),
       project: undefined,
       running: false,
     };

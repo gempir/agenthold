@@ -165,9 +165,15 @@ export const sessions: S['Session'][] = [
     parentKind: 'claude_subagent',
     shareRole: 'viewer',
   }),
-  session('s2', 'a1', 'Improve pasting of big text blobs', 5, {
-    project: project('agenthold', 'agenthold/rj9m1605bf'),
-  }),
+  session(
+    's2',
+    'a1',
+    'We need RBAC with custom roles beyond admin and user so teams can scope access cleanly',
+    5,
+    {
+      project: project('agenthold', 'agenthold/rj9m1605bf'),
+    },
+  ),
   session('s-retry', 'a1', 'Recover after controller deploy restart', 0, {
     running: true,
     retry: {

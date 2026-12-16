@@ -46,8 +46,8 @@ func (cp *claudeProc) startSubagent(parent *claudeSubagent, toolID, description 
 	if child.title == "" {
 		child.title = "Claude subagent"
 	}
-	if title := []rune(child.title); len(title) > 200 {
-		child.title = string(title[:200])
+	if title := []rune(child.title); len(title) > MaxTitleRunes {
+		child.title = string(title[:MaxTitleRunes])
 	}
 	if err := m.store.Tx(ctx, func(q *db.Queries) error {
 		parent, err := q.GetAgentSession(ctx, parentID)

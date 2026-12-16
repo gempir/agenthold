@@ -221,7 +221,7 @@ export function SessionComposer({
           body: {
             ...(question && {
               text: question,
-              title: question.slice(0, 60),
+              title: question.slice(0, 200),
             }),
           },
         }),

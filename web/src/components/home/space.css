@@ -397,7 +397,7 @@
     vector-effect: non-scaling-stroke;
   }
   .line {
-    stroke: color-mix(in oklch, var(--tint) 30%, var(--orbit-line));
+    stroke: var(--orbit-line);
     stroke-width: 1;
     transition:
       stroke 200ms,

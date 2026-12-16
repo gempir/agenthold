@@ -11,8 +11,7 @@ const buttonVariants = cva(
         default: 'prism bg-primary text-primary-foreground hover:bg-primary/90',
         destructive:
           'bg-destructive text-destructive-foreground hover:bg-destructive/90',
-        outline:
-          'lens bg-hover text-foreground hover:bg-selected',
+        outline: 'lens bg-hover text-foreground hover:bg-selected',
         secondary:
           'lens bg-secondary text-secondary-foreground hover:bg-secondary/80',
         ghost: 'hover:bg-hover hover:text-foreground',

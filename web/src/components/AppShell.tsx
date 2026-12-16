@@ -145,7 +145,7 @@ export function AppShell() {
         )}
         <main
           className={cn(
-            'flex min-w-0 flex-1 flex-col overflow-clip bg-background md:my-2 md:mr-2 md:rounded-xl md:shadow-sheet',
+            'flex min-w-0 flex-1 flex-col overflow-clip bg-background md:my-2 md:mr-2 md:rounded-2xl md:shadow-sheet',
             collapsed && 'md:ml-2',
           )}
         >

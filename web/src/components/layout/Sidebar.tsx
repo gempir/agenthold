@@ -542,7 +542,7 @@ function DraftRow({ agent, query }: { agent: Agent; query: string }) {
         to="/new"
         search={{ agent: agent.id }}
         activeOptions={{ exact: true }}
-        activeProps={{ className: 'orbit-selected bg-selected' }}
+        activeProps={{ className: 'bg-selected' }}
         title={`Draft · ${agent.name}`}
         className="flex min-w-0 items-center gap-2 rounded-lg px-2.5 py-1.5 hover:bg-hover"
       >

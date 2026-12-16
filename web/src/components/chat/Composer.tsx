@@ -365,7 +365,7 @@ export function Composer({
   return (
     <form
       className={cn(
-        'sheen relative rounded-2xl border border-border bg-card shadow-raised transition-[border-color,box-shadow] duration-150 focus-within:border-border-strong',
+        'relative rounded-[20px] focus-within:ring-2 focus-within:ring-foreground/10 border border-border bg-card shadow-raised transition-[border-color,box-shadow] duration-150 focus-within:border-border-strong',
         tint && 'agent-tint',
         dragging && 'border-ring ring-3 ring-ring/30',
         className,
@@ -819,7 +819,7 @@ export function Composer({
                   : 'Send (Enter)'
             }
             disabled={!canSend}
-            className="pressable flex size-8 shrink-0 items-center justify-center prism rounded-full bg-primary text-primary-foreground hover:bg-primary/90 disabled:cursor-default disabled:bg-selected disabled:text-subtle-foreground"
+            className="pressable flex size-8 shrink-0 items-center justify-center prism rounded-full bg-primary text-primary-foreground hover:bg-primary/90 disabled:cursor-default disabled:bg-none disabled:shadow-none disabled:bg-selected disabled:text-subtle-foreground"
           >
             {running && followUpMode === 'steer' ? (
               <Zap className="size-3.5" />

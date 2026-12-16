@@ -216,6 +216,13 @@ export function AgentPage({
         <TopBar
           actions={
             <>
+              {showUsage && (
+                <UsageMeter
+                  key={String(a.state === 'running')}
+                  agentId={a.id}
+                  running={a.state === 'running'}
+                />
+              )}
               <Button
                 variant="ghost"
                 size="icon-sm"
@@ -430,15 +437,6 @@ export function AgentPage({
             key={sessionId}
             sessionId={sessionId}
             agentId={agentId}
-            resources={
-              showUsage && (
-                <UsageMeter
-                  key={String(a.state === 'running')}
-                  agentId={a.id}
-                  running={a.state === 'running'}
-                />
-              )
-            }
             session={selected}
             subthreads={childSessions}
             canUse={access.canUse}

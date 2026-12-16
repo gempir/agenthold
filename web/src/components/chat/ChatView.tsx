@@ -16,7 +16,6 @@ import {
   Brain,
   Check,
   CircleAlert,
-  Folder,
   GitBranch,
   Loader2,
   RotateCw,
@@ -580,7 +579,6 @@ export default function ChatView({
   agentName,
   composerMeta,
   composerFooter,
-  resources,
   notice,
   compact,
   onOpenFile,
@@ -602,7 +600,6 @@ export default function ChatView({
   composerMeta?: ReactNode;
   /** A quiet line under the composer, e.g. the thread's git branch. */
   composerFooter?: ReactNode;
-  resources?: ReactNode;
   /** Agent state banner shown right above the composer. */
   notice?: ReactNode;
   /** Narrow layout, e.g. in the side panel. */
@@ -610,7 +607,6 @@ export default function ChatView({
   /** Makes file links in replies open in the file viewer. */
   onOpenFile?: OpenFile;
 } & ThreadOpeners) {
-  const branch = session?.git?.branch || session?.project?.branch;
   const qc = useQueryClient();
   const me = useQuery(meQuery);
   const [liveQueue, setLiveQueue] = useState<{
@@ -902,39 +898,6 @@ export default function ChatView({
 
   return (
     <div ref={containerRef} className="relative flex min-h-0 flex-1 flex-col">
-      {!compact && (
-        <details className="material absolute right-3 top-2 z-20 max-h-[70%] max-w-[calc(100%-1.5rem)] overflow-auto rounded-xl px-3 py-2 text-sm shadow-lg open:w-72">
-          <summary className="cursor-pointer font-medium">
-            Thread overview
-          </summary>
-          <div className="mt-3 grid gap-2 break-words">
-            {resources}
-            {session?.project?.name && (
-              <div className="flex items-start gap-2">
-                <Folder
-                  className="mt-0.5 size-4 shrink-0 text-muted-foreground"
-                  aria-label="Project"
-                />
-                {session.project.name}
-              </div>
-            )}
-            {branch && (
-              <div className="flex items-start gap-2">
-                <GitBranch
-                  className="mt-0.5 size-4 shrink-0 text-muted-foreground"
-                  aria-label="Branch"
-                />
-                <code className="min-w-0">{branch}</code>
-              </div>
-            )}
-            {state.plan?.length ? (
-              <Plan entries={state.plan} />
-            ) : (
-              <p className="text-muted-foreground">No steps yet</p>
-            )}
-          </div>
-        </details>
-      )}
       <QuoteSelectionPopover
         sessionId={sessionId}
         containerRef={containerRef}
@@ -1041,9 +1004,7 @@ export default function ChatView({
               />
             ),
           )}
-          {compact && state.plan && state.plan.length > 0 && (
-            <Plan entries={state.plan} />
-          )}
+          {state.plan && state.plan.length > 0 && <Plan entries={state.plan} />}
           {!running && session?.backgroundTasks && (
             <BackgroundTasksStatus tasks={session.backgroundTasks} />
           )}

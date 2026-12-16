@@ -137,7 +137,7 @@ export function SessionGitLine({
   return (
     <div
       data-testid="session-git"
-      className="flex min-w-0 items-center gap-1 px-3 text-2xs text-subtle-foreground"
+      className="flex min-w-0 items-center gap-1 px-3 text-xs text-muted-foreground"
     >
       {proj ? (
         <Link
@@ -160,14 +160,14 @@ export function SessionGitLine({
         )
       )}
       {proj?.direct && !branch && (
-        <span className="ml-1.5 truncate font-mono text-2xs">
+        <span className="ml-1.5 truncate font-mono text-xs">
           main checkouts
         </span>
       )}
       {branch && (
         <>
           <GitBranch className="ml-1.5 size-3 shrink-0" aria-hidden />
-          <span title={branch} className="min-w-0 truncate font-mono text-2xs">
+          <span title={branch} className="min-w-0 truncate font-mono text-xs">
             {branch}
           </span>
           <button

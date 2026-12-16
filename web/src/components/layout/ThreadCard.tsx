@@ -293,13 +293,22 @@ export function ThreadCard({
               name={agent.name}
               state={agent.state}
               active={working}
-              className="size-4"
+              className={cn(
+                'size-4',
+                !active &&
+                  !working &&
+                  'saturate-50 opacity-75 group-hover/thread:saturate-100 group-hover/thread:opacity-100',
+              )}
             />
             <span
               role="img"
               aria-label={logoLabel}
               title={logoLabel}
-              className="text-muted-foreground"
+              className={cn(
+                'text-muted-foreground',
+                !active &&
+                  'grayscale opacity-60 group-hover/thread:grayscale-0 group-hover/thread:opacity-100',
+              )}
             >
               {brand ? (
                 <BrandIcon brand={brand} className="size-3.5" />

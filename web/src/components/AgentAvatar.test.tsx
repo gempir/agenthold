@@ -37,6 +37,14 @@ it('draws an agent as a planet globe', () => {
   const { container } = render(<AgentAvatar name="creator" />);
   const svg = container.querySelector('svg')!;
   expect(svg).toHaveClass('agent-avatar', 'globe');
+  expect(svg).not.toHaveAttribute('data-active');
+  expect(svg.querySelector('.globe-spin')).not.toBeNull();
+});
+
+it('marks the globe active only while working', () => {
+  const { container } = render(<AgentAvatar name="creator" active />);
+  const svg = container.querySelector('svg')!;
+  expect(svg).toHaveAttribute('data-active', 'true');
 });
 
 it('maps states to moods', () => {

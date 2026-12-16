@@ -365,7 +365,7 @@ export function Composer({
   return (
     <form
       className={cn(
-        'relative rounded-2xl border border-border bg-card shadow-control transition-[border-color,box-shadow] duration-150 focus-within:border-border-strong',
+        'relative rounded-xl border border-border bg-card shadow-sm transition-colors duration-150 focus-within:border-border-strong',
         tint && 'agent-tint',
         dragging && 'border-ring ring-3 ring-ring/30',
         className,

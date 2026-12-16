@@ -8,26 +8,26 @@
   --ease-sine: cubic-bezier(0.37, 0, 0.63, 1);
   --star: oklch(1 0 0 / 30%);
   --star-bright: oklch(1 0 0 / 55%);
-  --nebula-a: oklch(0.55 0.16 295 / 9%);
-  --nebula-b: oklch(0.6 0.12 210 / 6%);
+  --nebula-a: oklch(1 0 0 / 2.5%);
+  --nebula-b: oklch(0.85 0.02 240 / 2%);
   --sun-core: oklch(0.99 0.04 94);
   --sun-hot: oklch(0.94 0.16 88);
   --sun-edge: oklch(0.71 0.21 48);
-  --orbit-line: oklch(1 0 0 / 11%);
-  /* The night sky behind the solar system: near black, a touch of blue. */
-  --sky: oklch(0.1 0.012 275);
+  --orbit-line: oklch(1 0 0 / 8%);
+  /* The night sky behind the solar system: the content sheet itself. */
+  --sky: var(--background);
   --stars: var(--stars-dark, none);
   --glints: var(--glints-dark, none);
 }
 :root[data-theme='light'] {
-  --star: oklch(0.3 0.02 275 / 22%);
-  --star-bright: oklch(0.3 0.02 275 / 38%);
-  --nebula-a: oklch(0.7 0.12 295 / 9%);
-  --nebula-b: oklch(0.75 0.1 210 / 8%);
+  --star: oklch(0.3 0 0 / 22%);
+  --star-bright: oklch(0.3 0 0 / 38%);
+  --nebula-a: oklch(0 0 0 / 2%);
+  --nebula-b: oklch(0 0 0 / 1.5%);
   --sun-core: oklch(0.99 0.05 94);
   --sun-hot: oklch(0.93 0.16 86);
   --sun-edge: oklch(0.7 0.21 46);
-  --orbit-line: oklch(0.3 0.02 275 / 14%);
+  --orbit-line: oklch(0 0 0 / 10%);
   --sky: var(--background);
   --stars: var(--stars-ink, none);
   --glints: var(--glints-ink, none);
@@ -291,10 +291,13 @@
   --tint: var(--subtle-foreground);
   --glow: var(--subtle-foreground);
 }
-/* The globe turns: slowly, faster while it works. */
+/* The globe turns: slowly at rest, briskly while it works. */
 @media (prefers-reduced-motion: no-preference) {
   .globe-spin {
     animation: globe-spin var(--spin, 80s) linear infinite;
+  }
+  .globe[data-active]:not([data-mood='offline']) .globe-spin {
+    animation-duration: var(--spin-active, 2.5s);
   }
 }
 @keyframes globe-spin {
@@ -397,7 +400,7 @@
     vector-effect: non-scaling-stroke;
   }
   .line {
-    stroke: color-mix(in oklch, var(--tint) 30%, var(--orbit-line));
+    stroke: var(--orbit-line);
     stroke-width: 1;
     transition:
       stroke 200ms,
@@ -575,4 +578,22 @@
     transform-origin: 2px calc(0.5rem + 2px);
     animation: spin 1.1s linear infinite;
   }
+}
+
+/* Keep the galaxy visible in the margins and dim behind the reading column. */
+.starfield-reading::before,
+.starfield-reading::after {
+  mask-image: radial-gradient(ellipse 50% 75%, #0003 35%, #0008 75%, black);
+}
+.sky-rail::before,
+.sky-rail::after {
+  mask-image: linear-gradient(155deg, black, #0005 32%, #0005 72%, #000a);
+  background-position: right top;
+}
+.starfield-reading::after,
+.sky-rail::after {
+  background:
+    var(--glints) 310px 170px / 1900px 1300px,
+    var(--glints) 0 0 / 1140px 780px,
+    var(--stars) center / 1050px 770px;
 }

@@ -434,6 +434,11 @@ func run() error {
 		return fmt.Errorf("initialize web push: %w", err)
 	}
 	memorySvc := &memory.Service{Store: st, Log: logger.With("component", "memory")}
+	if n, err := session.BackfillTruncatedTitles(ctx, st); err != nil {
+		logger.Warn("backfill truncated session titles", "err", err)
+	} else if n > 0 {
+		logger.Info("backfilled truncated session titles", "count", n)
+	}
 	sessions := session.NewManager(st, nil, logger)
 	sessions.Notifier = pushSvc
 	sessions.SetResolver(harnessResolver)

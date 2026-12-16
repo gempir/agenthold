@@ -69,7 +69,7 @@ export function UsageMeter({
       title={title}
       aria-label={title}
       role="img"
-      className="flex flex-wrap items-center gap-2.5"
+      className="mr-1 hidden shrink-0 items-center gap-2.5 @3xl/topbar:flex"
     >
       {cpu !== undefined && (
         <Metric label="CPU" value={`${Math.round(cpu)}%`}>

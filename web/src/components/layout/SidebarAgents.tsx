@@ -76,7 +76,7 @@ export function AgentsSidebarView({
                   aria-current={current ? 'page' : undefined}
                   className={cn(
                     'flex flex-col rounded-lg py-1.5 pr-8 pl-2.5 transition-colors hover:bg-hover',
-                    current && 'bg-selected',
+                    current && 'orbit-selected bg-selected',
                   )}
                 >
                   <span className="flex min-w-0 items-center gap-2">

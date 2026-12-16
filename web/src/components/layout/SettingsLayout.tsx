@@ -27,7 +27,7 @@ export function SettingsLayout({
   return (
     <>
       <TopBar actions={actions}>{crumbs}</TopBar>
-      <div className="relative flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-y-contain md:flex-row md:overflow-hidden">
+      <div className="starfield starfield-reading relative flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-y-contain md:flex-row md:overflow-hidden">
         <nav
           aria-label={navLabel}
           className="shrink-0 overflow-x-auto py-2 pr-[max(0.75rem,var(--safe-right))] pl-[max(0.75rem,var(--safe-left))] md:w-56 md:overflow-y-auto md:px-3 md:pt-5 md:pb-4"

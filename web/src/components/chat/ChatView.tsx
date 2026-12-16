@@ -16,6 +16,7 @@ import {
   Brain,
   Check,
   CircleAlert,
+  Folder,
   GitBranch,
   Loader2,
   RotateCw,
@@ -907,8 +908,24 @@ export default function ChatView({
           </summary>
           <div className="mt-3 grid gap-2 break-words">
             {resources}
-            {session?.project?.name && <div>{session.project.name}</div>}
-            {session?.git?.branch && <code>{session.git.branch}</code>}
+            {session?.project?.name && (
+              <div className="flex items-start gap-2">
+                <Folder
+                  className="mt-0.5 size-4 shrink-0 text-muted-foreground"
+                  aria-label="Project"
+                />
+                {session.project.name}
+              </div>
+            )}
+            {session?.git?.branch && (
+              <div className="flex items-start gap-2">
+                <GitBranch
+                  className="mt-0.5 size-4 shrink-0 text-muted-foreground"
+                  aria-label="Branch"
+                />
+                <code className="min-w-0">{session.git.branch}</code>
+              </div>
+            )}
             {state.plan?.length ? (
               <Plan entries={state.plan} />
             ) : (

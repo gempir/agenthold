@@ -212,7 +212,7 @@ export function AgentPage({
 
   return (
     <div className="flex min-h-0 flex-1">
-      <div className="starfield starfield-quiet starfield-sky relative flex min-w-0 flex-1 flex-col [--edge-color:var(--sky)]">
+      <div className="relative flex min-w-0 flex-1 flex-col">
         <TopBar
           actions={
             <>
@@ -394,7 +394,7 @@ export function AgentPage({
                       actions.onOpenThread,
                       actions.onOpenInMain,
                     )}
-                    className="pressable group inline-flex h-6 max-w-60 shrink-0 items-center gap-1.5 rounded-lg bg-hover px-2 text-foreground hover:bg-selected"
+                    className="pressable lens group inline-flex h-6.5 max-w-60 shrink-0 items-center gap-1.5 rounded-full bg-hover px-2.5 text-foreground hover:bg-selected"
                   >
                     <HarnessIcon
                       harness={h}

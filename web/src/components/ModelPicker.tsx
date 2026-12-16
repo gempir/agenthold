@@ -167,7 +167,7 @@ export function ModelPicker({
           setAutoFocusSearch(!byTouch && !isCoarsePointer());
           setOpen((o) => !o);
         }}
-        className="flex max-w-full min-w-0 items-center gap-1.5 rounded-md px-1.5 py-1 text-left hover:bg-accent hover:text-foreground disabled:pointer-events-none disabled:opacity-60"
+        className="flex max-w-full min-w-0 items-center gap-1.5 rounded-full bg-hover px-2.5 py-1 text-left hover:bg-selected hover:text-foreground disabled:pointer-events-none disabled:opacity-60"
       >
         <HarnessIcon
           harness={current.id}

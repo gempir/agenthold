@@ -234,7 +234,7 @@ export function ThreadCard({
           }
           className={cn(
             'grid grid-cols-1 gap-0.5 rounded-lg px-2.5 py-1.5 transition-colors group-hover/thread:bg-hover',
-            active && 'orbit-selected bg-selected',
+            active && 'bg-selected',
             menuOpen && 'bg-hover',
           )}
         >
@@ -293,13 +293,22 @@ export function ThreadCard({
               name={agent.name}
               state={agent.state}
               active={working}
-              className="size-4"
+              className={cn(
+                'size-4',
+                !active &&
+                  !working &&
+                  'saturate-50 opacity-75 group-hover/thread:saturate-100 group-hover/thread:opacity-100',
+              )}
             />
             <span
               role="img"
               aria-label={logoLabel}
               title={logoLabel}
-              className="text-muted-foreground"
+              className={cn(
+                'text-muted-foreground',
+                !active &&
+                  'grayscale opacity-60 group-hover/thread:grayscale-0 group-hover/thread:opacity-100',
+              )}
             >
               {brand ? (
                 <BrandIcon brand={brand} className="size-3.5" />
@@ -541,7 +550,7 @@ export function SubthreadRows({
               }
               className={cn(
                 'flex h-6.5 items-center gap-1.5 rounded-lg pr-2.5 pl-2 text-xs text-muted-foreground transition-colors hover:bg-hover hover:text-foreground',
-                subActive && 'orbit-selected bg-selected text-foreground',
+                subActive && 'bg-selected text-foreground',
               )}
             >
               <HarnessIcon
@@ -622,7 +631,7 @@ export function SettledRow({
           .join(' · ')}
         className={cn(
           'flex h-7 items-center gap-2 rounded-lg px-2.5 transition-colors hover:bg-hover',
-          active && 'orbit-selected bg-selected',
+          active && 'bg-selected',
         )}
       >
         <AgentAvatar name={agent.name} state={agent.state} className="size-4" />

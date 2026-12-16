@@ -4,17 +4,16 @@ import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from '@/lib/utils';
 
 const buttonVariants = cva(
-  'inline-flex cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-xl text-sm font-medium pressable focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50',
+  'inline-flex cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-lg text-sm font-medium pressable focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50',
   {
     variants: {
       variant: {
         default: 'prism bg-primary text-primary-foreground hover:bg-primary/90',
         destructive:
           'bg-destructive text-destructive-foreground hover:bg-destructive/90',
-        outline:
-          'sheen border border-input bg-hover hover:bg-selected hover:text-foreground',
+        outline: 'lens bg-hover text-foreground hover:bg-selected',
         secondary:
-          'sheen bg-secondary text-secondary-foreground hover:bg-secondary/80',
+          'lens bg-secondary text-secondary-foreground hover:bg-secondary/80',
         ghost: 'hover:bg-hover hover:text-foreground',
         link: 'text-primary underline-offset-4 hover:underline',
       },

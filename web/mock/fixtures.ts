@@ -688,6 +688,13 @@ export const conversation: Event[] = [
     ],
   }),
   prompt('What is the state of the sidebar right now?'),
+  tool('Run update_steps', 'other', 'completed', {
+    steps: [
+      { title: 'Inspect the sidebar', status: 'done' },
+      { title: 'Trace project sorting', status: 'in_progress' },
+      { title: 'Summarize findings', status: 'pending' },
+    ],
+  }),
   think('Let me look at the code.'),
   tool('Read', 'read', 'completed', { file_path: 'src/Sidebar.tsx' }),
   tool('Grep', 'search', 'completed', { pattern: 'cursor-pointer' }),

@@ -573,11 +573,32 @@ function applyUpdate(s: ChatState, seq: number, u: Obj): ChatState {
     case 'user_message_chunk':
       return { ...s, items: appendChunk(s.items, 'user', seq, chunkText(u)) };
     case 'tool_call':
-    case 'tool_call_update':
-      return {
-        ...s,
-        items: upsertTool(settleRetryingOnWork(s.items), seq, u),
-      };
+    case 'tool_call_update': {
+      const items = upsertTool(settleRetryingOnWork(s.items), seq, u);
+      const call = items.find(
+        (item) => item.kind === 'tool' && item.id === u.toolCallId,
+      );
+      if (
+        call?.kind === 'tool' &&
+        /\bupdate_steps$/i.test(call.title) &&
+        isObj(u.rawInput) &&
+        Array.isArray(u.rawInput.steps)
+      ) {
+        const plan = u.rawInput.steps.flatMap((step) =>
+          isObj(step) && typeof step.title === 'string'
+            ? [
+                {
+                  content: step.title,
+                  status:
+                    step.status === 'done' ? 'completed' : str(step.status),
+                },
+              ]
+            : [],
+        );
+        return { ...s, items, plan };
+      }
+      return { ...s, items };
+    }
     case 'plan':
       return {
         ...s,

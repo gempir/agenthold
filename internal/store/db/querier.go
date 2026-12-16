@@ -11,6 +11,9 @@ import (
 type Querier interface {
 	AddAgentHarness(ctx context.Context, arg AddAgentHarnessParams) error
 	AddMemoryRepo(ctx context.Context, arg AddMemoryRepoParams) error
+	AddRolePermission(ctx context.Context, arg AddRolePermissionParams) error
+	AddTeamRole(ctx context.Context, arg AddTeamRoleParams) error
+	AddUserRole(ctx context.Context, arg AddUserRoleParams) error
 	// Settles a candidate unless it saw activity since it was listed.
 	AutoSettleSession(ctx context.Context, arg AutoSettleSessionParams) (int64, error)
 	ClaimExposureName(ctx context.Context, name string) error
@@ -18,6 +21,9 @@ type Querier interface {
 	ClaimSessionWakeup(ctx context.Context, arg ClaimSessionWakeupParams) (int64, error)
 	ClearDefaultImages(ctx context.Context) error
 	ClearProjectSessions(ctx context.Context, projectID string) error
+	ClearRolePermissions(ctx context.Context, role string) error
+	ClearTeamRoles(ctx context.Context, teamID string) error
+	ClearUserRoles(ctx context.Context, arg ClearUserRolesParams) error
 	CompleteImageBuild(ctx context.Context, arg CompleteImageBuildParams) error
 	// Single use: only one caller can move used_at away from zero.
 	ConsumeNodeJoinToken(ctx context.Context, arg ConsumeNodeJoinTokenParams) (string, error)
@@ -30,7 +36,10 @@ type Querier interface {
 	CountNodeSandboxes(ctx context.Context, nodeID string) (int64, error)
 	// Agents (templates and clones included) a user owns, for auth.user_max_agents.
 	CountOwnedAgents(ctx context.Context, ownerID string) (int64, error)
+	// How many users hold each role (any source), for the roles list.
+	CountRoleHolders(ctx context.Context) ([]CountRoleHoldersRow, error)
 	CountSessionQueuedMessages(ctx context.Context, sessionID string) (int64, error)
+	CountTeamAgents(ctx context.Context) ([]CountTeamAgentsRow, error)
 	CountUserCLICredentialsByTool(ctx context.Context, cliToolID string) (int64, error)
 	CountUserIdentities(ctx context.Context, arg CountUserIdentitiesParams) (int64, error)
 	CreateAPIToken(ctx context.Context, arg CreateAPITokenParams) error
@@ -57,11 +66,13 @@ type Querier interface {
 	CreateProjectSource(ctx context.Context, arg CreateProjectSourceParams) error
 	CreateProviderLogin(ctx context.Context, arg CreateProviderLoginParams) error
 	CreatePushVAPIDKey(ctx context.Context, arg CreatePushVAPIDKeyParams) error
+	CreateRole(ctx context.Context, arg CreateRoleParams) error
 	CreateSandbox(ctx context.Context, arg CreateSandboxParams) error
 	CreateSchedule(ctx context.Context, arg CreateScheduleParams) error
 	CreateSession(ctx context.Context, arg CreateSessionParams) error
 	CreateSessionReviewComment(ctx context.Context, arg CreateSessionReviewCommentParams) error
 	CreateSkill(ctx context.Context, arg CreateSkillParams) error
+	CreateTeam(ctx context.Context, arg CreateTeamParams) error
 	CreateUser(ctx context.Context, arg CreateUserParams) error
 	CreateWebhook(ctx context.Context, arg CreateWebhookParams) error
 	DeleteAPIToken(ctx context.Context, arg DeleteAPITokenParams) (int64, error)
@@ -78,6 +89,9 @@ type Querier interface {
 	DeleteExposure(ctx context.Context, id string) (int64, error)
 	DeleteGitCredential(ctx context.Context, arg DeleteGitCredentialParams) (int64, error)
 	DeleteImage(ctx context.Context, id string) error
+	// A deleted role's manual grants go with it; configured ones stay, so that
+	// a role defined again applies to whom the identity provider gives it.
+	DeleteManualRoleGrants(ctx context.Context, role string) error
 	DeleteMemory(ctx context.Context, id string) error
 	DeleteMemoryRepos(ctx context.Context, memoryID string) error
 	DeleteNode(ctx context.Context, id string) error
@@ -90,6 +104,7 @@ type Querier interface {
 	DeletePushSubscription(ctx context.Context, arg DeletePushSubscriptionParams) error
 	DeleteRemainingProjectMemories(ctx context.Context, projectID string) error
 	DeleteRetiredSandbox(ctx context.Context, arg DeleteRetiredSandboxParams) error
+	DeleteRole(ctx context.Context, name string) (int64, error)
 	DeleteSchedule(ctx context.Context, id string) error
 	DeleteService(ctx context.Context, arg DeleteServiceParams) (int64, error)
 	DeleteSession(ctx context.Context, tokenHash string) error
@@ -99,6 +114,7 @@ type Querier interface {
 	DeleteSessionShare(ctx context.Context, arg DeleteSessionShareParams) (int64, error)
 	DeleteSkill(ctx context.Context, id string) (int64, error)
 	DeleteStaleNodeJoinTokens(ctx context.Context, before int64) error
+	DeleteTeam(ctx context.Context, id string) (int64, error)
 	DeleteUserCLICredential(ctx context.Context, arg DeleteUserCLICredentialParams) (int64, error)
 	DeleteUserPreviewSessions(ctx context.Context, userID string) error
 	DeleteUserSessions(ctx context.Context, userID string) error
@@ -143,6 +159,7 @@ type Querier interface {
 	GetProviderLoginByID(ctx context.Context, id string) (ProviderLogin, error)
 	GetPushVAPIDKey(ctx context.Context) (PushVapidKey, error)
 	GetReleasedExposureName(ctx context.Context, name string) (ExposureReleasedName, error)
+	GetRole(ctx context.Context, name string) (Role, error)
 	GetSandbox(ctx context.Context, agentID string) (Sandbox, error)
 	GetSandboxByDriverID(ctx context.Context, driverID string) (Sandbox, error)
 	GetSchedule(ctx context.Context, id string) (Schedule, error)
@@ -155,6 +172,7 @@ type Querier interface {
 	GetShare(ctx context.Context, arg GetShareParams) (AgentShare, error)
 	GetSkill(ctx context.Context, id string) (Skill, error)
 	GetSkillBySlug(ctx context.Context, slug string) (Skill, error)
+	GetTeam(ctx context.Context, id string) (Team, error)
 	GetTokenUser(ctx context.Context, arg GetTokenUserParams) (GetTokenUserRow, error)
 	GetUser(ctx context.Context, id string) (User, error)
 	GetUserCLICredential(ctx context.Context, arg GetUserCLICredentialParams) (UserCliCredential, error)
@@ -185,6 +203,7 @@ type Querier interface {
 	// Every machine with its sandbox and owner (the admin overview).
 	ListAllMachines(ctx context.Context) ([]ListAllMachinesRow, error)
 	ListAllSharedProjectMemories(ctx context.Context) ([]Memory, error)
+	ListAllUserRoles(ctx context.Context) ([]UserRole, error)
 	// Active, idle sessions whose agent owner's auto-settle period has passed
 	// since their last activity or their last unsettle by hand.
 	ListAutoSettleCandidates(ctx context.Context, now int64) ([]ListAutoSettleCandidatesRow, error)
@@ -220,6 +239,8 @@ type Querier interface {
 	ListRefreshableGitCredentials(ctx context.Context, expiresAt int64) ([]GitCredential, error)
 	ListRefreshableUserCLICredentials(ctx context.Context, expiresAt int64) ([]UserCliCredential, error)
 	ListRetiredSandboxes(ctx context.Context, nodeID string) ([]string, error)
+	ListRolePermissions(ctx context.Context) ([]RolePermission, error)
+	ListRoles(ctx context.Context) ([]Role, error)
 	ListSandboxSubnets(ctx context.Context) ([]ListSandboxSubnetsRow, error)
 	ListSandboxes(ctx context.Context) ([]Sandbox, error)
 	ListServices(ctx context.Context, agentID string) ([]Service, error)
@@ -233,14 +254,18 @@ type Querier interface {
 	ListSettledWorkspaceSessions(ctx context.Context, cutoff int64) ([]AgentSession, error)
 	ListSharedProjectMemoriesByRepoKey(ctx context.Context, repoKey string) ([]Memory, error)
 	ListSkills(ctx context.Context) ([]Skill, error)
+	ListTeamRoles(ctx context.Context) ([]TeamRole, error)
+	ListTeams(ctx context.Context) ([]Team, error)
 	// Sessions whose last prompt has no turn_end after it: their turn was cut off.
 	ListUnfinishedSessions(ctx context.Context) ([]string, error)
-	// Agents the user owns or that are shared with them.
+	// Agents the user owns, that are shared with them or that belong to a team
+	// one of their roles is in.
 	ListUserAgents(ctx context.Context, userID string) ([]ListUserAgentsRow, error)
 	ListUserAudit(ctx context.Context, userID string) ([]AuditLog, error)
 	ListUserCLICredentials(ctx context.Context, userID string) ([]UserCliCredential, error)
 	ListUserCLIPreferences(ctx context.Context, userID string) ([]UserCliPreference, error)
 	ListUserProviderLogins(ctx context.Context, userID string) ([]ProviderLogin, error)
+	ListUserRoles(ctx context.Context, userID string) ([]UserRole, error)
 	ListUserSharedSessions(ctx context.Context, userID string) ([]ListUserSharedSessionsRow, error)
 	ListUserSharedSessionsForAgent(ctx context.Context, arg ListUserSharedSessionsForAgentParams) ([]ListUserSharedSessionsForAgentRow, error)
 	// Users with this verified email, for sharing. Emails are compared case-insensitively.
@@ -277,6 +302,7 @@ type Querier interface {
 	SetAgentInstructions(ctx context.Context, arg SetAgentInstructionsParams) error
 	SetAgentLoginUser(ctx context.Context, arg SetAgentLoginUserParams) error
 	SetAgentModel(ctx context.Context, arg SetAgentModelParams) error
+	SetAgentTeam(ctx context.Context, arg SetAgentTeamParams) error
 	SetAgentTemplate(ctx context.Context, arg SetAgentTemplateParams) error
 	SetBootToken(ctx context.Context, arg SetBootTokenParams) error
 	SetCLIToolOrgCredential(ctx context.Context, arg SetCLIToolOrgCredentialParams) error
@@ -316,9 +342,8 @@ type Querier interface {
 	// Schedules (wake_at set) or cancels (NULL) the session's wake-up.
 	SetSessionWakeup(ctx context.Context, arg SetSessionWakeupParams) error
 	SetUserCLICredentialRefreshError(ctx context.Context, arg SetUserCLICredentialRefreshErrorParams) error
+	SetUserDisabled(ctx context.Context, arg SetUserDisabledParams) error
 	SetUserGuides(ctx context.Context, arg SetUserGuidesParams) error
-	SetUserRole(ctx context.Context, arg SetUserRoleParams) error
-	SetUserRoleOverride(ctx context.Context, arg SetUserRoleOverrideParams) error
 	SetUserThreadAutoSettleDays(ctx context.Context, arg SetUserThreadAutoSettleDaysParams) error
 	// Settles an active session; no row when it is settled already.
 	SettleSession(ctx context.Context, arg SettleSessionParams) (int64, error)
@@ -336,6 +361,8 @@ type Querier interface {
 	// Moves a sandbox to a new state only if it is currently in one of the allowed states.
 	TransitionSandbox(ctx context.Context, arg TransitionSandboxParams) (int64, error)
 	TrimPreviewSessions(ctx context.Context, arg TrimPreviewSessionsParams) error
+	// A deleted team's agents stay with their owners.
+	UnassignTeamAgents(ctx context.Context, teamID string) error
 	UnpinSession(ctx context.Context, id string) (int64, error)
 	// Unsettles a settled session; no row when it is active already.
 	UnsettleSession(ctx context.Context, arg UnsettleSessionParams) (int64, error)
@@ -352,10 +379,12 @@ type Querier interface {
 	UpdateMemory(ctx context.Context, arg UpdateMemoryParams) error
 	UpdateProject(ctx context.Context, arg UpdateProjectParams) error
 	UpdateProjectSource(ctx context.Context, arg UpdateProjectSourceParams) error
+	UpdateRole(ctx context.Context, arg UpdateRoleParams) error
 	UpdateSchedule(ctx context.Context, arg UpdateScheduleParams) error
 	UpdateSessionGitStatus(ctx context.Context, arg UpdateSessionGitStatusParams) error
 	UpdateSessionQueuedMessage(ctx context.Context, arg UpdateSessionQueuedMessageParams) (int64, error)
 	UpdateSkill(ctx context.Context, arg UpdateSkillParams) error
+	UpdateTeam(ctx context.Context, arg UpdateTeamParams) error
 	UpdateUserProfile(ctx context.Context, arg UpdateUserProfileParams) error
 	UpdateWebhook(ctx context.Context, arg UpdateWebhookParams) error
 	UpsertHarnessModelCatalog(ctx context.Context, arg UpsertHarnessModelCatalogParams) error
@@ -369,6 +398,14 @@ type Querier interface {
 	UpsertUserCLICredential(ctx context.Context, arg UpsertUserCLICredentialParams) error
 	UpsertUserCLIPreference(ctx context.Context, arg UpsertUserCLIPreferenceParams) error
 	UpsertUserGitConfig(ctx context.Context, arg UpsertUserGitConfigParams) error
+	// The permissions of the roles a user holds, for roles that exist. The
+	// built-in admin role has every permission, which the caller adds.
+	UserPermissions(ctx context.Context, userID string) ([]UserPermissionsRow, error)
+	// A user's access to one team: '' when it is not in it.
+	UserTeamAccess(ctx context.Context, arg UserTeamAccessParams) (string, error)
+	// The teams a user is in through its roles, with the highest access any of
+	// them gives ('maintainer' sorts before 'member').
+	UserTeams(ctx context.Context, userID string) ([]UserTeamsRow, error)
 }
 
 var _ Querier = (*Queries)(nil)

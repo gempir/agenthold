@@ -30,12 +30,12 @@ func TestCLIToolsInternalOpsAndZeroMCPBloat(t *testing.T) {
 		}); err != nil {
 			t.Fatalf("create user %s: %v", id, err)
 		}
-		if err := st.SetUserRole(ctx, db.SetUserRoleParams{Role: role, ID: id}); err != nil {
+		if err := st.AddUserRole(ctx, db.AddUserRoleParams{Role: role, UserID: id, Source: "config"}); err != nil {
 			t.Fatalf("set role %s: %v", id, err)
 		}
 	}
-	createUser("u_admin", "admin@example.com", "Admin", "Admin")
-	createUser("u_alice", "alice@example.com", "Alice", "User")
+	createUser("u_admin", "admin@example.com", "Admin", "admin")
+	createUser("u_alice", "alice@example.com", "Alice", "user")
 
 	createAgent := func(id, ownerID, name string) {
 		if err := st.CreateAgent(ctx, db.CreateAgentParams{

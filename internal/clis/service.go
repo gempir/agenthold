@@ -669,7 +669,7 @@ func prefEnabled(prefs map[string]bool, toolID string) bool {
 // SetUserPreference enables or disables a tool for userID's agents.
 // For personal tools, it updates the tool's own enabled flag; for org tools,
 // it stores a per-user preference so other users are unaffected.
-func (s *Service) SetUserPreference(ctx context.Context, userID, userRole, toolID string, enabled bool) (UserToolStatus, error) {
+func (s *Service) SetUserPreference(ctx context.Context, userID string, userRoles []string, toolID string, enabled bool) (UserToolStatus, error) {
 	row, err := s.Store.GetCLITool(ctx, toolID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return UserToolStatus{}, ErrNotFound
@@ -703,7 +703,7 @@ func (s *Service) SetUserPreference(ctx context.Context, userID, userRole, toolI
 		if err != nil {
 			return UserToolStatus{}, err
 		}
-		if !RoleAllowed(userRole, roles) {
+		if !RoleAllowed(userRoles, roles) {
 			return UserToolStatus{}, ErrNotAllowed
 		}
 		val := int64(0)
@@ -720,7 +720,7 @@ func (s *Service) SetUserPreference(ctx context.Context, userID, userRole, toolI
 		}
 		s.changed(ctx, userID)
 	}
-	list, err := s.ListForUser(ctx, userID, userRole)
+	list, err := s.ListForUser(ctx, userID, userRoles)
 	if err != nil {
 		return UserToolStatus{}, err
 	}
@@ -732,9 +732,9 @@ func (s *Service) SetUserPreference(ctx context.Context, userID, userRole, toolI
 	return UserToolStatus{}, ErrNotFound
 }
 
-// ListForUser lists enabled org tools allowed for userRole plus all of userID's
+// ListForUser lists enabled org tools allowed for userRoles plus all of userID's
 // personal tools, along with userID's connection state and enable toggle.
-func (s *Service) ListForUser(ctx context.Context, userID, userRole string) ([]UserToolStatus, error) {
+func (s *Service) ListForUser(ctx context.Context, userID string, userRoles []string) ([]UserToolStatus, error) {
 	orgTools, err := s.Store.ListEnabledOrgCLITools(ctx)
 	if err != nil {
 		return nil, err
@@ -763,7 +763,7 @@ func (s *Service) ListForUser(ctx context.Context, userID, userRole string) ([]U
 		if err != nil {
 			continue
 		}
-		if r.OwnerID == "" && !RoleAllowed(userRole, roles) {
+		if r.OwnerID == "" && !RoleAllowed(userRoles, roles) {
 			continue
 		}
 		sum := ToolSummary{
@@ -807,7 +807,7 @@ func (s *Service) ListForUser(ctx context.Context, userID, userRole string) ([]U
 	return out, nil
 }
 
-func (s *Service) loadAllowedTool(ctx context.Context, userID, userRole, toolID string) (db.CliTool, ToolConfig, error) {
+func (s *Service) loadAllowedTool(ctx context.Context, userID string, userRoles []string, toolID string) (db.CliTool, ToolConfig, error) {
 	row, err := s.Store.GetCLITool(ctx, toolID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return db.CliTool{}, ToolConfig{}, ErrNotFound
@@ -832,15 +832,15 @@ func (s *Service) loadAllowedTool(ctx context.Context, userID, userRole, toolID 
 	if err != nil {
 		return db.CliTool{}, ToolConfig{}, err
 	}
-	if !RoleAllowed(userRole, roles) {
+	if !RoleAllowed(userRoles, roles) {
 		return db.CliTool{}, ToolConfig{}, ErrNotAllowed
 	}
 	return row, cfg, nil
 }
 
 // ConnectToken validates, optionally verifies, encrypts, and stores a user's token credential.
-func (s *Service) ConnectToken(ctx context.Context, userID, userRole, toolID string, fields map[string]string) (UserToolStatus, error) {
-	row, cfg, err := s.loadAllowedTool(ctx, userID, userRole, toolID)
+func (s *Service) ConnectToken(ctx context.Context, userID string, userRoles []string, toolID string, fields map[string]string) (UserToolStatus, error) {
+	row, cfg, err := s.loadAllowedTool(ctx, userID, userRoles, toolID)
 	if err != nil {
 		return UserToolStatus{}, err
 	}
@@ -874,7 +874,7 @@ func (s *Service) ConnectToken(ctx context.Context, userID, userRole, toolID str
 		Details: map[string]any{"mode": AuthModeToken, "label": label},
 	})
 	s.changed(ctx, userID)
-	list, err := s.ListForUser(ctx, userID, userRole)
+	list, err := s.ListForUser(ctx, userID, userRoles)
 	if err != nil {
 		return UserToolStatus{}, err
 	}
@@ -887,8 +887,8 @@ func (s *Service) ConnectToken(ctx context.Context, userID, userRole, toolID str
 }
 
 // SaveCLILoginFiles encrypts and stores credential files captured from an interactive CLI login.
-func (s *Service) SaveCLILoginFiles(ctx context.Context, userID, userRole, toolID string, files map[string][]byte, label string) (UserToolStatus, error) {
-	row, cfg, err := s.loadAllowedTool(ctx, userID, userRole, toolID)
+func (s *Service) SaveCLILoginFiles(ctx context.Context, userID string, userRoles []string, toolID string, files map[string][]byte, label string) (UserToolStatus, error) {
+	row, cfg, err := s.loadAllowedTool(ctx, userID, userRoles, toolID)
 	if err != nil {
 		return UserToolStatus{}, err
 	}
@@ -901,13 +901,13 @@ func (s *Service) SaveCLILoginFiles(ctx context.Context, userID, userRole, toolI
 	if strings.TrimSpace(label) == "" {
 		label = fmt.Sprintf("Signed in (%d file%s)", len(files), pluralS(len(files)))
 	}
-	return s.saveCredentialFiles(ctx, userID, userRole, row, AuthModeCLILogin, files, label)
+	return s.saveCredentialFiles(ctx, userID, userRoles, row, AuthModeCLILogin, files, label)
 }
 
 // SaveCredentialFiles stores credential files a user pasted for the file
 // sign-in method. Only the tool's configured paths are accepted; empty files are skipped.
-func (s *Service) SaveCredentialFiles(ctx context.Context, userID, userRole, toolID string, files map[string]string) (UserToolStatus, error) {
-	row, cfg, err := s.loadAllowedTool(ctx, userID, userRole, toolID)
+func (s *Service) SaveCredentialFiles(ctx context.Context, userID string, userRoles []string, toolID string, files map[string]string) (UserToolStatus, error) {
+	row, cfg, err := s.loadAllowedTool(ctx, userID, userRoles, toolID)
 	if err != nil {
 		return UserToolStatus{}, err
 	}
@@ -933,10 +933,10 @@ func (s *Service) SaveCredentialFiles(ctx context.Context, userID, userRole, too
 		return UserToolStatus{}, fmt.Errorf("%w: paste the contents of at least one credential file", ErrValidation)
 	}
 	label := fmt.Sprintf("Credential file%s", pluralS(len(clean)))
-	return s.saveCredentialFiles(ctx, userID, userRole, row, AuthModeFile, clean, label)
+	return s.saveCredentialFiles(ctx, userID, userRoles, row, AuthModeFile, clean, label)
 }
 
-func (s *Service) saveCredentialFiles(ctx context.Context, userID, userRole string, row db.CliTool, mode string, files map[string][]byte, label string) (UserToolStatus, error) {
+func (s *Service) saveCredentialFiles(ctx context.Context, userID string, userRoles []string, row db.CliTool, mode string, files map[string][]byte, label string) (UserToolStatus, error) {
 	clean := make(map[string][]byte, len(files))
 	var total int
 	for p, data := range files {
@@ -975,7 +975,7 @@ func (s *Service) saveCredentialFiles(ctx context.Context, userID, userRole stri
 		Details: map[string]any{"mode": mode, "files": len(clean)},
 	})
 	s.changed(ctx, userID)
-	list, err := s.ListForUser(ctx, userID, userRole)
+	list, err := s.ListForUser(ctx, userID, userRoles)
 	if err != nil {
 		return UserToolStatus{}, err
 	}
@@ -1277,12 +1277,15 @@ func (s *Service) activeToolsForOwner(ctx context.Context, owner db.User) ([]db.
 		return nil, err
 	}
 	prefs := s.userPrefMap(ctx, owner.ID)
-	role := string(authz.UserRole(owner))
+	rolesForOwner := s.userRoles(ctx, owner)
+	if len(rolesForOwner) == 0 {
+		return nil, nil
+	}
 	out := make([]db.CliTool, 0, len(rows))
 	for _, r := range rows {
 		if r.OwnerID == "" {
 			_, roles, err := ParseToolConfig(r)
-			if err != nil || !RoleAllowed(role, roles) {
+			if err != nil || !RoleAllowed(rolesForOwner, roles) {
 				continue
 			}
 			if !prefEnabled(prefs, r.ID) {
@@ -1823,7 +1826,7 @@ func (s *Service) GuideSection(ctx context.Context, ag db.Agent) string {
 	if err != nil {
 		return ""
 	}
-	list, err := s.ListForUser(ctx, ag.OwnerID, string(authz.UserRole(owner)))
+	list, err := s.ListForUser(ctx, ag.OwnerID, s.userRoles(ctx, owner))
 	if err != nil {
 		return ""
 	}
@@ -1866,4 +1869,14 @@ func pluralS(n int) string {
 		return ""
 	}
 	return "s"
+}
+
+// userRoles are u's roles, for tools restricted to roles; none when they
+// cannot be read or the user is not active.
+func (s *Service) userRoles(ctx context.Context, u db.User) []string {
+	acc, err := authz.Checker{Q: s.Store.Queries}.UserAccess(ctx, u)
+	if err != nil || !acc.Active() {
+		return nil
+	}
+	return acc.Roles
 }

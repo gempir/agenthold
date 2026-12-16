@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/gempir/agenthold/internal/api/gen"
-	"github.com/gempir/agenthold/internal/auth"
+	"github.com/gempir/agenthold/internal/authz"
 	"github.com/gempir/agenthold/internal/images"
 	"github.com/gempir/agenthold/internal/store/db"
 )
@@ -116,7 +116,7 @@ func mapImageErr(err error) error {
 // ListImages implements gen.StrictServerInterface.
 func (a *API) ListImages(ctx context.Context, _ gen.ListImagesRequestObject) (gen.ListImagesResponseObject, error) {
 	u := me(ctx)
-	isAdmin := u != nil && auth.IsAdmin(*u)
+	isAdmin := u != nil && a.can(ctx, authz.PermInstallationManage)
 	baseDefault := true
 	list := []gen.CustomImage{}
 	if a.Images != nil {
@@ -163,7 +163,7 @@ func (a *API) GetImage(ctx context.Context, req gen.GetImageRequestObject) (gen.
 		return nil, errNotFound
 	}
 	u := me(ctx)
-	isAdmin := u != nil && auth.IsAdmin(*u)
+	isAdmin := u != nil && a.can(ctx, authz.PermInstallationManage)
 	img, err := a.Images.Get(ctx, req.ImageId)
 	if err != nil {
 		return nil, mapImageErr(err)

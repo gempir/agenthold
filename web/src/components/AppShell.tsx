@@ -94,7 +94,7 @@ export function AppShell() {
       </div>
     );
 
-  if (me.data.role === 'disabled') return <NoAccess user={me.data.user} />;
+  if (me.data.active === false) return <NoAccess user={me.data.user} />;
 
   return (
     <ShellContext.Provider value={shell}>

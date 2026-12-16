@@ -186,7 +186,7 @@ func (a *API) Mount(r chi.Router) {
 
 func (a *API) mountAuthenticated(r chi.Router) {
 	{
-		r.Use(a.Auth.Middleware, blockDisabled, limitBodies)
+		r.Use(a.Auth.Middleware, a.blockDisabled, limitBodies)
 		r.Get("/auth/login/{provider}", a.login)
 		r.Get("/auth/callback/{provider}", a.callback)
 		r.Get("/me/clis/oauth/callback", a.cliOAuthCallback)
@@ -199,7 +199,7 @@ func (a *API) mountAuthenticated(r chi.Router) {
 		r.Get("/me/clis/{toolId}/cli-login/terminal", a.cliLoginTerminal)
 		r.Get("/sessions/{sessionId}/stream", a.stream)
 
-		strict := gen.NewStrictHandlerWithOptions(a, []gen.StrictMiddlewareFunc{requireUser}, gen.StrictHTTPServerOptions{
+		strict := gen.NewStrictHandlerWithOptions(a, []gen.StrictMiddlewareFunc{a.requireUser}, gen.StrictHTTPServerOptions{
 			RequestErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
 				writeError(w, r, badRequest(err.Error()))
 			},
@@ -214,7 +214,7 @@ func (a *API) mountAuthenticated(r chi.Router) {
 	}
 }
 
-func requireUser(f gen.StrictHandlerFunc, operationID string) gen.StrictHandlerFunc {
+func (a *API) requireUser(f gen.StrictHandlerFunc, operationID string) gen.StrictHandlerFunc {
 	if public[operationID] {
 		return f
 	}
@@ -223,9 +223,14 @@ func requireUser(f gen.StrictHandlerFunc, operationID string) gen.StrictHandlerF
 		if u == nil {
 			return nil, errUnauthorized
 		}
+		acc, err := a.access(ctx)
+		if err != nil {
+			return nil, err
+		}
+		ctx = auth.WithAccess(ctx, acc)
 		// Also checked here, not only in blockDisabled, for callers that
 		// reach the handlers another way.
-		if !allowedForDisabled[operationID] && auth.Role(*u) == config.RoleDisabled {
+		if !allowedForDisabled[operationID] && !acc.Active() {
 			return nil, errDisabled
 		}
 		return f(ctx, w, r, req)
@@ -241,9 +246,20 @@ var errDisabled = errStatus(http.StatusForbidden, authz.ErrDisabledMessage)
 // blockDisabled answers every request of a Disabled user with 403, except
 // GET /me, signing in and out, and the public endpoints. The user row is
 // read for every request, so a downgrade applies at once.
-func blockDisabled(next http.Handler) http.Handler {
+func (a *API) blockDisabled(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if u := auth.UserFrom(r.Context()); u != nil && auth.Role(*u) == config.RoleDisabled {
+		u := auth.UserFrom(r.Context())
+		if u == nil {
+			next.ServeHTTP(w, r)
+			return
+		}
+		acc, err := a.Auth.Access(r.Context(), *u)
+		if err != nil {
+			writeError(w, r, err)
+			return
+		}
+		r = r.WithContext(auth.WithAccess(r.Context(), acc))
+		if !acc.Active() {
 			p := strings.TrimPrefix(r.URL.Path, "/api/v1")
 			ok := strings.HasPrefix(p, "/auth/") || (r.Method == http.MethodGet && (p == "/me" || p == "/version"))
 			if !ok {

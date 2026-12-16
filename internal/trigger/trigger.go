@@ -20,7 +20,6 @@ import (
 
 	"github.com/gempir/agenthold/internal/audit"
 	"github.com/gempir/agenthold/internal/authz"
-	"github.com/gempir/agenthold/internal/config"
 	"github.com/gempir/agenthold/internal/session"
 	"github.com/gempir/agenthold/internal/store"
 	"github.com/gempir/agenthold/internal/store/db"
@@ -95,7 +94,9 @@ func (r *Runner) fireStep(ctx context.Context, agentID, sessionID, creatorID, so
 	if err != nil {
 		return err
 	}
-	if authz.UserRole(user) == config.RoleDisabled {
+	if acc, err := (authz.Checker{Q: r.Store.Queries}).UserAccess(ctx, user); err != nil {
+		return err
+	} else if !acc.Active() {
 		return ErrNoAccess // a Disabled user's schedules and webhooks do nothing
 	}
 	var opts session.PromptOpts

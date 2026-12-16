@@ -18,6 +18,7 @@ import (
 	"text/template"
 	"unicode/utf8"
 
+	"github.com/gempir/agenthold/internal/authz"
 	"github.com/gempir/agenthold/internal/secrets"
 	"github.com/gempir/agenthold/internal/store/db"
 )
@@ -442,26 +443,30 @@ func ParseToolConfig(row db.CliTool) (ToolConfig, []string, error) {
 	if cfg.Auth.Mode == "" {
 		cfg.Auth.Mode = AuthModeNone
 	}
-	var roles []string
+	roles := []string{}
 	if strings.TrimSpace(row.AllowedRolesJson) != "" {
-		_ = json.Unmarshal([]byte(row.AllowedRolesJson), &roles)
-	}
-	if len(roles) == 0 {
-		roles = []string{"admin", "user"}
+		if err := json.Unmarshal([]byte(row.AllowedRolesJson), &roles); err != nil {
+			return ToolConfig{}, nil, fmt.Errorf("parse roles for cli tool %s: %w", row.Slug, err)
+		}
 	}
 	return cfg, roles, nil
 }
 
-// RoleAllowed reports whether role may access a tool with allowedRoles.
-func RoleAllowed(role string, allowedRoles []string) bool {
-	r := strings.ToLower(strings.TrimSpace(role))
-	if r == "admin" {
+// RoleAllowed reports whether a user with roles may use a tool restricted to
+// allowedRoles: the admin role always may, and an empty list allows anyone.
+func RoleAllowed(roles []string, allowedRoles []string) bool {
+	if len(roles) == 0 {
+		return false
+	}
+	if slices.Contains(roles, "admin") || len(allowedRoles) == 0 {
 		return true
 	}
-	if len(allowedRoles) == 0 {
-		return true
+	for _, r := range roles {
+		if slices.Contains(allowedRoles, strings.ToLower(strings.TrimSpace(r))) {
+			return true
+		}
 	}
-	return slices.Contains(allowedRoles, r)
+	return false
 }
 
 // ValidateTool validates and normalizes an org-scoped tool's fields and configuration.
@@ -577,19 +582,16 @@ func ValidateToolForScope(ownerID string, slug, name, description *string, cfg *
 		}
 	}
 
-	// Allowed roles
-	var cleanRoles []string
+	// Allowed roles (none: everybody)
+	cleanRoles := []string{}
 	for _, r := range *allowedRoles {
-		r = strings.ToLower(strings.TrimSpace(r))
-		if r != "admin" && r != "user" {
-			return fmt.Errorf("%w: unknown role %q (use admin or user)", ErrValidation, r)
+		r, ok := authz.ParseRoleName(r)
+		if !ok || r == authz.DisabledRole {
+			return fmt.Errorf("%w: invalid role name %q", ErrValidation, r)
 		}
 		if !slices.Contains(cleanRoles, r) {
 			cleanRoles = append(cleanRoles, r)
 		}
-	}
-	if len(cleanRoles) == 0 || ownerID != "" {
-		cleanRoles = []string{"admin", "user"}
 	}
 	*allowedRoles = cleanRoles
 

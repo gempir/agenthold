@@ -39,9 +39,9 @@ function AgentChoice({ agent, myId }: { agent: Agent; myId?: string }) {
           {agent.isTemplate && (
             <span className="text-2xs text-muted-foreground">Template</span>
           )}
-          {shared && (
+          {(shared || agent.team) && (
             <span className="truncate text-2xs text-muted-foreground">
-              Shared by {agent.owner.name}
+              {agent.team?.name ?? `Shared by ${agent.owner.name}`}
             </span>
           )}
         </span>

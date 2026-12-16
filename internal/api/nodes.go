@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/gempir/agenthold/internal/api/gen"
-	"github.com/gempir/agenthold/internal/auth"
 	"github.com/gempir/agenthold/internal/node"
 	"github.com/gempir/agenthold/internal/version"
 )
@@ -29,18 +28,6 @@ func (a *API) nodeInfos(ctx context.Context) ([]node.Info, error) {
 	}
 	// A bare in-process node (tests, development tools) is always connected.
 	return []node.Info{{ID: node.LocalID, Name: node.LocalID, Arch: runtime.GOARCH, Local: true, Connected: true, Version: version.Version}}, nil
-}
-
-// requireAdmin allows only users who manage the installation.
-func (a *API) requireAdmin(ctx context.Context) error {
-	u := me(ctx)
-	if u == nil {
-		return errUnauthorized
-	}
-	if !auth.IsAdmin(*u) {
-		return errStatus(http.StatusForbidden, "this is for admins only")
-	}
-	return nil
 }
 
 func apiNode(info node.Info) gen.NodeInfo {

@@ -21,7 +21,7 @@ func TestMemoryTools(t *testing.T) {
 	if err := p.Store.CreateUser(ctx, db.CreateUserParams{ID: "usr_2", Email: "bob@example.com", Name: "Bob", CreatedAt: 1, UpdatedAt: 1}); err != nil {
 		t.Fatal(err)
 	}
-	if err := p.Store.SetUserRole(ctx, db.SetUserRoleParams{Role: "user", ID: "usr_2"}); err != nil {
+	if err := p.Store.AddUserRole(ctx, db.AddUserRoleParams{UserID: "usr_2", Source: "config", Role: "user"}); err != nil {
 		t.Fatal(err)
 	}
 	const bobAgent = "agt_bob"

@@ -9,7 +9,6 @@ import (
 	"github.com/gempir/agenthold/internal/api/gen"
 	"github.com/gempir/agenthold/internal/auth"
 	"github.com/gempir/agenthold/internal/authz"
-	"github.com/gempir/agenthold/internal/config"
 	"github.com/gempir/agenthold/internal/skills"
 )
 
@@ -128,10 +127,9 @@ func (a *API) ListSkills(ctx context.Context, _ gen.ListSkillsRequestObject) (ge
 	if a.Skills == nil {
 		return gen.ListSkills200JSONResponse{Skills: []gen.Skill{}, ToolSkills: []gen.ToolProvidedSkill{}}, nil
 	}
-	u := auth.UserFrom(ctx)
 	var list []skills.Skill
 	var err error
-	if auth.Role(*u) == config.RoleAdmin {
+	if a.can(ctx, authz.PermInstallationManage) {
 		list, err = a.Skills.List(ctx)
 	} else {
 		list, err = a.Skills.ListEnabled(ctx)
@@ -184,8 +182,7 @@ func (a *API) GetSkill(ctx context.Context, req gen.GetSkillRequestObject) (gen.
 	if err != nil {
 		return nil, mapSkillErr(err)
 	}
-	u := auth.UserFrom(ctx)
-	if !sk.Enabled && auth.Role(*u) != config.RoleAdmin {
+	if !sk.Enabled && !a.can(ctx, authz.PermInstallationManage) {
 		return nil, errNotFound
 	}
 	return gen.GetSkill200JSONResponse(apiSkill(sk)), nil

@@ -265,7 +265,9 @@ export function CommandPalette() {
     ],
   ] as [string, () => void][])
     if (match(label)) all.push({ id: label, label, run });
-  for (const page of ACCOUNT_SETTINGS_NAV.filter((p) => !p.admin))
+  for (const page of ACCOUNT_SETTINGS_NAV.filter(
+    (p) => !p.admin && !p.permission,
+  ))
     if (match('Settings ' + page.label))
       all.push({
         id: page.to,

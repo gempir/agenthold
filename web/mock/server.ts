@@ -4,8 +4,10 @@
  * is saved. `bun run dev:mock` starts it together with the UI.
  */
 import type { ServerWebSocket } from 'bun';
+import type { components } from '../src/api/schema';
 import * as fx from './fixtures';
 
+type S = components['schemas'];
 type SessionSocketData = {
   kind: 'session';
   sessionId: string;
@@ -147,6 +149,12 @@ const fixed: Record<string, () => unknown> = {
     types: { server: 12, egress: 5, audit: 1 },
   }),
   '/admin/users': () => fx.adminUsers,
+  '/admin/roles': () => ({
+    roles: fx.roles,
+    permissions: fx.permissionCatalog,
+  }),
+  '/admin/teams': () => fx.teams,
+  '/teams': () => fx.me.teams,
   '/auth/providers': () => [
     { id: 'local', type: 'local', name: 'Local' },
     { id: 'github', type: 'github', name: 'GitHub' },
@@ -287,6 +295,8 @@ async function handle(req: Request): Promise<Response> {
   if (/^\/me\/clis\/[^/]+\/cli-login\/start$/.test(path))
     return json(fx.failedCLILogin);
   if (path === '/admin/harness-versions/check') return json(fx.harnessVersions);
+  const rbac = handleRbac(req.method, path, body);
+  if (rbac) return rbac;
   const hv =
     /^\/admin\/harness-versions\/([^/]+)(?:\/(update|use-image))?$/.exec(path);
   const h = hv && fx.harnessVersions.find((x) => x.harnessId === hv[1]);
@@ -843,4 +853,76 @@ export function serveMock(port: number) {
       },
     },
   });
+}
+
+/** Users, roles and teams: enough to click through the admin page. */
+function handleRbac(
+  method: string,
+  path: string,
+  body: Record<string, unknown>,
+): Response | undefined {
+  const strs = (v: unknown) => (Array.isArray(v) ? (v as string[]) : []);
+  let m = /^\/admin\/users\/([^/]+)\/roles$/.exec(path);
+  if (m && method === 'PUT') {
+    const u = fx.adminUsers.find((x) => x.user.id === m?.[1]);
+    if (!u) return json({ error: 'not found' }, 404);
+    u.manualRoles = strs(body.roles);
+    u.disabled = Boolean(body.disabled);
+    u.roles = [...new Set([...u.configRoles, ...u.manualRoles])].sort();
+    u.active = !u.disabled && u.roles.length > 0;
+    return json(u);
+  }
+  if (path === '/admin/roles' && method === 'POST') {
+    const role = {
+      name: String(body.name ?? ''),
+      description: String(body.description ?? ''),
+      builtin: false,
+      permissions: strs(body.permissions) as S['Permission'][],
+      users: 0,
+    };
+    fx.roles.push(role);
+    return json(role, 201);
+  }
+  m = /^\/admin\/roles\/([^/]+)$/.exec(path);
+  if (m) {
+    const i = fx.roles.findIndex((r) => r.name === m?.[1]);
+    if (i < 0) return json({ error: 'not found' }, 404);
+    if (method === 'DELETE') {
+      fx.roles.splice(i, 1);
+      return new Response(null, { status: 204 });
+    }
+    if (typeof body.description === 'string')
+      fx.roles[i].description = body.description;
+    if (fx.roles[i].name !== 'admin')
+      fx.roles[i].permissions = strs(body.permissions) as S['Permission'][];
+    return json(fx.roles[i]);
+  }
+  if (path === '/admin/teams' && method === 'POST') {
+    const team: S['Team'] = {
+      id: `team_${Date.now()}`,
+      name: String(body.name ?? ''),
+      description: String(body.description ?? ''),
+      roles: (body.roles as S['TeamRoleGrant'][]) ?? [],
+      agents: 0,
+      createdAt: new Date().toISOString(),
+    };
+    fx.teams.push(team);
+    return json(team, 201);
+  }
+  m = /^\/admin\/teams\/([^/]+)$/.exec(path);
+  if (m) {
+    const i = fx.teams.findIndex((t) => t.id === m?.[1]);
+    if (i < 0) return json({ error: 'not found' }, 404);
+    if (method === 'DELETE') {
+      fx.teams.splice(i, 1);
+      return new Response(null, { status: 204 });
+    }
+    Object.assign(fx.teams[i], {
+      name: String(body.name ?? fx.teams[i].name),
+      description: String(body.description ?? ''),
+      roles: (body.roles as S['TeamRoleGrant'][]) ?? [],
+    });
+    return json(fx.teams[i]);
+  }
+  return undefined;
 }

@@ -17,6 +17,7 @@ import {
 } from '@/components/agent/GitMeta';
 import { HarnessMeta } from '@/components/agent/HarnessMeta';
 import { agentDraftKey, moveDraft } from '@/lib/drafts';
+import { can } from '@/lib/roles';
 import { DEFAULT_COMPOSER_PLACEHOLDER } from '@/components/chat/Composer';
 import { DraftChat } from '@/components/chat/DraftChat';
 import { Crumb, TopBar } from '@/components/layout/TopBar';
@@ -52,6 +53,7 @@ export function NewChatPage() {
   const [backgroundSessions, setBackgroundSessions] = useState<Session[]>([]);
   useDocumentTitle('New chat');
 
+  const mayCreate = can(me.data, 'agents.create');
   const candidates = index.agents.filter((x) => accessOf(x.agent).canUse);
   const chosen = candidates.find((x) => x.agent.id === picked) ?? candidates[0];
   const { draftHarness, draftModel, resolvingModel, pickDraftModel } =
@@ -70,14 +72,17 @@ export function NewChatPage() {
             {greeting(me.data?.user.name)}
           </h1>
           <p className="mt-2 max-w-sm text-sm text-muted-foreground">
-            Agents are persistent assistants, each with its own computer. Create
-            one to start a thread.
+            {mayCreate
+              ? 'Agents are persistent assistants, each with its own computer. Create one to start a thread.'
+              : 'No agents are available yet. Ask an admin to share one, add you to a team, or grant agent creation.'}
           </p>
         </div>
-        <Button onClick={shell.openNewAgent}>
-          <Plus className="size-4" />
-          Create an agent
-        </Button>
+        {mayCreate && (
+          <Button onClick={shell.openNewAgent}>
+            <Plus className="size-4" />
+            Create an agent
+          </Button>
+        )}
         <ErrorText error={index.error} />
       </div>
     );
@@ -135,7 +140,7 @@ export function NewChatPage() {
               compact
               agents={candidates.map((x) => x.agent)}
               value={chosen.agent.id}
-              onCreate={shell.openNewAgent}
+              onCreate={mayCreate ? shell.openNewAgent : undefined}
               onChange={(agent) => {
                 moveDraft(agentDraftKey(chosen.agent.id), agentDraftKey(agent));
                 void navigate({ to: '/new', search: { agent }, replace: true });

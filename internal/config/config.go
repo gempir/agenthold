@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -340,37 +341,40 @@ type Auth struct {
 	// role. The local admin (auth.local) always is one.
 	Admins []string `yaml:"admins"`
 	// DefaultRole is the role of a user no rule gives one (see docs/auth):
-	// admin, user or disabled. Default disabled. A provider's default_role
-	// takes precedence for its users.
+	// a role name, or disabled for none. Default disabled. A provider's
+	// default_role takes precedence for its users.
 	DefaultRole Role `yaml:"default_role"`
 	// UserMaxAgents is how many agents (templates and clones included) a
-	// user with the User role may own. Default 2; 0 means none. Admins have
-	// no limit.
+	// user with the agents.create permission may own. Default 2; 0 means
+	// none. The agents.unlimited permission (admins) lifts it.
 	UserMaxAgents *int `yaml:"user_max_agents"`
 }
 
-// Role is what a user may do on this installation.
+// Role names a role (internal/authz): admin and user are built in, admins
+// define more in the UI. Configuration may name a role before it is defined;
+// it grants nothing until then. "disabled" is not a role: it means none.
 type Role string
 
-// Roles, from least to most rights.
+// Built-in role names.
 const (
-	// RoleDisabled signs in but may do nothing.
+	// RoleDisabled is no role at all: the user signs in but may do nothing.
 	RoleDisabled Role = "disabled"
-	// RoleUser uses its own and shared agents and creates agents up to
-	// auth.user_max_agents.
+	// RoleUser uses its own, shared and team agents.
 	RoleUser Role = "user"
-	// RoleAdmin may do everything, including the installation-wide admin
-	// pages, and has no agent limit.
+	// RoleAdmin has every permission.
 	RoleAdmin Role = "admin"
 )
 
-// ParseRole reads a role name, case-insensitively ("Admin" is admin).
+var roleNameRe = regexp.MustCompile(`^[a-z0-9][a-z0-9_.:-]{0,62}$`)
+
+// ParseRole reads a role name, case-insensitively ("Admin" is admin): up to
+// 63 lowercase letters, digits and _ . : -, starting with a letter or digit.
 func ParseRole(s string) (Role, bool) {
-	switch r := Role(strings.ToLower(strings.TrimSpace(s))); r {
-	case RoleDisabled, RoleUser, RoleAdmin:
-		return r, true
+	r := strings.ToLower(strings.TrimSpace(s))
+	if !roleNameRe.MatchString(r) {
+		return "", false
 	}
-	return "", false
+	return Role(r), true
 }
 
 // UnmarshalYAML accepts role names in any case.
@@ -385,21 +389,10 @@ func (r *Role) UnmarshalYAML(n *yaml.Node) error {
 	}
 	role, ok := ParseRole(s)
 	if !ok {
-		return fmt.Errorf("line %d: unknown role %q (want admin, user or disabled)", n.Line, s)
+		return fmt.Errorf("line %d: invalid role name %q (lowercase letters, digits and _ . : -)", n.Line, s)
 	}
 	*r = role
 	return nil
-}
-
-// Rank orders roles: disabled < user < admin. Unknown roles rank lowest.
-func (r Role) Rank() int {
-	switch r {
-	case RoleAdmin:
-		return 2
-	case RoleUser:
-		return 1
-	}
-	return 0
 }
 
 // Local is the local admin account.
@@ -450,16 +443,19 @@ type Provider struct {
 	// which get at least the User role. An empty list allows any GitHub account to
 	// sign in (with the role the other rules give it).
 	GitHubAllowedIDs []string `yaml:"github_allowed_ids"`
-	// GitHubRoles gives GitHub accounts a role by their immutable numeric
+	// GitHubRoles gives GitHub accounts roles by their immutable numeric
 	// user id (logins can be renamed and then taken by somebody else):
-	// {admin: ["9765622"], user: [...], disabled: [...]}. An account listed
-	// here may sign in even when github_allowed_ids does not list it.
+	// {admin: ["9765622"], user: [...], ops: [...], disabled: [...]}. An
+	// account may be listed under several roles (not with disabled). An
+	// account listed here may sign in even when github_allowed_ids does not
+	// list it.
 	GitHubRoles map[Role][]string `yaml:"github_roles"`
 
 	// OIDC: a JMESPath expression evaluated over the ID token's claims (and,
 	// when it yields nothing there, the userinfo response) that returns the
 	// user's role, like Grafana's role_attribute_path:
-	// contains(roles[*], 'admin') && 'Admin' || 'User'.
+	// contains(roles[*], 'admin') && 'Admin' || 'User', or a list of roles,
+	// such as Keycloak client roles: resource_access.agenthold.roles.
 	RoleAttributePath string `yaml:"role_attribute_path"`
 	// OIDC: refuse sign-in when role_attribute_path yields no valid role,
 	// instead of falling back to the default role.
@@ -725,7 +721,7 @@ func (c *Config) Validate() error {
 		}
 	}
 	if _, ok := ParseRole(string(c.Auth.DefaultRole)); !ok {
-		errs = append(errs, fmt.Errorf("auth.default_role: unknown role %q (want admin, user or disabled)", c.Auth.DefaultRole))
+		errs = append(errs, fmt.Errorf("auth.default_role: invalid role name %q", c.Auth.DefaultRole))
 	}
 	if c.Auth.SessionMaxAge < time.Minute {
 		errs = append(errs, errors.New("auth.session_max_age: must be at least 1m"))
@@ -843,31 +839,37 @@ func secureURL(raw string) error {
 }
 
 // validateGitHubRoles checks github_roles and github_allowed_ids: numeric
-// user ids, each in at most one role.
+// user ids, and none listed both as disabled and with a role.
 func validateGitHubRoles(prefix string, p Provider) []error {
 	var errs []error
 	for i, id := range p.GitHubAllowedIDs {
 		if !numericID(id) {
-			errs = append(errs, fmt.Errorf("%s.github_allowed_ids[%d]: want a numeric GitHub user id, got %q", prefix, i, id))
+			errs = append(errs, fmt.Errorf("%s.github_allowed_ids[%d]: want a numeric GitHub user id (logins can be renamed), got %q; find it at https://api.github.com/users/<login>", prefix, i, id))
 		}
 	}
-	seen := map[string]Role{}
-	for _, role := range []Role{RoleAdmin, RoleUser, RoleDisabled} {
+	roles := make([]Role, 0, len(p.GitHubRoles))
+	for role := range p.GitHubRoles {
+		roles = append(roles, role)
+	}
+	slices.Sort(roles)
+	disabled := map[string]bool{}
+	for _, id := range p.GitHubRoles[RoleDisabled] {
+		disabled[strings.TrimSpace(id)] = true
+	}
+	for _, role := range roles {
+		if _, ok := ParseRole(string(role)); !ok {
+			errs = append(errs, fmt.Errorf("%s.github_roles: invalid role name %q", prefix, role))
+			continue
+		}
 		for i, id := range p.GitHubRoles[role] {
 			id = strings.TrimSpace(id)
 			if !numericID(id) {
 				errs = append(errs, fmt.Errorf("%s.github_roles.%s[%d]: want a numeric GitHub user id (logins can be renamed), got %q; find it at https://api.github.com/users/<login>", prefix, role, i, id))
 				continue
 			}
-			if other, dup := seen[id]; dup {
-				errs = append(errs, fmt.Errorf("%s.github_roles: id %s is listed under both %s and %s", prefix, id, other, role))
+			if role != RoleDisabled && disabled[id] {
+				errs = append(errs, fmt.Errorf("%s.github_roles: id %s is listed under both disabled and %s", prefix, id, role))
 			}
-			seen[id] = role
-		}
-	}
-	for role := range p.GitHubRoles {
-		if _, ok := ParseRole(string(role)); !ok {
-			errs = append(errs, fmt.Errorf("%s.github_roles: unknown role %q (want admin, user or disabled)", prefix, role))
 		}
 	}
 	return errs

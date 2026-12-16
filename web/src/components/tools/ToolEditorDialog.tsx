@@ -76,9 +76,7 @@ export function ToolEditorDialog({
   const [name, setName] = useState(initial.name);
   const [description, setDescription] = useState(initial.description ?? '');
   const [enabled, setEnabled] = useState(initial.enabled ?? true);
-  const [roles, setRoles] = useState<string[]>(
-    initial.allowedRoles ?? ['admin', 'user'],
-  );
+  const [roles, setRoles] = useState((initial.allowedRoles ?? []).join(', '));
   const [instructions, setInstructions] = useState(
     initial.config.instructions ?? '',
   );
@@ -428,7 +426,7 @@ export function ToolEditorDialog({
       slug: slug.trim(),
       name: name.trim(),
       description: description.trim(),
-      ...(isPersonal ? {} : { allowedRoles: roles }),
+      ...(isPersonal ? {} : { allowedRoles: splitList(roles) }),
       enabled,
       config,
     };
@@ -450,7 +448,7 @@ export function ToolEditorDialog({
         setName(parsed.name ?? '');
         setDescription(parsed.description ?? '');
         setEnabled(parsed.enabled ?? true);
-        setRoles(parsed.allowedRoles ?? ['admin', 'user']);
+        setRoles((parsed.allowedRoles ?? []).join(', '));
         setInstructions(parsed.config?.instructions ?? '');
         setAptPackages((parsed.config?.install?.aptPackages ?? []).join(' '));
         setInstallScript(parsed.config?.install?.script ?? '');
@@ -547,7 +545,6 @@ export function ToolEditorDialog({
   });
 
   const callbackUrl = `${window.location.origin}/api/v1/me/clis/oauth/callback`;
-  const accessValue = roles.includes('user') ? 'everyone' : 'admins';
 
   const advancedParts: string[] = [];
   if (envRows.length > 0) {
@@ -683,20 +680,16 @@ export function ToolEditorDialog({
                   </label>
                   {!isPersonal && (
                     <label className="grid gap-1 text-xs">
-                      <span className="font-medium">Who can use it</span>
-                      <Select
-                        value={accessValue}
-                        onChange={(e) =>
-                          setRoles(
-                            e.target.value === 'admins'
-                              ? ['admin']
-                              : ['admin', 'user'],
-                          )
-                        }
-                      >
-                        <option value="everyone">Everyone</option>
-                        <option value="admins">Admins only</option>
-                      </Select>
+                      <span className="font-medium">Allowed roles</span>
+                      <Input
+                        value={roles}
+                        onChange={(e) => setRoles(e.target.value)}
+                        placeholder="Everyone"
+                      />
+                      <span className="text-muted-foreground">
+                        Separate role names with commas. Admins always have
+                        access. Leave blank for everyone.
+                      </span>
                     </label>
                   )}
                 </div>

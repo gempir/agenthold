@@ -112,11 +112,11 @@ func (p *oidcProvider) Exchange(ctx context.Context, code, verifier, nonce strin
 		AvatarURL:     c.Picture,
 	}
 	if p.role != nil {
-		role, err := p.evalRole(ctx, provider, conf, tok, idToken)
+		roles, err := p.evalRole(ctx, provider, conf, tok, idToken)
 		if err != nil {
 			return nil, err
 		}
-		out.ProviderRole = role
+		out.ProviderRoles = roles
 	}
 	return out, nil
 }
@@ -125,28 +125,28 @@ func (p *oidcProvider) Exchange(ctx context.Context, code, verifier, nonce strin
 // the userinfo response's (the ID token wins a conflict), like Grafana:
 // Keycloak puts client roles in one or the other, depending on its mappers.
 // Any failure refuses the sign-in rather than falling back to a default.
-func (p *oidcProvider) evalRole(ctx context.Context, provider *oidc.Provider, conf *oauth2.Config, tok *oauth2.Token, idToken *oidc.IDToken) (config.Role, error) {
+func (p *oidcProvider) evalRole(ctx context.Context, provider *oidc.Provider, conf *oauth2.Config, tok *oauth2.Token, idToken *oidc.IDToken) ([]config.Role, error) {
 	var raw json.RawMessage
 	if err := idToken.Claims(&raw); err != nil {
-		return "", fmt.Errorf("decode claims: %w", err)
+		return nil, fmt.Errorf("decode claims: %w", err)
 	}
 	claims := claimsMap(raw)
 	var userinfo map[string]any
 	if provider.UserInfoEndpoint() != "" {
 		info, err := provider.UserInfo(ctx, conf.TokenSource(ctx, tok))
 		if err != nil {
-			return "", fmt.Errorf("userinfo for role_attribute_path: %w", err)
+			return nil, fmt.Errorf("userinfo for role_attribute_path: %w", err)
 		}
 		if info.Subject != idToken.Subject {
-			return "", errors.New("userinfo subject does not match the id_token")
+			return nil, errors.New("userinfo subject does not match the id_token")
 		}
 		if err := info.Claims(&userinfo); err != nil {
-			return "", fmt.Errorf("decode userinfo: %w", err)
+			return nil, fmt.Errorf("decode userinfo: %w", err)
 		}
 	}
-	role, err := p.role.eval(mergeClaims(claims, userinfo))
+	roles, err := p.role.eval(mergeClaims(claims, userinfo))
 	if err != nil {
 		slog.WarnContext(ctx, "role_attribute_path", "provider", p.cfg.ID, "err", err)
 	}
-	return role, err
+	return roles, err
 }

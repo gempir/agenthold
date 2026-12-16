@@ -33,7 +33,7 @@ func newTestService(t *testing.T) (*clis.Service, *store.Store, db.User, db.Agen
 	}); err != nil {
 		t.Fatalf("create user: %v", err)
 	}
-	if err := st.SetUserRole(ctx, db.SetUserRoleParams{Role: "User", ID: "usr_alice"}); err != nil {
+	if err := st.AddUserRole(ctx, db.AddUserRoleParams{UserID: "usr_alice", Source: "config", Role: "user"}); err != nil {
 		t.Fatalf("set user role: %v", err)
 	}
 	user, err := st.GetUser(ctx, "usr_alice")
@@ -209,12 +209,12 @@ func TestTokenModeVerifyEgressAndFallback(t *testing.T) {
 	}
 
 	// Reject bad user token.
-	if _, err := svc.ConnectToken(ctx, user.ID, user.Role, tool.Row.ID, map[string]string{"token": "bad"}); err == nil {
+	if _, err := svc.ConnectToken(ctx, user.ID, []string{"user"}, tool.Row.ID, map[string]string{"token": "bad"}); err == nil {
 		t.Fatal("expected invalid token to be rejected")
 	}
 
 	// Connect user token — overrides org fallback.
-	st, err := svc.ConnectToken(ctx, user.ID, user.Role, tool.Row.ID, map[string]string{"token": "glsa_real_user_token"})
+	st, err := svc.ConnectToken(ctx, user.ID, []string{"user"}, tool.Row.ID, map[string]string{"token": "glsa_real_user_token"})
 	if err != nil {
 		t.Fatalf("connect token: %v", err)
 	}
@@ -244,7 +244,7 @@ func TestTokenModeVerifyEgressAndFallback(t *testing.T) {
 	if err := svc.Disconnect(ctx, user.ID, tool.Row.ID); err != nil {
 		t.Fatalf("disconnect: %v", err)
 	}
-	list, err := svc.ListForUser(ctx, user.ID, user.Role)
+	list, err := svc.ListForUser(ctx, user.ID, []string{"user"})
 	if err != nil || len(list) != 1 || list[0].Source != clis.CredSourceOrgFallback {
 		t.Fatalf("expected org fallback after disconnect, got %+v", list)
 	}
@@ -338,7 +338,7 @@ func TestOAuth2AuthCodeDeviceAndRefresh(t *testing.T) {
 		t.Fatalf("create oauth tool: %v", err)
 	}
 
-	authURL, err := svc.StartOAuthAuthCode(ctx, user.ID, user.Role, tool.Row.ID, "https://agenthold.test/callback")
+	authURL, err := svc.StartOAuthAuthCode(ctx, user.ID, []string{"user"}, tool.Row.ID, "https://agenthold.test/callback")
 	if err != nil {
 		t.Fatalf("start auth code: %v", err)
 	}
@@ -389,7 +389,7 @@ func TestOAuth2AuthCodeDeviceAndRefresh(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create device tool: %v", err)
 	}
-	df, err := svc.StartOAuthDeviceFlow(ctx, user.ID, user.Role, devTool.Row.ID)
+	df, err := svc.StartOAuthDeviceFlow(ctx, user.ID, []string{"user"}, devTool.Row.ID)
 	if err != nil || df.UserCode != "ABCD-1234" {
 		t.Fatalf("start device flow: %+v err=%v", df, err)
 	}
@@ -457,7 +457,7 @@ func TestAlternativeSignInMethods(t *testing.T) {
 	}
 
 	// Token method: GH_TOKEN placeholder in env, token injected by egress, not in sandbox.
-	st, err := svc.ConnectToken(ctx, user.ID, user.Role, tool.Row.ID, map[string]string{"token": "ghp_alice"})
+	st, err := svc.ConnectToken(ctx, user.ID, []string{"user"}, tool.Row.ID, map[string]string{"token": "ghp_alice"})
 	if err != nil {
 		t.Fatalf("connect token: %v", err)
 	}
@@ -474,13 +474,13 @@ func TestAlternativeSignInMethods(t *testing.T) {
 	}
 
 	// File method replaces the token: files go into the sandbox, GH_TOKEN disappears.
-	if _, err := svc.SaveCredentialFiles(ctx, user.ID, user.Role, tool.Row.ID, map[string]string{".config/other.yml": "x"}); err == nil {
+	if _, err := svc.SaveCredentialFiles(ctx, user.ID, []string{"user"}, tool.Row.ID, map[string]string{".config/other.yml": "x"}); err == nil {
 		t.Fatal("expected unknown credential path to be rejected")
 	}
-	if _, err := svc.SaveCredentialFiles(ctx, user.ID, user.Role, tool.Row.ID, map[string]string{".config/gh/hosts.yml": "  "}); err == nil {
+	if _, err := svc.SaveCredentialFiles(ctx, user.ID, []string{"user"}, tool.Row.ID, map[string]string{".config/gh/hosts.yml": "  "}); err == nil {
 		t.Fatal("expected empty credential file to be rejected")
 	}
-	st, err = svc.SaveCredentialFiles(ctx, user.ID, user.Role, tool.Row.ID, map[string]string{".config/gh/hosts.yml": "github.com:\n    oauth_token: gho_x"})
+	st, err = svc.SaveCredentialFiles(ctx, user.ID, []string{"user"}, tool.Row.ID, map[string]string{".config/gh/hosts.yml": "github.com:\n    oauth_token: gho_x"})
 	if err != nil {
 		t.Fatalf("save credential files: %v", err)
 	}
@@ -495,7 +495,7 @@ func TestAlternativeSignInMethods(t *testing.T) {
 	}
 
 	// Browser sign-in (default) also works.
-	st, err = svc.SaveCLILoginFiles(ctx, user.ID, user.Role, tool.Row.ID, map[string][]byte{".config/gh/hosts.yml": []byte("github.com: {}\n")}, "")
+	st, err = svc.SaveCLILoginFiles(ctx, user.ID, []string{"user"}, tool.Row.ID, map[string][]byte{".config/gh/hosts.yml": []byte("github.com: {}\n")}, "")
 	if err != nil || st.Mode != clis.AuthModeCLILogin {
 		t.Fatalf("save cli login files: %+v err=%v", st, err)
 	}
@@ -532,16 +532,16 @@ func TestCLILoginSaveAndRoleFilter(t *testing.T) {
 	}
 
 	// Regular user cannot see admin-only tool.
-	list, err := svc.ListForUser(ctx, user.ID, "user")
+	list, err := svc.ListForUser(ctx, user.ID, []string{"user"})
 	if err != nil || len(list) != 0 {
 		t.Fatalf("expected 0 tools for user role, got %d err=%v", len(list), err)
 	}
-	if _, err := svc.SaveCLILoginFiles(ctx, user.ID, "user", tool.Row.ID, map[string][]byte{".config/ops/creds.json": []byte(`{"ok":true}`)}, ""); err == nil {
+	if _, err := svc.SaveCLILoginFiles(ctx, user.ID, []string{"user"}, tool.Row.ID, map[string][]byte{".config/ops/creds.json": []byte(`{"ok":true}`)}, ""); err == nil {
 		t.Fatal("expected ErrNotAllowed for user role")
 	}
 
 	// Admin can save captured files.
-	st, err := svc.SaveCLILoginFiles(ctx, user.ID, "admin", tool.Row.ID, map[string][]byte{".config/ops/creds.json": []byte(`{"ok":true}`)}, "ops@example.com")
+	st, err := svc.SaveCLILoginFiles(ctx, user.ID, []string{"admin"}, tool.Row.ID, map[string][]byte{".config/ops/creds.json": []byte(`{"ok":true}`)}, "ops@example.com")
 	if err != nil {
 		t.Fatalf("save cli login files: %v", err)
 	}
@@ -561,7 +561,7 @@ func TestPersonalScopePromoteAndMCPServers(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("create bob: %v", err)
 	}
-	_ = st.SetUserRole(ctx, db.SetUserRoleParams{Role: "User", ID: "usr_bob"})
+	_ = st.AddUserRole(ctx, db.AddUserRoleParams{Role: "user", UserID: "usr_bob", Source: "config"})
 
 	// Personal tools cannot specify aptPackages.
 	if _, err := svc.CreatePersonalTool(ctx, alice.ID, clis.ToolInput{
@@ -607,7 +607,7 @@ func TestPersonalScopePromoteAndMCPServers(t *testing.T) {
 	}
 
 	// Bob does not see Alice's personal tool.
-	bobList, err := svc.ListForUser(ctx, "usr_bob", "user")
+	bobList, err := svc.ListForUser(ctx, "usr_bob", []string{"user"})
 	if err != nil || len(bobList) != 0 {
 		t.Fatalf("bob should not see alice's personal tool: len=%d err=%v", len(bobList), err)
 	}
@@ -619,7 +619,7 @@ func TestPersonalScopePromoteAndMCPServers(t *testing.T) {
 	}
 
 	// Connect Alice's token -> MCP is now attached with placeholder header.
-	if _, err := svc.ConnectToken(ctx, alice.ID, "user", personal.Row.ID, map[string]string{"token": "lin_api_secret"}); err != nil {
+	if _, err := svc.ConnectToken(ctx, alice.ID, []string{"user"}, personal.Row.ID, map[string]string{"token": "lin_api_secret"}); err != nil {
 		t.Fatalf("connect token: %v", err)
 	}
 	mcps, err = svc.MCPServers(ctx, ag)
@@ -644,17 +644,17 @@ func TestPersonalScopePromoteAndMCPServers(t *testing.T) {
 	if err != nil || !hasInstall || !strings.Contains(script, "install-linear") {
 		t.Fatalf("expected promoted tool in LayerRecipe: hasInstall=%v script=%q err=%v", hasInstall, script, err)
 	}
-	bobList, err = svc.ListForUser(ctx, "usr_bob", "user")
+	bobList, err = svc.ListForUser(ctx, "usr_bob", []string{"user"})
 	if err != nil || len(bobList) != 1 || bobList[0].Connected {
 		t.Fatalf("bob should see promoted tool unconnected: %+v err=%v", bobList, err)
 	}
-	aliceList, err := svc.ListForUser(ctx, alice.ID, "user")
+	aliceList, err := svc.ListForUser(ctx, alice.ID, []string{"user"})
 	if err != nil || len(aliceList) != 1 || !aliceList[0].Connected {
 		t.Fatalf("alice should keep her credential after promote: %+v err=%v", aliceList, err)
 	}
 
 	// Alice disables the org tool for herself -> MCP is detached without deleting her credential.
-	if _, err := svc.SetUserPreference(ctx, alice.ID, "user", promoted.Row.ID, false); err != nil {
+	if _, err := svc.SetUserPreference(ctx, alice.ID, []string{"user"}, promoted.Row.ID, false); err != nil {
 		t.Fatalf("disable org tool for alice: %v", err)
 	}
 	mcps, err = svc.MCPServers(ctx, ag)
@@ -743,5 +743,15 @@ func TestLayerRecipeIsolatesToolScripts(t *testing.T) {
 	}
 	if strings.Contains(got, "Grafana CLI (gcx) (gcx)") {
 		t.Errorf("should not duplicate slug in banner:\n%s", got)
+	}
+}
+
+func TestRoleAllowed(t *testing.T) {
+	_, roles, err := clis.ParseToolConfig(db.CliTool{AllowedRolesJson: "[]"})
+	if err != nil || !clis.RoleAllowed([]string{"ops"}, roles) || clis.RoleAllowed(nil, roles) {
+		t.Fatalf("unrestricted tool for active users: %v, %v", roles, err)
+	}
+	if !clis.RoleAllowed([]string{"user", "ops"}, []string{"ops"}) || clis.RoleAllowed([]string{"user"}, []string{"ops"}) {
+		t.Fatal("custom role restriction")
 	}
 }

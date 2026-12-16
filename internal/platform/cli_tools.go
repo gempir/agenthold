@@ -9,7 +9,6 @@ import (
 
 	"github.com/gempir/agenthold/internal/authz"
 	"github.com/gempir/agenthold/internal/clis"
-	"github.com/gempir/agenthold/internal/config"
 	"github.com/gempir/agenthold/internal/store/db"
 )
 
@@ -102,8 +101,11 @@ func (p *Service) cliToolCall(ctx context.Context, caller db.Agent, owner db.Use
 			return nil, fmt.Errorf("invalid arguments: %w", err)
 		}
 	}
-	role := authz.UserRole(owner)
-	isAdmin := role == config.RoleAdmin
+	acc, err := (authz.Checker{Q: p.Store.Queries}).UserAccess(ctx, owner)
+	if err != nil {
+		return nil, err
+	}
+	isAdmin := acc.Has(authz.PermInstallationManage)
 
 	switch tool {
 	case "_cli_tools_schema":
@@ -139,7 +141,7 @@ func (p *Service) cliToolCall(ctx context.Context, caller db.Agent, owner db.Use
 			}
 			return map[string]any{"isAdmin": isAdmin, "org": org, "personal": personal}, nil
 		}
-		list, err := p.CLIs.ListForUser(ctx, owner.ID, string(role))
+		list, err := p.CLIs.ListForUser(ctx, owner.ID, acc.Roles)
 		if err != nil {
 			return nil, err
 		}
@@ -166,7 +168,7 @@ func (p *Service) cliToolCall(ctx context.Context, caller db.Agent, owner db.Use
 			if err != nil {
 				return nil, err
 			}
-			if !isAdmin && (s.Row.Enabled == 0 || !clis.RoleAllowed(string(role), s.AllowedRoles)) {
+			if !isAdmin && (s.Row.Enabled == 0 || !clis.RoleAllowed(acc.Roles, s.AllowedRoles)) {
 				return nil, clis.ErrNotFound
 			}
 			return summaryToView(s), nil
@@ -181,7 +183,7 @@ func (p *Service) cliToolCall(ctx context.Context, caller db.Agent, owner db.Use
 		if err != nil {
 			return nil, err
 		}
-		if !isAdmin && (s.Row.Enabled == 0 || !clis.RoleAllowed(string(role), s.AllowedRoles)) {
+		if !isAdmin && (s.Row.Enabled == 0 || !clis.RoleAllowed(acc.Roles, s.AllowedRoles)) {
 			return nil, clis.ErrNotFound
 		}
 		return summaryToView(s), nil
@@ -289,7 +291,7 @@ func (p *Service) cliToolCall(ctx context.Context, caller db.Agent, owner db.Use
 		if err != nil {
 			return nil, err
 		}
-		st, err := p.CLIs.SetUserPreference(ctx, owner.ID, string(role), sum.Row.ID, *in.Enabled)
+		st, err := p.CLIs.SetUserPreference(ctx, owner.ID, acc.Roles, sum.Row.ID, *in.Enabled)
 		if err != nil {
 			return nil, err
 		}

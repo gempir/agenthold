@@ -10,7 +10,6 @@ import {
   stateLabel,
 } from '@/components/AgentStateBadge';
 import { ErrorText, Loading } from '@/components/Spinner';
-import { UsersAdmin } from '@/components/UsersAdmin';
 import { SettingsHeader } from '@/components/layout/SettingsLayout';
 import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
@@ -43,16 +42,13 @@ export function OverviewPage() {
     <>
       <SettingsHeader
         title="Overview"
-        description="Nodes, machines and users of this agenthold"
+        description="Nodes and machines of this agenthold"
       />
       <div className="@container grid gap-8">
         {me.isPending ? (
           <Loading />
         ) : me.data?.admin ? (
-          <>
-            <OverviewContent />
-            <UsersAdmin />
-          </>
+          <OverviewContent />
         ) : (
           <p className="text-sm text-muted-foreground">
             Only admins can see the overview.

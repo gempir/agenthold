@@ -415,7 +415,12 @@ func TestAdminCanAccessOtherUsersAgent(t *testing.T) {
 	// Demoting the admin cuts live stream and revokes access immediately.
 	watcher := e.stream(ops, sess.Id, 0)
 	opsID := ops.me().Id
-	if err := e.store.SetUserRoleOverride(t.Context(), db.SetUserRoleOverrideParams{RoleOverride: "user", UpdatedAt: 1, ID: opsID}); err != nil {
+	if err := e.store.Tx(t.Context(), func(q *db.Queries) error {
+		if err := q.ClearUserRoles(t.Context(), db.ClearUserRolesParams{UserID: opsID, Source: "config"}); err != nil {
+			return err
+		}
+		return q.AddUserRole(t.Context(), db.AddUserRoleParams{UserID: opsID, Source: "config", Role: "user"})
+	}); err != nil {
 		t.Fatal(err)
 	}
 	rctx, rcancel := context.WithTimeout(t.Context(), 10*time.Second)
@@ -431,7 +436,7 @@ func TestAdminCanAccessOtherUsersAgent(t *testing.T) {
 	expect(t, "demoted admin get agent", ops.do("GET", "/agents/"+ag.Id, nil, nil), 404)
 
 	// Re-promoting restores access, including delete.
-	if err := e.store.SetUserRoleOverride(t.Context(), db.SetUserRoleOverrideParams{RoleOverride: "admin", UpdatedAt: 2, ID: opsID}); err != nil {
+	if err := e.store.AddUserRole(t.Context(), db.AddUserRoleParams{UserID: opsID, Source: "manual", Role: "admin"}); err != nil {
 		t.Fatal(err)
 	}
 	expect(t, "admin delete agent", ops.do("DELETE", "/agents/"+ag.Id, nil, nil), 202)

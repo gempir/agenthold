@@ -11,11 +11,16 @@ FROM agents JOIN sandboxes ON sandboxes.agent_id = agents.id
 WHERE agents.id = ?;
 
 -- name: ListUserAgents :many
--- Agents the user owns or that are shared with them.
+-- Agents the user owns, that are shared with them or that belong to a team
+-- one of their roles is in.
 SELECT sqlc.embed(agents), sqlc.embed(sandboxes)
 FROM agents JOIN sandboxes ON sandboxes.agent_id = agents.id
 WHERE agents.owner_id = sqlc.arg(user_id)
    OR agents.id IN (SELECT agent_shares.agent_id FROM agent_shares WHERE agent_shares.user_id = sqlc.arg(user_id))
+   OR (agents.team_id != '' AND agents.team_id IN (
+        SELECT team_roles.team_id FROM team_roles
+        JOIN user_roles ON user_roles.role = team_roles.role
+        WHERE user_roles.user_id = sqlc.arg(user_id)))
 ORDER BY agents.name, agents.id;
 
 -- name: ListAllMachines :many

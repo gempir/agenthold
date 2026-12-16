@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -86,11 +87,11 @@ func NewService(st *store.Store, cfg *config.Config) (*Service, error) {
 	return s, nil
 }
 
-// Role is u's role on the installation (see roles.go for the precedence).
-func Role(u db.User) config.Role { return authz.UserRole(u) }
-
-// IsAdmin reports whether u has the Admin role.
-func IsAdmin(u db.User) bool { return Role(u) == config.RoleAdmin }
+// Access loads u's roles and permissions (see roles.go for where roles
+// come from).
+func (s *Service) Access(ctx context.Context, u db.User) (authz.Access, error) {
+	return authz.Checker{Q: s.store.Queries}.UserAccess(ctx, u)
+}
 
 // IsLocalAdmin reports whether u is the local admin (auth.local), whose role
 // no override changes.
@@ -162,8 +163,8 @@ func (s *Service) FinishLogin(ctx context.Context, providerID, code, state, user
 		return "", "", errors.New("provider returned no subject")
 	}
 	claims.RoleConfig = roleConfigHash(p.Info())
-	role, allowed := s.configRole(p.Info(), claims.ProviderRole, claims.Email, claims.EmailVerified)
-	userID, err := s.upsertUser(ctx, providerID, claims, role, allowed)
+	roles, allowed := s.configRoles(p.Info(), claims.ProviderRoles, claims.Email, claims.EmailVerified)
+	userID, err := s.upsertUser(ctx, providerID, claims, roles, allowed)
 	if err != nil {
 		return "", "", err
 	}
@@ -183,12 +184,12 @@ func contains(values []string, value string) bool {
 	return false
 }
 
-// upsertUser maps (provider, subject) to a user and stores the role the
+// upsertUser maps (provider, subject) to a user and stores the roles the
 // configuration gives it. Users are never linked by email across providers:
 // an email address alone does not prove identity. A sign-in the
 // configuration refuses (allowed false) is still let in for an existing user
-// an admin gave an override: the override wins over configuration.
-func (s *Service) upsertUser(ctx context.Context, providerID string, c *Claims, role config.Role, allowed bool) (string, error) {
+// an admin gave a role: an admin's choice wins over configuration.
+func (s *Service) upsertUser(ctx context.Context, providerID string, c *Claims, roles []config.Role, allowed bool) (string, error) {
 	now := s.now().Unix()
 	var userID string
 	refused := false
@@ -197,21 +198,23 @@ func (s *Service) upsertUser(ctx context.Context, providerID string, c *Claims, 
 		switch {
 		case err == nil:
 			userID = ident.UserID
+			// Persist even a refused mapping so startup reconciliation cannot
+			// restore roles the provider has just withdrawn.
+			if err := q.SetIdentityProviderRole(ctx, db.SetIdentityProviderRoleParams{ProviderRole: encodeRoles(c.ProviderRoles), RoleConfig: c.RoleConfig, Provider: providerID, Subject: c.Subject}); err != nil {
+				return err
+			}
 			if !allowed {
-				u, err := q.GetUser(ctx, userID)
+				granted, err := q.ListUserRoles(ctx, userID)
 				if err != nil {
 					return err
 				}
-				if u.RoleOverride == "" {
+				if !slices.ContainsFunc(granted, func(r db.UserRole) bool { return r.Source == authz.SourceManual }) {
 					// Refused now: the user's other sessions lose access, too.
 					refused = true
-					return q.SetUserRole(ctx, db.SetUserRoleParams{Role: string(config.RoleDisabled), ID: userID})
+					return setConfigRoles(ctx, q, userID, nil)
 				}
 			}
-			if err := q.SetIdentityProviderRole(ctx, db.SetIdentityProviderRoleParams{ProviderRole: string(c.ProviderRole), RoleConfig: c.RoleConfig, Provider: providerID, Subject: c.Subject}); err != nil {
-				return err
-			}
-			if err := q.SetUserRole(ctx, db.SetUserRoleParams{Role: string(role), ID: userID}); err != nil {
+			if err := setConfigRoles(ctx, q, userID, roles); err != nil {
 				return err
 			}
 			if err := q.TouchIdentity(ctx, db.TouchIdentityParams{
@@ -232,7 +235,7 @@ func (s *Service) upsertUser(ctx context.Context, providerID string, c *Claims, 
 			}); err != nil {
 				return err
 			}
-			if err := q.SetUserRole(ctx, db.SetUserRoleParams{Role: string(role), ID: userID}); err != nil {
+			if err := setConfigRoles(ctx, q, userID, roles); err != nil {
 				return err
 			}
 			if err := q.CreateIdentity(ctx, db.CreateIdentityParams{
@@ -241,7 +244,7 @@ func (s *Service) upsertUser(ctx context.Context, providerID string, c *Claims, 
 			}); err != nil {
 				return err
 			}
-			return q.SetIdentityProviderRole(ctx, db.SetIdentityProviderRoleParams{ProviderRole: string(c.ProviderRole), RoleConfig: c.RoleConfig, Provider: providerID, Subject: c.Subject})
+			return q.SetIdentityProviderRole(ctx, db.SetIdentityProviderRoleParams{ProviderRole: encodeRoles(c.ProviderRoles), RoleConfig: c.RoleConfig, Provider: providerID, Subject: c.Subject})
 		default:
 			return err
 		}

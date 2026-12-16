@@ -33,10 +33,12 @@ auth:
 
 ## Roles
 
-`role_attribute_path` maps the token's claims to a role, with the same JMESPath syntax as Grafana's
+`role_attribute_path` maps the token's claims to roles, with the same JMESPath syntax as Grafana's
 `role_attribute_path`. Like Grafana, it is evaluated once over the ID token's claims merged with the userinfo
-response (the ID token wins where both have a claim). The result must be `Admin`, `User` or `Disabled` (any case);
-anything else counts as no match. An invalid expression stops the server at startup. When the userinfo request
+response (the ID token wins where both have a claim). The result is a role name or a **list of role names** (any
+case): every one becomes a role of the user, defined or not ([roles](/auth/#roles-permissions-and-teams) are
+defined under **Users & roles**). `Disabled` means no roles; values that are not role names are skipped, and an
+empty result counts as no match. An invalid expression stops the server at startup. When the userinfo request
 fails or the expression cannot be evaluated (for example a function given the wrong type), the sign-in is
 refused rather than falling back to a default role, so a deny-list expression cannot fail open.
 
@@ -49,16 +51,21 @@ auth:
       issuer: https://sso.example.com/realms/main
       client_id: agenthold
       client_secret: ${KEYCLOAK_CLIENT_SECRET}
-      # Client roles of the agenthold client (Keycloak: resource_access.<client id>.roles)
-      role_attribute_path: >-
-        contains(resource_access.agenthold.roles[*], 'admin') && 'Admin' ||
-        contains(resource_access.agenthold.roles[*], 'user') && 'User' || 'Disabled'
+      # Every client role of the agenthold client becomes an agenthold role of the same name
+      # (Keycloak: resource_access.<client id>.roles), e.g. admin, user, ops, team-payments.
+      role_attribute_path: resource_access.agenthold.roles
       role_attribute_strict: false   # true: refuse sign-in when the path yields no role
 ```
+
+Create client roles in Keycloak (Clients, agenthold, Roles) named like the agenthold roles, assign them to users or
+groups, and define the same names in agenthold with their permissions. A team whose roles include `team-payments`
+then follows that Keycloak role: see [Teams](/auth/#teams).
 
 Other common shapes:
 
 ```yaml
+# Pick roles from a mixed list (only client roles starting with agenthold-)
+role_attribute_path: "resource_access.agenthold.roles[?starts_with(@, 'agenthold-')]"
 # Realm roles
 role_attribute_path: "contains(realm_access.roles[*], 'agenthold-admin') && 'Admin' || 'User'"
 # A flat roles claim (a Keycloak "User Client Role" mapper with token claim name "roles")
@@ -75,10 +82,11 @@ client's dedicated scope. Check the claims with Keycloak's *Client scopes, Evalu
 `contains()` answers false for a missing claim instead of failing, so a chain such as "realm role, else
 group" reaches its later branches for users without the first claim, and it compares objects and arrays by value.
 Otherwise expressions behave as in JMESPath (and Grafana). Without a match the user gets the provider's
-`default_role`, else `auth.default_role` (default **Disabled**); with `role_attribute_strict: true` the sign-in
-is refused and no user is created, even for an address in `auth.admins`. The role is re-evaluated at every
+`default_role`, else `auth.default_role` (default **disabled**: no roles); with `role_attribute_strict: true` the
+sign-in is refused and no user is created, even for an address in `auth.admins`. Roles are re-evaluated at every
 sign-in, sessions end after `session_max_age` (7 days), and changing `role_attribute_path` signs the provider's
-users out at the next start; see [Roles](/auth/#roles) for the precedence with `auth.admins` and overrides.
+users out at the next start; see [Roles](/auth/#roles-permissions-and-teams) for the precedence with
+`auth.admins` and roles admins give.
 
 `issuer` is the realm URL (`https://<host>/realms/<realm>`; older Keycloak versions with a legacy path
 use `/auth/realms/<realm>`). Check it against `<issuer>/.well-known/openid-configuration`. Add `discovery_url`

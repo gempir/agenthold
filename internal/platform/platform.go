@@ -17,7 +17,6 @@ import (
 	"github.com/gempir/agenthold/internal/audit"
 	"github.com/gempir/agenthold/internal/authz"
 	"github.com/gempir/agenthold/internal/clis"
-	"github.com/gempir/agenthold/internal/config"
 	"github.com/gempir/agenthold/internal/images"
 	"github.com/gempir/agenthold/internal/memory"
 	"github.com/gempir/agenthold/internal/preview"
@@ -186,8 +185,9 @@ func (p *Service) Call(ctx context.Context, callerID, sessionID, tool string, ar
 	owner, err := p.Store.GetUser(ctx, caller.OwnerID)
 	if err != nil {
 		return nil, err
-	}
-	if authz.UserRole(owner) == config.RoleDisabled {
+	} else if acc, err := (authz.Checker{Q: p.Store.Queries}).UserAccess(ctx, owner); err != nil {
+		return nil, err
+	} else if !acc.Active() {
 		return nil, errors.New("this agent's owner has no access to this agenthold")
 	}
 	if isCLIToolOp(tool) {

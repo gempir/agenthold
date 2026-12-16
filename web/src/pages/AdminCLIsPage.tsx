@@ -485,7 +485,7 @@ function AdminToolCard({
               {tool.connectedUsers} user
               {tool.connectedUsers === 1 ? '' : 's'} connected
             </span>
-            <span>Roles: {tool.allowedRoles.join(', ')}</span>
+            <span>Roles: {tool.allowedRoles.join(', ') || 'Everyone'}</span>
           </>
         )}
         {tool.config.install?.script ||

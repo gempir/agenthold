@@ -9,7 +9,6 @@ import (
 
 	"github.com/gempir/agenthold/internal/api/gen"
 	"github.com/gempir/agenthold/internal/auth"
-	"github.com/gempir/agenthold/internal/authz"
 	"github.com/gempir/agenthold/internal/clis"
 )
 
@@ -970,7 +969,7 @@ func (a *API) ListMyCLIs(ctx context.Context, _ gen.ListMyCLIsRequestObject) (ge
 		return gen.ListMyCLIs200JSONResponse{}, nil
 	}
 	u := me(ctx)
-	list, err := a.CLIs.ListForUser(ctx, u.ID, string(authz.UserRole(*u)))
+	list, err := a.CLIs.ListForUser(ctx, u.ID, a.myRoles(ctx))
 	if err != nil {
 		return nil, mapCLIErr(err)
 	}
@@ -1058,7 +1057,7 @@ func (a *API) SetMyCLIToolEnabled(ctx context.Context, req gen.SetMyCLIToolEnabl
 		return nil, errNotFound
 	}
 	u := me(ctx)
-	st, err := a.CLIs.SetUserPreference(ctx, u.ID, string(authz.UserRole(*u)), req.ToolId, req.Body.Enabled)
+	st, err := a.CLIs.SetUserPreference(ctx, u.ID, a.myRoles(ctx), req.ToolId, req.Body.Enabled)
 	if err != nil {
 		return nil, mapCLIErr(err)
 	}
@@ -1071,7 +1070,7 @@ func (a *API) ConnectCLIToken(ctx context.Context, req gen.ConnectCLITokenReques
 		return nil, errNotFound
 	}
 	u := me(ctx)
-	st, err := a.CLIs.ConnectToken(ctx, u.ID, string(authz.UserRole(*u)), req.ToolId, req.Body.Fields)
+	st, err := a.CLIs.ConnectToken(ctx, u.ID, a.myRoles(ctx), req.ToolId, req.Body.Fields)
 	if err != nil {
 		return nil, mapCLIErr(err)
 	}
@@ -1084,7 +1083,7 @@ func (a *API) ConnectCLIFiles(ctx context.Context, req gen.ConnectCLIFilesReques
 		return nil, errNotFound
 	}
 	u := me(ctx)
-	st, err := a.CLIs.SaveCredentialFiles(ctx, u.ID, string(authz.UserRole(*u)), req.ToolId, req.Body.Files)
+	st, err := a.CLIs.SaveCredentialFiles(ctx, u.ID, a.myRoles(ctx), req.ToolId, req.Body.Files)
 	if err != nil {
 		return nil, mapCLIErr(err)
 	}
@@ -1111,7 +1110,7 @@ func (a *API) StartCLIOAuth(ctx context.Context, req gen.StartCLIOAuthRequestObj
 		return nil, errNotFound
 	}
 	u := me(ctx)
-	role := string(authz.UserRole(*u))
+	role := a.myRoles(ctx)
 	tool, err := a.CLIs.GetTool(ctx, req.ToolId)
 	if err != nil {
 		return nil, mapCLIErr(err)

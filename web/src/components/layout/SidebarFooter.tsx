@@ -12,7 +12,7 @@ import {
   Workflow,
 } from 'lucide-react';
 import { meQuery } from '@/api/queries';
-import { ROLE_LABEL } from '@/lib/roles';
+import { can, rolesText } from '@/lib/roles';
 import { Avatar } from '@/components/Avatar';
 import { Menu, MenuItem, MenuSeparator } from '@/components/ui/menu';
 import { useShell, type SidebarView } from '@/components/layout/shell';
@@ -89,9 +89,9 @@ export function Footer({
                       <span className="truncate text-sm font-medium">
                         {user.name}
                       </span>
-                      {me.data?.role && (
+                      {rolesText(me.data) && (
                         <span className="text-xs text-muted-foreground">
-                          {ROLE_LABEL[me.data.role]}
+                          {rolesText(me.data)}
                         </span>
                       )}
                     </div>
@@ -99,15 +99,17 @@ export function Footer({
                   <MenuSeparator />
                 </>
               )}
-              <MenuItem
-                onClick={() => {
-                  close();
-                  shell.openNewAgent();
-                }}
-              >
-                <Bot className="size-4 text-muted-foreground" aria-hidden />
-                New agent
-              </MenuItem>
+              {can(me.data, 'agents.create') && (
+                <MenuItem
+                  onClick={() => {
+                    close();
+                    shell.openNewAgent();
+                  }}
+                >
+                  <Bot className="size-4 text-muted-foreground" aria-hidden />
+                  New agent
+                </MenuItem>
+              )}
               <MenuItem
                 onClick={() => {
                   close();

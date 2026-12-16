@@ -939,6 +939,33 @@ func (e OverviewMachineUsageReason) Valid() bool {
 	}
 }
 
+// Defines values for Permission.
+const (
+	PermissionAccess             Permission = "access"
+	PermissionAgentsCreate       Permission = "agents.create"
+	PermissionAgentsUnlimited    Permission = "agents.unlimited"
+	PermissionInstallationManage Permission = "installation.manage"
+	PermissionUsersManage        Permission = "users.manage"
+)
+
+// Valid indicates whether the value is a known member of the Permission enum.
+func (e Permission) Valid() bool {
+	switch e {
+	case PermissionAccess:
+		return true
+	case PermissionAgentsCreate:
+		return true
+	case PermissionAgentsUnlimited:
+		return true
+	case PermissionInstallationManage:
+		return true
+	case PermissionUsersManage:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for PermissionMode.
 const (
 	AutoAcceptEdits PermissionMode = "auto-accept-edits"
@@ -1119,27 +1146,6 @@ func (e ReviewCommentSide) Valid() bool {
 	case ShareCommentSideNew:
 		return true
 	case ShareCommentSideOld:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for Role.
-const (
-	RoleAdmin    Role = "admin"
-	RoleDisabled Role = "disabled"
-	RoleUser     Role = "user"
-)
-
-// Valid indicates whether the value is a known member of the Role enum.
-func (e Role) Valid() bool {
-	switch e {
-	case RoleAdmin:
-		return true
-	case RoleDisabled:
-		return true
-	case RoleUser:
 		return true
 	default:
 		return false
@@ -1452,6 +1458,24 @@ func (e StorageWorkspaceKind) Valid() bool {
 	}
 }
 
+// Defines values for TeamAccess.
+const (
+	TeamAccessMaintainer TeamAccess = "maintainer"
+	TeamAccessMember     TeamAccess = "member"
+)
+
+// Valid indicates whether the value is a known member of the TeamAccess enum.
+func (e TeamAccess) Valid() bool {
+	switch e {
+	case TeamAccessMaintainer:
+		return true
+	case TeamAccessMember:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ToolProvidedSkillToolScope.
 const (
 	ToolProvidedSkillToolScopeOrg      ToolProvidedSkillToolScope = "org"
@@ -1686,27 +1710,6 @@ func (e GetAdminLogsParamsLevel) Valid() bool {
 	}
 }
 
-// Defines values for SetUserRoleOverrideJSONBodyOverride.
-const (
-	SetUserRoleOverrideJSONBodyOverrideAdmin    SetUserRoleOverrideJSONBodyOverride = "admin"
-	SetUserRoleOverrideJSONBodyOverrideDisabled SetUserRoleOverrideJSONBodyOverride = "disabled"
-	SetUserRoleOverrideJSONBodyOverrideUser     SetUserRoleOverrideJSONBodyOverride = "user"
-)
-
-// Valid indicates whether the value is a known member of the SetUserRoleOverrideJSONBodyOverride enum.
-func (e SetUserRoleOverrideJSONBodyOverride) Valid() bool {
-	switch e {
-	case SetUserRoleOverrideJSONBodyOverrideAdmin:
-		return true
-	case SetUserRoleOverrideJSONBodyOverrideDisabled:
-		return true
-	case SetUserRoleOverrideJSONBodyOverrideUser:
-		return true
-	default:
-		return false
-	}
-}
-
 // Defines values for ListAgentsParamsTemplate.
 const (
 	All   ListAgentsParamsTemplate = "all"
@@ -1855,26 +1858,31 @@ type AdminOverview struct {
 
 // AdminUser defines model for AdminUser.
 type AdminUser struct {
-	Agents int `json:"agents"`
+	// Active The user may use agenthold: not disabled, and a role grants access.
+	Active bool `json:"active"`
+	Agents int  `json:"agents"`
 
-	// ConfigRole What a user may do. admin: everything, including the installation-wide admin pages, with no agent limit. user: its own and shared agents, and creating agents up to its quota. disabled: nothing but signing out.
-	ConfigRole  Role       `json:"configRole"`
-	CreatedAt   time.Time  `json:"createdAt"`
+	// ConfigRoles Roles sign-in configuration gives the user.
+	ConfigRoles []string  `json:"configRoles"`
+	CreatedAt   time.Time `json:"createdAt"`
+
+	// Disabled An admin cut the user off.
+	Disabled    bool       `json:"disabled"`
 	LastLoginAt *time.Time `json:"lastLoginAt,omitempty"`
 
-	// Local The local admin; its role is always admin.
+	// Local The local admin; configuration always gives it admin.
 	Local bool `json:"local"`
 
-	// Override What a user may do. admin: everything, including the installation-wide admin pages, with no agent limit. user: its own and shared agents, and creating agents up to its quota. disabled: nothing but signing out.
-	Override *Role `json:"override,omitempty"`
+	// ManualRoles Roles an admin gave the user.
+	ManualRoles []string `json:"manualRoles"`
 
 	// Provider The provider id the user signs in with (local for auth.local).
 	Provider string `json:"provider"`
 
-	// Role What a user may do. admin: everything, including the installation-wide admin pages, with no agent limit. user: its own and shared agents, and creating agents up to its quota. disabled: nothing but signing out.
-	Role     Role   `json:"role"`
-	User     User   `json:"user"`
-	Username string `json:"username"`
+	// Roles Every role the user holds, defined or not (configuration may name roles nobody defined yet).
+	Roles    []string `json:"roles"`
+	User     User     `json:"user"`
+	Username string   `json:"username"`
 }
 
 // Agent defines model for Agent.
@@ -1951,7 +1959,7 @@ type Agent struct {
 	Owner            User                  `json:"owner"`
 	PermissionPolicy AgentPermissionPolicy `json:"permissionPolicy"`
 
-	// Role owner: full control. shared: use the agent (threads, terminal, files), not configure it.
+	// Role owner: full control (the owner, or a maintainer of the agent's team). shared: use the agent (threads, terminal, files), not configure it (shared with the user, or a member of the agent's team).
 	Role AgentRole `json:"role"`
 
 	// SleepsAt When the agent goes to sleep if nothing happens. Absent while busy or not running.
@@ -1959,6 +1967,7 @@ type Agent struct {
 	State          SandboxState `json:"state"`
 	StateChangedAt time.Time    `json:"stateChangedAt"`
 	StateError     string       `json:"stateError"`
+	Team           *TeamRef     `json:"team,omitempty"`
 	UpdatedAt      time.Time    `json:"updatedAt"`
 }
 
@@ -2009,6 +2018,9 @@ type AgentInput struct {
 	// NodeId Place the agent on this node (an `id` from `GET /nodes`). Omit it for automatic placement. Admins only (403 otherwise). 400 if the node does not exist; 409 if it is offline, cannot report its capacity or has less available memory than `memoryMb`. Admins can move it to another node later (`POST /agents/{agentId}/move`).
 	NodeId           *string                     `json:"nodeId,omitempty"`
 	PermissionPolicy *AgentInputPermissionPolicy `json:"permissionPolicy,omitempty"`
+
+	// TeamId A team you are in (`GET /teams`); its members can use the agent, its maintainers control it.
+	TeamId *string `json:"teamId,omitempty"`
 }
 
 // AgentInputPermissionPolicy defines model for AgentInput.PermissionPolicy.
@@ -2108,6 +2120,9 @@ type AgentPatch struct {
 	ModelOptions     *map[string]string          `json:"modelOptions,omitempty"`
 	Name             *string                     `json:"name,omitempty"`
 	PermissionPolicy *AgentPatchPermissionPolicy `json:"permissionPolicy,omitempty"`
+
+	// TeamId Move the agent to a team you are in, or "" to make it the owner's only. Needs control of the agent.
+	TeamId *string `json:"teamId,omitempty"`
 }
 
 // AgentPatchPermissionPolicy defines model for AgentPatch.PermissionPolicy.
@@ -2122,7 +2137,7 @@ type AgentQuota struct {
 	Used int `json:"used"`
 }
 
-// AgentRole owner: full control. shared: use the agent (threads, terminal, files), not configure it.
+// AgentRole owner: full control (the owner, or a maintainer of the agent's team). shared: use the agent (threads, terminal, files), not configure it (shared with the user, or a member of the agent's team).
 type AgentRole string
 
 // AgentSkillsList defines model for AgentSkillsList.
@@ -2467,6 +2482,7 @@ type CLITokenConnectInput struct {
 
 // CLITool defines model for CLITool.
 type CLITool struct {
+	// AllowedRoles Roles whose holders may use the tool (admin always may); empty for everybody.
 	AllowedRoles       []string      `json:"allowedRoles"`
 	Config             CLIToolConfig `json:"config"`
 	ConnectedUsers     int64         `json:"connectedUsers"`
@@ -2510,6 +2526,7 @@ type CLIToolEnabledInput struct {
 
 // CLIToolInput defines model for CLIToolInput.
 type CLIToolInput struct {
+	// AllowedRoles Roles whose holders may use the tool (admin always may); empty for everybody.
 	AllowedRoles      *[]string     `json:"allowedRoles,omitempty"`
 	Config            CLIToolConfig `json:"config"`
 	Description       *string       `json:"description,omitempty"`
@@ -3156,13 +3173,18 @@ type LoginAgent struct {
 
 // Me defines model for Me.
 type Me struct {
-	// Admin The Admin role: manages the installation.
-	Admin  bool       `json:"admin"`
-	Agents AgentQuota `json:"agents"`
+	// Active The user may use agenthold (the access permission, not disabled). Otherwise it can only sign out.
+	Active bool `json:"active"`
 
-	// Role What a user may do. admin: everything, including the installation-wide admin pages, with no agent limit. user: its own and shared agents, and creating agents up to its quota. disabled: nothing but signing out.
-	Role Role `json:"role"`
-	User User `json:"user"`
+	// Admin The installation.manage permission: the installation-wide admin pages.
+	Admin       bool         `json:"admin"`
+	Agents      AgentQuota   `json:"agents"`
+	Permissions []Permission `json:"permissions"`
+
+	// Roles The user's roles (those that are defined).
+	Roles []string         `json:"roles"`
+	Teams []TeamMembership `json:"teams"`
+	User  User             `json:"user"`
 }
 
 // Memory defines model for Memory.
@@ -3488,6 +3510,18 @@ type OverviewUsage struct {
 	// RootUsedBytes Used space on the system volume (overlay).
 	RootUsedBytes *int64    `json:"rootUsedBytes,omitempty"`
 	SampledAt     time.Time `json:"sampledAt"`
+}
+
+// Permission access: use agenthold (own, shared and team agents); without it a user is disabled. agents.create: create and clone agents. agents.unlimited: no auth.user_max_agents limit. users.manage: users, roles and teams. installation.manage: the Overview, full control of all agents, nodes, images, CLI tools, skills, providers, harness versions and the server log.
+type Permission string
+
+// PermissionInfo defines model for PermissionInfo.
+type PermissionInfo struct {
+	Description string `json:"description"`
+
+	// Id access: use agenthold (own, shared and team agents); without it a user is disabled. agents.create: create and clone agents. agents.unlimited: no auth.user_max_agents limit. users.manage: users, roles and teams. installation.manage: the Overview, full control of all agents, nodes, images, CLI tools, skills, providers, harness versions and the server log.
+	Id   Permission `json:"id"`
+	Name string     `json:"name"`
 }
 
 // PermissionMode defines model for PermissionMode.
@@ -3820,8 +3854,38 @@ type RewindSessionResult struct {
 	Seq        int64   `json:"seq"`
 }
 
-// Role What a user may do. admin: everything, including the installation-wide admin pages, with no agent limit. user: its own and shared agents, and creating agents up to its quota. disabled: nothing but signing out.
-type Role string
+// RoleInfo defines model for RoleInfo.
+type RoleInfo struct {
+	// Builtin admin and user: cannot be deleted. admin always has every permission.
+	Builtin     bool         `json:"builtin"`
+	Description string       `json:"description"`
+	Name        string       `json:"name"`
+	Permissions []Permission `json:"permissions"`
+
+	// Users Users that hold the role (from configuration or an admin).
+	Users int `json:"users"`
+}
+
+// RoleInput defines model for RoleInput.
+type RoleInput struct {
+	Description *string `json:"description,omitempty"`
+
+	// Name Lowercase letters, digits and _ . : - (up to 63), as configuration and identity providers name it.
+	Name        string        `json:"name"`
+	Permissions *[]Permission `json:"permissions,omitempty"`
+}
+
+// RoleList defines model for RoleList.
+type RoleList struct {
+	Permissions []PermissionInfo `json:"permissions"`
+	Roles       []RoleInfo       `json:"roles"`
+}
+
+// RolePatch defines model for RolePatch.
+type RolePatch struct {
+	Description *string      `json:"description,omitempty"`
+	Permissions []Permission `json:"permissions"`
+}
 
 // SandboxLimits defines model for SandboxLimits.
 type SandboxLimits struct {
@@ -4356,6 +4420,50 @@ type StorageWorkspace struct {
 // StorageWorkspaceKind thread: a project thread's workspace; subthread: an isolated sub-thread's worktree; worktree: another worktree under ~/.worktrees.
 type StorageWorkspaceKind string
 
+// Team defines model for Team.
+type Team struct {
+	Agents      int       `json:"agents"`
+	CreatedAt   time.Time `json:"createdAt"`
+	Description string    `json:"description"`
+	Id          string    `json:"id"`
+	Name        string    `json:"name"`
+
+	// Roles Holders of these roles are in the team.
+	Roles []TeamRoleGrant `json:"roles"`
+}
+
+// TeamAccess member: uses the team's agents like a shared user. maintainer: controls them like their owner.
+type TeamAccess string
+
+// TeamInput defines model for TeamInput.
+type TeamInput struct {
+	Description *string         `json:"description,omitempty"`
+	Name        string          `json:"name"`
+	Roles       []TeamRoleGrant `json:"roles"`
+}
+
+// TeamMembership defines model for TeamMembership.
+type TeamMembership struct {
+	// Access member: uses the team's agents like a shared user. maintainer: controls them like their owner.
+	Access      TeamAccess `json:"access"`
+	Description string     `json:"description"`
+	Id          string     `json:"id"`
+	Name        string     `json:"name"`
+}
+
+// TeamRef defines model for TeamRef.
+type TeamRef struct {
+	Id   string `json:"id"`
+	Name string `json:"name"`
+}
+
+// TeamRoleGrant defines model for TeamRoleGrant.
+type TeamRoleGrant struct {
+	// Access member: uses the team's agents like a shared user. maintainer: controls them like their owner.
+	Access TeamAccess `json:"access"`
+	Role   string     `json:"role"`
+}
+
 // TextFile defines model for TextFile.
 type TextFile struct {
 	// Content UTF-8 text; empty for binary files.
@@ -4483,6 +4591,15 @@ type UserCLIStatusScope string
 // UserCLIStatusSource defines model for UserCLIStatus.Source.
 type UserCLIStatusSource string
 
+// UserRolesInput defines model for UserRolesInput.
+type UserRolesInput struct {
+	// Disabled Cut the user off whatever its roles.
+	Disabled bool `json:"disabled"`
+
+	// Roles The roles an admin gives the user (defined roles only).
+	Roles []string `json:"roles"`
+}
+
 // UserSettings defines model for UserSettings.
 type UserSettings struct {
 	// DefaultHomeGuide The built-in home guide template.
@@ -4606,15 +4723,6 @@ type GetAdminLogsParams struct {
 
 // GetAdminLogsParamsLevel defines parameters for GetAdminLogs.
 type GetAdminLogsParamsLevel string
-
-// SetUserRoleOverrideJSONBody defines parameters for SetUserRoleOverride.
-type SetUserRoleOverrideJSONBody struct {
-	// Override The role to give the user, or null to let configuration decide.
-	Override *SetUserRoleOverrideJSONBodyOverride `json:"override"`
-}
-
-// SetUserRoleOverrideJSONBodyOverride defines parameters for SetUserRoleOverride.
-type SetUserRoleOverrideJSONBodyOverride string
 
 // ListAgentsParams defines parameters for ListAgents.
 type ListAgentsParams struct {
@@ -5085,8 +5193,20 @@ type BrowseSkillCatalogParamsTab string
 // UpdateHarnessVersionSettingsJSONRequestBody defines body for UpdateHarnessVersionSettings for application/json ContentType.
 type UpdateHarnessVersionSettingsJSONRequestBody UpdateHarnessVersionSettingsJSONBody
 
-// SetUserRoleOverrideJSONRequestBody defines body for SetUserRoleOverride for application/json ContentType.
-type SetUserRoleOverrideJSONRequestBody SetUserRoleOverrideJSONBody
+// CreateRoleJSONRequestBody defines body for CreateRole for application/json ContentType.
+type CreateRoleJSONRequestBody = RoleInput
+
+// UpdateRoleJSONRequestBody defines body for UpdateRole for application/json ContentType.
+type UpdateRoleJSONRequestBody = RolePatch
+
+// CreateTeamJSONRequestBody defines body for CreateTeam for application/json ContentType.
+type CreateTeamJSONRequestBody = TeamInput
+
+// UpdateTeamJSONRequestBody defines body for UpdateTeam for application/json ContentType.
+type UpdateTeamJSONRequestBody = TeamInput
+
+// SetUserRolesJSONRequestBody defines body for SetUserRoles for application/json ContentType.
+type SetUserRolesJSONRequestBody = UserRolesInput
 
 // CreateAgentJSONRequestBody defines body for CreateAgent for application/json ContentType.
 type CreateAgentJSONRequestBody = AgentInput
@@ -5388,11 +5508,35 @@ type ServerInterface interface {
 	// (GET /admin/overview)
 	GetAdminOverview(w http.ResponseWriter, r *http.Request)
 
+	// (GET /admin/roles)
+	ListRoles(w http.ResponseWriter, r *http.Request)
+
+	// (POST /admin/roles)
+	CreateRole(w http.ResponseWriter, r *http.Request)
+
+	// (DELETE /admin/roles/{role})
+	DeleteRole(w http.ResponseWriter, r *http.Request, role string)
+
+	// (PUT /admin/roles/{role})
+	UpdateRole(w http.ResponseWriter, r *http.Request, role string)
+
+	// (GET /admin/teams)
+	ListAdminTeams(w http.ResponseWriter, r *http.Request)
+
+	// (POST /admin/teams)
+	CreateTeam(w http.ResponseWriter, r *http.Request)
+
+	// (DELETE /admin/teams/{teamId})
+	DeleteTeam(w http.ResponseWriter, r *http.Request, teamId string)
+
+	// (PUT /admin/teams/{teamId})
+	UpdateTeam(w http.ResponseWriter, r *http.Request, teamId string)
+
 	// (GET /admin/users)
 	ListAdminUsers(w http.ResponseWriter, r *http.Request)
 
-	// (PUT /admin/users/{userId}/role)
-	SetUserRoleOverride(w http.ResponseWriter, r *http.Request, userId string)
+	// (PUT /admin/users/{userId}/roles)
+	SetUserRoles(w http.ResponseWriter, r *http.Request, userId string)
 
 	// (GET /agents)
 	ListAgents(w http.ResponseWriter, r *http.Request, params ListAgentsParams)
@@ -6060,6 +6204,9 @@ type ServerInterface interface {
 	// (POST /skills/{skillId}/refresh)
 	RefreshSkill(w http.ResponseWriter, r *http.Request, skillId string)
 
+	// (GET /teams)
+	ListMyTeams(w http.ResponseWriter, r *http.Request)
+
 	// (GET /version)
 	GetVersion(w http.ResponseWriter, r *http.Request)
 
@@ -6114,13 +6261,53 @@ func (_ Unimplemented) GetAdminOverview(w http.ResponseWriter, r *http.Request) 
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// (GET /admin/roles)
+func (_ Unimplemented) ListRoles(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /admin/roles)
+func (_ Unimplemented) CreateRole(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (DELETE /admin/roles/{role})
+func (_ Unimplemented) DeleteRole(w http.ResponseWriter, r *http.Request, role string) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (PUT /admin/roles/{role})
+func (_ Unimplemented) UpdateRole(w http.ResponseWriter, r *http.Request, role string) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /admin/teams)
+func (_ Unimplemented) ListAdminTeams(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /admin/teams)
+func (_ Unimplemented) CreateTeam(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (DELETE /admin/teams/{teamId})
+func (_ Unimplemented) DeleteTeam(w http.ResponseWriter, r *http.Request, teamId string) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (PUT /admin/teams/{teamId})
+func (_ Unimplemented) UpdateTeam(w http.ResponseWriter, r *http.Request, teamId string) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // (GET /admin/users)
 func (_ Unimplemented) ListAdminUsers(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
-// (PUT /admin/users/{userId}/role)
-func (_ Unimplemented) SetUserRoleOverride(w http.ResponseWriter, r *http.Request, userId string) {
+// (PUT /admin/users/{userId}/roles)
+func (_ Unimplemented) SetUserRoles(w http.ResponseWriter, r *http.Request, userId string) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -7234,6 +7421,11 @@ func (_ Unimplemented) RefreshSkill(w http.ResponseWriter, r *http.Request, skil
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// (GET /teams)
+func (_ Unimplemented) ListMyTeams(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // (GET /version)
 func (_ Unimplemented) GetVersion(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
@@ -7541,6 +7733,166 @@ func (siw *ServerInterfaceWrapper) GetAdminOverview(w http.ResponseWriter, r *ht
 	handler.ServeHTTP(w, r)
 }
 
+// ListRoles operation middleware
+func (siw *ServerInterfaceWrapper) ListRoles(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListRoles(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateRole operation middleware
+func (siw *ServerInterfaceWrapper) CreateRole(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateRole(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteRole operation middleware
+func (siw *ServerInterfaceWrapper) DeleteRole(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "role" -------------
+	var role string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "role", chi.URLParam(r, "role"), &role, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "role", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteRole(w, r, role)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateRole operation middleware
+func (siw *ServerInterfaceWrapper) UpdateRole(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "role" -------------
+	var role string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "role", chi.URLParam(r, "role"), &role, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "role", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateRole(w, r, role)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListAdminTeams operation middleware
+func (siw *ServerInterfaceWrapper) ListAdminTeams(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListAdminTeams(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateTeam operation middleware
+func (siw *ServerInterfaceWrapper) CreateTeam(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateTeam(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteTeam operation middleware
+func (siw *ServerInterfaceWrapper) DeleteTeam(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "teamId" -------------
+	var teamId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "teamId", chi.URLParam(r, "teamId"), &teamId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "teamId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteTeam(w, r, teamId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateTeam operation middleware
+func (siw *ServerInterfaceWrapper) UpdateTeam(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "teamId" -------------
+	var teamId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "teamId", chi.URLParam(r, "teamId"), &teamId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "teamId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateTeam(w, r, teamId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListAdminUsers operation middleware
 func (siw *ServerInterfaceWrapper) ListAdminUsers(w http.ResponseWriter, r *http.Request) {
 
@@ -7555,8 +7907,8 @@ func (siw *ServerInterfaceWrapper) ListAdminUsers(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
-// SetUserRoleOverride operation middleware
-func (siw *ServerInterfaceWrapper) SetUserRoleOverride(w http.ResponseWriter, r *http.Request) {
+// SetUserRoles operation middleware
+func (siw *ServerInterfaceWrapper) SetUserRoles(w http.ResponseWriter, r *http.Request) {
 
 	var err error
 	_ = err
@@ -7571,7 +7923,7 @@ func (siw *ServerInterfaceWrapper) SetUserRoleOverride(w http.ResponseWriter, r 
 	}
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.SetUserRoleOverride(w, r, userId)
+		siw.Handler.SetUserRoles(w, r, userId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -13773,6 +14125,20 @@ func (siw *ServerInterfaceWrapper) RefreshSkill(w http.ResponseWriter, r *http.R
 	handler.ServeHTTP(w, r)
 }
 
+// ListMyTeams operation middleware
+func (siw *ServerInterfaceWrapper) ListMyTeams(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListMyTeams(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetVersion operation middleware
 func (siw *ServerInterfaceWrapper) GetVersion(w http.ResponseWriter, r *http.Request) {
 
@@ -13968,7 +14334,34 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Get(options.BaseURL+"/admin/users", wrapper.ListAdminUsers)
 	})
 	r.Group(func(r chi.Router) {
-		r.Put(options.BaseURL+"/admin/users/{userId}/role", wrapper.SetUserRoleOverride)
+		r.Put(options.BaseURL+"/admin/users/{userId}/roles", wrapper.SetUserRoles)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/admin/roles", wrapper.ListRoles)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/admin/roles", wrapper.CreateRole)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/admin/roles/{role}", wrapper.DeleteRole)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/admin/roles/{role}", wrapper.UpdateRole)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/admin/teams", wrapper.ListAdminTeams)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/admin/teams", wrapper.CreateTeam)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/admin/teams/{teamId}", wrapper.DeleteTeam)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/admin/teams/{teamId}", wrapper.UpdateTeam)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/teams", wrapper.ListMyTeams)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/nodes", wrapper.ListNodes)
@@ -15118,6 +15511,548 @@ func (response GetAdminOverview403JSONResponse) VisitGetAdminOverviewResponse(w 
 	return err
 }
 
+type ListRolesRequestObject struct {
+}
+
+type ListRolesResponseObject interface {
+	VisitListRolesResponse(w http.ResponseWriter) error
+}
+
+type ListRoles200JSONResponse RoleList
+
+func (response ListRoles200JSONResponse) VisitListRolesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRoles401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListRoles401JSONResponse) VisitListRolesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRoles403JSONResponse Error
+
+func (response ListRoles403JSONResponse) VisitListRolesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateRoleRequestObject struct {
+	Body *CreateRoleJSONRequestBody
+}
+
+type CreateRoleResponseObject interface {
+	VisitCreateRoleResponse(w http.ResponseWriter) error
+}
+
+type CreateRole201JSONResponse RoleInfo
+
+func (response CreateRole201JSONResponse) VisitCreateRoleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateRole400JSONResponse struct{ ErrorJSONResponse }
+
+func (response CreateRole400JSONResponse) VisitCreateRoleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateRole401JSONResponse Error
+
+func (response CreateRole401JSONResponse) VisitCreateRoleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateRole403JSONResponse Error
+
+func (response CreateRole403JSONResponse) VisitCreateRoleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateRole409JSONResponse Error
+
+func (response CreateRole409JSONResponse) VisitCreateRoleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteRoleRequestObject struct {
+	Role string `json:"role"`
+}
+
+type DeleteRoleResponseObject interface {
+	VisitDeleteRoleResponse(w http.ResponseWriter) error
+}
+
+type DeleteRole204Response struct {
+}
+
+func (response DeleteRole204Response) VisitDeleteRoleResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteRole401JSONResponse struct{ ErrorJSONResponse }
+
+func (response DeleteRole401JSONResponse) VisitDeleteRoleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteRole403JSONResponse Error
+
+func (response DeleteRole403JSONResponse) VisitDeleteRoleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteRole404JSONResponse Error
+
+func (response DeleteRole404JSONResponse) VisitDeleteRoleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteRole409JSONResponse Error
+
+func (response DeleteRole409JSONResponse) VisitDeleteRoleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateRoleRequestObject struct {
+	Role string `json:"role"`
+	Body *UpdateRoleJSONRequestBody
+}
+
+type UpdateRoleResponseObject interface {
+	VisitUpdateRoleResponse(w http.ResponseWriter) error
+}
+
+type UpdateRole200JSONResponse RoleInfo
+
+func (response UpdateRole200JSONResponse) VisitUpdateRoleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateRole400JSONResponse struct{ ErrorJSONResponse }
+
+func (response UpdateRole400JSONResponse) VisitUpdateRoleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateRole401JSONResponse Error
+
+func (response UpdateRole401JSONResponse) VisitUpdateRoleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateRole403JSONResponse Error
+
+func (response UpdateRole403JSONResponse) VisitUpdateRoleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateRole404JSONResponse Error
+
+func (response UpdateRole404JSONResponse) VisitUpdateRoleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateRole409JSONResponse Error
+
+func (response UpdateRole409JSONResponse) VisitUpdateRoleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAdminTeamsRequestObject struct {
+}
+
+type ListAdminTeamsResponseObject interface {
+	VisitListAdminTeamsResponse(w http.ResponseWriter) error
+}
+
+type ListAdminTeams200JSONResponse []Team
+
+func (response ListAdminTeams200JSONResponse) VisitListAdminTeamsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAdminTeams401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListAdminTeams401JSONResponse) VisitListAdminTeamsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAdminTeams403JSONResponse Error
+
+func (response ListAdminTeams403JSONResponse) VisitListAdminTeamsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateTeamRequestObject struct {
+	Body *CreateTeamJSONRequestBody
+}
+
+type CreateTeamResponseObject interface {
+	VisitCreateTeamResponse(w http.ResponseWriter) error
+}
+
+type CreateTeam201JSONResponse Team
+
+func (response CreateTeam201JSONResponse) VisitCreateTeamResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateTeam400JSONResponse struct{ ErrorJSONResponse }
+
+func (response CreateTeam400JSONResponse) VisitCreateTeamResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateTeam401JSONResponse Error
+
+func (response CreateTeam401JSONResponse) VisitCreateTeamResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateTeam403JSONResponse Error
+
+func (response CreateTeam403JSONResponse) VisitCreateTeamResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteTeamRequestObject struct {
+	TeamId string `json:"teamId"`
+}
+
+type DeleteTeamResponseObject interface {
+	VisitDeleteTeamResponse(w http.ResponseWriter) error
+}
+
+type DeleteTeam204Response struct {
+}
+
+func (response DeleteTeam204Response) VisitDeleteTeamResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteTeam401JSONResponse struct{ ErrorJSONResponse }
+
+func (response DeleteTeam401JSONResponse) VisitDeleteTeamResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteTeam403JSONResponse Error
+
+func (response DeleteTeam403JSONResponse) VisitDeleteTeamResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteTeam404JSONResponse Error
+
+func (response DeleteTeam404JSONResponse) VisitDeleteTeamResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateTeamRequestObject struct {
+	TeamId string `json:"teamId"`
+	Body   *UpdateTeamJSONRequestBody
+}
+
+type UpdateTeamResponseObject interface {
+	VisitUpdateTeamResponse(w http.ResponseWriter) error
+}
+
+type UpdateTeam200JSONResponse Team
+
+func (response UpdateTeam200JSONResponse) VisitUpdateTeamResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateTeam400JSONResponse struct{ ErrorJSONResponse }
+
+func (response UpdateTeam400JSONResponse) VisitUpdateTeamResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateTeam401JSONResponse Error
+
+func (response UpdateTeam401JSONResponse) VisitUpdateTeamResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateTeam403JSONResponse Error
+
+func (response UpdateTeam403JSONResponse) VisitUpdateTeamResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateTeam404JSONResponse Error
+
+func (response UpdateTeam404JSONResponse) VisitUpdateTeamResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListAdminUsersRequestObject struct {
 }
 
@@ -15167,18 +16102,18 @@ func (response ListAdminUsers403JSONResponse) VisitListAdminUsersResponse(w http
 	return err
 }
 
-type SetUserRoleOverrideRequestObject struct {
+type SetUserRolesRequestObject struct {
 	UserId string `json:"userId"`
-	Body   *SetUserRoleOverrideJSONRequestBody
+	Body   *SetUserRolesJSONRequestBody
 }
 
-type SetUserRoleOverrideResponseObject interface {
-	VisitSetUserRoleOverrideResponse(w http.ResponseWriter) error
+type SetUserRolesResponseObject interface {
+	VisitSetUserRolesResponse(w http.ResponseWriter) error
 }
 
-type SetUserRoleOverride200JSONResponse AdminUser
+type SetUserRoles200JSONResponse AdminUser
 
-func (response SetUserRoleOverride200JSONResponse) VisitSetUserRoleOverrideResponse(w http.ResponseWriter) error {
+func (response SetUserRoles200JSONResponse) VisitSetUserRolesResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response); err != nil {
@@ -15190,9 +16125,9 @@ func (response SetUserRoleOverride200JSONResponse) VisitSetUserRoleOverrideRespo
 	return err
 }
 
-type SetUserRoleOverride400JSONResponse struct{ ErrorJSONResponse }
+type SetUserRoles400JSONResponse struct{ ErrorJSONResponse }
 
-func (response SetUserRoleOverride400JSONResponse) VisitSetUserRoleOverrideResponse(w http.ResponseWriter) error {
+func (response SetUserRoles400JSONResponse) VisitSetUserRolesResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response); err != nil {
@@ -15204,9 +16139,9 @@ func (response SetUserRoleOverride400JSONResponse) VisitSetUserRoleOverrideRespo
 	return err
 }
 
-type SetUserRoleOverride401JSONResponse Error
+type SetUserRoles401JSONResponse Error
 
-func (response SetUserRoleOverride401JSONResponse) VisitSetUserRoleOverrideResponse(w http.ResponseWriter) error {
+func (response SetUserRoles401JSONResponse) VisitSetUserRolesResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response); err != nil {
@@ -15218,9 +16153,9 @@ func (response SetUserRoleOverride401JSONResponse) VisitSetUserRoleOverrideRespo
 	return err
 }
 
-type SetUserRoleOverride403JSONResponse Error
+type SetUserRoles403JSONResponse Error
 
-func (response SetUserRoleOverride403JSONResponse) VisitSetUserRoleOverrideResponse(w http.ResponseWriter) error {
+func (response SetUserRoles403JSONResponse) VisitSetUserRolesResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response); err != nil {
@@ -15232,9 +16167,9 @@ func (response SetUserRoleOverride403JSONResponse) VisitSetUserRoleOverrideRespo
 	return err
 }
 
-type SetUserRoleOverride404JSONResponse Error
+type SetUserRoles404JSONResponse Error
 
-func (response SetUserRoleOverride404JSONResponse) VisitSetUserRoleOverrideResponse(w http.ResponseWriter) error {
+func (response SetUserRoles404JSONResponse) VisitSetUserRolesResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response); err != nil {
@@ -15246,9 +16181,9 @@ func (response SetUserRoleOverride404JSONResponse) VisitSetUserRoleOverrideRespo
 	return err
 }
 
-type SetUserRoleOverride409JSONResponse Error
+type SetUserRoles409JSONResponse Error
 
-func (response SetUserRoleOverride409JSONResponse) VisitSetUserRoleOverrideResponse(w http.ResponseWriter) error {
+func (response SetUserRoles409JSONResponse) VisitSetUserRolesResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response); err != nil {
@@ -27955,6 +28890,41 @@ func (response RefreshSkill502JSONResponse) VisitRefreshSkillResponse(w http.Res
 	return err
 }
 
+type ListMyTeamsRequestObject struct {
+}
+
+type ListMyTeamsResponseObject interface {
+	VisitListMyTeamsResponse(w http.ResponseWriter) error
+}
+
+type ListMyTeams200JSONResponse []TeamMembership
+
+func (response ListMyTeams200JSONResponse) VisitListMyTeamsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMyTeams401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListMyTeams401JSONResponse) VisitListMyTeamsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetVersionRequestObject struct {
 }
 
@@ -28112,11 +29082,35 @@ type StrictServerInterface interface {
 	// (GET /admin/overview)
 	GetAdminOverview(ctx context.Context, request GetAdminOverviewRequestObject) (GetAdminOverviewResponseObject, error)
 
+	// (GET /admin/roles)
+	ListRoles(ctx context.Context, request ListRolesRequestObject) (ListRolesResponseObject, error)
+
+	// (POST /admin/roles)
+	CreateRole(ctx context.Context, request CreateRoleRequestObject) (CreateRoleResponseObject, error)
+
+	// (DELETE /admin/roles/{role})
+	DeleteRole(ctx context.Context, request DeleteRoleRequestObject) (DeleteRoleResponseObject, error)
+
+	// (PUT /admin/roles/{role})
+	UpdateRole(ctx context.Context, request UpdateRoleRequestObject) (UpdateRoleResponseObject, error)
+
+	// (GET /admin/teams)
+	ListAdminTeams(ctx context.Context, request ListAdminTeamsRequestObject) (ListAdminTeamsResponseObject, error)
+
+	// (POST /admin/teams)
+	CreateTeam(ctx context.Context, request CreateTeamRequestObject) (CreateTeamResponseObject, error)
+
+	// (DELETE /admin/teams/{teamId})
+	DeleteTeam(ctx context.Context, request DeleteTeamRequestObject) (DeleteTeamResponseObject, error)
+
+	// (PUT /admin/teams/{teamId})
+	UpdateTeam(ctx context.Context, request UpdateTeamRequestObject) (UpdateTeamResponseObject, error)
+
 	// (GET /admin/users)
 	ListAdminUsers(ctx context.Context, request ListAdminUsersRequestObject) (ListAdminUsersResponseObject, error)
 
-	// (PUT /admin/users/{userId}/role)
-	SetUserRoleOverride(ctx context.Context, request SetUserRoleOverrideRequestObject) (SetUserRoleOverrideResponseObject, error)
+	// (PUT /admin/users/{userId}/roles)
+	SetUserRoles(ctx context.Context, request SetUserRolesRequestObject) (SetUserRolesResponseObject, error)
 
 	// (GET /agents)
 	ListAgents(ctx context.Context, request ListAgentsRequestObject) (ListAgentsResponseObject, error)
@@ -28784,6 +29778,9 @@ type StrictServerInterface interface {
 	// (POST /skills/{skillId}/refresh)
 	RefreshSkill(ctx context.Context, request RefreshSkillRequestObject) (RefreshSkillResponseObject, error)
 
+	// (GET /teams)
+	ListMyTeams(ctx context.Context, request ListMyTeamsRequestObject) (ListMyTeamsResponseObject, error)
+
 	// (GET /version)
 	GetVersion(ctx context.Context, request GetVersionRequestObject) (GetVersionResponseObject, error)
 
@@ -29044,6 +30041,234 @@ func (sh *strictHandler) GetAdminOverview(w http.ResponseWriter, r *http.Request
 	}
 }
 
+// ListRoles operation middleware
+func (sh *strictHandler) ListRoles(w http.ResponseWriter, r *http.Request) {
+	var request ListRolesRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListRoles(ctx, request.(ListRolesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListRoles")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListRolesResponseObject); ok {
+		if err := validResponse.VisitListRolesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateRole operation middleware
+func (sh *strictHandler) CreateRole(w http.ResponseWriter, r *http.Request) {
+	var request CreateRoleRequestObject
+
+	var body CreateRoleJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.CreateRole(ctx, request.(CreateRoleRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateRole")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateRoleResponseObject); ok {
+		if err := validResponse.VisitCreateRoleResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteRole operation middleware
+func (sh *strictHandler) DeleteRole(w http.ResponseWriter, r *http.Request, role string) {
+	var request DeleteRoleRequestObject
+
+	request.Role = role
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DeleteRole(ctx, request.(DeleteRoleRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteRole")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteRoleResponseObject); ok {
+		if err := validResponse.VisitDeleteRoleResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateRole operation middleware
+func (sh *strictHandler) UpdateRole(w http.ResponseWriter, r *http.Request, role string) {
+	var request UpdateRoleRequestObject
+
+	request.Role = role
+
+	var body UpdateRoleJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.UpdateRole(ctx, request.(UpdateRoleRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateRole")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateRoleResponseObject); ok {
+		if err := validResponse.VisitUpdateRoleResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListAdminTeams operation middleware
+func (sh *strictHandler) ListAdminTeams(w http.ResponseWriter, r *http.Request) {
+	var request ListAdminTeamsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListAdminTeams(ctx, request.(ListAdminTeamsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListAdminTeams")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListAdminTeamsResponseObject); ok {
+		if err := validResponse.VisitListAdminTeamsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateTeam operation middleware
+func (sh *strictHandler) CreateTeam(w http.ResponseWriter, r *http.Request) {
+	var request CreateTeamRequestObject
+
+	var body CreateTeamJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.CreateTeam(ctx, request.(CreateTeamRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateTeam")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateTeamResponseObject); ok {
+		if err := validResponse.VisitCreateTeamResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteTeam operation middleware
+func (sh *strictHandler) DeleteTeam(w http.ResponseWriter, r *http.Request, teamId string) {
+	var request DeleteTeamRequestObject
+
+	request.TeamId = teamId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DeleteTeam(ctx, request.(DeleteTeamRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteTeam")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteTeamResponseObject); ok {
+		if err := validResponse.VisitDeleteTeamResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateTeam operation middleware
+func (sh *strictHandler) UpdateTeam(w http.ResponseWriter, r *http.Request, teamId string) {
+	var request UpdateTeamRequestObject
+
+	request.TeamId = teamId
+
+	var body UpdateTeamJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.UpdateTeam(ctx, request.(UpdateTeamRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateTeam")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateTeamResponseObject); ok {
+		if err := validResponse.VisitUpdateTeamResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListAdminUsers operation middleware
 func (sh *strictHandler) ListAdminUsers(w http.ResponseWriter, r *http.Request) {
 	var request ListAdminUsersRequestObject
@@ -29068,13 +30293,13 @@ func (sh *strictHandler) ListAdminUsers(w http.ResponseWriter, r *http.Request) 
 	}
 }
 
-// SetUserRoleOverride operation middleware
-func (sh *strictHandler) SetUserRoleOverride(w http.ResponseWriter, r *http.Request, userId string) {
-	var request SetUserRoleOverrideRequestObject
+// SetUserRoles operation middleware
+func (sh *strictHandler) SetUserRoles(w http.ResponseWriter, r *http.Request, userId string) {
+	var request SetUserRolesRequestObject
 
 	request.UserId = userId
 
-	var body SetUserRoleOverrideJSONRequestBody
+	var body SetUserRolesJSONRequestBody
 	if err := runtime.BindJSONBody(r, &body); err != nil {
 		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
 		return
@@ -29082,18 +30307,18 @@ func (sh *strictHandler) SetUserRoleOverride(w http.ResponseWriter, r *http.Requ
 	request.Body = &body
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
-		return sh.ssi.SetUserRoleOverride(ctx, request.(SetUserRoleOverrideRequestObject))
+		return sh.ssi.SetUserRoles(ctx, request.(SetUserRolesRequestObject))
 	}
 	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "SetUserRoleOverride")
+		handler = middleware(handler, "SetUserRoles")
 	}
 
 	response, err := handler(r.Context(), w, r, request)
 
 	if err != nil {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(SetUserRoleOverrideResponseObject); ok {
-		if err := validResponse.VisitSetUserRoleOverrideResponse(w); err != nil {
+	} else if validResponse, ok := response.(SetUserRolesResponseObject); ok {
+		if err := validResponse.VisitSetUserRolesResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -35504,6 +36729,30 @@ func (sh *strictHandler) RefreshSkill(w http.ResponseWriter, r *http.Request, sk
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(RefreshSkillResponseObject); ok {
 		if err := validResponse.VisitRefreshSkillResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListMyTeams operation middleware
+func (sh *strictHandler) ListMyTeams(w http.ResponseWriter, r *http.Request) {
+	var request ListMyTeamsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListMyTeams(ctx, request.(ListMyTeamsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListMyTeams")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListMyTeamsResponseObject); ok {
+		if err := validResponse.VisitListMyTeamsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

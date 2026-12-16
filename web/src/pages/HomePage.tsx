@@ -1,7 +1,9 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { useNavigate, useSearch } from '@tanstack/react-router';
 import { Check, ListFilter, Plus } from 'lucide-react';
-import type { Agent } from '@/api/queries';
+import { meQuery, type Agent } from '@/api/queries';
+import { useQuery } from '@tanstack/react-query';
+import { can } from '@/lib/roles';
 import { AgentAvatar } from '@/components/AgentAvatar';
 import { ErrorText, Loading } from '@/components/Spinner';
 import { PlanetView, type ThreadFilter } from '@/components/home/PlanetView';
@@ -24,6 +26,7 @@ const FAR_ZOOM = 'scale(2.4)';
 export function HomePage() {
   useDocumentTitle('Home');
   const { openNewAgent } = useShell();
+  const mayCreate = can(useQuery(meQuery).data, 'agents.create');
   const { agents, chats, loading, error } = useChatIndex();
   const { search, change } = useHomeFilters();
   const navigate = useNavigate();
@@ -137,14 +140,23 @@ export function HomePage() {
               <h1 className="text-2xl font-medium tracking-tight">
                 An empty sky
               </h1>
-              <p className="max-w-sm text-sm text-muted-foreground">
-                Create your first agent to set a planet in orbit, then follow
-                its threads here.
-              </p>
-              <Button onClick={openNewAgent}>
-                <Plus className="size-4" />
-                New agent
-              </Button>
+              {mayCreate ? (
+                <>
+                  <p className="max-w-sm text-sm text-muted-foreground">
+                    Create your first agent to set a planet in orbit, then
+                    follow its threads here.
+                  </p>
+                  <Button onClick={openNewAgent}>
+                    <Plus className="size-4" />
+                    New agent
+                  </Button>
+                </>
+              ) : (
+                <p>
+                  Ask an admin to share an agent, add you to a team, or grant
+                  agent creation.
+                </p>
+              )}
             </div>
           )
         )

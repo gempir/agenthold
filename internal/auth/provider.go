@@ -17,10 +17,11 @@ type Claims struct {
 	Name          string
 	Username      string
 	AvatarURL     string
-	// ProviderRole is what the provider's role mapping (github_roles,
-	// github_allowed_ids, role_attribute_path) says; "" when nothing matched.
-	ProviderRole config.Role
-	// RoleConfig identifies the mapping ProviderRole came from (roleConfigHash).
+	// ProviderRoles is what the provider's role mapping (github_roles,
+	// github_allowed_ids, role_attribute_path) says; nil when nothing
+	// matched, [disabled] when it explicitly gives no roles.
+	ProviderRoles []config.Role
+	// RoleConfig identifies the mapping ProviderRoles came from (roleConfigHash).
 	RoleConfig string
 }
 

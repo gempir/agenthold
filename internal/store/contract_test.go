@@ -187,8 +187,11 @@ func TestRoleColumnsContract(t *testing.T) {
 		t.Fatal(err)
 	}
 	u, err := s.GetUser(ctx, "u1")
-	if err != nil || u.Role != "disabled" || u.RoleOverride != "" {
+	if err != nil || u.Disabled != 0 {
 		t.Fatalf("new user: %+v %v", u, err)
+	}
+	if perms, err := s.UserPermissions(ctx, "u1"); err != nil || len(perms) != 0 {
+		t.Fatalf("new user's permissions = %+v %v", perms, err)
 	}
 	if err := s.CreateIdentity(ctx, db.CreateIdentityParams{Provider: "gh", Subject: "42", UserID: "u1", Username: "octo", CreatedAt: 1, LastLoginAt: 5}); err != nil {
 		t.Fatal(err)
@@ -196,10 +199,16 @@ func TestRoleColumnsContract(t *testing.T) {
 	if err := s.SetIdentityProviderRole(ctx, db.SetIdentityProviderRoleParams{ProviderRole: "admin", RoleConfig: "abc", Provider: "gh", Subject: "42"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.SetUserRole(ctx, db.SetUserRoleParams{Role: "user", ID: "u1"}); err != nil {
+	if err := s.AddUserRole(ctx, db.AddUserRoleParams{UserID: "u1", Source: "config", Role: "user"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.SetUserRoleOverride(ctx, db.SetUserRoleOverrideParams{RoleOverride: "admin", UpdatedAt: 2, ID: "u1"}); err != nil {
+	if err := s.AddUserRole(ctx, db.AddUserRoleParams{UserID: "u1", Source: "manual", Role: "admin"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.AddUserRole(ctx, db.AddUserRoleParams{UserID: "u1", Source: "config", Role: "not-defined"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetUserDisabled(ctx, db.SetUserDisabledParams{Disabled: 1, UpdatedAt: 2, ID: "u1"}); err != nil {
 		t.Fatal(err)
 	}
 	for _, id := range []string{"a1", "a2"} {
@@ -211,14 +220,56 @@ func TestRoleColumnsContract(t *testing.T) {
 		t.Fatalf("CountOwnedAgents = %d, %v", n, err)
 	}
 	ids, err := s.ListIdentities(ctx)
-	if err != nil || len(ids) != 1 || ids[0].ProviderRole != "admin" || ids[0].RoleConfig != "abc" || ids[0].UserRole != "user" || ids[0].UserEmail != "u1@example.com" {
+	if err != nil || len(ids) != 1 || ids[0].ProviderRole != "admin" || ids[0].RoleConfig != "abc" || ids[0].UserEmail != "u1@example.com" {
 		t.Fatalf("ListIdentities = %+v %v", ids, err)
 	}
 	users, err := s.ListUsersWithIdentity(ctx)
 	if err != nil || len(users) != 1 {
 		t.Fatalf("ListUsersWithIdentity = %+v %v", users, err)
 	}
-	if r := users[0]; r.Role != "user" || r.RoleOverride != "admin" || r.Provider != "gh" || r.Username != "octo" || r.LastLoginAt != 5 || r.Agents != 2 {
+	if r := users[0]; r.Disabled != 1 || r.Provider != "gh" || r.Username != "octo" || r.LastLoginAt != 5 || r.Agents != 2 {
 		t.Fatalf("row = %+v", r)
+	}
+	// Permissions come from defined roles only: the seeded user role has
+	// access, admin (all permissions, added in Go) has no rows.
+	perms, err := s.UserPermissions(ctx, "u1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]bool{}
+	for _, p := range perms {
+		got[p.Role+"/"+p.Permission] = true
+	}
+	if len(got) != 2 || !got["user/access"] || !got["admin/"] {
+		t.Fatalf("UserPermissions = %+v", perms)
+	}
+	// Teams: a role in a team makes its holders members.
+	if err := s.CreateTeam(ctx, db.CreateTeamParams{ID: "t1", Name: "Team", CreatedAt: 1, UpdatedAt: 1}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.AddTeamRole(ctx, db.AddTeamRoleParams{TeamID: "t1", Role: "user", Access: "member"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.AddTeamRole(ctx, db.AddTeamRoleParams{TeamID: "t1", Role: "admin", Access: "maintainer"}); err != nil {
+		t.Fatal(err)
+	}
+	if access, err := s.UserTeamAccess(ctx, db.UserTeamAccessParams{TeamID: "t1", UserID: "u1"}); err != nil || access != "maintainer" {
+		t.Fatalf("UserTeamAccess = %q %v", access, err)
+	}
+	if teams, err := s.UserTeams(ctx, "u1"); err != nil || len(teams) != 1 || teams[0].Access != "maintainer" {
+		t.Fatalf("UserTeams = %+v %v", teams, err)
+	}
+	if err := s.SetAgentTeam(ctx, db.SetAgentTeamParams{TeamID: "t1", UpdatedAt: 3, ID: "a1"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.CreateUser(ctx, db.CreateUserParams{ID: "u2", CreatedAt: 1, UpdatedAt: 1}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.AddUserRole(ctx, db.AddUserRoleParams{UserID: "u2", Source: "manual", Role: "user"}); err != nil {
+		t.Fatal(err)
+	}
+	if rows, err := s.ListUserAgents(ctx, "u2"); err != nil || len(rows) != 0 {
+		// a1 and a2 have no sandboxes here, so nothing lists; just run the query.
+		t.Fatalf("ListUserAgents = %+v %v", rows, err)
 	}
 }

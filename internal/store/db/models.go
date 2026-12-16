@@ -30,6 +30,7 @@ type Agent struct {
 	ImageRevision        int64
 	DiskGb               int64
 	Instructions         string
+	TeamID               string
 }
 
 type AgentHarness struct {
@@ -424,6 +425,19 @@ type RetiredSandbox struct {
 	NodeID    string
 }
 
+type Role struct {
+	Name        string
+	Description string
+	Builtin     int64
+	CreatedAt   int64
+	UpdatedAt   int64
+}
+
+type RolePermission struct {
+	Role       string
+	Permission string
+}
+
 type Sandbox struct {
 	AgentID        string
 	NodeID         string
@@ -527,6 +541,20 @@ type Skill struct {
 	UpdatedAt     int64
 }
 
+type Team struct {
+	ID          string
+	Name        string
+	Description string
+	CreatedAt   int64
+	UpdatedAt   int64
+}
+
+type TeamRole struct {
+	TeamID string
+	Role   string
+	Access string
+}
+
 type User struct {
 	ID                   string
 	Email                string
@@ -535,11 +563,10 @@ type User struct {
 	AvatarUrl            string
 	CreatedAt            int64
 	UpdatedAt            int64
-	Role                 string
-	RoleOverride         string
 	ThreadAutoSettleDays int64
 	ProjectGuide         string
 	HomeGuide            string
+	Disabled             int64
 }
 
 type UserCliCredential struct {
@@ -568,6 +595,12 @@ type UserGitConfig struct {
 	AuthorName  string
 	AuthorEmail string
 	UpdatedAt   int64
+}
+
+type UserRole struct {
+	UserID string
+	Source string
+	Role   string
 }
 
 type Webhook struct {

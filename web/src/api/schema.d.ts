@@ -143,7 +143,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Every user of this installation with its role: the role sign-in configuration gives it, the override an admin set (if any) and the role that results. Admins only. */
+        /** @description Every user of this installation with its roles: the ones sign-in configuration gives it, the ones an admin gave it, and whether it is disabled. Needs the users.manage permission. */
         get: operations["listAdminUsers"];
         put?: never;
         post?: never;
@@ -153,7 +153,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/admin/users/{userId}/role": {
+    "/admin/users/{userId}/roles": {
         parameters: {
             query?: never;
             header?: never;
@@ -161,8 +161,101 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** @description Overrides a user's role (it then wins over configuration) or, with `override: null`, removes the override so configuration decides again. Takes effect at the user's next request. Admins only; the local admin and your own account cannot be changed. */
-        put: operations["setUserRoleOverride"];
+        /** @description Sets the roles an admin gives the user (on top of the ones configuration gives it) and whether it is disabled (no role then grants anything). Takes effect at the user's next request. Needs users.manage; your own account cannot be changed, and the local admin cannot be disabled. */
+        put: operations["setUserRoles"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/roles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Every role with its permissions, and every permission there is. Needs users.manage. */
+        get: operations["listRoles"];
+        put?: never;
+        /** @description Defines a role. Users the configuration (role_attribute_path, github_roles) already gives a role of this name get its permissions at once. Needs users.manage. */
+        post: operations["createRole"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/roles/{role}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                role: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** @description Changes a role's description and permissions. The admin role always has every permission; its permissions cannot be changed. Needs users.manage. */
+        put: operations["updateRole"];
+        post?: never;
+        /** @description Deletes a role that is not built in. Admins' grants of it and its team memberships go with it; configuration that still names it grants nothing until it is defined again. Needs users.manage. */
+        delete: operations["deleteRole"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/teams": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Every team with the roles that make users members or maintainers. Needs users.manage. */
+        get: operations["listAdminTeams"];
+        put?: never;
+        /** @description Creates a team. Needs users.manage. */
+        post: operations["createTeam"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/teams/{teamId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** @description Renames a team and replaces its roles. Needs users.manage. */
+        put: operations["updateTeam"];
+        post?: never;
+        /** @description Deletes a team. Its agents stay with their owners. Needs users.manage. */
+        delete: operations["deleteTeam"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The teams the signed-in user is in through its roles, with its access to each. */
+        get: operations["listMyTeams"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -194,7 +287,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Everything running on this installation: every node, and every machine (of all owners) with its state, owner, configured size and live usage. Admins only (the same notion as the node endpoints: the local admin and users listed in auth.admins). Live usage comes from inside running machines, fetched concurrently with a short timeout and cached for a few seconds; a machine that does not answer keeps its row and gets a `usageReason` instead. Sleeping machines are never woken. Machines of an offline node are `unreachable` and are not contacted. */
+        /** @description Everything running on this installation: every node, and every machine (of all owners) with its state, owner, configured size and live usage. Requires installation.manage. Live usage comes from inside running machines, fetched concurrently with a short timeout and cached for a few seconds; a machine that does not answer keeps its row and gets a `usageReason` instead. Sleeping machines are never woken. Machines of an offline node are `unreachable` and are not contacted. */
         get: operations["getAdminOverview"];
         put?: never;
         post?: never;
@@ -437,7 +530,7 @@ export interface paths {
         /** @description Agents you own and agents shared with you. Templates are left out unless asked for. */
         get: operations["listAgents"];
         put?: never;
-        /** @description Create an agent. You become its owner. It is placed on the connected node with the most available memory unless an admin names a node in `nodeId`. */
+        /** @description Create an agent (needs the agents.create permission). You become its owner; with `teamId` it also belongs to that team. It is placed on the connected node with the most available memory unless an admin names a node in `nodeId`. */
         post: operations["createAgent"];
         delete?: never;
         options?: never;
@@ -3794,16 +3887,89 @@ export interface components {
         };
         Me: {
             user: components["schemas"]["User"];
-            role: components["schemas"]["Role"];
-            /** @description The Admin role: manages the installation. */
+            /** @description The user may use agenthold (the access permission, not disabled). Otherwise it can only sign out. */
+            active: boolean;
+            /** @description The installation.manage permission: the installation-wide admin pages. */
             admin: boolean;
+            /** @description The user's roles (those that are defined). */
+            roles: string[];
+            permissions: components["schemas"]["Permission"][];
+            teams: components["schemas"]["TeamMembership"][];
             agents: components["schemas"]["AgentQuota"];
         };
         /**
-         * @description What a user may do. admin: everything, including the installation-wide admin pages, with no agent limit. user: its own and shared agents, and creating agents up to its quota. disabled: nothing but signing out.
+         * @description access: use agenthold (own, shared and team agents); without it a user is disabled. agents.create: create and clone agents. agents.unlimited: no auth.user_max_agents limit. users.manage: users, roles and teams. installation.manage: the Overview, full control of all agents, nodes, images, CLI tools, skills, providers, harness versions and the server log.
          * @enum {string}
          */
-        Role: "admin" | "user" | "disabled";
+        Permission: "access" | "agents.create" | "agents.unlimited" | "users.manage" | "installation.manage";
+        PermissionInfo: {
+            id: components["schemas"]["Permission"];
+            name: string;
+            description: string;
+        };
+        RoleInfo: {
+            name: string;
+            description: string;
+            /** @description admin and user: cannot be deleted. admin always has every permission. */
+            builtin: boolean;
+            permissions: components["schemas"]["Permission"][];
+            /** @description Users that hold the role (from configuration or an admin). */
+            users: number;
+        };
+        RoleList: {
+            roles: components["schemas"]["RoleInfo"][];
+            permissions: components["schemas"]["PermissionInfo"][];
+        };
+        RoleInput: {
+            /** @description Lowercase letters, digits and _ . : - (up to 63), as configuration and identity providers name it. */
+            name: string;
+            description?: string;
+            permissions?: components["schemas"]["Permission"][];
+        };
+        RolePatch: {
+            description?: string;
+            permissions: components["schemas"]["Permission"][];
+        };
+        UserRolesInput: {
+            /** @description The roles an admin gives the user (defined roles only). */
+            roles: string[];
+            /** @description Cut the user off whatever its roles. */
+            disabled: boolean;
+        };
+        /**
+         * @description member: uses the team's agents like a shared user. maintainer: controls them like their owner.
+         * @enum {string}
+         */
+        TeamAccess: "member" | "maintainer";
+        TeamRoleGrant: {
+            role: string;
+            access: components["schemas"]["TeamAccess"];
+        };
+        Team: {
+            id: string;
+            name: string;
+            description: string;
+            /** @description Holders of these roles are in the team. */
+            roles: components["schemas"]["TeamRoleGrant"][];
+            agents: number;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        TeamInput: {
+            name: string;
+            description?: string;
+            roles: components["schemas"]["TeamRoleGrant"][];
+        };
+        TeamMembership: {
+            id: string;
+            name: string;
+            description: string;
+            access: components["schemas"]["TeamAccess"];
+        };
+        TeamRef: {
+            id: string;
+            name: string;
+        };
         AgentQuota: {
             /** @description Agents the user owns (templates and clones included). */
             used: number;
@@ -3812,14 +3978,21 @@ export interface components {
         };
         AdminUser: {
             user: components["schemas"]["User"];
-            role: components["schemas"]["Role"];
-            configRole: components["schemas"]["Role"];
-            override?: components["schemas"]["Role"];
+            /** @description Every role the user holds, defined or not (configuration may name roles nobody defined yet). */
+            roles: string[];
+            /** @description Roles sign-in configuration gives the user. */
+            configRoles: string[];
+            /** @description Roles an admin gave the user. */
+            manualRoles: string[];
+            /** @description An admin cut the user off. */
+            disabled: boolean;
+            /** @description The user may use agenthold: not disabled, and a role grants access. */
+            active: boolean;
             /** @description The provider id the user signs in with (local for auth.local). */
             provider: string;
             username: string;
             agents: number;
-            /** @description The local admin; its role is always admin. */
+            /** @description The local admin; configuration always gives it admin. */
             local: boolean;
             /** Format: date-time */
             createdAt: string;
@@ -4091,7 +4264,7 @@ export interface components {
             command: string;
         };
         /**
-         * @description owner: full control. shared: use the agent (threads, terminal, files), not configure it.
+         * @description owner: full control (the owner, or a maintainer of the agent's team). shared: use the agent (threads, terminal, files), not configure it (shared with the user, or a member of the agent's team).
          * @enum {string}
          */
         AgentRole: "owner" | "shared";
@@ -4101,6 +4274,7 @@ export interface components {
             /** @description The agent’s Markdown instructions (AGENTS.md). Shown to its owner. */
             instructions?: string;
             owner: components["schemas"]["User"];
+            team?: components["schemas"]["TeamRef"];
             /** @description Assigned node ID; absent before placement. */
             nodeId?: string;
             /** @description Assigned node name when known. */
@@ -4199,6 +4373,8 @@ export interface components {
             permissionPolicy?: "auto-approve" | "ask";
             /** @description Custom image ID to build the machine from, "base" for the built-in base image, or omit to use the installation's default image. */
             imageId?: string;
+            /** @description A team you are in (`GET /teams`); its members can use the agent, its maintainers control it. */
+            teamId?: string;
             /** @description Place the agent on this node (an `id` from `GET /nodes`). Omit it for automatic placement. Admins only (403 otherwise). 400 if the node does not exist; 409 if it is offline, cannot report its capacity or has less available memory than `memoryMb`. Admins can move it to another node later (`POST /agents/{agentId}/move`). */
             nodeId?: string;
         };
@@ -4257,6 +4433,8 @@ export interface components {
              *     disabled when it is converted back, and cannot be enabled while it is a template.
              */
             isTemplate?: boolean;
+            /** @description Move the agent to a team you are in, or "" to make it the owner's only. Needs control of the agent. */
+            teamId?: string;
             name?: string;
             /** @description Replace the agent’s AGENTS.md. An empty string clears it. */
             instructions?: string;
@@ -5746,6 +5924,7 @@ export interface components {
             description?: string;
             config: components["schemas"]["CLIToolConfig"];
             oauthClientSecret?: string;
+            /** @description Roles whose holders may use the tool (admin always may); empty for everybody. */
             allowedRoles?: string[];
             enabled?: boolean;
         };
@@ -5767,6 +5946,7 @@ export interface components {
             name: string;
             description: string;
             config: components["schemas"]["CLIToolConfig"];
+            /** @description Roles whose holders may use the tool (admin always may); empty for everybody. */
             allowedRoles: string[];
             enabled: boolean;
             hasMcp: boolean;
@@ -6246,7 +6426,7 @@ export interface operations {
             403: components["responses"]["Error"];
         };
     };
-    setUserRoleOverride: {
+    setUserRoles: {
         parameters: {
             query?: never;
             header?: never;
@@ -6257,17 +6437,11 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": {
-                    /**
-                     * @description The role to give the user, or null to let configuration decide.
-                     * @enum {string|null}
-                     */
-                    override: "admin" | "user" | "disabled" | null;
-                };
+                "application/json": components["schemas"]["UserRolesInput"];
             };
         };
         responses: {
-            /** @description The user with its new role. */
+            /** @description The user with its new roles. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -6281,6 +6455,234 @@ export interface operations {
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
+        };
+    };
+    listRoles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Roles (built-in first) and the permission catalog. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleList"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    createRole: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoleInput"];
+            };
+        };
+        responses: {
+            /** @description Created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleInfo"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    updateRole: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                role: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RolePatch"];
+            };
+        };
+        responses: {
+            /** @description Updated. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleInfo"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    deleteRole: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                role: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    listAdminTeams: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Teams by name. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Team"][];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    createTeam: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TeamInput"];
+            };
+        };
+        responses: {
+            /** @description Created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Team"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    updateTeam: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TeamInput"];
+            };
+        };
+        responses: {
+            /** @description Updated. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Team"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    deleteTeam: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    listMyTeams: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Teams by name. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamMembership"][];
+                };
+            };
+            401: components["responses"]["Error"];
         };
     };
     listNodes: {

@@ -1,8 +1,8 @@
 // Package authz is the only place that decides who may do what.
 //
-// The model is small: a user owns agents and may share each with other
-// users, and installation admins have full (Owner) access to every agent.
-// Everyone else has no access. The decision functions are pure and
+// Agents: a user owns agents and may share each with other users; an agent
+// may also belong to a team, whose roles give their holders access. Users with
+// installation.manage control every agent. The decision functions are pure and
 // table-tested. Checker adds the lookups handlers need, so a handler only
 // ever asks one question: "may this user do this action on this agent?".
 package authz
@@ -28,12 +28,20 @@ func (r Role) Valid() bool { return r == Shared || r == Owner }
 // RoleOf derives a user's role on an agent owned by ownerID. shared says
 // whether the agent is shared with the user.
 func RoleOf(userID, ownerID string, shared bool) Role {
+	return AgentRoleOf(userID, ownerID, shared, "")
+}
+
+// AgentRoleOf is RoleOf for an agent that may belong to a team: teamAccess
+// is the user's access to the agent's team ("" when it has none or the agent
+// has no team). A team's maintainers control its agents like the owner, its
+// members use them like a shared user.
+func AgentRoleOf(userID, ownerID string, shared bool, teamAccess string) Role {
 	switch {
 	case userID == "":
 		return None
-	case userID == ownerID:
+	case userID == ownerID, teamAccess == TeamMaintainer:
 		return Owner
-	case shared:
+	case shared, teamAccess == TeamMember:
 		return Shared
 	}
 	return None

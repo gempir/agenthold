@@ -5,13 +5,17 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/gempir/agenthold/internal/authz"
 	"github.com/gempir/agenthold/internal/store/db"
 )
 
 type ctxKey struct{}
 
-// WithUser returns ctx carrying user.
+// WithUser returns ctx carrying user (and no access loaded for it yet).
 func WithUser(ctx context.Context, u *db.User) context.Context {
+	if _, ok := AccessFrom(ctx); ok {
+		ctx = context.WithValue(ctx, accessKey{}, nil)
+	}
 	return context.WithValue(ctx, ctxKey{}, u)
 }
 
@@ -21,6 +25,20 @@ type viaTokenKey struct{}
 func ViaToken(ctx context.Context) bool {
 	v, _ := ctx.Value(viaTokenKey{}).(bool)
 	return v
+}
+
+type accessKey struct{}
+
+// WithAccess stores the user's access in ctx, so that one request loads it
+// once.
+func WithAccess(ctx context.Context, a authz.Access) context.Context {
+	return context.WithValue(ctx, accessKey{}, a)
+}
+
+// AccessFrom returns the access WithAccess stored.
+func AccessFrom(ctx context.Context) (authz.Access, bool) {
+	a, ok := ctx.Value(accessKey{}).(authz.Access)
+	return a, ok
 }
 
 // UserFrom returns the authenticated user, or nil.

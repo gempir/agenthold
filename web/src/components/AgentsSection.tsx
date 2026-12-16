@@ -16,7 +16,7 @@ import {
 } from '@/api/queries';
 import { AgentPicker } from '@/components/AgentPicker';
 import { cn } from '@/lib/utils';
-import { quotaFull, quotaText } from '@/lib/roles';
+import { can, quotaFull, quotaText } from '@/lib/roles';
 import { AgentAvatar } from '@/components/AgentAvatar';
 import { AgentNameInput } from '@/components/AgentNameInput';
 import { AgentStateBadge } from '@/components/AgentStateBadge';
@@ -64,15 +64,21 @@ export function AgentList({ agents }: { agents: Agent[] }) {
               </Badge>
             )}
             <span className="ml-auto text-xs whitespace-nowrap text-subtle-foreground">
-              {(myId ? a.owner.id === myId : a.role === 'owner')
-                ? 'yours'
-                : `shared by ${a.owner.name}`}
+              {agentOwnership(a, myId)}
             </span>
           </Link>
         </li>
       ))}
     </ul>
   );
+}
+
+/** Whose an agent is, from the viewer's side: "yours", "team Infra" or "shared by Bob". */
+export function agentOwnership(a: Agent, myId?: string): string {
+  if (a.team) return `team ${a.team.name}`;
+  return (myId ? a.owner.id === myId : a.role === 'owner')
+    ? 'yours'
+    : `shared by ${a.owner.name}`;
 }
 
 /** Templates are never chatted with: each row opens its settings, where it is cloned. */
@@ -105,6 +111,8 @@ export function TemplateList({ templates }: { templates: Agent[] }) {
 
 export function AgentsSection({ showHeader = true }: { showHeader?: boolean }) {
   const agents = useQuery(agentsQuery);
+  const me = useQuery(meQuery).data;
+  const mayCreate = can(me, 'agents.create');
   const [open, setOpen] = useState(false);
   const templates = useQuery(templatesQuery).data ?? [];
   return (
@@ -114,9 +122,11 @@ export function AgentsSection({ showHeader = true }: { showHeader?: boolean }) {
           <SectionHeader
             title="Agents"
             action={
-              <Button size="sm" onClick={() => setOpen(true)}>
-                New agent
-              </Button>
+              mayCreate ? (
+                <Button size="sm" onClick={() => setOpen(true)}>
+                  New agent
+                </Button>
+              ) : undefined
             }
           />
         )}
@@ -203,7 +213,12 @@ export function NewAgentDialog({ onClose }: { onClose: () => void }) {
   const meData = useQuery(meQuery).data;
   const admin = !!meData?.admin;
   const quota = meData?.agents;
-  const full = quotaFull(quota);
+  // Unknown until /me loads; the server decides anyway.
+  const mayCreate = !meData || can(meData, 'agents.create');
+  const full = !mayCreate || quotaFull(quota);
+  // Agents can belong to a team the user is in; '' is the user's own.
+  const teams = meData?.teams ?? [];
+  const [teamId, setTeamId] = useState('');
   const nodes = useQuery({ ...nodesQuery, enabled: admin }).data ?? [];
   const [nodePick, setNodePick] = useState('');
   const chosen = nodes.find((n) => n.id === nodePick);
@@ -246,6 +261,7 @@ export function NewAgentDialog({ onClose }: { onClose: () => void }) {
                 ...(instructionDraft && { instructions: instructionDraft }),
                 ...(imageId && { imageId }),
                 ...(pickNode && chosen && { nodeId: chosen.id }),
+                ...(teamId && { teamId }),
               },
             }),
           ),
@@ -263,7 +279,8 @@ export function NewAgentDialog({ onClose }: { onClose: () => void }) {
         <DialogHeader>
           <DialogTitle>New agent</DialogTitle>
           <DialogDescription>
-            Set up a dedicated sandbox and instructions for your agent.
+            Creates an agent with its own sandbox, blank or cloned from a
+            template. You are its owner; a team's members can use it, too.
           </DialogDescription>
         </DialogHeader>
         <form
@@ -331,7 +348,23 @@ export function NewAgentDialog({ onClose }: { onClose: () => void }) {
             </p>
           ) : (
             <>
-              <div className="grid grid-cols-2 gap-3">
+              {teams.length > 0 && (
+                <label className="grid gap-1 text-sm">
+                  Belongs to
+                  <Select
+                    value={teamId}
+                    onChange={(e) => setTeamId(e.target.value)}
+                  >
+                    <option value="">Just me</option>
+                    {teams.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        Team: {t.name}
+                      </option>
+                    ))}
+                  </Select>
+                </label>
+              )}
+              <div className="grid grid-cols-3 gap-3">
                 <label className="grid gap-1 text-sm">
                   CPUs
                   <Input
@@ -478,7 +511,13 @@ export function NewAgentDialog({ onClose }: { onClose: () => void }) {
               )}
             </>
           )}
-          {quotaText(quota) && (
+          {!mayCreate && (
+            <p role="alert" className="text-sm text-destructive">
+              Your account cannot create agents. Ask an admin for the
+              agents.create permission.
+            </p>
+          )}
+          {mayCreate && quotaText(quota) && (
             <p
               className={cn(
                 'text-sm',

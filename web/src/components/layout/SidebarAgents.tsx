@@ -1,3 +1,4 @@
+import { can } from '@/lib/roles';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { ChevronLeft, HardDrive, Plus, Users } from 'lucide-react';
@@ -26,7 +27,8 @@ export function AgentsSidebarView({
   onBack: () => void;
 }) {
   const shell = useShell();
-  const myId = useQuery(meQuery).data?.user.id;
+  const me = useQuery(meQuery).data;
+  const myId = me?.user.id;
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex h-8 shrink-0 items-center gap-1 px-2">
@@ -39,15 +41,17 @@ export function AgentsSidebarView({
           <ChevronLeft className="size-3.5" aria-hidden />
           <span>Agents</span>
         </button>
-        <button
-          type="button"
-          onClick={shell.openNewAgent}
-          aria-label="New agent"
-          title="New agent"
-          className="pressable ml-auto flex size-7 items-center justify-center rounded-lg text-muted-foreground hover:bg-hover hover:text-foreground"
-        >
-          <Plus className="size-4" />
-        </button>
+        {can(me, 'agents.create') && (
+          <button
+            type="button"
+            onClick={shell.openNewAgent}
+            aria-label="New agent"
+            title="New agent"
+            className="pressable ml-auto flex size-7 items-center justify-center rounded-lg text-muted-foreground hover:bg-hover hover:text-foreground"
+          >
+            <Plus className="size-4" />
+          </button>
+        )}
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-2 py-1">
         <ErrorText error={error} />

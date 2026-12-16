@@ -14,7 +14,6 @@ import (
 
 	"github.com/gempir/agenthold/internal/api/gen"
 	"github.com/gempir/agenthold/internal/auth"
-	"github.com/gempir/agenthold/internal/authz"
 	"github.com/gempir/agenthold/internal/clis"
 	"github.com/gempir/agenthold/internal/id"
 	"github.com/gempir/agenthold/internal/store/db"
@@ -80,33 +79,33 @@ func cliFlowKey(userID, toolID string) string { return "cli:" + userID + "/" + t
 
 func ptrStr(s string) *string { return &s }
 
-func (a *API) authorizeCLILoginTool(ctx context.Context, u *db.User, toolID string) (clis.ToolSummary, string, error) {
+func (a *API) authorizeCLILoginTool(ctx context.Context, u *db.User, toolID string) (clis.ToolSummary, []string, error) {
 	if auth.ViaToken(ctx) {
-		return clis.ToolSummary{}, "", errStatus(http.StatusForbidden, "interactive CLI sign-in requires a browser session")
+		return clis.ToolSummary{}, nil, errStatus(http.StatusForbidden, "interactive CLI sign-in requires a browser session")
 	}
 	if a.CLIs == nil {
-		return clis.ToolSummary{}, "", errNotFound
+		return clis.ToolSummary{}, nil, errNotFound
 	}
-	role := string(authz.UserRole(*u))
+	role := a.myRoles(ctx)
 	tool, err := a.CLIs.GetTool(ctx, toolID)
 	if err != nil {
-		return clis.ToolSummary{}, "", mapCLIErr(err)
+		return clis.ToolSummary{}, nil, mapCLIErr(err)
 	}
 	if tool.Row.OwnerID != "" {
 		if tool.Row.OwnerID != u.ID {
-			return clis.ToolSummary{}, "", errNotFound
+			return clis.ToolSummary{}, nil, errNotFound
 		}
 	} else {
 		if tool.Row.Enabled == 0 {
-			return clis.ToolSummary{}, "", errNotFound
+			return clis.ToolSummary{}, nil, errNotFound
 		}
 		if !clis.RoleAllowed(role, tool.AllowedRoles) {
-			return clis.ToolSummary{}, "", errStatus(http.StatusForbidden, clis.ErrNotAllowed.Error())
+			return clis.ToolSummary{}, nil, errStatus(http.StatusForbidden, clis.ErrNotAllowed.Error())
 		}
 	}
 	tool.Config = tool.Config.ForMode(clis.AuthModeCLILogin)
 	if tool.Config.Auth.Mode != clis.AuthModeCLILogin || tool.Config.Auth.CLILogin == nil {
-		return clis.ToolSummary{}, "", badRequest("this CLI tool does not use interactive CLI login")
+		return clis.ToolSummary{}, nil, badRequest("this CLI tool does not use interactive CLI login")
 	}
 	return tool, role, nil
 }
@@ -312,7 +311,7 @@ func (a *API) CancelCLILogin(ctx context.Context, req gen.CancelCLILoginRequestO
 	return gen.CancelCLILogin204Response{}, nil
 }
 
-func (a *API) captureCLILoginFilesFromHome(ctx context.Context, ts *tunnel.Session, home, userID, role, toolID string, credPaths []string) (string, error) {
+func (a *API) captureCLILoginFilesFromHome(ctx context.Context, ts *tunnel.Session, home, userID string, role []string, toolID string, credPaths []string) (string, error) {
 	captured := make(map[string][]byte, len(credPaths))
 	for _, rel := range credPaths {
 		var buf bytes.Buffer

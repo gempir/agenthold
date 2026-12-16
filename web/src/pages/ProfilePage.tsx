@@ -9,7 +9,7 @@ import { useShell } from '@/components/layout/shell';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { useLogout } from '@/hooks/useLogout';
-import { ROLE_LABEL } from '@/lib/roles';
+import { can, rolesText } from '@/lib/roles';
 import { getTheme, setTheme, type Theme } from '@/lib/theme';
 import { cn } from '@/lib/utils';
 
@@ -34,9 +34,7 @@ export function ProfilePage() {
           <div className="grid min-w-0 flex-1 leading-tight">
             <span className="truncate font-medium">{user?.name}</span>
             <span className="truncate text-sm text-muted-foreground">
-              {[user?.email, me.data?.role && ROLE_LABEL[me.data.role]]
-                .filter(Boolean)
-                .join(' · ')}
+              {[user?.email, rolesText(me.data)].filter(Boolean).join(' · ')}
             </span>
           </div>
           <Button
@@ -85,18 +83,20 @@ export function ProfilePage() {
           </div>
         </Card>
 
-        <Card className="flex flex-wrap items-center gap-3 p-4">
-          <div className="min-w-0 flex-1">
-            <p className="text-sm font-medium">Agents</p>
-            <p className="text-sm text-muted-foreground">
-              A sandboxed machine with a harness of your choice.
-            </p>
-          </div>
-          <Button size="sm" onClick={shell.openNewAgent}>
-            <Bot className="size-3.5" aria-hidden />
-            New agent
-          </Button>
-        </Card>
+        {can(me.data, 'agents.create') && (
+          <Card className="flex flex-wrap items-center gap-3 p-4">
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-medium">Agents</p>
+              <p className="text-sm text-muted-foreground">
+                A sandboxed machine with a harness of your choice.
+              </p>
+            </div>
+            <Button size="sm" onClick={shell.openNewAgent}>
+              <Bot className="size-3.5" aria-hidden />
+              New agent
+            </Button>
+          </Card>
+        )}
       </div>
     </>
   );

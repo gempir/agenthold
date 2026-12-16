@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	"github.com/gempir/agenthold/internal/authz"
-	"github.com/gempir/agenthold/internal/config"
 	"github.com/gempir/agenthold/internal/skills"
 	"github.com/gempir/agenthold/internal/store/db"
 )
@@ -51,7 +50,11 @@ func (p *Service) skillCall(ctx context.Context, caller db.Agent, owner db.User,
 			return nil, fmt.Errorf("invalid arguments: %w", err)
 		}
 	}
-	isAdmin := authz.UserRole(owner) == config.RoleAdmin
+	acc, err := (authz.Checker{Q: p.Store.Queries}).UserAccess(ctx, owner)
+	if err != nil {
+		return nil, err
+	}
+	isAdmin := acc.Has(authz.PermInstallationManage)
 	scope := strings.ToLower(strings.TrimSpace(in.Scope))
 	isGlobal := scope == "global" || scope == "org"
 

@@ -579,3 +579,21 @@
     animation: spin 1.1s linear infinite;
   }
 }
+
+/* Keep the galaxy visible in the margins and dim behind the reading column. */
+.starfield-reading::before,
+.starfield-reading::after {
+  mask-image: radial-gradient(ellipse 50% 75%, #0003 35%, #0008 75%, black);
+}
+.sky-rail::before,
+.sky-rail::after {
+  mask-image: linear-gradient(155deg, black, #0005 32%, #0005 72%, #000a);
+  background-position: right top;
+}
+.starfield-reading::after,
+.sky-rail::after {
+  background:
+    var(--glints) 310px 170px / 1900px 1300px,
+    var(--glints) 0 0 / 1140px 780px,
+    var(--stars) center / 1050px 770px;
+}

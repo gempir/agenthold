@@ -291,10 +291,13 @@
   --tint: var(--subtle-foreground);
   --glow: var(--subtle-foreground);
 }
-/* The globe turns: slowly, faster while it works. */
+/* The globe turns: slowly at rest, briskly while it works. */
 @media (prefers-reduced-motion: no-preference) {
   .globe-spin {
     animation: globe-spin var(--spin, 80s) linear infinite;
+  }
+  .globe[data-active]:not([data-mood='offline']) .globe-spin {
+    animation-duration: var(--spin-active, 2.5s);
   }
 }
 @keyframes globe-spin {

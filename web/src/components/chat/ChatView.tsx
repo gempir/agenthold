@@ -579,6 +579,7 @@ export default function ChatView({
   agentName,
   composerMeta,
   composerFooter,
+  resources,
   notice,
   compact,
   onOpenFile,
@@ -600,6 +601,7 @@ export default function ChatView({
   composerMeta?: ReactNode;
   /** A quiet line under the composer, e.g. the thread's git branch. */
   composerFooter?: ReactNode;
+  resources?: ReactNode;
   /** Agent state banner shown right above the composer. */
   notice?: ReactNode;
   /** Narrow layout, e.g. in the side panel. */
@@ -898,6 +900,23 @@ export default function ChatView({
 
   return (
     <div ref={containerRef} className="relative flex min-h-0 flex-1 flex-col">
+      {!compact && (
+        <details className="material absolute right-3 top-2 z-20 max-h-[70%] max-w-[calc(100%-1.5rem)] overflow-auto rounded-xl px-3 py-2 text-sm shadow-lg open:w-72">
+          <summary className="cursor-pointer font-medium">
+            Thread overview
+          </summary>
+          <div className="mt-3 grid gap-2 break-words">
+            {resources}
+            {session?.project?.name && <div>{session.project.name}</div>}
+            {session?.git?.branch && <code>{session.git.branch}</code>}
+            {state.plan?.length ? (
+              <Plan entries={state.plan} />
+            ) : (
+              <p className="text-muted-foreground">No steps yet</p>
+            )}
+          </div>
+        </details>
+      )}
       <QuoteSelectionPopover
         sessionId={sessionId}
         containerRef={containerRef}
@@ -1004,7 +1023,9 @@ export default function ChatView({
               />
             ),
           )}
-          {state.plan && state.plan.length > 0 && <Plan entries={state.plan} />}
+          {compact && state.plan && state.plan.length > 0 && (
+            <Plan entries={state.plan} />
+          )}
           {!running && session?.backgroundTasks && (
             <BackgroundTasksStatus tasks={session.backgroundTasks} />
           )}

@@ -342,7 +342,7 @@ export function Globe({
       data-transient={(state && isTransient(state)) || undefined}
       style={
         {
-          '--spin': `${(active ? 26 : 70) + seeded(name, 23) * 40}s`,
+          '--spin': `${70 + seeded(name, 23) * 40}s`,
         } as CSSProperties
       }
     >

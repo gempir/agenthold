@@ -66,9 +66,19 @@ it('draws each agent as a planet, without titles or create buttons', async () =>
     'lab, Offline, 1 open thread',
     'review, Asleep, 0 open threads',
   ]);
+  // Working planets mark their globe active so it spins briskly; idle ones do not.
+  const builderBtn = main.getByRole('button', { name: /^builder,/ });
+  const idleBtn = main.getByRole('button', { name: /^idle,/ });
+  expect(builderBtn.querySelector('svg.globe')).toHaveAttribute(
+    'data-active',
+    'true',
+  );
+  expect(builderBtn.querySelector('.globe-spin')).not.toBeNull();
+  expect(idleBtn.querySelector('svg.globe')).not.toHaveAttribute('data-active');
+
   // Threads only show inside a planet; hovering tells what is working.
   expect(main.queryByText('Ship')).toBeNull();
-  await userEvent.hover(main.getByRole('button', { name: /^builder,/ }));
+  await userEvent.hover(builderBtn);
   expect(await screen.findByRole('tooltip')).toHaveTextContent('Ship');
 });
 
@@ -79,6 +89,11 @@ it('dives into a planet to list its threads, and filters them', async () => {
     await main.findByRole('region', { name: 'builder threads' }),
   );
   expect(view.getByRole('heading', { name: 'builder' })).toBeVisible();
+  expect(
+    main
+      .getByRole('region', { name: 'builder threads' })
+      .querySelector('svg.globe'),
+  ).toHaveAttribute('data-active', 'true');
   const links = () =>
     within(view.getByRole('list', { name: 'Agent threads' }))
       .getAllByRole('link')

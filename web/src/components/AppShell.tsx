@@ -1,3 +1,4 @@
+import { cn } from '@/lib/utils';
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Outlet, useRouterState } from '@tanstack/react-router';
@@ -142,7 +143,12 @@ export function AppShell() {
             </aside>
           </div>
         )}
-        <main className="flex min-w-0 flex-1 flex-col overflow-clip bg-background">
+        <main
+          className={cn(
+            'flex min-w-0 flex-1 flex-col overflow-clip bg-background md:my-2 md:mr-2 md:rounded-xl md:shadow-sheet',
+            collapsed && 'md:ml-2',
+          )}
+        >
           <Outlet />
         </main>
       </div>

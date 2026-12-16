@@ -239,7 +239,7 @@ export function WorkingStatus({
         <AgentAvatar
           name={agentName}
           active
-          className="size-[26px] drop-shadow-[0_0_6px_var(--selected)]"
+          className="size-[26px] drop-shadow-[0_0_8px_#ffffff1f]"
         />
       ) : (
         <Loader2

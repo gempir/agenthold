@@ -30,16 +30,16 @@ export function SettingsLayout({
       <div className="settings-sky starfield starfield-quiet starfield-sky relative flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-y-contain md:flex-row md:overflow-hidden">
         <nav
           aria-label={navLabel}
-          className="lens mx-3 mt-3 shrink-0 overflow-x-auto rounded-2xl bg-card/75 py-2 pr-[max(0.75rem,var(--safe-right))] pl-[max(0.75rem,var(--safe-left))] md:mr-0 md:mb-3 md:w-52 md:self-start md:max-h-[calc(100%-1.5rem)] md:overflow-y-auto md:px-3 md:pt-4 md:pb-4"
+          className="shrink-0 overflow-x-auto py-2 pr-[max(0.75rem,var(--safe-right))] pl-[max(0.75rem,var(--safe-left))] md:w-56 md:overflow-y-auto md:px-3 md:pt-5 md:pb-4"
         >
-          <ul className="flex items-center gap-1 md:flex-col md:items-stretch">
+          <ul className="flex items-center gap-1 md:flex-col md:items-stretch md:gap-px">
             {nav}
           </ul>
         </nav>
         <div className="min-w-0 flex-1 md:overflow-y-auto">
           <div
             className={cn(
-              'w-full pt-5 pr-[max(1rem,var(--safe-right))] pb-[max(1.25rem,var(--safe-bottom-trim))] pl-[max(1rem,var(--safe-left))] md:pt-7 md:pr-8 md:pb-10 md:pl-6',
+              'mx-auto w-full pt-5 pr-[max(1rem,var(--safe-right))] pb-[max(1.25rem,var(--safe-bottom-trim))] pl-[max(1rem,var(--safe-left))] md:px-10 md:pt-12 md:pb-16',
               !wide && 'max-w-3xl',
             )}
           >
@@ -63,8 +63,8 @@ export function SettingsNavGroupLabel({
     <li
       aria-hidden
       className={cn(
-        'hidden px-2.5 pb-1.5 text-[10px] font-semibold tracking-[0.14em] text-subtle-foreground uppercase md:block',
-        first ? 'pt-0.5' : 'mt-2 pt-3',
+        'hidden px-2.5 pb-1 text-xs font-medium text-subtle-foreground md:block',
+        first ? 'pt-0.5' : 'mt-3 pt-3',
       )}
     >
       {label}
@@ -85,9 +85,9 @@ export function SettingsNavItem({
       <Slot
         aria-current={active ? 'page' : undefined}
         className={cn(
-          'flex h-9 items-center gap-2.5 rounded-xl px-2.5 text-sm whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+          'pressable flex h-8 items-center gap-2.5 rounded-lg px-2.5 text-sm whitespace-nowrap focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none max-md:h-8 max-md:rounded-full max-md:px-3 [&_svg]:size-4 [&_svg]:opacity-80',
           active
-            ? 'orbit-selected bg-selected font-medium text-primary'
+            ? 'orbit-selected bg-selected font-medium text-foreground [&_svg]:opacity-100'
             : 'text-muted-foreground hover:bg-hover hover:text-foreground',
         )}
       >
@@ -111,16 +111,18 @@ export function SettingsHeader({
   return (
     <header
       className={cn(
-        'mb-5 flex flex-wrap items-start justify-between gap-3',
+        'mb-8 flex flex-wrap items-end justify-between gap-3 border-b border-divider pb-6',
         className,
       )}
     >
       <div className="min-w-0 flex-1">
-        <h1 className="text-2xl leading-8 font-semibold tracking-[-0.018em] text-foreground">
+        <h1 className="text-[1.625rem] leading-8 font-semibold tracking-[-0.025em] text-foreground">
           {title}
         </h1>
         {description && (
-          <p className="mt-0.5 text-sm text-muted-foreground">{description}</p>
+          <p className="mt-1.5 max-w-2xl text-sm leading-relaxed text-muted-foreground">
+            {description}
+          </p>
         )}
       </div>
       {children && (

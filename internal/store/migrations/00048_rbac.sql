@@ -68,7 +68,10 @@ INSERT INTO user_roles (user_id, source, role)
     SELECT id, 'config', role FROM users WHERE role IN ('admin', 'user');
 INSERT INTO user_roles (user_id, source, role)
     SELECT id, 'manual', role_override FROM users WHERE role_override IN ('admin', 'user');
-UPDATE users SET disabled = 1 WHERE role_override = 'disabled';
+-- Grants are now additive. A manual demotion of a configured admin
+-- must not silently restore administrator access on upgrade or restart.
+UPDATE users SET disabled = 1
+WHERE role_override = 'disabled' OR (role = 'admin' AND role_override = 'user');
 
 ALTER TABLE users DROP COLUMN role_override;
 ALTER TABLE users DROP COLUMN role;

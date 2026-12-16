@@ -745,3 +745,13 @@ func TestLayerRecipeIsolatesToolScripts(t *testing.T) {
 		t.Errorf("should not duplicate slug in banner:\n%s", got)
 	}
 }
+
+func TestRoleAllowed(t *testing.T) {
+	_, roles, err := ParseToolConfig(db.CliTool{AllowedRolesJson: "[]"})
+	if err != nil || !RoleAllowed([]string{"ops"}, roles) || RoleAllowed(nil, roles) {
+		t.Fatalf("unrestricted tool for active users: %v, %v", roles, err)
+	}
+	if !RoleAllowed([]string{"user", "ops"}, []string{"ops"}) || RoleAllowed([]string{"user"}, []string{"ops"}) {
+		t.Fatal("custom role restriction")
+	}
+}

@@ -27,7 +27,7 @@ const (
 	// PermUsersManage: the users list, roles, permissions and teams.
 	PermUsersManage Permission = "users.manage"
 	// PermInstallationManage: the Overview, nodes and picking the node of
-	// an agent, moving agents, images, CLI tools, Slack, organization
+	// an agent, moving agents, images, CLI tools, skills, organization
 	// providers, harness versions and the server log.
 	PermInstallationManage Permission = "installation.manage"
 )
@@ -45,7 +45,7 @@ var Permissions = []PermissionInfo{
 	{PermAgentsCreate, "Create agents", "Create and clone agents, up to auth.user_max_agents."},
 	{PermAgentsUnlimited, "No agent limit", "Own any number of agents (auth.user_max_agents does not apply)."},
 	{PermUsersManage, "Manage users", "Assign roles, disable users, and define roles, permissions and teams."},
-	{PermInstallationManage, "Manage the installation", "Overview, nodes, moving agents, images, CLI tools, Slack, providers, harness versions and the server log."},
+	{PermInstallationManage, "Manage the installation", "Overview, full control of all agents, nodes, images, CLI tools, skills, providers, harness versions and the server log."},
 }
 
 // KnownPermission reports whether p is one of Permissions.

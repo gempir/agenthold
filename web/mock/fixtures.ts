@@ -683,7 +683,7 @@ export const permissionCatalog: S['PermissionInfo'][] = [
     id: 'installation.manage',
     name: 'Manage the installation',
     description:
-      'Overview, nodes, moving agents, images, CLI tools, Slack, providers, harness versions and the server log.',
+      'Overview, full control of all agents, nodes, images, CLI tools, skills, providers, harness versions and the server log.',
   },
 ];
 

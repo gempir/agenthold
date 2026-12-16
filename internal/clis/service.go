@@ -1277,12 +1277,15 @@ func (s *Service) activeToolsForOwner(ctx context.Context, owner db.User) ([]db.
 		return nil, err
 	}
 	prefs := s.userPrefMap(ctx, owner.ID)
-	role := s.userRoles(ctx, owner)
+	rolesForOwner := s.userRoles(ctx, owner)
+	if len(rolesForOwner) == 0 {
+		return nil, nil
+	}
 	out := make([]db.CliTool, 0, len(rows))
 	for _, r := range rows {
 		if r.OwnerID == "" {
 			_, roles, err := ParseToolConfig(r)
-			if err != nil || !RoleAllowed(role, roles) {
+			if err != nil || !RoleAllowed(rolesForOwner, roles) {
 				continue
 			}
 			if !prefEnabled(prefs, r.ID) {

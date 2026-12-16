@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/gempir/agenthold/internal/authz"
 	"net/http"
 	"net/url"
 	"path"
@@ -19,6 +18,7 @@ import (
 	"text/template"
 	"unicode/utf8"
 
+	"github.com/gempir/agenthold/internal/authz"
 	"github.com/gempir/agenthold/internal/secrets"
 	"github.com/gempir/agenthold/internal/store/db"
 )
@@ -443,12 +443,11 @@ func ParseToolConfig(row db.CliTool) (ToolConfig, []string, error) {
 	if cfg.Auth.Mode == "" {
 		cfg.Auth.Mode = AuthModeNone
 	}
-	var roles []string
+	roles := []string{}
 	if strings.TrimSpace(row.AllowedRolesJson) != "" {
-		_ = json.Unmarshal([]byte(row.AllowedRolesJson), &roles)
-	}
-	if len(roles) == 0 {
-		roles = []string{"admin", "user"}
+		if err := json.Unmarshal([]byte(row.AllowedRolesJson), &roles); err != nil {
+			return ToolConfig{}, nil, fmt.Errorf("parse roles for cli tool %s: %w", row.Slug, err)
+		}
 	}
 	return cfg, roles, nil
 }
@@ -456,6 +455,9 @@ func ParseToolConfig(row db.CliTool) (ToolConfig, []string, error) {
 // RoleAllowed reports whether a user with roles may use a tool restricted to
 // allowedRoles: the admin role always may, and an empty list allows anyone.
 func RoleAllowed(roles []string, allowedRoles []string) bool {
+	if len(roles) == 0 {
+		return false
+	}
 	if slices.Contains(roles, "admin") || len(allowedRoles) == 0 {
 		return true
 	}

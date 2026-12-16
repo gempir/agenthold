@@ -65,7 +65,7 @@ permissions themselves are fixed:
 | `agents.create` | Creating and cloning agents, up to `auth.user_max_agents` (default 2; templates and clones count). |
 | `agents.unlimited` | Owning any number of agents: `auth.user_max_agents` does not apply. |
 | `users.manage` | The users list, giving and taking roles, disabling users, and defining roles, permissions and teams. |
-| `installation.manage` | The **Overview** (every node, machine and user), nodes and join tokens, picking the node of a new agent and moving agents, images, CLI tools, Slack, organization providers, harness versions and the server log. |
+| `installation.manage` | The **Overview** (every node, machine and user), full control of all agents, nodes and join tokens, picking the node of a new agent and moving agents, images, CLI tools, skills, organization providers, harness versions and the server log. |
 
 Two roles are **built in** and cannot be deleted:
 
@@ -76,7 +76,7 @@ Two roles are **built in** and cannot be deleted:
 
 A **disabled** user (no role with `access`, or an admin's *Disable*) can sign in, but sees *"Your account has no
 access to this agenthold"* and can only sign out. Every API call but `GET /me` and sign-in/out answers 403, its API
-tokens and Slack link do nothing, its schedules and webhooks do not run, and its agents get no platform tools.
+tokens do nothing, its schedules and webhooks do not run, and its agents get no platform tools.
 
 **New installs default to no roles**: a person who signs in and matches no rule below gets no access until the
 config or an admin gives them a role. Sharing does not change roles: a shared agent is usable by a user with
@@ -84,6 +84,13 @@ config or an admin gives them a role. Sharing does not change roles: a shared ag
 
 Nobody can hand out a permission they do not have: giving or taking a role, or changing a role's permissions,
 needs every permission involved. So `users.manage` alone does not make anybody an admin.
+
+### Upgrading from a single role
+
+Previous role overrides become manual grants. Disabled accounts stay disabled. If an account had a
+configured `admin` role overridden to `user`, the upgrade disables it to prevent the new additive roles
+from restoring admin access. Remove the admin mapping from configuration or the identity provider,
+verify the account's roles in **Users & roles**, then re-enable it.
 
 ### Where roles come from
 

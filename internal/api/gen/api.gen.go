@@ -3512,14 +3512,14 @@ type OverviewUsage struct {
 	SampledAt     time.Time `json:"sampledAt"`
 }
 
-// Permission access: use agenthold (own, shared and team agents); without it a user is disabled. agents.create: create and clone agents. agents.unlimited: no auth.user_max_agents limit. users.manage: users, roles and teams. installation.manage: the Overview, nodes, moving agents, images, CLI tools, Slack, providers, harness versions and the server log.
+// Permission access: use agenthold (own, shared and team agents); without it a user is disabled. agents.create: create and clone agents. agents.unlimited: no auth.user_max_agents limit. users.manage: users, roles and teams. installation.manage: the Overview, full control of all agents, nodes, images, CLI tools, skills, providers, harness versions and the server log.
 type Permission string
 
 // PermissionInfo defines model for PermissionInfo.
 type PermissionInfo struct {
 	Description string `json:"description"`
 
-	// Id access: use agenthold (own, shared and team agents); without it a user is disabled. agents.create: create and clone agents. agents.unlimited: no auth.user_max_agents limit. users.manage: users, roles and teams. installation.manage: the Overview, nodes, moving agents, images, CLI tools, Slack, providers, harness versions and the server log.
+	// Id access: use agenthold (own, shared and team agents); without it a user is disabled. agents.create: create and clone agents. agents.unlimited: no auth.user_max_agents limit. users.manage: users, roles and teams. installation.manage: the Overview, full control of all agents, nodes, images, CLI tools, skills, providers, harness versions and the server log.
 	Id   Permission `json:"id"`
 	Name string     `json:"name"`
 }

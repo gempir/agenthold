@@ -287,7 +287,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Everything running on this installation: every node, and every machine (of all owners) with its state, owner, configured size and live usage. Admins only (the same notion as the node endpoints: the local admin and users listed in auth.admins). Live usage comes from inside running machines, fetched concurrently with a short timeout and cached for a few seconds; a machine that does not answer keeps its row and gets a `usageReason` instead. Sleeping machines are never woken. Machines of an offline node are `unreachable` and are not contacted. */
+        /** @description Everything running on this installation: every node, and every machine (of all owners) with its state, owner, configured size and live usage. Requires installation.manage. Live usage comes from inside running machines, fetched concurrently with a short timeout and cached for a few seconds; a machine that does not answer keeps its row and gets a `usageReason` instead. Sleeping machines are never woken. Machines of an offline node are `unreachable` and are not contacted. */
         get: operations["getAdminOverview"];
         put?: never;
         post?: never;
@@ -3898,7 +3898,7 @@ export interface components {
             agents: components["schemas"]["AgentQuota"];
         };
         /**
-         * @description access: use agenthold (own, shared and team agents); without it a user is disabled. agents.create: create and clone agents. agents.unlimited: no auth.user_max_agents limit. users.manage: users, roles and teams. installation.manage: the Overview, nodes, moving agents, images, CLI tools, Slack, providers, harness versions and the server log.
+         * @description access: use agenthold (own, shared and team agents); without it a user is disabled. agents.create: create and clone agents. agents.unlimited: no auth.user_max_agents limit. users.manage: users, roles and teams. installation.manage: the Overview, full control of all agents, nodes, images, CLI tools, skills, providers, harness versions and the server log.
          * @enum {string}
          */
         Permission: "access" | "agents.create" | "agents.unlimited" | "users.manage" | "installation.manage";

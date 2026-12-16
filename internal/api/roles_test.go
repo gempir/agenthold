@@ -445,6 +445,7 @@ func TestTeams(t *testing.T) {
 	// Losing the role leaves the team; deleting the team leaves the agent with its owner.
 	expect(t, "bob loses payments", root.do("PUT", "/admin/users/"+bob.me().Id+"/roles", gen.UserRolesInput{}, nil), 200)
 	expect(t, "bob lost it", bob.do("GET", "/agents/"+ag.Id, nil, nil), 404)
+	got = gen.Agent{} // The new response omits the optional team field.
 	expect(t, "make it personal", alice.do("PATCH", "/agents/"+ag.Id, gen.AgentPatch{TeamId: ptr("")}, &got), 200)
 	if got.Team != nil {
 		t.Fatalf("still in a team: %+v", got.Team)

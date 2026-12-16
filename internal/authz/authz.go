@@ -1,8 +1,8 @@
 // Package authz is the only place that decides who may do what.
 //
 // Agents: a user owns agents and may share each with other users; an agent
-// may also belong to a team, whose roles give their holders access. Everyone
-// else has no access. The installation: roles grant permissions (rbac.go). The decision functions are pure and
+// may also belong to a team, whose roles give their holders access. Users with
+// installation.manage control every agent. The decision functions are pure and
 // table-tested. Checker adds the lookups handlers need, so a handler only
 // ever asks one question: "may this user do this action on this agent?".
 package authz

@@ -55,8 +55,8 @@ func TestAccess(t *testing.T) {
 }
 
 func TestParseRoleName(t *testing.T) {
-	for in, want := range map[string]string{"Admin": "admin", " team-payments ": "team-payments", "a.b:c_d": "a.b:c_d"} {
-		if got, ok := ParseRoleName(in); !ok || got != want {
+	for in, want := range map[string]string{"Admin": "admin", "team-payments": "team-payments", "a.b:c_d": "a.b:c_d"} {
+		if got, ok := ParseRoleName(" " + in + " "); !ok || got != want {
 			t.Errorf("ParseRoleName(%q) = %q, %v", in, got, ok)
 		}
 	}

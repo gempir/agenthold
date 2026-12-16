@@ -170,6 +170,10 @@ func TestOIDCRoleAttributeStrict(t *testing.T) {
 		t.Fatal("strict let z in without the role")
 	}
 	expect(t, "old session after the refusal", old.do("GET", "/agents", nil, nil), 403)
+	if err := e.auth.ReconcileRoles(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	expect(t, "refused role stays revoked after restart", old.do("GET", "/agents", nil, nil), 403)
 	if _, err := e.store.DB.Exec("DELETE FROM users WHERE name = 'Z'"); err != nil {
 		t.Fatal(err)
 	}
@@ -366,6 +370,9 @@ func TestCustomRolesAndPermissions(t *testing.T) {
 	expect(t, "bob cannot make carol admin", bob.do("PUT", "/admin/users/"+carolID+"/roles", gen.UserRolesInput{Roles: []string{"admin"}}, nil), 403)
 	expect(t, "bob cannot grant installation.manage", bob.do("PUT", "/admin/roles/user", gen.RolePatch{Permissions: []gen.Permission{gen.PermissionAccess, gen.PermissionAgentsCreate, gen.PermissionInstallationManage}}, nil), 403)
 	expect(t, "bob gives carol user-manager", bob.do("PUT", "/admin/users/"+carolID+"/roles", gen.UserRolesInput{Roles: []string{"user-manager"}}, nil), 200)
+
+	expect(t, "admin for carol", root.do("PUT", "/admin/users/"+carolID+"/roles", gen.UserRolesInput{Roles: []string{"admin"}}, nil), 200)
+	expect(t, "bob cannot disable an admin", bob.do("PUT", "/admin/users/"+carolID+"/roles", gen.UserRolesInput{Roles: []string{"admin"}, Disabled: true}, nil), 403)
 
 	// Deleting a role takes its permissions away from its holders.
 	expect(t, "unlimited role", root.do("POST", "/admin/roles", gen.RoleInput{Name: "unlimited", Permissions: &[]gen.Permission{gen.PermissionAgentsUnlimited}}, nil), 201)

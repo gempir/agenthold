@@ -185,7 +185,7 @@ func TestRoleMappingChangeSignsOut(t *testing.T) {
 	expect(t, "me after the mapping changed", alice.do("GET", "/me", nil, nil), 401)
 	// Until then the old result no longer counts: the user has the default.
 	var role string
-	if err := e.store.DB.QueryRow("SELECT role FROM users").Scan(&role); err != nil || role != "user" {
+	if err := e.store.DB.QueryRow("SELECT role FROM user_roles WHERE source = 'config'").Scan(&role); err != nil || role != "user" {
 		t.Fatalf("stored role after the mapping changed = %q, %v", role, err)
 	}
 }

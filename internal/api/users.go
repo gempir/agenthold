@@ -163,7 +163,8 @@ func (a *API) SetUserRoles(ctx context.Context, req gen.SetUserRolesRequestObjec
 	if req.UserId == me(ctx).ID {
 		return nil, errStatus(http.StatusConflict, "you cannot change your own roles; ask another admin")
 	}
-	if _, err := a.Store.GetUser(ctx, req.UserId); errors.Is(err, sql.ErrNoRows) {
+	target, err := a.Store.GetUser(ctx, req.UserId)
+	if errors.Is(err, sql.ErrNoRows) {
 		return nil, errNotFound
 	} else if err != nil {
 		return nil, err
@@ -199,7 +200,7 @@ func (a *API) SetUserRoles(ctx context.Context, req gen.SetUserRolesRequestObjec
 	}
 	changed := []string{}
 	for _, g := range old {
-		if g.Source == authz.SourceManual && !slices.Contains(roles, g.Role) {
+		if (target.Disabled != 0) != req.Body.Disabled || (g.Source == authz.SourceManual && !slices.Contains(roles, g.Role)) {
 			changed = append(changed, g.Role)
 		}
 	}

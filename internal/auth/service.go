@@ -198,6 +198,11 @@ func (s *Service) upsertUser(ctx context.Context, providerID string, c *Claims, 
 		switch {
 		case err == nil:
 			userID = ident.UserID
+			// Persist even a refused mapping so startup reconciliation cannot
+			// restore roles the provider has just withdrawn.
+			if err := q.SetIdentityProviderRole(ctx, db.SetIdentityProviderRoleParams{ProviderRole: encodeRoles(c.ProviderRoles), RoleConfig: c.RoleConfig, Provider: providerID, Subject: c.Subject}); err != nil {
+				return err
+			}
 			if !allowed {
 				granted, err := q.ListUserRoles(ctx, userID)
 				if err != nil {
@@ -208,9 +213,6 @@ func (s *Service) upsertUser(ctx context.Context, providerID string, c *Claims, 
 					refused = true
 					return setConfigRoles(ctx, q, userID, nil)
 				}
-			}
-			if err := q.SetIdentityProviderRole(ctx, db.SetIdentityProviderRoleParams{ProviderRole: encodeRoles(c.ProviderRoles), RoleConfig: c.RoleConfig, Provider: providerID, Subject: c.Subject}); err != nil {
-				return err
 			}
 			if err := setConfigRoles(ctx, q, userID, roles); err != nil {
 				return err

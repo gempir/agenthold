@@ -359,7 +359,7 @@ function CLILoginSession({
           className="h-full w-full"
         />
         {(status.kind === 'connecting' || status.kind === 'status') && (
-          <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center gap-2 bg-terminal/90 px-3 py-2 text-xs text-muted-foreground backdrop-blur-xs">
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center gap-2 bg-terminal px-3 py-2 text-xs text-muted-foreground">
             <Loader2 className="size-3.5 shrink-0 animate-spin" aria-hidden />
             <span>
               {status.kind === 'connecting'

@@ -56,8 +56,8 @@ export function Footer({
     );
 
   return (
-    <div className="@container relative z-10 shrink-0 px-2 pt-1 pb-[max(0.5rem,var(--safe-bottom-trim))]">
-      <div className="lens flex items-center gap-1 rounded-2xl bg-hover p-1">
+    <div className="@container relative z-10 shrink-0 border-t border-divider bg-sidebar pb-(--safe-bottom-trim)">
+      <div className="flex items-center gap-1 px-2 py-1.5">
         <Menu
           side="top"
           align="start"
@@ -166,7 +166,7 @@ export function Footer({
           className={countNavCls(pathname === '/workflows')}
         >
           <Workflow className="size-4" aria-hidden />
-          <span className="hidden @min-[245px]:inline">Workflows</span>
+          <span className="hidden @min-[261px]:inline">Workflows</span>
         </Link>
         <div className="ml-auto flex items-center gap-1">
           <button

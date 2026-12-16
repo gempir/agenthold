@@ -14,7 +14,7 @@ function Select({ className, ...props }: React.ComponentProps<'select'>) {
       )}
     >
       <select
-        className="h-full w-full cursor-pointer appearance-none lens rounded-lg bg-hover pl-2.5 pr-8 text-[length:inherit] leading-[inherit] text-foreground transition-colors hover:bg-selected focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/30 disabled:cursor-not-allowed disabled:opacity-50"
+        className="h-full w-full cursor-pointer appearance-none border border-input rounded-lg bg-hover pl-2.5 pr-8 text-[length:inherit] leading-[inherit] text-foreground transition-colors hover:bg-selected focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/30 disabled:cursor-not-allowed disabled:opacity-50"
         {...props}
       />
       <ChevronDown

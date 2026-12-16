@@ -819,7 +819,7 @@ export function Composer({
                   : 'Send (Enter)'
             }
             disabled={!canSend}
-            className="pressable flex size-8 shrink-0 items-center justify-center prism rounded-full bg-primary text-primary-foreground hover:bg-primary/90 disabled:cursor-default disabled:bg-none disabled:shadow-none disabled:bg-selected disabled:text-subtle-foreground"
+            className="pressable flex size-8 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground hover:bg-primary/90 disabled:cursor-default disabled:bg-selected disabled:text-subtle-foreground"
           >
             {running && followUpMode === 'steer' ? (
               <Zap className="size-3.5" />

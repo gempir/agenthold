@@ -277,6 +277,25 @@ it('expands tool calls and thinking when the thread view setting says so', async
   );
 });
 
+it('chooses queue or steer in the thread view settings', async () => {
+  mockApi({});
+  renderChat(true);
+  try {
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Thread view settings' }),
+    );
+    const queue = screen.getByRole('menuitemradio', { name: /Queue/ });
+    const steer = screen.getByRole('menuitemradio', { name: /Steer/ });
+    expect(queue).toHaveAttribute('aria-checked', 'true');
+    await userEvent.click(steer);
+    expect(steer).toHaveAttribute('aria-checked', 'true');
+    expect(queue).toHaveAttribute('aria-checked', 'false');
+    expect(localStorage.getItem('agenthold.followUpMode')).toBe('steer');
+  } finally {
+    localStorage.removeItem('agenthold.followUpMode');
+  }
+});
+
 it('shows a work row failure only while its latest tool call is failed', () => {
   mockApi({});
   renderChat(true);

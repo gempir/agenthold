@@ -57,6 +57,7 @@ func init() {
 			".config/antigravity/plugin-secrets.json",
 		},
 		// User-level skills of the CLI and the Antigravity app.
+		SkillsDir: ".gemini/config/skills",
 		// With a Gemini API key in the environment (an attached secret's or
 		// the account login's placeholder), this signs in without the user.
 		// oauth-personal uses the Google sign-in stored by `agy acp --login`

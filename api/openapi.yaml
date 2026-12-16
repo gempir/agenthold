@@ -6,19 +6,6 @@ info:
     REST API of the agenthold server. Browser clients authenticate with the
     session cookie set by the login flow. All paths are under /api/v1.
 
-    **Machines: agents and apps.** Every machine (one microVM) has a kind:
-    `agent` runs a harness, `app` runs only services and is reached through
-    exposures. Both kinds share one id space. The rule:
-
-    - `/agents` and `/agents/{agentId}` itself (get, update, delete, start,
-      stop, rebuild) are for agents; for an app id they answer 404. Apps have
-      the same operations under `/apps` and `/apps/{appId}`, and `/apps/{appId}`
-      answers 404 for an agent id. `GET /agents` never lists apps.
-    - Harness-bound sub-resources (harness, sessions, schedules, webhooks,
-      account logins) answer 409 for an app.
-    - Machine sub-resources work for both kinds and are addressed under
-      `/agents/{agentId}/...` with the machine's id: services, exposures, files,
-      terminal, shares and audit. An App lists them in `links`.
 servers:
   - url: /api/v1
 tags:
@@ -44,13 +31,9 @@ tags:
   - name: exposure
     description: Preview URLs for ports of a machine.
   - name: services
-    description: Long-running commands supervised inside a machine (agents and apps).
-  - name: apps
-    description: Machines without a harness that run services.
+    description: Long-running commands supervised inside a machine.
   - name: streams
     description: WebSocket endpoints. Not generated as JSON handlers.
-  - name: slack
-    description: Linking Slack users to agenthold accounts.
   - name: git
     description: Git author identity, proxy-injected HTTPS credentials, repositories, branches and worktrees.
   - name: clis
@@ -383,7 +366,7 @@ paths:
       operationId: getAdminOverview
       tags: [admin]
       description: >-
-        Everything running on this installation: every node, and every machine (agents and apps, of all
+        Everything running on this installation: every node, and every machine (of all
         owners) with its state, owner, configured size and live usage. Admins only (the same notion as the
         node endpoints: the local admin and users listed in auth.admins). Live usage comes from inside
         running machines, fetched concurrently with a short timeout and cached for a few seconds; a machine
@@ -526,73 +509,6 @@ paths:
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
 
-  /admin/slack:
-    get:
-      operationId: getSlackSettings
-      tags: [admin]
-      description: >-
-        The Slack app this installation is connected to, if any, and the state of its Socket Mode connection.
-        Tokens are never returned. Admins only.
-      responses:
-        "200":
-          description: The Slack settings.
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/SlackSettings" }
-        "401": { $ref: "#/components/responses/Error" }
-        "403": { $ref: "#/components/responses/Error" }
-        "404": { $ref: "#/components/responses/Error" }
-    put:
-      operationId: configureSlack
-      tags: [admin]
-      description: >-
-        Connects a Slack app: the bot token is checked with auth.test and the app-level token by opening a
-        Socket Mode connection; the workspace and bot user are recorded, the tokens stored encrypted and the
-        connection (re)started. A token Slack refuses is answered with 400 and Slack's error. Admins only.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: "#/components/schemas/SlackTokens" }
-      responses:
-        "200":
-          description: Connected.
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/SlackSettings" }
-        "400": { $ref: "#/components/responses/Error" }
-        "401": { $ref: "#/components/responses/Error" }
-        "403": { $ref: "#/components/responses/Error" }
-        "404": { $ref: "#/components/responses/Error" }
-    delete:
-      operationId: deleteSlack
-      tags: [admin]
-      description: Disconnects the Slack app and forgets its tokens. Linked users and threads are kept. Admins only.
-      responses:
-        "204": { description: Disconnected. }
-        "401": { $ref: "#/components/responses/Error" }
-        "403": { $ref: "#/components/responses/Error" }
-        "404": { $ref: "#/components/responses/Error" }
-
-  /admin/slack/manifest:
-    get:
-      operationId: getSlackManifest
-      tags: [admin]
-      description: >-
-        The Slack app manifest for this server (Socket Mode, the /agenthold command, App Home, the bot scopes
-        and events the integration uses). Create the app from it at api.slack.com. Admins only.
-      responses:
-        "200":
-          description: The manifest.
-          content:
-            application/json:
-              schema:
-                type: object
-                additionalProperties: true
-        "401": { $ref: "#/components/responses/Error" }
-        "403": { $ref: "#/components/responses/Error" }
-        "404": { $ref: "#/components/responses/Error" }
-
   /nodes/join-tokens:
     post:
       operationId: createNodeJoinToken
@@ -640,7 +556,7 @@ paths:
       tags: [images]
       description: >-
         Lists the built-in base image and all custom enterprise images. All signed-in users may
-        list images to pick one when creating an agent or app.
+        list images to pick one when creating an agent.
       responses:
         "200":
           description: Images.
@@ -799,6 +715,7 @@ paths:
               schema: { $ref: "#/components/schemas/Agent" }
         "400": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
         "503": { $ref: "#/components/responses/Error" }
 
@@ -859,6 +776,96 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/AgentUsage" }
         "404": { $ref: "#/components/responses/Error" }
+
+  /agents/{agentId}/storage:
+    parameters:
+      - $ref: "#/components/parameters/AgentId"
+    get:
+      operationId: getAgentStorage
+      tags: [agents]
+      description: >-
+        What takes space in the agent's machine: how full its disks are, the workspaces of threads (git worktrees)
+        with what they hold that is not safe elsewhere, and the caches in its home. Reads the running machine (sizes
+        take a moment); never wakes a sleeping one: then only the last known disk usage is reported.
+      responses:
+        "200":
+          description: The machine's storage.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AgentStorage" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /agents/{agentId}/storage/workspaces/remove:
+    parameters:
+      - $ref: "#/components/parameters/AgentId"
+    post:
+      operationId: removeAgentWorkspace
+      tags: [agents]
+      description: >-
+        Removes a workspace: its worktrees, their branches and its directory. Refused while a thread works in it, and,
+        without force, while it holds work that is not safe elsewhere (uncommitted changes, commits neither merged nor
+        pushed, files outside its repositories).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [path]
+              properties:
+                path: { type: string, description: The workspace's path in the home, as listed. }
+                force: { type: boolean, description: Remove it even if that loses work. }
+      responses:
+        "204": { description: Removed. }
+        "400": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+
+  /agents/{agentId}/storage/workspaces/cleanup:
+    parameters:
+      - $ref: "#/components/parameters/AgentId"
+    post:
+      operationId: cleanupAgentWorkspaces
+      tags: [agents]
+      description: Removes every workspace that no active thread works in and that holds nothing unsafe to lose.
+      responses:
+        "200":
+          description: What was removed.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [removed]
+                properties:
+                  removed: { type: array, items: { type: string }, description: Paths of the removed workspaces. }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+
+  /agents/{agentId}/storage/caches/clear:
+    parameters:
+      - $ref: "#/components/parameters/AgentId"
+    post:
+      operationId: clearAgentCaches
+      tags: [agents]
+      description: Empties caches in the agent's home (ids from the storage listing). Tools fill them again when needed.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ids]
+              properties:
+                ids: { type: array, items: { type: string } }
+      responses:
+        "204": { description: Cleared. }
+        "400": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
 
   /agents/{agentId}/start:
     parameters:
@@ -924,9 +931,6 @@ paths:
         the same node and provisioned in the background. A template is cloned the same way ("new agent
         from template"). Owner only: the home disk can hold harness credentials.
 
-        Cloning is machine-level: for an app id it makes a new app (kind `app`, owned by you, managed by
-        no agent) with a copy of its disks and services but not its exposures; its name must be a free
-        app name and `apps.max_per_owner` applies. Apps can be templates under the same rules.
       requestBody:
         required: true
         content:
@@ -994,178 +998,6 @@ paths:
       description: Cancel the move in progress; the machine stays on its node. 409 once the move is finishing. Admins only.
       responses:
         "204": { description: Cancelled. }
-        "403": { $ref: "#/components/responses/Error" }
-        "404": { $ref: "#/components/responses/Error" }
-        "409": { $ref: "#/components/responses/Error" }
-
-  /apps:
-    get:
-      operationId: listApps
-      tags: [apps]
-      description: Apps you own and apps shared with you.
-      responses:
-        "200":
-          description: Apps.
-          content:
-            application/json:
-              schema:
-                type: array
-                items: { $ref: "#/components/schemas/App" }
-    post:
-      operationId: createApp
-      tags: [apps]
-      description: Create an app (a machine without a harness). You become its owner.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: "#/components/schemas/AppInput" }
-      responses:
-        "201":
-          description: Created. The machine is provisioned in the background.
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/App" }
-        "400": { $ref: "#/components/responses/Error" }
-        "409": { $ref: "#/components/responses/Error" }
-
-  /apps/{appId}:
-    parameters:
-      - $ref: "#/components/parameters/AppId"
-    get:
-      operationId: getApp
-      tags: [apps]
-      responses:
-        "200":
-          description: The app.
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/App" }
-        "404": { $ref: "#/components/responses/Error" }
-    patch:
-      operationId: updateApp
-      tags: [apps]
-      description: Owner only. Resource changes take effect after a system reset (see `needsRebuild`).
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: "#/components/schemas/AppPatch" }
-      responses:
-        "200":
-          description: Updated.
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/App" }
-        "400": { $ref: "#/components/responses/Error" }
-        "403": { $ref: "#/components/responses/Error" }
-        "404": { $ref: "#/components/responses/Error" }
-    delete:
-      operationId: deleteApp
-      tags: [apps]
-      description: Owner only. Destroys the machine and its disks. Runs in the background.
-      responses:
-        "202": { description: Destruction started. }
-        "403": { $ref: "#/components/responses/Error" }
-        "404": { $ref: "#/components/responses/Error" }
-        "409": { $ref: "#/components/responses/Error" }
-
-  /apps/{appId}/start:
-    parameters:
-      - $ref: "#/components/parameters/AppId"
-    post:
-      operationId: startApp
-      tags: [apps]
-      responses:
-        "202":
-          description: Starting. Its services start with it.
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/App" }
-        "403": { $ref: "#/components/responses/Error" }
-        "404": { $ref: "#/components/responses/Error" }
-        "409": { $ref: "#/components/responses/Error" }
-
-  /apps/{appId}/stop:
-    parameters:
-      - $ref: "#/components/parameters/AppId"
-    post:
-      operationId: stopApp
-      tags: [apps]
-      responses:
-        "202":
-          description: Stopping. Its services stop; the disks are kept.
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/App" }
-        "403": { $ref: "#/components/responses/Error" }
-        "404": { $ref: "#/components/responses/Error" }
-        "409": { $ref: "#/components/responses/Error" }
-
-  /apps/{appId}/rebuild:
-    parameters:
-      - $ref: "#/components/parameters/AppId"
-    post:
-      operationId: rebuildApp
-      description: Owner only. Resets the system disk; the home disk (with the deployed releases) is kept.
-      tags: [apps]
-      responses:
-        "202":
-          description: Resetting.
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/App" }
-        "403": { $ref: "#/components/responses/Error" }
-        "404": { $ref: "#/components/responses/Error" }
-        "409": { $ref: "#/components/responses/Error" }
-
-  /apps/{appId}/take-over:
-    parameters:
-      - $ref: "#/components/parameters/AppId"
-    post:
-      operationId: takeOverApp
-      tags: [apps]
-      description: |
-        Owner only. The agent that created the app stops managing it: it can
-        no longer deploy to it, run commands in it, read its logs, restart,
-        stop or delete it. No agent manages it afterwards; this cannot be
-        undone (an agent can only deploy a new app under another name).
-      responses:
-        "200":
-          description: Taken over.
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/App" }
-        "403": { $ref: "#/components/responses/Error" }
-        "404": { $ref: "#/components/responses/Error" }
-
-  /apps/{appId}/deploy:
-    parameters:
-      - $ref: "#/components/parameters/AppId"
-    post:
-      operationId: deployApp
-      tags: [apps]
-      description: |
-        Owner only. Copy a directory of a source machine (one you may open a
-        terminal in) into a new release of the app (`~/app/releases/<n>`),
-        point `~/app/current` at it, define the service `app` (the command
-        runs in `~/app/current` with `PORT`), (re)start it, expose the port and
-        wait up to 60 s for it to accept connections. A copy that fails
-        leaves the previous release serving; a release whose port does not
-        come up is rolled back (`ready` false, `rolledBack` true, `logs` set).
-        Sleeping machines are woken. The last 3 releases are kept.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: "#/components/schemas/DeployInput" }
-      responses:
-        "200":
-          description: Deployed (see `ready`).
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/DeployResult" }
-        "400": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
@@ -1657,6 +1489,33 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ModelCatalog" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+
+  /agents/{agentId}/models/refresh:
+    parameters:
+      - $ref: "#/components/parameters/AgentId"
+    post:
+      operationId: refreshModels
+      tags: [sessions]
+      description: |
+        Asks the agent's harness for its current model catalog (waking the agent and starting the harness if needed,
+        and bypassing cached model lists) and returns the refreshed catalog. With `harness`, refreshes that other
+        installed harness instead (only for users who may configure the agent).
+      parameters:
+        - name: harness
+          in: query
+          required: false
+          schema: { type: string }
+          description: Another installed harness id (see /harnesses). Default is the agent's own.
+      responses:
+        "200":
+          description: The refreshed model catalog.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ModelCatalog" }
+        "400": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
 
@@ -2224,6 +2083,27 @@ paths:
                 items: { $ref: "#/components/schemas/SessionEvent" }
         "404": { $ref: "#/components/responses/Error" }
 
+  /sessions/{sessionId}/history:
+    parameters:
+      - $ref: "#/components/parameters/SessionId"
+    get:
+      operationId: getSessionHistory
+      tags: [sessions]
+      description: |
+        Returns a compacted page of stored events in ascending order, ending
+        before `before` (or at the latest event when omitted). Consecutive text
+        chunks are coalesced so long threads load quickly from the tail.
+      parameters:
+        - { name: before, in: query, schema: { type: integer, format: int64 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 500 } }
+      responses:
+        "200":
+          description: A compacted page of session history.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SessionHistoryPage" }
+        "404": { $ref: "#/components/responses/Error" }
+
   /sessions/{sessionId}/stream:
     parameters:
       - $ref: "#/components/parameters/SessionId"
@@ -2234,10 +2114,15 @@ paths:
         WebSocket. The server sends every event after `after` as a JSON text
         message (a SessionEvent), then live events as they happen. After a
         reconnect, pass the last seq received to continue without gaps.
+        When `batch=1` is set, the initial backlog is compacted and delivered in
+        `{"type":"backlog",...}` frames; when `tail=N` is also set with
+        `after=0`, only the latest `N` compacted events are sent initially.
         `{"type":"status","running":bool}` messages report whether a turn runs;
         `{"type":"presence","viewers":[{id,name,avatarUrl,role}]}` lists who is watching.
       parameters:
         - { name: after, in: query, schema: { type: integer, format: int64 } }
+        - { name: tail, in: query, schema: { type: integer, minimum: 1, maximum: 500 } }
+        - { name: batch, in: query, schema: { type: boolean } }
       responses:
         "101": { description: Switching to WebSocket. }
         "404": { $ref: "#/components/responses/Error" }
@@ -2311,30 +2196,6 @@ paths:
                 type: array
                 items: { $ref: "#/components/schemas/AuditEntry" }
         "403": { $ref: "#/components/responses/Error" }
-        "404": { $ref: "#/components/responses/Error" }
-
-  /agents/{agentId}/activity:
-    parameters:
-      - $ref: "#/components/parameters/AgentId"
-    get:
-      operationId: listAgentActivity
-      tags: [agents]
-      description: |
-        What the platform is doing for this agent right now, oldest first: waking its machine (resume or cold
-        boot, and why), the guest's boot console, sandboxd's tunnel attempts, the harness start (process, ACP
-        initialize, session setup, first answer, with timings) and the harness's stderr. In memory on the
-        controller and bounded (the latest few hundred entries); poll with `after` for new ones. Anyone who can
-        use the agent.
-      parameters:
-        - { name: after, in: query, schema: { type: integer, format: int64 }, description: Only entries after this seq. }
-      responses:
-        "200":
-          description: Entries in order.
-          content:
-            application/json:
-              schema:
-                type: array
-                items: { $ref: "#/components/schemas/ActivityEntry" }
         "404": { $ref: "#/components/responses/Error" }
 
   /agents/{agentId}/exposures:
@@ -2810,76 +2671,6 @@ paths:
                 flowId: { type: string }
       responses:
         "204": { description: Cancelled. }
-        "404": { $ref: "#/components/responses/Error" }
-
-  /me/slack:
-    get:
-      operationId: listSlackLinks
-      tags: [slack]
-      description: The Slack users linked to your account. Everything they do in Slack runs as you.
-      responses:
-        "200":
-          description: Linked Slack users.
-          content:
-            application/json:
-              schema:
-                type: array
-                items: { $ref: "#/components/schemas/SlackIdentity" }
-        "404": { $ref: "#/components/responses/Error" }
-
-  /me/slack/links:
-    post:
-      operationId: linkSlack
-      tags: [slack]
-      description: >-
-        Links the Slack user a code was issued to (the bot sends the code as a link) to your account. A code
-        works once and expires 15 minutes after it was issued. The bot then confirms in a direct message.
-        Only a signed-in session can link (403 with an API token): a link must not outlive a token's
-        revocation.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [code]
-              properties:
-                code: { type: string, minLength: 1, maxLength: 200 }
-      responses:
-        "200":
-          description: Linked.
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/SlackIdentity" }
-        "400": { $ref: "#/components/responses/Error" }
-        "403": { $ref: "#/components/responses/Error" }
-        "404": { $ref: "#/components/responses/Error" }
-
-  /me/slack/links/{code}:
-    parameters:
-      - { name: code, in: path, required: true, schema: { type: string } }
-    get:
-      operationId: getSlackLink
-      tags: [slack]
-      description: What a link code would link, without using it. 404 for an unknown, used or expired code.
-      responses:
-        "200":
-          description: The Slack user and workspace.
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/SlackLinkPreview" }
-        "404": { $ref: "#/components/responses/Error" }
-
-  /me/slack/{teamId}/{slackUserId}:
-    parameters:
-      - { name: teamId, in: path, required: true, schema: { type: string } }
-      - { name: slackUserId, in: path, required: true, schema: { type: string } }
-    delete:
-      operationId: unlinkSlack
-      tags: [slack]
-      description: Unlinks one of your Slack users; it can no longer act as you.
-      responses:
-        "204": { description: Unlinked. }
         "404": { $ref: "#/components/responses/Error" }
 
   /agents/{agentId}/login:
@@ -4067,7 +3858,7 @@ paths:
         "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
 
-  # --- Phase 3A: Multiplayer Thread Sharing, Guest Links & Collaborative Review Comments ---
+  # --- Phase 3A: Multiplayer Thread Sharing & Collaborative Review Comments ---
 
   /me/shared-threads:
     get:
@@ -4129,102 +3920,6 @@ paths:
         "204": { description: Share removed. }
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
-
-  /sessions/{sessionId}/guest-links:
-    parameters:
-      - $ref: "#/components/parameters/SessionId"
-    get:
-      operationId: listSessionGuestLinks
-      tags: [sharing]
-      description: List guest links created for this thread.
-      responses:
-        "200":
-          description: Guest links.
-          content:
-            application/json:
-              schema:
-                type: array
-                items: { $ref: "#/components/schemas/GuestLink" }
-        "403": { $ref: "#/components/responses/Error" }
-        "404": { $ref: "#/components/responses/Error" }
-    post:
-      operationId: createSessionGuestLink
-      tags: [sharing]
-      description: Create a 24-hour single-thread guest link returning the one-time raw URL (/guest/<token>).
-      responses:
-        "201":
-          description: Guest link created.
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/GuestLinkCreated" }
-        "403": { $ref: "#/components/responses/Error" }
-        "404": { $ref: "#/components/responses/Error" }
-
-  /sessions/{sessionId}/guest-links/{linkId}:
-    parameters:
-      - $ref: "#/components/parameters/SessionId"
-      - { name: linkId, in: path, required: true, schema: { type: string } }
-    delete:
-      operationId: revokeSessionGuestLink
-      tags: [sharing]
-      description: Instantly revoke an active guest link for this thread.
-      responses:
-        "204": { description: Guest link revoked. }
-        "403": { $ref: "#/components/responses/Error" }
-        "404": { $ref: "#/components/responses/Error" }
-
-  /sessions/{sessionId}/guest-requests:
-    parameters:
-      - $ref: "#/components/parameters/SessionId"
-    get:
-      operationId: listSessionGuestRequests
-      tags: [sharing]
-      description: List guest message requests for this thread.
-      responses:
-        "200":
-          description: Guest requests.
-          content:
-            application/json:
-              schema:
-                type: array
-                items: { $ref: "#/components/schemas/GuestRequest" }
-        "404": { $ref: "#/components/responses/Error" }
-
-  /sessions/{sessionId}/guest-requests/{requestId}/approve:
-    parameters:
-      - $ref: "#/components/parameters/SessionId"
-      - { name: requestId, in: path, required: true, schema: { type: string } }
-    post:
-      operationId: approveSessionGuestRequest
-      tags: [sharing]
-      description: Approve a pending guest request and send it as a prompt in the thread.
-      responses:
-        "200":
-          description: Approved and sent.
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/GuestRequest" }
-        "403": { $ref: "#/components/responses/Error" }
-        "404": { $ref: "#/components/responses/Error" }
-        "409": { $ref: "#/components/responses/Error" }
-
-  /sessions/{sessionId}/guest-requests/{requestId}/dismiss:
-    parameters:
-      - $ref: "#/components/parameters/SessionId"
-      - { name: requestId, in: path, required: true, schema: { type: string } }
-    post:
-      operationId: dismissSessionGuestRequest
-      tags: [sharing]
-      description: Dismiss a pending guest request without sending it to the agent.
-      responses:
-        "200":
-          description: Dismissed.
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/GuestRequest" }
-        "403": { $ref: "#/components/responses/Error" }
-        "404": { $ref: "#/components/responses/Error" }
-        "409": { $ref: "#/components/responses/Error" }
 
   /sessions/{sessionId}/review-comments:
     parameters:
@@ -4312,58 +4007,6 @@ paths:
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
 
-  /guest/{token}:
-    parameters:
-      - { name: token, in: path, required: true, schema: { type: string } }
-    get:
-      operationId: getGuestThread
-      tags: [auth-flow]
-      security: []
-      description: Public unauthenticated guest view of a single shared thread (metadata, event history, and pending guest requests; no diffs, files, settings, or secrets).
-      responses:
-        "200":
-          description: Guest thread view.
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/GuestThreadView" }
-        "404": { $ref: "#/components/responses/Error" }
-
-  /guest/{token}/stream:
-    parameters:
-      - { name: token, in: path, required: true, schema: { type: string } }
-      - { name: after, in: query, schema: { type: integer, format: int64 } }
-    get:
-      operationId: streamGuestThread
-      tags: [streams]
-      security: []
-      description: Public WebSocket live stream of session events for a guest link token.
-      responses:
-        "101": { description: WebSocket upgrade. }
-        "404": { $ref: "#/components/responses/Error" }
-
-  /guest/{token}/requests:
-    parameters:
-      - { name: token, in: path, required: true, schema: { type: string } }
-    post:
-      operationId: createGuestRequest
-      tags: [auth-flow]
-      security: []
-      description: Submit a guest message request queued for owner or collaborator approval.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: "#/components/schemas/GuestRequestInput" }
-      responses:
-        "201":
-          description: Guest request queued.
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/GuestRequest" }
-        "400": { $ref: "#/components/responses/Error" }
-        "404": { $ref: "#/components/responses/Error" }
-
-
   # Phase 4B: Inline visual replies & MCP Apps
   /sessions/{sessionId}/visuals/{eventSeq}:
     parameters:
@@ -4391,198 +4034,6 @@ paths:
               schema: { type: string }
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
-
-  /workflows:
-    get:
-      operationId: listWorkflows
-      tags: [workflows]
-      description: List workflow definitions owned by the signed-in user.
-      responses:
-        "200":
-          description: Workflows.
-          content:
-            application/json:
-              schema:
-                type: array
-                items: { $ref: "#/components/schemas/Workflow" }
-    post:
-      operationId: createWorkflow
-      tags: [workflows]
-      description: Create a durable multi-stage workflow definition.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: "#/components/schemas/WorkflowInput" }
-      responses:
-        "201":
-          description: Created workflow.
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Workflow" }
-        "400": { $ref: "#/components/responses/Error" }
-
-  /workflows/{workflowId}:
-    parameters:
-      - name: workflowId
-        in: path
-        required: true
-        schema: { type: string }
-    put:
-      operationId: updateWorkflow
-      tags: [workflows]
-      description: Update a workflow definition.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: "#/components/schemas/WorkflowInput" }
-      responses:
-        "200":
-          description: Updated workflow.
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Workflow" }
-        "400": { $ref: "#/components/responses/Error" }
-        "404": { $ref: "#/components/responses/Error" }
-    delete:
-      operationId: deleteWorkflow
-      tags: [workflows]
-      description: Delete a workflow definition and its runs.
-      responses:
-        "204": { description: Deleted. }
-        "404": { $ref: "#/components/responses/Error" }
-
-  /workflows/{workflowId}/run:
-    parameters:
-      - name: workflowId
-        in: path
-        required: true
-        schema: { type: string }
-    post:
-      operationId: startWorkflowRun
-      tags: [workflows]
-      description: Manually start a new run of a workflow.
-      requestBody:
-        required: false
-        content:
-          application/json:
-            schema: { $ref: "#/components/schemas/WorkflowRunStartInput" }
-      responses:
-        "201":
-          description: Started or queued workflow run.
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/WorkflowRun" }
-        "400": { $ref: "#/components/responses/Error" }
-        "404": { $ref: "#/components/responses/Error" }
-        "409": { $ref: "#/components/responses/Error" }
-
-  /workflow-runs:
-    get:
-      operationId: listWorkflowRuns
-      tags: [workflows]
-      description: List workflow runs owned by the signed-in user.
-      parameters:
-        - name: status
-          in: query
-          schema:
-            type: string
-            enum: [all, needs_input, running]
-            x-enum-varnames: [WorkflowRunFilterAll, WorkflowRunFilterNeedsInput, WorkflowRunFilterRunning]
-      responses:
-        "200":
-          description: Workflow runs with step checkpoints.
-          content:
-            application/json:
-              schema:
-                type: array
-                items: { $ref: "#/components/schemas/WorkflowRun" }
-
-  /workflow-runs/{runId}:
-    parameters:
-      - name: runId
-        in: path
-        required: true
-        schema: { type: string }
-    get:
-      operationId: getWorkflowRun
-      tags: [workflows]
-      description: Get one workflow run and all its steps.
-      responses:
-        "200":
-          description: Workflow run.
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/WorkflowRun" }
-        "404": { $ref: "#/components/responses/Error" }
-
-  /workflow-runs/{runId}/cancel:
-    parameters:
-      - name: runId
-        in: path
-        required: true
-        schema: { type: string }
-    post:
-      operationId: cancelWorkflowRun
-      tags: [workflows]
-      description: Cancel an active, queued, or waiting workflow run.
-      responses:
-        "200":
-          description: Cancelled workflow run.
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/WorkflowRun" }
-        "404": { $ref: "#/components/responses/Error" }
-        "409": { $ref: "#/components/responses/Error" }
-
-  /workflow-runs/{runId}/resume:
-    parameters:
-      - name: runId
-        in: path
-        required: true
-        schema: { type: string }
-    post:
-      operationId: resumeWorkflowRun
-      tags: [workflows]
-      description: Resume a failed or paused workflow run from its unfinished step.
-      responses:
-        "200":
-          description: Resumed workflow run.
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/WorkflowRun" }
-        "404": { $ref: "#/components/responses/Error" }
-        "409": { $ref: "#/components/responses/Error" }
-
-  /workflow-runs/{runId}/steps/{stepId}/answer:
-    parameters:
-      - name: runId
-        in: path
-        required: true
-        schema: { type: string }
-      - name: stepId
-        in: path
-        required: true
-        schema: { type: string }
-    post:
-      operationId: answerWorkflowStep
-      tags: [workflows]
-      description: Answer a human-approval ask step and resume the workflow run.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: "#/components/schemas/WorkflowStepAnswerInput" }
-      responses:
-        "200":
-          description: Updated workflow run.
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/WorkflowRun" }
-        "400": { $ref: "#/components/responses/Error" }
-        "404": { $ref: "#/components/responses/Error" }
-        "409": { $ref: "#/components/responses/Error" }
 
   # --- Phase 3B: Web Push Notifications ---
   /me/push/vapid-key:
@@ -4641,7 +4092,7 @@ paths:
     get:
       operationId: listCLIPresets
       tags: [clis]
-      description: Built-in starter CLI tool templates. Admins only.
+      description: Built-in starter CLI & MCP tool templates.
       responses:
         "200":
           description: Starter presets.
@@ -4651,7 +4102,6 @@ paths:
                 type: array
                 items: { $ref: "#/components/schemas/CLIPreset" }
         "401": { $ref: "#/components/responses/Error" }
-        "403": { $ref: "#/components/responses/Error" }
 
   /cli-tools:
     get:
@@ -4732,6 +4182,30 @@ paths:
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
 
+  /cli-tools/{toolId}/promote:
+    parameters:
+      - { name: toolId, in: path, required: true, schema: { type: string } }
+    post:
+      operationId: promoteCLITool
+      tags: [clis]
+      description: Promotes a user's personal tool to an organization-wide tool. Admins only.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CLIToolPromoteInput" }
+      responses:
+        "200":
+          description: Promoted organization tool.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CLITool" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+
   /cli-tools/{toolId}/org-credential:
     parameters:
       - { name: toolId, in: path, required: true, schema: { type: string } }
@@ -4802,16 +4276,34 @@ paths:
     get:
       operationId: listMyCLIs
       tags: [clis]
-      description: Lists CLI tools enabled for the current user along with their connection status.
+      description: Lists org and personal CLI & MCP tools available to the current user along with connection status.
       responses:
         "200":
-          description: User's CLI tools and connection status.
+          description: User's tools and connection status.
           content:
             application/json:
               schema:
                 type: array
                 items: { $ref: "#/components/schemas/UserCLIStatus" }
         "401": { $ref: "#/components/responses/Error" }
+    post:
+      operationId: createMyCLITool
+      tags: [clis]
+      description: Creates a personal CLI or MCP tool owned by the current user (applies only to their agents).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CLIToolInput" }
+      responses:
+        "201":
+          description: Created personal tool.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CLITool" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
 
   /me/clis/{toolId}:
     parameters:
@@ -4823,6 +4315,60 @@ paths:
       responses:
         "204": { description: Disconnected. }
         "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /me/clis/{toolId}/config:
+    parameters:
+      - { name: toolId, in: path, required: true, schema: { type: string } }
+    put:
+      operationId: updateMyCLITool
+      tags: [clis]
+      description: Updates a personal CLI or MCP tool owned by the current user.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CLIToolInput" }
+      responses:
+        "200":
+          description: Updated personal tool.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CLITool" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+    delete:
+      operationId: deleteMyCLITool
+      tags: [clis]
+      description: Deletes a personal CLI or MCP tool owned by the current user.
+      responses:
+        "204": { description: Deleted. }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /me/clis/{toolId}/enabled:
+    parameters:
+      - { name: toolId, in: path, required: true, schema: { type: string } }
+    put:
+      operationId: setMyCLIToolEnabled
+      tags: [clis]
+      description: Enables or disables a tool for the current user's agents.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CLIToolEnabledInput" }
+      responses:
+        "200":
+          description: Updated tool status.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UserCLIStatus" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
 
   /me/clis/{toolId}/token:
@@ -4837,6 +4383,29 @@ paths:
         content:
           application/json:
             schema: { $ref: "#/components/schemas/CLITokenConnectInput" }
+      responses:
+        "200":
+          description: Updated connection status.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UserCLIStatus" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /me/clis/{toolId}/files:
+    parameters:
+      - { name: toolId, in: path, required: true, schema: { type: string } }
+    put:
+      operationId: connectCLIFiles
+      tags: [clis]
+      description: Connects toolId by storing pasted credential files (the file sign-in method).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CLIFilesConnectInput" }
       responses:
         "200":
           description: Updated connection status.
@@ -4983,6 +4552,292 @@ paths:
         "204": { description: Cancelled. }
         "401": { $ref: "#/components/responses/Error" }
 
+  /skills:
+    get:
+      operationId: listSkills
+      tags: [skills]
+      description: Lists organization-wide global skills (and tool-attached skills). Admins see disabled skills too.
+      responses:
+        "200":
+          description: Global skills and tool-provided skills.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SkillsList" }
+        "401": { $ref: "#/components/responses/Error" }
+    post:
+      operationId: createSkill
+      tags: [skills]
+      description: Creates a new manual global skill available to all agents in the organization. Admins only.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SkillInput" }
+      responses:
+        "201":
+          description: Created global skill.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Skill" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+
+  /skills/catalog:
+    get:
+      operationId: browseSkillCatalog
+      tags: [skills]
+      description: Browses or searches the public skills.sh directory.
+      parameters:
+        - { name: q, in: query, schema: { type: string } }
+        - { name: tab, in: query, schema: { type: string, enum: [all-time, trending, hot] } }
+        - { name: page, in: query, schema: { type: integer, minimum: 0 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100 } }
+      responses:
+        "200":
+          description: Matching skills from skills.sh.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SkillCatalogPage" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "502": { $ref: "#/components/responses/Error" }
+
+  /skills/inspect:
+    post:
+      operationId: inspectSkillSource
+      tags: [skills]
+      description: Inspects any public GitHub repository, skills.sh URL, or .well-known/skills host and returns discovered skills.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SkillInspectInput" }
+      responses:
+        "200":
+          description: Discovered skills in the remote source.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SkillInspectResult" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "502": { $ref: "#/components/responses/Error" }
+
+  /skills/install:
+    post:
+      operationId: installSkill
+      tags: [skills]
+      description: Installs a skill from skills.sh or any public GitHub repository into global organization skills. Admins only.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SkillInstallInput" }
+      responses:
+        "201":
+          description: Installed global skill.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Skill" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "502": { $ref: "#/components/responses/Error" }
+
+  /skills/{skillId}:
+    parameters:
+      - { name: skillId, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: getSkill
+      tags: [skills]
+      description: Returns one global skill with its SKILL.md content and companion files.
+      responses:
+        "200":
+          description: The skill.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Skill" }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+    put:
+      operationId: updateSkill
+      tags: [skills]
+      description: Updates a global skill's metadata, content, companion files, or enabled flag. Admins only.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SkillInput" }
+      responses:
+        "200":
+          description: Updated skill.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Skill" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+    delete:
+      operationId: deleteSkill
+      tags: [skills]
+      description: Deletes a global skill and removes it from running agents. Admins only.
+      responses:
+        "204": { description: Deleted. }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /skills/{skillId}/refresh:
+    parameters:
+      - { name: skillId, in: path, required: true, schema: { type: string } }
+    post:
+      operationId: refreshSkill
+      tags: [skills]
+      description: Re-fetches a global skill from its upstream GitHub or skills.sh source. Admins only.
+      responses:
+        "200":
+          description: Refreshed skill.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Skill" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "502": { $ref: "#/components/responses/Error" }
+
+  /agents/{agentId}/skills:
+    parameters:
+      - { name: agentId, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: listAgentSkills
+      tags: [skills]
+      description: Lists skills installed on an agent alongside inherited global organization skills and tool-provided skills.
+      responses:
+        "200":
+          description: Agent skills, inherited global skills, and tool-provided skills.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AgentSkillsList" }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+    post:
+      operationId: createAgentSkill
+      tags: [skills]
+      description: Creates a manual skill installed on this agent. Agent owner only.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SkillInput" }
+      responses:
+        "201":
+          description: Created agent skill.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Skill" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+
+  /agents/{agentId}/skills/install:
+    parameters:
+      - { name: agentId, in: path, required: true, schema: { type: string } }
+    post:
+      operationId: installAgentSkill
+      tags: [skills]
+      description: Installs a skill from skills.sh or any public GitHub repository onto this agent. Agent owner only.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SkillInstallInput" }
+      responses:
+        "201":
+          description: Installed agent skill.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Skill" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "502": { $ref: "#/components/responses/Error" }
+
+  /agents/{agentId}/skills/{skillId}:
+    parameters:
+      - { name: agentId, in: path, required: true, schema: { type: string } }
+      - { name: skillId, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: getAgentSkill
+      tags: [skills]
+      description: Returns one skill installed on this agent.
+      responses:
+        "200":
+          description: The agent skill.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Skill" }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+    put:
+      operationId: updateAgentSkill
+      tags: [skills]
+      description: Updates a skill installed on this agent. Agent owner only.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SkillInput" }
+      responses:
+        "200":
+          description: Updated agent skill.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Skill" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+    delete:
+      operationId: deleteAgentSkill
+      tags: [skills]
+      description: Deletes a skill from this agent and removes it from the running sandbox. Agent owner only.
+      responses:
+        "204": { description: Deleted. }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /agents/{agentId}/skills/{skillId}/refresh:
+    parameters:
+      - { name: agentId, in: path, required: true, schema: { type: string } }
+      - { name: skillId, in: path, required: true, schema: { type: string } }
+    post:
+      operationId: refreshAgentSkill
+      tags: [skills]
+      description: Re-fetches an agent skill from its upstream GitHub or skills.sh source. Agent owner only.
+      responses:
+        "200":
+          description: Refreshed agent skill.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Skill" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "502": { $ref: "#/components/responses/Error" }
+
 security:
   - session: []
   - token: []
@@ -5023,12 +4878,7 @@ components:
       name: agentId
       in: path
       required: true
-      description: The machine id (an agent's or, for machine sub-resources, an app's).
-      schema: { type: string }
-    AppId:
-      name: appId
-      in: path
-      required: true
+      description: The agent ID.
       schema: { type: string }
     ServiceName:
       name: serviceName
@@ -5044,42 +4894,6 @@ components:
           schema: { $ref: "#/components/schemas/Error" }
 
   schemas:
-    SlackSettings:
-      type: object
-      required: [configured, enabled, connected]
-      properties:
-        configured: { type: boolean, description: Tokens are stored. }
-        enabled: { type: boolean }
-        teamId: { type: string }
-        teamName: { type: string }
-        botUserId: { type: string }
-        connected: { type: boolean, description: The Socket Mode connection is up. }
-        lastError: { type: string, description: Why the connection last failed. }
-        updatedAt: { type: string, format: date-time }
-    SlackTokens:
-      type: object
-      required: [botToken, appToken]
-      properties:
-        botToken: { type: string, description: "Bot User OAuth Token (xoxb-…)." }
-        appToken: { type: string, description: "App-level token with connections:write (xapp-…)." }
-    SlackIdentity:
-      type: object
-      required: [teamId, teamName, slackUserId, slackUserName, createdAt]
-      properties:
-        teamId: { type: string }
-        teamName: { type: string }
-        slackUserId: { type: string }
-        slackUserName: { type: string }
-        createdAt: { type: string, format: date-time }
-    SlackLinkPreview:
-      type: object
-      required: [teamId, teamName, slackUserId, slackUserName, expiresAt]
-      properties:
-        teamId: { type: string }
-        teamName: { type: string }
-        slackUserId: { type: string }
-        slackUserName: { type: string }
-        expiresAt: { type: string, format: date-time }
     Error:
       type: object
       required: [error]
@@ -5333,13 +5147,76 @@ components:
           enum: [node_offline, not_connected, timeout, unsupported, error]
           description: Why a running machine has no usage. Absent when it is not running.
 
-    OverviewMachine:
+    AgentDiskUsage:
       type: object
-      required: [id, name, kind, isTemplate, owner, state, stateError, stateChangedAt, cpus, memoryMb, createdAt]
+      description: How full the machine's disks were at the last reading.
+      required: [homeUsedBytes, homeTotalBytes, rootUsedBytes, rootTotalBytes, sampledAt, low]
+      properties:
+        homeUsedBytes: { type: integer, format: int64 }
+        homeTotalBytes: { type: integer, format: int64, description: Size of the persistent home disk (/home/agent). }
+        rootUsedBytes: { type: integer, format: int64 }
+        rootTotalBytes: { type: integer, format: int64, description: "Size of the system disk (/, with /var/lib/docker and the like)." }
+        sampledAt: { type: string, format: date-time }
+        low: { type: boolean, description: A disk is at least 90% full. }
+
+    AgentStorage:
+      type: object
+      required: [running, workspaces, caches]
+      properties:
+        running: { type: boolean, description: The machine runs; without it only disks (the last reading) are known. }
+        disks: { $ref: "#/components/schemas/AgentDiskUsage" }
+        nodeBytes:
+          type: integer
+          format: int64
+          description: Space the machine's disk files take on its node. They grow as the guest writes and do not shrink when it deletes.
+        workspaces: { type: array, items: { $ref: "#/components/schemas/StorageWorkspace" } }
+        caches: { type: array, items: { $ref: "#/components/schemas/StorageCache" } }
+        error: { type: string, description: What could not be measured. }
+
+    StorageWorkspace:
+      type: object
+      required: [path, kind, branch, threads, problems, removable]
+      properties:
+        path: { type: string, description: Path in the home. }
+        kind:
+          type: string
+          enum: [thread, subthread, worktree]
+          description: "thread: a project thread's workspace; subthread: an isolated sub-thread's worktree; worktree: another worktree under ~/.worktrees."
+        branch: { type: string }
+        sizeBytes: { type: integer, format: int64 }
+        projectId: { type: string }
+        projectName: { type: string }
+        threads:
+          type: array
+          description: The threads that work in it (none when they were deleted).
+          items: { $ref: "#/components/schemas/StorageThread" }
+        inUse: { type: string, description: Why it must stay (a thread works in it); absent when nothing uses it. }
+        problems: { type: array, items: { type: string }, description: What removing it would lose. Empty when its work is safe elsewhere. }
+        removable: { type: boolean, description: Not in use and nothing to lose. }
+
+    StorageThread:
+      type: object
+      required: [id, title, settled]
+      properties:
+        id: { type: string }
+        title: { type: string }
+        settled: { type: boolean }
+
+    StorageCache:
+      type: object
+      required: [id, name, path, sizeBytes]
       properties:
         id: { type: string }
         name: { type: string }
-        kind: { type: string, enum: [agent, app] }
+        path: { type: string }
+        sizeBytes: { type: integer, format: int64 }
+
+    OverviewMachine:
+      type: object
+      required: [id, name, isTemplate, owner, state, stateError, stateChangedAt, cpus, memoryMb, createdAt]
+      properties:
+        id: { type: string }
+        name: { type: string }
         isTemplate: { type: boolean }
         owner: { $ref: "#/components/schemas/User" }
         nodeId: { type: string }
@@ -5347,8 +5224,8 @@ components:
         state: { $ref: "#/components/schemas/SandboxState" }
         stateError: { type: string }
         stateChangedAt: { type: string, format: date-time }
-        harness: { type: string, description: Agents only. }
-        model: { type: string, description: Agents only; empty is the harness default. }
+        harness: { type: string }
+        model: { type: string, description: Empty is the harness default. }
         cpus: { type: number, format: float, description: Configured vCPUs. }
         memoryMb: { type: integer, format: int64, description: Configured memory in MiB. }
         idleMinutes: { type: integer, description: Minutes without activity before it sleeps; 0 means never. }
@@ -5409,6 +5286,7 @@ components:
       properties:
         id: { type: string }
         name: { type: string }
+        instructions: { type: string, maxLength: 16000, description: "The agent’s Markdown instructions (AGENTS.md). Shown to its owner." }
         owner: { $ref: "#/components/schemas/User" }
         team: { $ref: "#/components/schemas/TeamRef" }
         nodeId: { type: string, description: Assigned node ID; absent before placement. }
@@ -5418,6 +5296,7 @@ components:
           type: integer
           format: int64
           description: Disk the machine's files occupy on its node (allocated, not nominal size), when the node reports it.
+        diskUsage: { $ref: "#/components/schemas/AgentDiskUsage" }
         move: { $ref: "#/components/schemas/AgentMove" }
         imageId: { type: string, description: "Custom image ID, or empty string for the built-in agenthold Base image." }
         imageName: { type: string, description: "Display name of the machine's image." }
@@ -5430,6 +5309,7 @@ components:
           description: Harness ids installed on the agent. A thread can use any of them, several at once.
         cpus: { type: number }
         memoryMb: { type: integer, format: int64 }
+        diskGb: { type: integer, format: int64, description: Configured combined writable disk size in GiB. Omitted for agents using node defaults. }
         idleMinutes: { type: integer }
         state: { $ref: "#/components/schemas/SandboxState" }
         stateError: { type: string }
@@ -5471,8 +5351,11 @@ components:
       required: [name]
       properties:
         name: { type: string, minLength: 1, maxLength: 100 }
+        instructions: { type: string, maxLength: 16000, description: "Markdown instructions (AGENTS.md) applied across the agent’s threads." }
+        memorySourceAgentId: { type: string, description: Copy all saved agent memories from an agent you own or that is shared with you. }
         cpus: { type: number }
         memoryMb: { type: integer, format: int64 }
+        diskGb: { type: integer, format: int64, minimum: 1, maximum: 1048576, description: Combined writable disk size in GiB. Defaults to 10. }
         idleMinutes: { type: integer, minimum: 1, maximum: 10080 }
         harness: { type: string, description: "Default harness of new threads (see /harnesses); the first of `harnesses` when omitted." }
         harnesses:
@@ -5536,7 +5419,9 @@ components:
       required: [name]
       properties:
         name: { type: string, minLength: 1, maxLength: 100 }
+        instructions: { type: string, maxLength: 16000, description: "Override the cloned agent’s AGENTS.md. Omit to inherit, or pass an empty string to clear it." }
         asTemplate: { type: boolean, description: Create the clone as a template instead of a machine. }
+        memorySourceAgentId: { type: string, description: Copy all saved agent memories from an additional agent you own or that is shared with you. }
 
     AgentPatch:
       type: object
@@ -5552,6 +5437,7 @@ components:
           description: >-
             Move the agent to a team you are in, or "" to make it the owner's only. Needs control of the agent.
         name: { type: string, minLength: 1, maxLength: 100 }
+        instructions: { type: string, maxLength: 16000, description: "Replace the agent’s AGENTS.md. An empty string clears it." }
         cpus: { type: number }
         memoryMb: { type: integer, format: int64 }
         idleMinutes: { type: integer, minimum: 1, maximum: 10080 }
@@ -5997,7 +5883,7 @@ components:
             sessionTitle: { type: string, description: The parent session's title, if known. }
         parentKind:
           $ref: "#/components/schemas/SessionParentKind"
-          description: Relationship to origin session ('subthread', 'side_chat', 'a2a', or empty/absent for root threads).
+          description: Relationship to origin session ('subthread', 'side_chat', 'a2a', 'claude_subagent', or empty/absent for root threads).
         harness:
           type: string
           description: "The effective harness this session runs on (pinned per-thread override or the agent's default harness)."
@@ -6070,7 +5956,7 @@ components:
 
     SessionParentKind:
       type: string
-      enum: ["", subthread, side_chat, a2a]
+      enum: ["", subthread, side_chat, a2a, claude_subagent]
 
     SessionModelInput:
       type: object
@@ -6236,17 +6122,20 @@ components:
           type: object
           additionalProperties: true
 
-    ActivityEntry:
+    SessionHistoryPage:
       type: object
-      required: [seq, at, level, source, message]
+      required: [events, oldestSeq, lastSeq, hasMore, running]
       properties:
-        seq: { type: integer, format: int64 }
-        at: { type: string, format: date-time }
-        level: { type: string, enum: [debug, info, warn, error] }
-        source:
-          type: string
-          description: "What wrote it: machine, guest, tunnel, harness, stderr, acp, server."
-        message: { type: string }
+        events:
+          type: array
+          items: { $ref: "#/components/schemas/SessionEvent" }
+        oldestSeq: { type: integer, format: int64 }
+        lastSeq: { type: integer, format: int64 }
+        hasMore: { type: boolean }
+        running: { type: boolean }
+        metaEvents:
+          type: array
+          items: { $ref: "#/components/schemas/SessionEvent" }
 
     AdminLogs:
       type: object
@@ -6413,77 +6302,6 @@ components:
           type: array
           items: { $ref: "#/components/schemas/Service" }
 
-    App:
-      type: object
-      required: [id, name, owner, cpus, memoryMb, idleMinutes, state, stateError, stateChangedAt, needsRebuild, isTemplate, role, links, createdAt, updatedAt]
-      properties:
-        id: { type: string }
-        name: { type: string }
-        owner: { $ref: "#/components/schemas/User" }
-        nodeId: { type: string }
-        nodeName: { type: string }
-        imageId: { type: string, description: "Custom image ID, or empty string for the built-in agenthold Base image." }
-        imageName: { type: string, description: "Display name of the app's image." }
-        imageRevision: { type: integer, format: int64, description: "Pinned custom image revision (0 for built-in base)." }
-        imageUpdateAvailable: { type: boolean, description: "True when the app's custom image has a newer ready revision." }
-        cpus: { type: number }
-        memoryMb: { type: integer, format: int64 }
-        idleMinutes: { type: integer, description: 0 means always on (never sleeps for idleness). }
-        state: { $ref: "#/components/schemas/SandboxState" }
-        stateError: { type: string }
-        stateChangedAt: { type: string, format: date-time }
-        needsRebuild: { type: boolean }
-        isTemplate: { type: boolean, description: "The app is a template: it is never started; clone it (POST /agents/{id}/clone)." }
-        role: { $ref: "#/components/schemas/AgentRole" }
-        createdByAgent:
-          type: object
-          description: |
-            The agent that created the app with deploy_app and manages it (it may since have
-            been deleted). Absent once the owner took the app over.
-          required: [id, name]
-          properties:
-            id: { type: string }
-            name: { type: string, description: Empty when the agent was deleted. }
-        url: { type: string, description: The app's primary preview URL, if one is exposed. }
-        lastActivityAt: { type: string, format: date-time }
-        sleepsAt: { type: string, format: date-time }
-        links:
-          type: object
-          description: Where the machine sub-resources of this app are.
-          required: [services, exposures, files, terminal, shares, audit]
-          properties:
-            services: { type: string }
-            exposures: { type: string }
-            files: { type: string }
-            terminal: { type: string }
-            shares: { type: string }
-            audit: { type: string }
-        createdAt: { type: string, format: date-time }
-        updatedAt: { type: string, format: date-time }
-
-    AppInput:
-      type: object
-      required: [name]
-      properties:
-        name: { type: string, minLength: 1, maxLength: 40, description: "A DNS label: lowercase letters, digits and hyphens, unique among your apps." }
-        cpus: { type: number }
-        memoryMb: { type: integer, format: int64 }
-        idleMinutes: { type: integer, minimum: 0, maximum: 10080, description: Default 0 (always on). }
-        imageId:
-          type: string
-          description: Custom image ID, "base" for built-in base, or omit for the installation default.
-
-    AppPatch:
-      type: object
-      properties:
-        isTemplate: { type: boolean, description: Convert to a template (it is stopped first) or back, as for agents. }
-        name: { type: string, minLength: 1, maxLength: 40 }
-        cpus: { type: number }
-        memoryMb: { type: integer, format: int64 }
-        idleMinutes: { type: integer, minimum: 0, maximum: 10080 }
-        imageId: { type: string, description: Switch image (takes effect after Reset system). }
-        imageRevision: { type: integer, format: int64, description: Switch to a specific ready revision (takes effect after Reset system). }
-
     BuiltinBaseImage:
       type: object
       required: [id, name, description, isDefault]
@@ -6509,7 +6327,7 @@ components:
           description: Environment variables written to /etc/agenthold/image.env.d/10-custom.env. PATH supports $PATH/${PATH}.
         isDefault:
           type: boolean
-          description: Make this custom image the installation default for new agents and apps.
+          description: Make this custom image the installation default for new agents.
 
     CustomImage:
       type: object
@@ -6582,35 +6400,6 @@ components:
           type: array
           items: { $ref: "#/components/schemas/CustomImage" }
 
-    DeployInput:
-      type: object
-      required: [sourceAgentId, sourceDir, command, port]
-      properties:
-        sourceAgentId: { type: string, description: The machine to copy from. }
-        sourceDir: { type: string, description: Directory in the source machine, relative to its home or absolute. }
-        command: { type: string, description: Runs in `~/app/current` with `PORT` set. }
-        port: { type: integer, minimum: 1, maximum: 65535 }
-        env:
-          type: object
-          additionalProperties: { type: string }
-        access: { $ref: "#/components/schemas/ExposureAccess" }
-        exclude:
-          type: array
-          description: Names (any depth) or relative paths left out. Default [".git"].
-          items: { type: string }
-
-    DeployResult:
-      type: object
-      required: [release, ready, rolledBack, logs]
-      properties:
-        release: { type: integer }
-        ready: { type: boolean, description: The port accepted connections. }
-        rolledBack: { type: boolean, description: The new release did not come up and the previous one serves again. }
-        logs: { type: string, description: The service's last log lines when it did not come up. }
-        url: { type: string }
-        exposure: { $ref: "#/components/schemas/Exposure" }
-        service: { $ref: "#/components/schemas/ServiceStatus" }
-
     APIToken:
       type: object
       required: [id, name, prefix, createdAt]
@@ -6630,10 +6419,17 @@ components:
           properties:
             token: { type: string }
 
+    WorkflowSteps:
+      description: 'Ordered follow-up prompts after the initial turn. Use {{steps.1.output}} to insert the final text from step 1 of this run. Only earlier steps may be referenced.'
+      type: array
+      maxItems: 49
+      items: { type: string, minLength: 1, maxLength: 16000 }
+
     ScheduleInput:
       type: object
       required: [name, cron, prompt]
       properties:
+        steps: { $ref: "#/components/schemas/WorkflowSteps" }
         name: { type: string, minLength: 1, maxLength: 100 }
         cron: { type: string, description: 'Five fields (minute hour day month weekday) or @hourly, @daily, @weekly.' }
         timezone: { type: string, description: IANA time zone. Default UTC. }
@@ -6659,6 +6455,7 @@ components:
       type: object
       required: [name, promptTemplate]
       properties:
+        steps: { $ref: "#/components/schemas/WorkflowSteps" }
         name: { type: string, minLength: 1, maxLength: 100 }
         promptTemplate: { type: string, minLength: 1, description: '{{payload}} marks where the delimited request body goes; otherwise it is appended.' }
         signingSecret: { type: string, description: 'Set to require HMAC-SHA256 signatures; "" removes it; omit to keep.' }
@@ -6669,6 +6466,7 @@ components:
       type: object
       required: [id, agentId, sessionId, name, promptTemplate, signed, signatureHeader, enabled, createdBy, lastError, createdAt]
       properties:
+        steps: { $ref: "#/components/schemas/WorkflowSteps" }
         id: { type: string }
         agentId: { type: string }
         sessionId: { type: string }
@@ -7204,7 +7002,7 @@ components:
           type: array
           items: { $ref: "#/components/schemas/McpAppAction" }
 
-    # --- Phase 3A: Multiplayer Thread Sharing, Guest Links & Collaborative Review Comments ---
+    # --- Phase 3A: Multiplayer Thread Sharing & Collaborative Review Comments ---
 
     SessionShareRole:
       type: string
@@ -7250,68 +7048,6 @@ components:
         role: { $ref: "#/components/schemas/SessionShareRole" }
         sharedAt: { type: string, format: date-time }
 
-    GuestLink:
-      type: object
-      required: [id, sessionId, createdBy, expiresAt, createdAt, active]
-      properties:
-        id: { type: string }
-        sessionId: { type: string }
-        createdBy: { type: string }
-        expiresAt: { type: string, format: date-time }
-        revokedAt: { type: string, format: date-time }
-        createdAt: { type: string, format: date-time }
-        active: { type: boolean }
-
-    GuestLinkCreated:
-      type: object
-      required: [link, token, url]
-      properties:
-        link: { $ref: "#/components/schemas/GuestLink" }
-        token: { type: string }
-        url: { type: string, description: "One-time shareable path (/guest/<token>)." }
-
-    GuestRequestStatus:
-      type: string
-      enum: [pending, approved, dismissed]
-      x-enum-varnames: [GuestRequestPending, GuestRequestApproved, GuestRequestDismissed]
-
-    GuestRequestInput:
-      type: object
-      required: [text]
-      properties:
-        name: { type: string, maxLength: 80 }
-        text: { type: string, minLength: 1, maxLength: 16384 }
-
-    GuestRequest:
-      type: object
-      required: [id, sessionId, guestLinkId, guestName, text, status, createdAt]
-      properties:
-        id: { type: string }
-        sessionId: { type: string }
-        guestLinkId: { type: string }
-        guestName: { type: string }
-        text: { type: string }
-        status: { $ref: "#/components/schemas/GuestRequestStatus" }
-        resolvedBy: { type: string }
-        createdAt: { type: string, format: date-time }
-        resolvedAt: { type: string, format: date-time }
-
-    GuestThreadView:
-      type: object
-      required: [sessionId, title, running, expiresAt, events, pendingRequests]
-      properties:
-        sessionId: { type: string }
-        title: { type: string }
-        agentName: { type: string }
-        running: { type: boolean }
-        expiresAt: { type: string, format: date-time }
-        events:
-          type: array
-          items: { $ref: "#/components/schemas/SessionEvent" }
-        pendingRequests:
-          type: array
-          items: { $ref: "#/components/schemas/GuestRequest" }
-
     ReviewCommentSide:
       type: string
       enum: [new, old]
@@ -7356,147 +7092,6 @@ components:
       properties:
         to: { $ref: "#/components/schemas/User" }
         message: { type: string }
-
-    WorkflowStepKind:
-      type: string
-      enum: [agent, shell, ask]
-      x-enum-varnames: [WorkflowStepKindAgent, WorkflowStepKindShell, WorkflowStepKindAsk]
-
-    WorkflowStepDef:
-      type: object
-      required: [name, kind]
-      properties:
-        name: { type: string }
-        kind: { $ref: "#/components/schemas/WorkflowStepKind" }
-        agentId: { type: string }
-        prompt: { type: string }
-        reuseSession: { type: boolean }
-        command: { type: string }
-        cwd: { type: string }
-        askTitle: { type: string }
-        askChoices:
-          type: array
-          items: { type: string }
-        continueOnChoices:
-          type: array
-          items: { type: string }
-
-    WorkflowDefinition:
-      type: object
-      required: [steps]
-      properties:
-        steps:
-          type: array
-          items: { $ref: "#/components/schemas/WorkflowStepDef" }
-        schedule: { type: string }
-        timezone: { type: string }
-        concurrencyLimit: { type: integer, minimum: 0 }
-        webhookEnabled: { type: boolean }
-
-    WorkflowInput:
-      type: object
-      required: [name, definition]
-      properties:
-        name: { type: string }
-        description: { type: string }
-        definition: { $ref: "#/components/schemas/WorkflowDefinition" }
-        enabled: { type: boolean }
-        rotateWebhookToken: { type: boolean }
-
-    Workflow:
-      type: object
-      required: [id, ownerId, name, description, definition, enabled, hasWebhook, createdAt, updatedAt]
-      properties:
-        id: { type: string }
-        ownerId: { type: string }
-        name: { type: string }
-        description: { type: string }
-        definition: { $ref: "#/components/schemas/WorkflowDefinition" }
-        enabled: { type: boolean }
-        hasWebhook: { type: boolean }
-        webhookUrl: { type: string, description: Only returned when a webhook token is created or rotated. }
-        createdAt: { type: string, format: date-time }
-        updatedAt: { type: string, format: date-time }
-
-    WorkflowRunStartInput:
-      type: object
-      properties:
-        input:
-          type: object
-          additionalProperties: true
-
-    WorkflowRunStatus:
-      type: string
-      enum: [queued, running, needs_input, completed, failed, cancelled]
-      x-enum-varnames: [WorkflowRunStatusQueued, WorkflowRunStatusRunning, WorkflowRunStatusNeedsInput, WorkflowRunStatusCompleted, WorkflowRunStatusFailed, WorkflowRunStatusCancelled]
-
-    WorkflowTriggerKind:
-      type: string
-      enum: [manual, schedule, webhook]
-      x-enum-varnames: [WorkflowTriggerKindManual, WorkflowTriggerKindSchedule, WorkflowTriggerKindWebhook]
-
-    WorkflowStepStatus:
-      type: string
-      enum: [pending, running, waiting, completed, failed, skipped]
-      x-enum-varnames: [WorkflowStepStatusPending, WorkflowStepStatusRunning, WorkflowStepStatusWaiting, WorkflowStepStatusCompleted, WorkflowStepStatusFailed, WorkflowStepStatusSkipped]
-
-    WorkflowStep:
-      type: object
-      required: [id, runId, stepIndex, name, kind, status, askChoices]
-      properties:
-        id: { type: string }
-        runId: { type: string }
-        stepIndex: { type: integer }
-        name: { type: string }
-        kind: { $ref: "#/components/schemas/WorkflowStepKind" }
-        status: { $ref: "#/components/schemas/WorkflowStepStatus" }
-        agentId: { type: string }
-        sessionId: { type: string }
-        promptOrCmd: { type: string }
-        askTitle: { type: string }
-        askChoices:
-          type: array
-          items: { type: string }
-        answerChoice: { type: string }
-        answerReason: { type: string }
-        answeredBy: { type: string }
-        output: { type: string }
-        error: { type: string }
-        startedAt: { type: string, format: date-time }
-        finishedAt: { type: string, format: date-time }
-
-    WorkflowRun:
-      type: object
-      required: [id, workflowId, workflowName, ownerId, status, triggerKind, input, output, currentStep, steps, createdAt, updatedAt]
-      properties:
-        id: { type: string }
-        workflowId: { type: string }
-        workflowName: { type: string }
-        ownerId: { type: string }
-        status: { $ref: "#/components/schemas/WorkflowRunStatus" }
-        triggerKind: { $ref: "#/components/schemas/WorkflowTriggerKind" }
-        input:
-          type: object
-          additionalProperties: true
-        output:
-          type: object
-          additionalProperties: true
-        error: { type: string }
-        currentStep: { type: integer }
-        steps:
-          type: array
-          items: { $ref: "#/components/schemas/WorkflowStep" }
-        startedAt: { type: string, format: date-time }
-        finishedAt: { type: string, format: date-time }
-        createdAt: { type: string, format: date-time }
-        updatedAt: { type: string, format: date-time }
-
-    WorkflowStepAnswerInput:
-      type: object
-      required: [choice]
-      properties:
-        choice: { type: string }
-        reason: { type: string }
 
     PushVapidKey:
       type: object
@@ -7605,17 +7200,31 @@ components:
           type: string
           enum: [auto, stdin, localhost_replay, poll]
 
+    CLIFileAuthConfig:
+      type: object
+      required: [paths]
+      properties:
+        paths:
+          type: array
+          items: { type: string }
+
     CLIAuthConfig:
       type: object
       required: [mode]
+      description: The tool's default sign-in method; alternatives lists further methods users can pick instead (each with a different mode).
       properties:
         mode:
           type: string
-          enum: [none, token, oauth2, cli_login]
+          enum: [none, token, oauth2, cli_login, file]
+        label: { type: string }
         allowOrgFallback: { type: boolean }
         helpText: { type: string }
         helpUrl: { type: string }
         inSandbox: { type: boolean }
+        env:
+          type: object
+          description: Sandbox environment variables set only while this sign-in method is in use.
+          additionalProperties: { type: string }
         fields:
           type: array
           items: { $ref: "#/components/schemas/CLIFieldSpec" }
@@ -7623,6 +7232,29 @@ components:
         verify: { $ref: "#/components/schemas/CLIVerifyConfig" }
         oauth: { $ref: "#/components/schemas/CLIOAuth2Config" }
         cliLogin: { $ref: "#/components/schemas/CLILoginConfig" }
+        file: { $ref: "#/components/schemas/CLIFileAuthConfig" }
+        alternatives:
+          type: array
+          items: { $ref: "#/components/schemas/CLIAuthConfig" }
+
+    CLIMCPConfig:
+      type: object
+      required: [transport]
+      properties:
+        transport:
+          type: string
+          enum: [http, stdio]
+        url: { type: string }
+        headers:
+          type: object
+          additionalProperties: { type: string }
+        command: { type: string }
+        args:
+          type: array
+          items: { type: string }
+        env:
+          type: object
+          additionalProperties: { type: string }
 
     CLIToolConfig:
       type: object
@@ -7636,6 +7268,8 @@ components:
         files:
           type: object
           additionalProperties: { type: string }
+        mcp: { $ref: "#/components/schemas/CLIMCPConfig" }
+        skill: { $ref: "#/components/schemas/CLIToolSkillConfig" }
         auth: { $ref: "#/components/schemas/CLIAuthConfig" }
 
     CLIToolInput:
@@ -7653,11 +7287,31 @@ components:
           description: Roles whose holders may use the tool (admin always may); empty for everybody.
         enabled: { type: boolean }
 
+    CLIToolPromoteInput:
+      type: object
+      properties:
+        slug: { type: string }
+        allowedRoles:
+          type: array
+          items: { type: string }
+
+    CLIToolEnabledInput:
+      type: object
+      required: [enabled]
+      properties:
+        enabled: { type: boolean }
+
     CLITool:
       type: object
-      required: [id, slug, name, description, config, allowedRoles, enabled, hasClientSecret, hasOrgCredential, orgCredentialLabel, connectedUsers, inSandbox, createdAt, updatedAt]
+      required: [id, scope, slug, name, description, config, allowedRoles, enabled, hasMcp, hasClientSecret, hasOrgCredential, orgCredentialLabel, connectedUsers, inSandbox, createdAt, updatedAt]
       properties:
         id: { type: string }
+        scope:
+          type: string
+          enum: [org, personal]
+        ownerId: { type: string }
+        ownerEmail: { type: string }
+        ownerName: { type: string }
         slug: { type: string }
         name: { type: string }
         description: { type: string }
@@ -7667,6 +7321,7 @@ components:
           items: { type: string }
           description: Roles whose holders may use the tool (admin always may); empty for everybody.
         enabled: { type: boolean }
+        hasMcp: { type: boolean }
         hasClientSecret: { type: boolean }
         hasOrgCredential: { type: boolean }
         orgCredentialLabel: { type: string }
@@ -7722,18 +7377,68 @@ components:
           type: object
           additionalProperties: { type: string }
 
+    CLIFilesConnectInput:
+      type: object
+      required: [files]
+      properties:
+        files:
+          type: object
+          description: Credential file contents keyed by home-relative path.
+          additionalProperties: { type: string }
+
+    UserCLIAuthMethod:
+      type: object
+      required: [mode, label]
+      properties:
+        mode:
+          type: string
+          enum: [token, oauth2, cli_login, file]
+        label: { type: string }
+        helpText: { type: string }
+        helpUrl: { type: string }
+        fields:
+          type: array
+          items: { $ref: "#/components/schemas/CLIFieldSpec" }
+        oauthFlow:
+          type: string
+          enum: [authorization_code, device]
+        callbackMode:
+          type: string
+          enum: [auto, stdin, localhost_replay, poll]
+        filePaths:
+          type: array
+          items: { type: string }
+
     UserCLIStatus:
       type: object
-      required: [id, slug, name, description, authMode, connected, source, label, inSandbox, hasOrgFallback, orgFallbackLabel, allowOrgFallback]
+      required: [id, scope, slug, name, description, authMode, connected, source, label, inSandbox, enabled, hasMcp, hasOrgFallback, orgFallbackLabel, allowOrgFallback]
       properties:
         id: { type: string }
+        scope:
+          type: string
+          enum: [org, personal]
+        ownerId: { type: string }
         slug: { type: string }
         name: { type: string }
         description: { type: string }
         instructions: { type: string }
+        enabled: { type: boolean }
+        hasMcp: { type: boolean }
+        mcpTransport:
+          type: string
+          enum: [http, stdio]
+        config: { $ref: "#/components/schemas/CLIToolConfig" }
+        hasClientSecret: { type: boolean }
         authMode:
           type: string
-          enum: [none, token, oauth2, cli_login]
+          enum: [none, token, oauth2, cli_login, file]
+        methods:
+          type: array
+          description: Sign-in methods the user can pick from, default first.
+          items: { $ref: "#/components/schemas/UserCLIAuthMethod" }
+        connectedMode:
+          type: string
+          description: Auth mode of the credential in use, when connected.
         oauthFlow:
           type: string
           enum: [authorization_code, device]
@@ -7797,3 +7502,184 @@ components:
         callbackMode: { type: string }
         message: { type: string }
         label: { type: string }
+
+    SkillFile:
+      type: object
+      required: [path, content]
+      properties:
+        path: { type: string }
+        content: { type: string }
+        executable: { type: boolean }
+
+    CLIToolSkillConfig:
+      type: object
+      properties:
+        slug: { type: string }
+        name: { type: string }
+        description: { type: string }
+        content: { type: string }
+        files:
+          type: array
+          items: { $ref: "#/components/schemas/SkillFile" }
+        source: { type: string }
+        sourcePath: { type: string }
+        sourceSkill: { type: string }
+        sourceRef: { type: string }
+        sourceUrl: { type: string }
+
+    Skill:
+      type: object
+      required: [id, slug, name, description, content, files, sourceType, enabled, createdAt, updatedAt]
+      properties:
+        id: { type: string }
+        agentId: { type: string }
+        slug: { type: string }
+        name: { type: string }
+        description: { type: string }
+        content: { type: string }
+        files:
+          type: array
+          items: { $ref: "#/components/schemas/SkillFile" }
+        sourceType:
+          type: string
+          enum: [manual, github, skills_sh]
+        sourceRepo: { type: string }
+        sourceRef: { type: string }
+        sourcePath: { type: string }
+        sourceSkillId: { type: string }
+        sourceUrl: { type: string }
+        enabled: { type: boolean }
+        createdBy: { type: string }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    ToolProvidedSkill:
+      type: object
+      required: [toolId, toolSlug, toolName, toolScope, slug, name, description, fileCount]
+      properties:
+        toolId: { type: string }
+        toolSlug: { type: string }
+        toolName: { type: string }
+        toolScope:
+          type: string
+          enum: [org, personal]
+        slug: { type: string }
+        name: { type: string }
+        description: { type: string }
+        fileCount: { type: integer }
+        source: { type: string }
+        sourceUrl: { type: string }
+
+    SkillsList:
+      type: object
+      required: [skills, toolSkills]
+      properties:
+        skills:
+          type: array
+          items: { $ref: "#/components/schemas/Skill" }
+        toolSkills:
+          type: array
+          items: { $ref: "#/components/schemas/ToolProvidedSkill" }
+
+    AgentSkillsList:
+      type: object
+      required: [skills, globalSkills, toolSkills]
+      properties:
+        skills:
+          type: array
+          items: { $ref: "#/components/schemas/Skill" }
+        globalSkills:
+          type: array
+          items: { $ref: "#/components/schemas/Skill" }
+        toolSkills:
+          type: array
+          items: { $ref: "#/components/schemas/ToolProvidedSkill" }
+
+    SkillInput:
+      type: object
+      required: [content]
+      properties:
+        slug: { type: string }
+        name: { type: string }
+        description: { type: string }
+        content: { type: string }
+        files:
+          type: array
+          items: { $ref: "#/components/schemas/SkillFile" }
+        enabled: { type: boolean }
+
+    SkillCatalogEntry:
+      type: object
+      required: [id, source, skillId, name, installs, url]
+      properties:
+        id: { type: string }
+        source: { type: string }
+        skillId: { type: string }
+        name: { type: string }
+        installs: { type: integer, format: int64 }
+        isOfficial: { type: boolean }
+        installsYesterday: { type: integer, format: int64 }
+        change: { type: integer, format: int64 }
+        url: { type: string }
+
+    SkillCatalogPage:
+      type: object
+      required: [tab, page, total, hasMore, skills]
+      properties:
+        tab: { type: string }
+        query: { type: string }
+        page: { type: integer }
+        total: { type: integer }
+        hasMore: { type: boolean }
+        skills:
+          type: array
+          items: { $ref: "#/components/schemas/SkillCatalogEntry" }
+
+    RemoteSkill:
+      type: object
+      required: [slug, skillId, name, description, path, content, files, sourceType, sourceRepo]
+      properties:
+        slug: { type: string }
+        skillId: { type: string }
+        name: { type: string }
+        description: { type: string }
+        path: { type: string }
+        content: { type: string }
+        files:
+          type: array
+          items: { $ref: "#/components/schemas/SkillFile" }
+        sourceType: { type: string }
+        sourceRepo: { type: string }
+        sourceRef: { type: string }
+        sourceUrl: { type: string }
+
+    SkillInspectInput:
+      type: object
+      required: [source]
+      properties:
+        source: { type: string }
+
+    SkillInspectResult:
+      type: object
+      required: [source, sourceType, repo, skills]
+      properties:
+        source: { type: string }
+        sourceType: { type: string }
+        repo: { type: string }
+        ref: { type: string }
+        commit: { type: string }
+        sourceUrl: { type: string }
+        skills:
+          type: array
+          items: { $ref: "#/components/schemas/RemoteSkill" }
+
+    SkillInstallInput:
+      type: object
+      required: [source]
+      properties:
+        source: { type: string }
+        skillId: { type: string }
+        path: { type: string }
+        slug: { type: string }
+        overwrite: { type: boolean }
+        enabled: { type: boolean }

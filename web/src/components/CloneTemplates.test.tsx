@@ -74,17 +74,22 @@ it('offers templates in the new-agent dialog and clones the chosen one', async (
   const { calls } = mockApi({
     'GET /sandbox/limits': limits,
     'GET /harnesses': [],
-    'GET /agents?template=true': [template()],
+    'GET /agents?template=true': [
+      template({ instructions: 'Review changes.' }),
+    ],
     'POST /agents/t1/clone': { status: 500, body: { error: 'stop' } },
   });
   renderDialog();
   const from = await screen.findByLabelText('Start from');
-  expect(
-    within(from).getByRole('option', { name: 'Blank agent' }),
-  ).toBeInTheDocument();
-  // Only templates are offered, not the owner's ordinary agents.
-  expect(within(from).queryByRole('option', { name: /builder/ })).toBeNull();
-  await userEvent.selectOptions(from, 't1');
+  expect(from).toHaveTextContent('Blank agent');
+  await userEvent.click(from);
+  expect(screen.queryByRole('menuitemradio', { name: /builder/ })).toBeNull();
+  await userEvent.click(
+    await screen.findByRole('menuitemradio', { name: /toolchain/ }),
+  );
+  const instructions = screen.getByRole('textbox', { name: 'AGENTS.md' });
+  expect(instructions).toHaveValue('Review changes.');
+  await userEvent.clear(instructions);
   // The copy brings its own resources: no fields to fill in.
   expect(screen.queryByLabelText('Memory (MB)')).toBeNull();
   expect(screen.getByText(/A copy of toolchain/)).toBeVisible();
@@ -97,9 +102,82 @@ it('offers templates in the new-agent dialog and clones the chosen one', async (
   );
   expect(calls.find((c) => c.key === 'POST /agents/t1/clone')?.body).toEqual({
     name: 'fresh',
+    instructions: '',
   });
   expect(calls.some((c) => c.key === 'POST /agents')).toBe(false);
 });
+
+it('creates an agent with its own instructions and the chosen default harness', async () => {
+  const { calls } = mockApi({
+    'GET /sandbox/limits': limits,
+    'GET /harnesses': [
+      { id: 'claude-code', name: 'Claude Code', default: true },
+      { id: 'codex', name: 'Codex', default: false },
+    ],
+    'GET /agents?template=true': [],
+    'POST /agents': { status: 500, body: { error: 'stop' } },
+  });
+  renderDialog();
+  await userEvent.type(
+    await screen.findByRole('textbox', { name: 'AGENTS.md' }),
+    'Review changes.',
+  );
+  await userEvent.click(await screen.findByRole('checkbox', { name: 'Codex' }));
+  await userEvent.selectOptions(
+    screen.getByLabelText('Default harness'),
+    'codex',
+  );
+  await userEvent.click(screen.getByRole('button', { name: 'Create' }));
+  await waitFor(() =>
+    expect(calls.find((c) => c.key === 'POST /agents')?.body).toMatchObject({
+      instructions: 'Review changes.',
+      harnesses: ['claude-code', 'codex'],
+      harness: 'codex',
+    }),
+  );
+});
+
+for (const fromTemplate of [false, true]) {
+  it(`imports memories when creating from ${fromTemplate ? 'a template' : 'scratch'}`, async () => {
+    const path = fromTemplate ? '/agents/t1/clone' : '/agents';
+    const { calls } = mockApi({
+      'GET /sandbox/limits': limits,
+      'GET /harnesses': [],
+      'GET /agents': [
+        agent({ role: 'shared', owner: { ...me.user, id: 'u2', name: 'Bob' } }),
+      ],
+      'GET /agents?template=true': [template()],
+      [`POST ${path}`]: { status: 500, body: { error: 'stop' } },
+    });
+    renderDialog();
+    if (fromTemplate) {
+      await userEvent.click(await screen.findByLabelText('Start from'));
+      await userEvent.click(
+        await screen.findByRole('menuitemradio', { name: /toolchain/ }),
+      );
+    } else await screen.findByDisplayValue('4096');
+    const source = await screen.findByLabelText('Import memories from');
+    expect(source).toHaveTextContent(
+      fromTemplate ? 'Template only' : 'No import',
+    );
+    await userEvent.click(source);
+    if (fromTemplate)
+      expect(
+        screen.queryByRole('menuitemradio', { name: /toolchain/ }),
+      ).toBeNull();
+    await userEvent.click(
+      await screen.findByRole('menuitemradio', {
+        name: /builder.*Shared by Bob/,
+      }),
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Create' }));
+    await waitFor(() =>
+      expect(calls.find((c) => c.key === `POST ${path}`)?.body).toMatchObject({
+        memorySourceAgentId: 'a1',
+      }),
+    );
+  });
+}
 
 it('has no template choice without templates, or for templates shared by others', async () => {
   mockApi({

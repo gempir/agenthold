@@ -363,12 +363,6 @@ func (s *Service) DeleteCredential(ctx context.Context, userID, credID string) e
 
 // credentialHosts are the hosts a credential for host is sent to.
 func credentialHosts(host string) []string {
-	if host == "github.com" {
-		// The GitHub API takes the same tokens (gh, API calls from scripts),
-		// and release assets are uploaded to uploads.github.com. (GitHub
-		// Enterprise Server serves both under its own host.)
-		return []string{host, "api.github.com", "uploads.github.com"}
-	}
 	return []string{host}
 }
 

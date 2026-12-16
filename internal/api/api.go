@@ -13,7 +13,6 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/gempir/agenthold/internal/api/gen"
-	"github.com/gempir/agenthold/internal/apps"
 	"github.com/gempir/agenthold/internal/audit"
 	"github.com/gempir/agenthold/internal/auth"
 	"github.com/gempir/agenthold/internal/authz"
@@ -33,11 +32,13 @@ import (
 	"github.com/gempir/agenthold/internal/push"
 	"github.com/gempir/agenthold/internal/sandbox"
 	"github.com/gempir/agenthold/internal/secrets"
+	"github.com/gempir/agenthold/internal/services"
 	"github.com/gempir/agenthold/internal/session"
+	"github.com/gempir/agenthold/internal/skills"
+	"github.com/gempir/agenthold/internal/storage"
 	"github.com/gempir/agenthold/internal/store"
 	"github.com/gempir/agenthold/internal/store/db"
 	"github.com/gempir/agenthold/internal/trigger"
-	"github.com/gempir/agenthold/internal/workflows"
 )
 
 // Deps are the services the API needs.
@@ -61,12 +62,20 @@ type Deps struct {
 	Git *git.Service
 	// CLIs manages organization CLI tools and per-user credentials.
 	CLIs *clis.Service
+	// Skills manages organization-wide global skills and external catalog/GitHub installs.
+	Skills *skills.Service
 	// Projects works with projects on agents' machines; nil disables them.
 	Projects *project.Service
 	// Memories manages project and agent memories.
 	Memories *memory.Service
-	// Apps manages services and apps.
-	Apps *apps.Manager
+	// Janitor removes finished threads' workspaces; nil: deleting a thread
+	// leaves its workspace until someone removes it.
+	Janitor *storage.Janitor
+	// Disks knows how full machines' disks were at the last reading; nil:
+	// agents report no disk usage.
+	Disks *storage.Monitor
+	// Services manages long-running commands in agents.
+	Services *services.Manager
 	// Images manages custom enterprise VM images and builds.
 	Images *images.Manager
 	// Preview serves exposures; it is never nil (disabled without a host suffix).
@@ -76,10 +85,6 @@ type Deps struct {
 	// Stats reads a running machine's live stats for the admin overview. Nil
 	// asks the machine's sandboxd through its node.
 	Stats StatsFunc
-	// Slack is the Slack integration; nil disables its endpoints.
-	Slack Slack
-	// Activity is the live per-agent activity log (nil: always empty).
-	Activity *activity.Log
 	// ServerLog is the controller's own log (nil: always empty).
 	ServerLog *activity.ServerLog
 	// ACPStore searches and installs agents from the official ACP Registry.
@@ -89,8 +94,6 @@ type Deps struct {
 	// HarnessVersions manages the built-in harnesses' versions (nil: the
 	// image's versions only).
 	HarnessVersions *harnessupdate.Service
-	// Workflows runs always-on durable multi-stage pipelines.
-	Workflows *workflows.Engine
 	// AntigravityLoginCmd overrides the command launched by StartHarnessAuth (tests).
 	AntigravityLoginCmd []string
 	// ShowTestHarness lists the scripted test harness (development).
@@ -109,8 +112,7 @@ type API struct {
 	usage *usageCache
 	wakes
 	agentLocks keyedLocks
-	authFlows  *harnessAuthManager
-	cliLogins  *cliLoginManager
+	signIns    *signInManager
 }
 
 var _ gen.StrictServerInterface = (*API)(nil)
@@ -138,12 +140,14 @@ func New(d Deps) *API {
 	if d.Memories == nil {
 		d.Memories = &memory.Service{Store: d.Store, Now: d.Now}
 	}
+	if d.Skills == nil {
+		d.Skills = &skills.Service{Store: d.Store, Now: d.Now}
+	}
 	a := &API{
-		Deps:      d,
-		authz:     authz.Checker{Q: d.Store.Queries},
-		wakes:     wakes{pending: map[string]*wakeCall{}, visitorWake: map[string]time.Time{}, slots: map[string]chan struct{}{}},
-		authFlows: newHarnessAuthManager(),
-		cliLogins: newCLILoginManager(),
+		Deps:    d,
+		authz:   authz.Checker{Q: d.Store.Queries},
+		wakes:   wakes{pending: map[string]*wakeCall{}, visitorWake: map[string]time.Time{}, slots: map[string]chan struct{}{}},
+		signIns: newSignInManager(),
 	}
 	a.usage = newUsageCache(a.machineStats, time.Now)
 	return a
@@ -175,10 +179,6 @@ func (a *API) Mount(r chi.Router) {
 	r.Route("/api/v1", func(r chi.Router) {
 		// Public endpoints that must not interpret Authorization headers.
 		r.Post("/hooks/{token}", a.deliver)
-		r.Get("/guest/{token}", a.getGuestThread)
-		r.Post("/guest/{token}/requests", a.createGuestRequest)
-		r.Get("/guest/{token}/stream", a.streamGuestThread)
-		r.Post("/workflow-hooks/{token}", a.deliverWorkflowHook)
 		r.Get("/openapi.yaml", openAPI)
 		r.Group(func(r chi.Router) { a.mountAuthenticated(r) })
 	})
@@ -196,9 +196,10 @@ func (a *API) mountAuthenticated(r chi.Router) {
 		r.Post("/preview/authorize", a.authorizePreview)
 		r.Get("/agents/{agentId}/terminal", a.terminal)
 		r.Get("/agents/{agentId}/services/{serviceName}/logs/stream", a.streamServiceLogs)
+		r.Get("/me/clis/{toolId}/cli-login/terminal", a.cliLoginTerminal)
 		r.Get("/sessions/{sessionId}/stream", a.stream)
 
-		strict := gen.NewStrictHandlerWithOptions(a, []gen.StrictMiddlewareFunc{a.machineKinds, a.requireUser}, gen.StrictHTTPServerOptions{
+		strict := gen.NewStrictHandlerWithOptions(a, []gen.StrictMiddlewareFunc{a.requireUser}, gen.StrictHTTPServerOptions{
 			RequestErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
 				writeError(w, r, badRequest(err.Error()))
 			},

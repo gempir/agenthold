@@ -24,6 +24,7 @@ import {
   type ComposerContextChip,
 } from '@/lib/composerContext';
 import { isCoarsePointer } from '@/lib/viewport';
+import { Planet } from '@/components/home/Planet';
 
 export interface DraftSendOptions {
   background?: boolean;
@@ -37,6 +38,7 @@ export interface DraftSendOptions {
 export function DraftChat({
   draftKey,
   agentId,
+  agentName,
   cwd,
   heading,
   sub,
@@ -53,10 +55,13 @@ export function DraftChat({
   onPermissionMode,
   onSend,
   children,
+  footer,
 }: {
   /** Where the unsent text is kept, so it survives leaving the page. */
   draftKey: string;
   agentId?: string;
+  /** Draws the agent's blob as the working indicator. */
+  agentName?: string;
   cwd?: string;
   heading: ReactNode;
   sub?: ReactNode;
@@ -80,6 +85,7 @@ export function DraftChat({
     opts?: DraftSendOptions,
   ) => void;
   children?: ReactNode;
+  footer?: ReactNode;
 }) {
   const [text, setText] = useDraft(draftKey);
   const att = useAttachments(draftKey, agentId);
@@ -200,7 +206,7 @@ export function DraftChat({
             <UserMessage text={sent.text} images={sent.images} />
           </div>
           <ChatNotice>{pendingLabel}</ChatNotice>
-          <WorkingStatus />
+          <WorkingStatus agentName={agentName} />
         </div>
       </div>
     );
@@ -210,6 +216,9 @@ export function DraftChat({
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-y-contain">
       <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col justify-center pt-10 pr-[max(1rem,var(--safe-right))] pb-[max(2.5rem,calc(var(--safe-bottom-trim)+1rem))] pl-[max(1rem,var(--safe-left))] md:px-8 md:py-10">
         <div className="mb-7 px-1 text-center">
+          {agentName && (
+            <Planet name={agentName} size="3.25rem" className="mx-auto mb-6" />
+          )}
           <h1 className="text-2xl leading-tight font-semibold tracking-[-0.018em] md:text-[1.75rem]">
             {heading}
           </h1>
@@ -274,6 +283,7 @@ export function DraftChat({
               autoFocus={!isCoarsePointer()}
               meta={meta}
               agentId={agentId}
+              agentName={agentName}
               cwd={cwd}
               placeholder={placeholder}
               attachments={att.items}
@@ -293,6 +303,7 @@ export function DraftChat({
             />
           </>
         )}
+        {footer}
       </div>
     </div>
   );

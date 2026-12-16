@@ -1,1191 +1,503 @@
-import { useState, type FormEvent } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link } from '@tanstack/react-router';
+import { useState } from 'react';
 import {
-  Bot,
-  CheckCircle2,
+  useMutation,
+  useQueries,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
+import { Link, useNavigate } from '@tanstack/react-router';
+import {
   Clock,
-  Copy,
-  ExternalLink,
-  Hand,
-  Loader2,
-  Pencil,
-  Play,
-  Plus,
-  RotateCcw,
-  Square,
-  Terminal,
-  Trash2,
-  Webhook,
+  Webhook as Hook,
   Workflow as WorkflowIcon,
-  XCircle,
+  Plus,
+  Play,
+  Trash2,
+  X,
 } from 'lucide-react';
 import { api, unwrap } from '@/api/client';
-import {
-  agentsQuery,
-  workflowRunsQuery,
-  workflowsQuery,
-  type Agent,
-  type Workflow,
-  type WorkflowInput,
-  type WorkflowRun,
-  type WorkflowStep,
-  type WorkflowStepDef,
-  type WorkflowStepKind,
-} from '@/api/queries';
-import { SettingsHeader } from '@/components/layout/SettingsLayout';
-import { Crumb, TopBar } from '@/components/layout/TopBar';
+import { agentsQuery, type Agent } from '@/api/queries';
+import { AgentPicker } from '@/components/AgentPicker';
+import type { components } from '@/api/schema';
+import { AgentAvatar } from '@/components/AgentAvatar';
 import { ErrorText, Loading } from '@/components/Spinner';
+import { WorkflowSteps } from '@/components/WorkflowSteps';
+import { TopBar, Crumb } from '@/components/layout/TopBar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
-import { relTime, useNow } from '@/lib/time';
-import { cn } from '@/lib/utils';
 
-type WorkflowTab = 'needs_input' | 'running' | 'all' | 'definitions';
+type Schedule = components['schemas']['Schedule'];
+type Webhook = components['schemas']['Webhook'];
+type Workflow = Schedule | Webhook;
 
-function runStatusBadge(status: WorkflowRun['status']) {
-  switch (status) {
-    case 'needs_input':
-      return (
-        <Badge
-          variant="soft"
-          tone="warning"
-          className="border border-warning/25"
-        >
-          Needs input
-        </Badge>
-      );
-    case 'running':
-      return (
-        <Badge variant="soft" tone="info" className="border border-info/25">
-          Running
-        </Badge>
-      );
-    case 'queued':
-      return <Badge variant="secondary">Queued</Badge>;
-    case 'completed':
-      return (
-        <Badge
-          variant="soft"
-          tone="success"
-          className="border border-success/25"
-        >
-          Completed
-        </Badge>
-      );
-    case 'failed':
-      return (
-        <Badge
-          variant="soft"
-          tone="danger"
-          className="border border-destructive/25"
-        >
-          Failed
-        </Badge>
-      );
-    case 'cancelled':
-      return <Badge variant="outline">Cancelled</Badge>;
-  }
-}
-
-function stepKindIcon(kind: WorkflowStepKind) {
-  switch (kind) {
-    case 'agent':
-      return <Bot className="size-3.5 text-info" aria-hidden />;
-    case 'shell':
-      return <Terminal className="size-3.5 text-violet" aria-hidden />;
-    case 'ask':
-      return <Hand className="size-3.5 text-warning" aria-hidden />;
-  }
-}
-
-function stepStatusIcon(status: WorkflowStep['status']) {
-  switch (status) {
-    case 'completed':
-      return (
-        <CheckCircle2
-          className="size-3.5 text-success"
-          aria-label="completed"
-        />
-      );
-    case 'running':
-      return (
-        <Loader2
-          className="size-3.5 animate-spin text-info"
-          aria-label="running"
-        />
-      );
-    case 'waiting':
-      return <Hand className="size-3.5 text-warning" aria-label="waiting" />;
-    case 'failed':
-      return (
-        <XCircle className="size-3.5 text-destructive" aria-label="failed" />
-      );
-    default:
-      return (
-        <Clock className="size-3.5 text-muted-foreground" aria-label={status} />
-      );
-  }
-}
-
-/** Always-On Durable Multi-Stage Workflows Dashboard. */
-export function WorkflowsPage() {
-  useDocumentTitle('Workflows');
-  const qc = useQueryClient();
-  const now = useNow(15_000);
-
-  const [tab, setTab] = useState<WorkflowTab>('needs_input');
-  const [editing, setEditing] = useState<Workflow | 'new' | null>(null);
-  const [webhookBanner, setWebhookBanner] = useState<string | null>(null);
-
-  const agents = useQuery(agentsQuery);
-  const defs = useQuery(workflowsQuery);
-  const allRuns = useQuery(workflowRunsQuery('all'));
-
-  const runs = allRuns.data ?? [];
-  const needsInputRuns = runs.filter((r) => r.status === 'needs_input');
-  const runningRuns = runs.filter(
-    (r) => r.status === 'running' || r.status === 'queued',
-  );
-
-  const invalidateAll = async () => {
-    await Promise.all([
-      qc.invalidateQueries({ queryKey: ['workflows'] }),
-      qc.invalidateQueries({ queryKey: ['workflow-runs'] }),
-    ]);
+function workflowsQuery(agent: Agent) {
+  const params = { path: { agentId: agent.id } };
+  return {
+    queryKey: ['agents', agent.id, 'workflows', agent.role],
+    queryFn: async (): Promise<Workflow[]> => {
+      const [schedules, hooks] = await Promise.all([
+        unwrap(api.GET('/agents/{agentId}/schedules', { params })),
+        agent.role === 'owner'
+          ? unwrap(api.GET('/agents/{agentId}/webhooks', { params }))
+          : [],
+      ]);
+      return [...schedules, ...hooks];
+    },
+    refetchInterval: 60000,
   };
-
-  const answerMut = useMutation({
-    mutationFn: ({
-      runId,
-      stepId,
-      choice,
-      reason,
-    }: {
-      runId: string;
-      stepId: string;
-      choice: string;
-      reason?: string;
-    }) =>
-      unwrap(
-        api.POST('/workflow-runs/{runId}/steps/{stepId}/answer', {
-          params: { path: { runId, stepId } },
-          body: { choice, ...(reason ? { reason } : {}) },
-        }),
-      ),
-    onSuccess: invalidateAll,
-  });
-
-  const cancelMut = useMutation({
-    mutationFn: (runId: string) =>
-      unwrap(
-        api.POST('/workflow-runs/{runId}/cancel', {
-          params: { path: { runId } },
-        }),
-      ),
-    onSuccess: invalidateAll,
-  });
-
-  const resumeMut = useMutation({
-    mutationFn: (runId: string) =>
-      unwrap(
-        api.POST('/workflow-runs/{runId}/resume', {
-          params: { path: { runId } },
-        }),
-      ),
-    onSuccess: invalidateAll,
-  });
-
-  const startMut = useMutation({
-    mutationFn: ({
-      workflowId,
-      input,
-    }: {
-      workflowId: string;
-      input?: Record<string, unknown>;
-    }) =>
-      unwrap(
-        api.POST('/workflows/{workflowId}/run', {
-          params: { path: { workflowId } },
-          body: input ? { input } : {},
-        }),
-      ),
-    onSuccess: async () => {
-      await invalidateAll();
-      setTab('running');
-    },
-  });
-
-  const toggleMut = useMutation({
-    mutationFn: (wf: Workflow) =>
-      unwrap(
-        api.PUT('/workflows/{workflowId}', {
-          params: { path: { workflowId: wf.id } },
-          body: {
-            name: wf.name,
-            description: wf.description,
-            definition: wf.definition,
-            enabled: !wf.enabled,
-          },
-        }),
-      ),
-    onSuccess: invalidateAll,
-  });
-
-  const deleteMut = useMutation({
-    mutationFn: (workflowId: string) =>
-      unwrap(
-        api.DELETE('/workflows/{workflowId}', {
-          params: { path: { workflowId } },
-        }),
-      ),
-    onSuccess: invalidateAll,
-  });
-
-  const saveDefMut = useMutation({
-    mutationFn: async ({
-      id,
-      body,
-    }: {
-      id?: string;
-      body: WorkflowInput;
-    }): Promise<Workflow> =>
-      id
-        ? unwrap(
-            api.PUT('/workflows/{workflowId}', {
-              params: { path: { workflowId: id } },
-              body,
-            }),
-          )
-        : unwrap(api.POST('/workflows', { body })),
-    onSuccess: async (saved) => {
-      if (saved.webhookUrl) {
-        setWebhookBanner(saved.webhookUrl);
-      }
-      setEditing(null);
-      await invalidateAll();
-    },
-  });
-
-  const tabs: { id: WorkflowTab; label: string; count?: number }[] = [
-    { id: 'needs_input', label: 'Needs you', count: needsInputRuns.length },
-    { id: 'running', label: 'Running', count: runningRuns.length },
-    { id: 'all', label: 'All runs', count: runs.length },
-    { id: 'definitions', label: 'Definitions', count: defs.data?.length ?? 0 },
-  ];
-
-  const actionError =
-    answerMut.error ??
-    cancelMut.error ??
-    resumeMut.error ??
-    startMut.error ??
-    toggleMut.error ??
-    deleteMut.error;
-
-  return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-auto">
-      <TopBar>
-        <Crumb current>Workflows</Crumb>
-      </TopBar>
-      <div className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 py-6 md:px-8 md:py-7">
-        <SettingsHeader
-          title="Workflows"
-          description="Always-on durable multi-stage pipelines chaining agent turns, sandbox shell steps, and human approval gates."
-          className="mb-0"
-        >
-          <Button
-            size="sm"
-            onClick={() => {
-              setTab('definitions');
-              setEditing('new');
-            }}
-          >
-            <Plus className="size-3.5" />
-            New workflow
-          </Button>
-        </SettingsHeader>
-
-        {webhookBanner && (
-          <Card className="flex flex-wrap items-center gap-2 border-success/30 bg-success-soft p-3 text-xs">
-            <Webhook className="size-4 shrink-0 text-success" />
-            <span className="font-medium">Webhook URL (shown once):</span>
-            <code className="flex-1 truncate rounded-sm bg-background/70 px-2 py-1 font-mono">
-              {webhookBanner}
-            </code>
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => void navigator.clipboard?.writeText(webhookBanner)}
-            >
-              <Copy className="size-3.5" />
-              Copy
-            </Button>
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={() => setWebhookBanner(null)}
-            >
-              Dismiss
-            </Button>
-          </Card>
-        )}
-
-        <div
-          role="tablist"
-          aria-label="Workflow views"
-          className="flex flex-wrap gap-1 border-b border-divider pb-2"
-        >
-          {tabs.map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              role="tab"
-              aria-selected={tab === t.id}
-              onClick={() => setTab(t.id)}
-              className={cn(
-                'inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md px-2.5 text-sm font-medium transition-colors',
-                tab === t.id
-                  ? 'bg-selected text-foreground'
-                  : 'text-muted-foreground hover:bg-hover hover:text-foreground',
-              )}
-            >
-              <span>{t.label}</span>
-              {typeof t.count === 'number' && (
-                <span
-                  className={cn(
-                    'rounded-full px-1.5 py-0.5 text-2xs leading-none tabular-nums',
-                    t.id === 'needs_input' && t.count > 0
-                      ? 'bg-warning-soft text-warning'
-                      : 'bg-muted text-muted-foreground',
-                  )}
-                >
-                  {t.count}
-                </span>
-              )}
-            </button>
-          ))}
-        </div>
-
-        <ErrorText error={allRuns.error ?? defs.error ?? actionError} />
-
-        {tab === 'needs_input' && (
-          <section aria-label="Pending approvals" className="grid gap-4">
-            {allRuns.isPending && <Loading />}
-            {!allRuns.isPending && needsInputRuns.length === 0 && (
-              <Card className="p-8 text-center text-sm text-muted-foreground">
-                Nothing needs your input right now. When a workflow reaches an
-                approval gate, it will pause here until you respond.
-              </Card>
-            )}
-            {needsInputRuns.map((run) => {
-              const waiting = run.steps.find((s) => s.status === 'waiting');
-              if (!waiting) return null;
-              return (
-                <ApprovalCard
-                  key={run.id}
-                  run={run}
-                  step={waiting}
-                  now={now}
-                  busy={answerMut.isPending || cancelMut.isPending}
-                  onAnswer={(choice, reason) =>
-                    answerMut.mutate({
-                      runId: run.id,
-                      stepId: waiting.id,
-                      choice,
-                      reason,
-                    })
-                  }
-                  onCancel={() => cancelMut.mutate(run.id)}
-                />
-              );
-            })}
-          </section>
-        )}
-
-        {tab === 'running' && (
-          <section aria-label="Running workflows" className="grid gap-4">
-            {allRuns.isPending && <Loading />}
-            {!allRuns.isPending && runningRuns.length === 0 && (
-              <Card className="p-8 text-center text-sm text-muted-foreground">
-                No workflows are currently running or queued.
-              </Card>
-            )}
-            {runningRuns.map((run) => (
-              <RunCard
-                key={run.id}
-                run={run}
-                now={now}
-                busy={cancelMut.isPending || resumeMut.isPending}
-                onCancel={() => cancelMut.mutate(run.id)}
-                onResume={() => resumeMut.mutate(run.id)}
-              />
-            ))}
-          </section>
-        )}
-
-        {tab === 'all' && (
-          <section aria-label="All workflow runs" className="grid gap-4">
-            {allRuns.isPending && <Loading />}
-            {!allRuns.isPending && runs.length === 0 && (
-              <Card className="p-8 text-center text-sm text-muted-foreground">
-                No workflow runs yet. Create a workflow under Definitions and
-                click Run.
-              </Card>
-            )}
-            {runs.map((run) => (
-              <RunCard
-                key={run.id}
-                run={run}
-                now={now}
-                busy={cancelMut.isPending || resumeMut.isPending}
-                onCancel={() => cancelMut.mutate(run.id)}
-                onResume={() => resumeMut.mutate(run.id)}
-              />
-            ))}
-          </section>
-        )}
-
-        {tab === 'definitions' && (
-          <section aria-label="Workflow definitions" className="grid gap-4">
-            {editing !== null && (
-              <WorkflowBuilderForm
-                initial={editing === 'new' ? undefined : editing}
-                agents={agents.data ?? []}
-                pending={saveDefMut.isPending}
-                error={saveDefMut.error}
-                onCancel={() => setEditing(null)}
-                onSave={(body) =>
-                  saveDefMut.mutate({
-                    id: editing === 'new' ? undefined : editing.id,
-                    body,
-                  })
-                }
-              />
-            )}
-
-            {defs.isPending && <Loading />}
-            {!defs.isPending && (defs.data?.length ?? 0) === 0 && !editing && (
-              <Card className="p-8 text-center text-sm text-muted-foreground">
-                No workflow definitions yet. Click &ldquo;New workflow&rdquo; to
-                build a multi-stage pipeline.
-              </Card>
-            )}
-            {(defs.data ?? []).map((wf) => (
-              <Card key={wf.id} className="grid gap-3 p-4">
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div className="grid gap-1">
-                    <div className="flex items-center gap-2">
-                      <WorkflowIcon
-                        className="size-4 text-muted-foreground"
-                        aria-hidden
-                      />
-                      <h3 className="font-medium">{wf.name}</h3>
-                      <Badge variant={wf.enabled ? 'secondary' : 'outline'}>
-                        {wf.enabled ? 'Enabled' : 'Disabled'}
-                      </Badge>
-                      {wf.definition.schedule && (
-                        <Badge variant="outline" className="font-mono">
-                          cron: {wf.definition.schedule}
-                        </Badge>
-                      )}
-                      {wf.hasWebhook && (
-                        <Badge variant="outline">Webhook</Badge>
-                      )}
-                      {wf.definition.concurrencyLimit ? (
-                        <Badge variant="outline">
-                          max {wf.definition.concurrencyLimit} concurrent
-                        </Badge>
-                      ) : null}
-                    </div>
-                    {wf.description && (
-                      <p className="text-xs text-muted-foreground">
-                        {wf.description}
-                      </p>
-                    )}
-                  </div>
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <Button
-                      size="sm"
-                      disabled={startMut.isPending}
-                      onClick={() => startMut.mutate({ workflowId: wf.id })}
-                    >
-                      <Play className="size-3.5" />
-                      Run
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      disabled={toggleMut.isPending}
-                      onClick={() => toggleMut.mutate(wf)}
-                    >
-                      {wf.enabled ? 'Disable' : 'Enable'}
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      aria-label={`Edit ${wf.name}`}
-                      onClick={() => setEditing(wf)}
-                    >
-                      <Pencil className="size-3.5" />
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      aria-label={`Delete ${wf.name}`}
-                      disabled={deleteMut.isPending}
-                      onClick={() => deleteMut.mutate(wf.id)}
-                    >
-                      <Trash2 className="size-3.5 text-destructive" />
-                    </Button>
-                  </div>
-                </div>
-                <ol className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                  {wf.definition.steps.map((s, idx) => (
-                    <li
-                      key={s.name}
-                      className="inline-flex items-center gap-1.5 rounded-md border bg-muted/30 px-2 py-1"
-                    >
-                      <span className="font-mono text-2xs text-subtle-foreground">
-                        {idx + 1}.
-                      </span>
-                      {stepKindIcon(s.kind)}
-                      <span className="font-medium text-foreground">
-                        {s.name}
-                      </span>
-                      <span>({s.kind})</span>
-                    </li>
-                  ))}
-                </ol>
-              </Card>
-            ))}
-          </section>
-        )}
-      </div>
-    </div>
-  );
 }
 
-function ApprovalCard({
-  run,
-  step,
-  now,
-  busy,
-  onAnswer,
-  onCancel,
-}: {
-  run: WorkflowRun;
-  step: WorkflowStep;
-  now: number;
-  busy: boolean;
-  onAnswer: (choice: string, reason?: string) => void;
-  onCancel: () => void;
-}) {
-  const [reason, setReason] = useState('');
-  const prevSteps = run.steps.filter(
-    (s) => s.stepIndex < step.stepIndex && s.status === 'completed',
+export function WorkflowsPage({ agentId }: { agentId?: string }) {
+  useDocumentTitle('Workflows');
+  const navigate = useNavigate();
+  const agents = useQuery(agentsQuery);
+  const all = agents.data ?? [];
+  const owners = all.filter((a) => a.role === 'owner');
+  const active = all.filter((a) => !agentId || agentId === a.id);
+  const results = useQueries({ queries: active.map(workflowsQuery) });
+  const rows = results.flatMap((result, i) =>
+    (result.data ?? []).map((item) => ({ agent: active[i]!, item })),
   );
+  const [editing, setEditing] = useState<Workflow | 'new' | null>(null);
+  const [url, setUrl] = useState('');
+  const filter = (agent?: string) =>
+    void navigate({ to: '/workflows', search: { agent: agent || undefined } });
+  const pending = agents.isPending || results.some((r) => r.isPending);
+  const error = agents.error ?? results.find((r) => r.error)?.error;
+  const initial = editing === 'new' ? undefined : editing;
   return (
-    <Card className="grid gap-4 border-warning/30 p-4">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="grid gap-1">
-          <div className="flex items-center gap-2">
-            <Hand className="size-4 text-warning" aria-hidden />
-            <span className="text-xs font-medium text-muted-foreground">
-              {run.workflowName} · step {step.stepIndex + 1} ({step.name})
-            </span>
-            {runStatusBadge(run.status)}
-          </div>
-          <h3 className="text-sm font-semibold">
-            {step.askTitle || 'Approval required'}
-          </h3>
-        </div>
-        <span className="text-xs text-muted-foreground tabular-nums">
-          {relTime(run.updatedAt, now)}
-        </span>
-      </div>
-
-      {prevSteps.length > 0 && (
-        <div className="grid gap-1.5 rounded-lg bg-muted/40 p-3 text-xs">
-          <div className="font-medium text-muted-foreground">
-            Previous step output
-          </div>
-          {prevSteps.map((ps) => (
-            <div key={ps.id} className="grid gap-0.5">
-              <div className="flex items-center gap-2">
-                <span className="font-medium">{ps.name}</span>
-                {ps.kind === 'agent' && ps.agentId && ps.sessionId && (
-                  <Link
-                    to="/a/$agentId"
-                    params={{ agentId: ps.agentId }}
-                    search={{ s: ps.sessionId }}
-                    className="inline-flex items-center gap-1 text-primary hover:underline"
-                  >
-                    Open thread
-                    <ExternalLink className="size-3" />
-                  </Link>
+    <>
+      <TopBar>
+        <Crumb current>
+          <WorkflowIcon className="size-4" />
+          Workflows
+        </Crumb>
+      </TopBar>
+      <div
+        className="min-h-0 flex-1 overflow-y-auto"
+        key={editing ? 'editor' : 'list'}
+      >
+        <div className="mx-auto grid max-w-4xl gap-5 px-4 pt-5 pb-20 md:px-8 md:pt-10">
+          {url && (
+            <div
+              role="status"
+              className="rounded-xl bg-warning-soft p-4 text-sm"
+            >
+              <Button
+                size="icon-sm"
+                className="float-right"
+                variant="ghost"
+                aria-label="Dismiss delivery URL"
+                onClick={() => setUrl('')}
+              >
+                <X className="size-4" />
+              </Button>
+              Copy the delivery URL now. It is only shown once.
+              <code className="mt-2 block break-all rounded bg-background p-2 text-xs">
+                {url}
+              </code>
+            </div>
+          )}
+          {editing ? (
+            <WorkflowForm
+              initial={initial ?? undefined}
+              owners={owners}
+              selected={agentId}
+              close={() => setEditing(null)}
+              saved={(id, hookUrl) => {
+                setEditing(null);
+                if (hookUrl) setUrl(hookUrl);
+                if (agentId && agentId !== id) filter(id);
+              }}
+            />
+          ) : (
+            <>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <AgentPicker
+                  label="Filter by agent"
+                  agents={all}
+                  emptyLabel="All agents"
+                  value={agentId ?? ''}
+                  onChange={filter}
+                />
+                {owners.length > 0 && (
+                  <Button onClick={() => setEditing('new')}>
+                    <Plus className="size-4" />
+                    New workflow
+                  </Button>
                 )}
               </div>
-              {ps.output && (
-                <pre className="max-h-28 overflow-auto whitespace-pre-wrap font-mono text-2xs text-muted-foreground">
-                  {ps.output}
-                </pre>
+              <ErrorText error={error} />
+              {pending && <Loading />}
+              {!pending && !error && !rows.length && (
+                <div className="grid justify-items-center gap-2 rounded-xl bg-card px-6 py-14 text-center shadow-sm">
+                  <WorkflowIcon className="mb-1 size-6 text-muted-foreground" />
+                  <h1 className="font-medium">No workflows here yet</h1>
+                  <p className="max-w-sm text-sm text-muted-foreground">
+                    {owners.length
+                      ? 'Run a series of agent prompts on a schedule, from a webhook, or on demand.'
+                      : 'Only agent owners can create workflows.'}
+                  </p>
+                </div>
               )}
-            </div>
-          ))}
+              {!!rows.length && (
+                <ul className="grid gap-3" aria-label="Workflows">
+                  {rows.map(({ agent, item }) => (
+                    <WorkflowRow
+                      key={item.id}
+                      agent={agent}
+                      item={item}
+                      edit={() => setEditing(item)}
+                    />
+                  ))}
+                </ul>
+              )}
+            </>
+          )}
         </div>
-      )}
+      </div>
+    </>
+  );
+}
 
-      <div className="grid gap-2">
-        <Input
-          aria-label={`Reason for ${step.name}`}
-          placeholder="Optional note or reason…"
-          value={reason}
-          onChange={(e) => setReason(e.target.value)}
-        />
-        <div className="flex flex-wrap items-center gap-2">
-          {(step.askChoices.length > 0
-            ? step.askChoices
-            : ['Approve', 'Reject']
-          ).map((choice, idx) => (
-            <Button
-              key={choice}
-              size="sm"
-              variant={idx === 0 ? 'default' : 'outline'}
-              disabled={busy}
-              onClick={() => onAnswer(choice, reason.trim() || undefined)}
-            >
-              {choice}
-            </Button>
-          ))}
+function WorkflowRow({
+  agent,
+  item,
+  edit,
+}: {
+  agent: Agent;
+  item: Workflow;
+  edit: () => void;
+}) {
+  const qc = useQueryClient();
+  const schedule = 'cron' in item;
+  const refresh = () =>
+    qc.invalidateQueries({ queryKey: workflowsQuery(agent).queryKey });
+  const run = useMutation({
+    mutationFn: () =>
+      unwrap(
+        api.POST('/schedules/{scheduleId}/run', {
+          params: { path: { scheduleId: item.id } },
+        }),
+      ),
+    onSuccess: refresh,
+  });
+  const remove = useMutation({
+    mutationFn: async () => {
+      if (schedule)
+        await unwrap(
+          api.DELETE('/schedules/{scheduleId}', {
+            params: { path: { scheduleId: item.id } },
+          }),
+        );
+      else
+        await unwrap(
+          api.DELETE('/webhooks/{webhookId}', {
+            params: { path: { webhookId: item.id } },
+          }),
+        );
+    },
+    onSuccess: refresh,
+  });
+  const Icon = schedule ? Clock : Hook;
+  const count = (item.steps?.length ?? 0) + 1;
+  const last = schedule ? item.lastRunAt : item.lastDeliveryAt;
+  return (
+    <li className="grid min-w-0 gap-3 rounded-xl bg-card p-4 text-sm shadow-sm">
+      <div className="flex flex-wrap items-center gap-2">
+        <Icon className="size-4 shrink-0 text-muted-foreground" />
+        <h2 className="min-w-0 font-semibold wrap-anywhere">{item.name}</h2>
+        {!item.enabled && <Badge variant="outline">Disabled</Badge>}
+        <span className="ml-auto flex min-w-0 items-center gap-2 text-xs">
+          <AgentAvatar
+            className="size-4"
+            agentId={agent.id}
+            name={agent.name}
+            state={agent.state}
+          />
+          <span className="truncate">{agent.name}</span>
+        </span>
+      </div>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+        <span>
+          {schedule ? (
+            <>
+              <code>{item.cron}</code> · {item.timezone}
+            </>
+          ) : item.signed ? (
+            'Signed webhook'
+          ) : (
+            'Webhook'
+          )}
+        </span>
+        <span>
+          {count} {count === 1 ? 'step' : 'steps'}
+        </span>
+        {schedule && item.enabled && (
+          <span>Next {new Date(item.nextRunAt).toLocaleString()}</span>
+        )}
+        {last && <span>Last {new Date(last).toLocaleString()}</span>}
+      </div>
+      <div className="flex flex-wrap items-center gap-1">
+        {schedule && (
           <Button
             size="sm"
-            variant="ghost"
-            disabled={busy}
-            onClick={onCancel}
-            className="ml-auto text-muted-foreground"
+            variant="outline"
+            disabled={run.isPending}
+            onClick={() => run.mutate()}
           >
-            <Square className="size-3.5" />
-            Cancel run
+            <Play className="size-3" />
+            Run now
           </Button>
-        </div>
-      </div>
-    </Card>
-  );
-}
-
-function RunCard({
-  run,
-  now,
-  busy,
-  onCancel,
-  onResume,
-}: {
-  run: WorkflowRun;
-  now: number;
-  busy: boolean;
-  onCancel: () => void;
-  onResume: () => void;
-}) {
-  const canCancel =
-    run.status === 'running' ||
-    run.status === 'queued' ||
-    run.status === 'needs_input';
-  const canResume = run.status === 'failed';
-
-  return (
-    <Card className="grid gap-3 p-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-2">
-          <h3 className="font-medium">{run.workflowName}</h3>
-          {runStatusBadge(run.status)}
-          <Badge variant="outline">{run.triggerKind}</Badge>
-          <span className="font-mono text-xs text-muted-foreground">
-            {run.id}
-          </span>
-        </div>
-        <div className="flex items-center gap-2">
-          <span className="text-xs text-muted-foreground tabular-nums">
-            {relTime(run.updatedAt, now)}
-          </span>
-          {canResume && (
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={busy}
-              onClick={onResume}
-            >
-              <RotateCcw className="size-3.5" />
-              Resume
-            </Button>
-          )}
-          {canCancel && (
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={busy}
-              onClick={onCancel}
-            >
-              <Square className="size-3.5" />
-              Cancel
-            </Button>
-          )}
-        </div>
-      </div>
-
-      {run.error && (
-        <p className="rounded-md border border-destructive/30 bg-destructive-soft px-3 py-1.5 text-xs text-destructive">
-          {run.error}
-        </p>
-      )}
-
-      <ol className="grid gap-1.5">
-        {run.steps.map((s) => (
-          <li
-            key={s.id}
-            className="grid gap-1 rounded-lg border bg-muted/20 px-3 py-2 text-xs"
+        )}
+        <Button size="sm" variant="ghost" asChild>
+          <Link
+            to="/a/$agentId"
+            params={{ agentId: agent.id }}
+            search={{ s: item.sessionId }}
           >
-            <div className="flex flex-wrap items-center gap-2">
-              {stepStatusIcon(s.status)}
-              {stepKindIcon(s.kind)}
-              <span className="font-medium">{s.name}</span>
-              <span className="text-muted-foreground">({s.kind})</span>
-              {s.kind === 'agent' && s.agentId && s.sessionId && (
-                <Link
-                  to="/a/$agentId"
-                  params={{ agentId: s.agentId }}
-                  search={{ s: s.sessionId }}
-                  className="ml-auto inline-flex items-center gap-1 font-medium text-primary hover:underline"
-                >
-                  Open live thread
-                  <ExternalLink className="size-3" />
-                </Link>
-              )}
-              {s.kind === 'ask' && s.answerChoice && (
-                <Badge variant="secondary" className="ml-auto">
-                  Answered: {s.answerChoice}
-                </Badge>
-              )}
-            </div>
-            {s.output && (
-              <pre className="max-h-24 overflow-auto whitespace-pre-wrap rounded-sm bg-background/60 p-2 font-mono text-2xs text-muted-foreground">
-                {s.output}
-              </pre>
-            )}
-            {s.error && <div className="text-destructive">{s.error}</div>}
-          </li>
-        ))}
-      </ol>
-    </Card>
+            Open thread
+          </Link>
+        </Button>
+        {agent.role === 'owner' && (
+          <>
+            <Button
+              className="ml-auto"
+              size="sm"
+              variant="ghost"
+              onClick={edit}
+            >
+              Edit
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label={'Delete ' + item.name}
+              disabled={remove.isPending}
+              onClick={() => {
+                if (confirm('Delete ' + item.name + '?')) remove.mutate();
+              }}
+            >
+              <Trash2 className="size-3.5" />
+            </Button>
+          </>
+        )}
+      </div>
+      {item.lastError && (
+        <span className="text-xs text-destructive">{item.lastError}</span>
+      )}
+      {run.isSuccess && (
+        <span role="status" className="text-xs text-muted-foreground">
+          Run started. Open the thread to follow progress.
+        </span>
+      )}
+      <ErrorText error={run.error ?? remove.error} />
+    </li>
   );
 }
 
-interface DraftStep {
-  name: string;
-  kind: WorkflowStepKind;
-  agentId: string;
-  prompt: string;
-  reuseSession: boolean;
-  command: string;
-  cwd: string;
-  askTitle: string;
-  askChoicesText: string;
-  continueOnChoicesText: string;
-}
-
-function makeDraftStep(
-  kind: WorkflowStepKind,
-  idx: number,
-  defaultAgentId: string,
-): DraftStep {
-  return {
-    name: `${kind}_${idx + 1}`,
-    kind,
-    agentId: defaultAgentId,
-    prompt: '',
-    reuseSession: false,
-    command: '',
-    cwd: '',
-    askTitle: '',
-    askChoicesText: 'Approve, Reject',
-    continueOnChoicesText: 'Approve',
-  };
-}
-
-function fromStepDef(s: WorkflowStepDef, fallbackAgent: string): DraftStep {
-  return {
-    name: s.name,
-    kind: s.kind,
-    agentId: s.agentId ?? fallbackAgent,
-    prompt: s.prompt ?? '',
-    reuseSession: !!s.reuseSession,
-    command: s.command ?? '',
-    cwd: s.cwd ?? '',
-    askTitle: s.askTitle ?? '',
-    askChoicesText: (s.askChoices ?? ['Approve', 'Reject']).join(', '),
-    continueOnChoicesText: (s.continueOnChoices ?? []).join(', '),
-  };
-}
-
-function WorkflowBuilderForm({
+function WorkflowForm({
+  owners,
+  selected,
   initial,
-  agents,
-  pending,
-  error,
-  onSave,
-  onCancel,
+  close,
+  saved,
 }: {
+  owners: Agent[];
+  selected?: string;
   initial?: Workflow;
-  agents: Agent[];
-  pending: boolean;
-  error: unknown;
-  onSave: (body: WorkflowInput) => void;
-  onCancel: () => void;
+  close: () => void;
+  saved: (id: string, url: string) => void;
 }) {
-  const defaultAgentId = agents[0]?.id ?? '';
+  const qc = useQueryClient();
+  const sc = initial && 'cron' in initial ? initial : undefined;
+  const hook = initial && 'promptTemplate' in initial ? initial : undefined;
+  const [agentId, setAgentId] = useState(
+    initial?.agentId ??
+      owners.find((a) => a.id === selected)?.id ??
+      owners[0]!.id,
+  );
   const [name, setName] = useState(initial?.name ?? '');
-  const [description, setDescription] = useState(initial?.description ?? '');
-  const [schedule, setSchedule] = useState(initial?.definition.schedule ?? '');
+  const [webhook, setWebhook] = useState(!!hook);
+  const [cron, setCron] = useState(sc?.cron ?? '0 9 * * 1-5');
   const [timezone, setTimezone] = useState(
-    initial?.definition.timezone ?? 'UTC',
+    sc?.timezone ?? (Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'),
   );
-  const [concurrencyLimit, setConcurrencyLimit] = useState(
-    String(initial?.definition.concurrencyLimit ?? 0),
+  const [secret, setSecret] = useState('');
+  const [header, setHeader] = useState(
+    hook?.signatureHeader ?? 'X-Hub-Signature-256',
   );
-  const [webhookEnabled, setWebhookEnabled] = useState(
-    !!initial?.definition.webhookEnabled,
-  );
-  const [steps, setSteps] = useState<DraftStep[]>(() =>
-    initial
-      ? initial.definition.steps.map((s) => fromStepDef(s, defaultAgentId))
-      : [makeDraftStep('agent', 0, defaultAgentId)],
-  );
-
-  const updateStep = (idx: number, patch: Partial<DraftStep>) =>
-    setSteps((prev) =>
-      prev.map((s, i) => (i === idx ? { ...s, ...patch } : s)),
-    );
-
-  const onSubmit = (e: FormEvent) => {
-    e.preventDefault();
-    const mapped: WorkflowStepDef[] = steps.map((s) => {
-      const base: WorkflowStepDef = { name: s.name.trim(), kind: s.kind };
-      if (s.kind === 'agent') {
-        base.agentId = s.agentId;
-        base.prompt = s.prompt;
-        if (s.reuseSession) base.reuseSession = true;
-      } else if (s.kind === 'shell') {
-        base.agentId = s.agentId;
-        base.command = s.command;
-        if (s.cwd.trim()) base.cwd = s.cwd.trim();
+  const [steps, setSteps] = useState([
+    sc?.prompt ?? hook?.promptTemplate ?? '',
+    ...(initial?.steps ?? []),
+  ]);
+  const [enabled, setEnabled] = useState(initial?.enabled ?? true);
+  const save = useMutation({
+    mutationFn: async () => {
+      const base = { name, steps: steps.slice(1), enabled };
+      const params = { path: { agentId } };
+      if (webhook) {
+        const body = {
+          ...base,
+          promptTemplate: steps[0]!,
+          signatureHeader: header,
+          ...(secret && { signingSecret: secret }),
+        };
+        if (hook)
+          await unwrap(
+            api.PUT('/webhooks/{webhookId}', {
+              params: { path: { webhookId: hook.id } },
+              body,
+            }),
+          );
+        else
+          return (
+            await unwrap(
+              api.POST('/agents/{agentId}/webhooks', { params, body }),
+            )
+          ).url;
       } else {
-        base.askTitle = s.askTitle;
-        base.askChoices = s.askChoicesText
-          .split(',')
-          .map((c) => c.trim())
-          .filter(Boolean);
-        const cont = s.continueOnChoicesText
-          .split(',')
-          .map((c) => c.trim())
-          .filter(Boolean);
-        if (cont.length > 0) base.continueOnChoices = cont;
+        const body = { ...base, prompt: steps[0]!, cron, timezone };
+        if (sc)
+          await unwrap(
+            api.PUT('/schedules/{scheduleId}', {
+              params: { path: { scheduleId: sc.id } },
+              body,
+            }),
+          );
+        else
+          await unwrap(
+            api.POST('/agents/{agentId}/schedules', { params, body }),
+          );
       }
-      return base;
-    });
-    const limit = Math.max(0, Number(concurrencyLimit) || 0);
-    onSave({
-      name: name.trim(),
-      description: description.trim(),
-      enabled: initial ? initial.enabled : true,
-      definition: {
-        steps: mapped,
-        ...(schedule.trim()
-          ? { schedule: schedule.trim(), timezone: timezone.trim() || 'UTC' }
-          : {}),
-        ...(limit > 0 ? { concurrencyLimit: limit } : {}),
-        webhookEnabled,
-      },
-    });
-  };
-
+      return '';
+    },
+    onSuccess: (url) => {
+      saved(agentId, url);
+      void qc.invalidateQueries({ queryKey: ['agents', agentId] });
+    },
+  });
   return (
-    <Card className="grid gap-4 p-4">
-      <h2 className="text-sm font-semibold">
-        {initial ? `Edit workflow: ${initial.name}` : 'New workflow'}
-      </h2>
-      <form onSubmit={onSubmit} className="grid gap-4">
-        <div className="grid gap-3 sm:grid-cols-2">
-          <label className="grid gap-1 text-xs">
-            <span className="text-muted-foreground">Workflow name</span>
-            <Input
-              aria-label="Workflow name"
-              placeholder="e.g. Triage and release"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              required
-            />
-          </label>
-          <label className="grid gap-1 text-xs">
-            <span className="text-muted-foreground">Description</span>
-            <Input
-              aria-label="Workflow description"
-              placeholder="What this pipeline automates"
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-            />
-          </label>
+    <form
+      className="mx-auto grid w-full max-w-2xl gap-5 text-sm"
+      onSubmit={(e) => {
+        e.preventDefault();
+        save.mutate();
+      }}
+    >
+      <div className="flex items-center justify-between">
+        <h1 className="text-lg font-semibold">
+          {initial ? 'Edit workflow' : 'New workflow'}
+        </h1>
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          onClick={close}
+          disabled={save.isPending}
+        >
+          Cancel
+        </Button>
+      </div>
+      <label className="grid gap-1">
+        Name
+        <Input
+          required
+          maxLength={100}
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          placeholder="Morning review"
+        />
+      </label>
+      <div className="grid min-w-0 gap-3 sm:grid-cols-2">
+        <div className="grid min-w-0 gap-1">
+          Agent
+          <AgentPicker
+            agents={owners}
+            value={agentId}
+            disabled={!!initial}
+            onChange={setAgentId}
+          />
         </div>
-
-        <div className="grid gap-3 sm:grid-cols-4">
-          <label className="grid gap-1 text-xs">
-            <span className="text-muted-foreground">
-              Schedule cron (optional)
-            </span>
+        <label className="grid min-w-0 content-start gap-1">
+          Trigger
+          <Select
+            disabled={!!initial}
+            value={webhook ? 'webhook' : 'schedule'}
+            onChange={(e) => setWebhook(e.target.value === 'webhook')}
+          >
+            <option value="schedule">Schedule</option>
+            <option value="webhook">Webhook</option>
+          </Select>
+        </label>
+      </div>
+      {webhook ? (
+        <>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="grid gap-1">
+              Signing secret
+              <Input
+                type="password"
+                autoComplete="new-password"
+                value={secret}
+                placeholder={
+                  hook?.signed ? 'Leave blank to keep' : 'Optional HMAC-SHA256'
+                }
+                onChange={(e) => setSecret(e.target.value)}
+              />
+            </label>
+            <label className="grid gap-1">
+              Signature header
+              <Input
+                value={header}
+                onChange={(e) => setHeader(e.target.value)}
+              />
+            </label>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Request bodies are marked as untrusted data.
+          </p>
+        </>
+      ) : (
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="grid gap-1">
+            Cron expression
             <Input
-              aria-label="Schedule cron"
-              placeholder="0 9 * * 1-5"
-              value={schedule}
-              onChange={(e) => setSchedule(e.target.value)}
+              value={cron}
+              required
+              className="font-mono"
+              onChange={(e) => setCron(e.target.value)}
             />
           </label>
-          <label className="grid gap-1 text-xs">
-            <span className="text-muted-foreground">Timezone</span>
+          <label className="grid gap-1">
+            Time zone
             <Input
-              aria-label="Timezone"
               value={timezone}
               onChange={(e) => setTimezone(e.target.value)}
             />
           </label>
-          <label className="grid gap-1 text-xs">
-            <span className="text-muted-foreground">
-              Concurrency limit (0 = unlimited)
-            </span>
-            <Input
-              aria-label="Concurrency limit"
-              type="number"
-              min="0"
-              value={concurrencyLimit}
-              onChange={(e) => setConcurrencyLimit(e.target.value)}
-            />
-          </label>
-          <label className="flex items-end gap-2 pb-2 text-xs">
-            <input
-              type="checkbox"
-              checked={webhookEnabled}
-              onChange={(e) => setWebhookEnabled(e.target.checked)}
-            />
-            <span>Enable webhook trigger</span>
-          </label>
         </div>
-
-        <div className="grid gap-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-sm font-medium">Pipeline steps</h3>
-            <div className="flex gap-1.5">
-              {(['agent', 'shell', 'ask'] as const).map((kind) => (
-                <Button
-                  key={kind}
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={() =>
-                    setSteps((prev) => [
-                      ...prev,
-                      makeDraftStep(kind, prev.length, defaultAgentId),
-                    ])
-                  }
-                >
-                  <Plus className="size-3.5" />
-                  Add {kind}
-                </Button>
-              ))}
-            </div>
-          </div>
-
-          {steps.map((s, i) => (
-            <div
-              key={i}
-              className="grid gap-2.5 rounded-lg border bg-muted/20 p-3"
-            >
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="font-mono text-xs text-muted-foreground">
-                  Step {i + 1}
-                </span>
-                <Input
-                  aria-label={`Step ${i + 1} name`}
-                  value={s.name}
-                  onChange={(e) => updateStep(i, { name: e.target.value })}
-                  className="h-8 max-w-44 text-xs"
-                  required
-                />
-                <Select
-                  aria-label={`Step ${i + 1} kind`}
-                  value={s.kind}
-                  onChange={(e) =>
-                    updateStep(i, { kind: e.target.value as WorkflowStepKind })
-                  }
-                  className="h-8 w-32 text-xs"
-                >
-                  <option value="agent">agent</option>
-                  <option value="shell">shell</option>
-                  <option value="ask">ask</option>
-                </Select>
-                {steps.length > 1 && (
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    aria-label={`Remove step ${i + 1}`}
-                    onClick={() =>
-                      setSteps((prev) => prev.filter((_, idx) => idx !== i))
-                    }
-                    className="ml-auto"
-                  >
-                    <Trash2 className="size-3.5 text-destructive" />
-                  </Button>
-                )}
-              </div>
-
-              {(s.kind === 'agent' || s.kind === 'shell') && (
-                <label className="grid gap-1 text-xs">
-                  <span className="text-muted-foreground">Target agent</span>
-                  <Select
-                    aria-label={`Step ${i + 1} agent`}
-                    value={s.agentId}
-                    onChange={(e) => updateStep(i, { agentId: e.target.value })}
-                    required
-                  >
-                    <option value="">Select an agent…</option>
-                    {agents.map((ag) => (
-                      <option key={ag.id} value={ag.id}>
-                        {ag.name} ({ag.harness})
-                      </option>
-                    ))}
-                  </Select>
-                </label>
-              )}
-
-              {s.kind === 'agent' && (
-                <>
-                  <label className="grid gap-1 text-xs">
-                    <span className="text-muted-foreground">
-                      Prompt (supports {'{{input}}'} and{' '}
-                      {'{{steps.<name>.output}}'})
-                    </span>
-                    <textarea
-                      aria-label={`Step ${i + 1} prompt`}
-                      rows={3}
-                      value={s.prompt}
-                      onChange={(e) =>
-                        updateStep(i, { prompt: e.target.value })
-                      }
-                      required
-                      className="rounded-md border bg-background px-3 py-2 text-xs focus:ring-2 focus:ring-ring focus:outline-none"
-                    />
-                  </label>
-                  <label className="flex items-center gap-2 text-xs text-muted-foreground">
-                    <input
-                      type="checkbox"
-                      checked={s.reuseSession}
-                      onChange={(e) =>
-                        updateStep(i, { reuseSession: e.target.checked })
-                      }
-                    />
-                    Reuse prior agent thread in this run
-                  </label>
-                </>
-              )}
-
-              {s.kind === 'shell' && (
-                <div className="grid gap-2 sm:grid-cols-3">
-                  <label className="grid gap-1 text-xs sm:col-span-2">
-                    <span className="text-muted-foreground">
-                      Shell command (runs in agent sandbox)
-                    </span>
-                    <Input
-                      aria-label={`Step ${i + 1} command`}
-                      placeholder="make test"
-                      value={s.command}
-                      onChange={(e) =>
-                        updateStep(i, { command: e.target.value })
-                      }
-                      required
-                    />
-                  </label>
-                  <label className="grid gap-1 text-xs">
-                    <span className="text-muted-foreground">
-                      Working dir (optional)
-                    </span>
-                    <Input
-                      aria-label={`Step ${i + 1} working directory`}
-                      placeholder="repo"
-                      value={s.cwd}
-                      onChange={(e) => updateStep(i, { cwd: e.target.value })}
-                    />
-                  </label>
-                </div>
-              )}
-
-              {s.kind === 'ask' && (
-                <div className="grid gap-2 sm:grid-cols-3">
-                  <label className="grid gap-1 text-xs sm:col-span-3">
-                    <span className="text-muted-foreground">
-                      Approval question title
-                    </span>
-                    <Input
-                      aria-label={`Step ${i + 1} ask title`}
-                      placeholder="Ship release? Summary: {{steps.triage.output}}"
-                      value={s.askTitle}
-                      onChange={(e) =>
-                        updateStep(i, { askTitle: e.target.value })
-                      }
-                      required
-                    />
-                  </label>
-                  <label className="grid gap-1 text-xs sm:col-span-2">
-                    <span className="text-muted-foreground">
-                      Choices (comma-separated)
-                    </span>
-                    <Input
-                      aria-label={`Step ${i + 1} ask choices`}
-                      value={s.askChoicesText}
-                      onChange={(e) =>
-                        updateStep(i, { askChoicesText: e.target.value })
-                      }
-                    />
-                  </label>
-                  <label className="grid gap-1 text-xs">
-                    <span className="text-muted-foreground">
-                      Continue on choices (optional)
-                    </span>
-                    <Input
-                      aria-label={`Step ${i + 1} continue choices`}
-                      placeholder="Approve"
-                      value={s.continueOnChoicesText}
-                      onChange={(e) =>
-                        updateStep(i, { continueOnChoicesText: e.target.value })
-                      }
-                    />
-                  </label>
-                </div>
-              )}
-            </div>
-          ))}
-        </div>
-
-        <ErrorText error={error} />
-        <div className="flex justify-end gap-2">
-          <Button type="button" variant="outline" onClick={onCancel}>
-            Cancel
-          </Button>
-          <Button type="submit" disabled={pending}>
-            {initial ? 'Save workflow' : 'Create workflow'}
-          </Button>
-        </div>
-      </form>
-    </Card>
+      )}
+      <label className="flex items-center gap-2">
+        <input
+          type="checkbox"
+          checked={enabled}
+          onChange={(e) => setEnabled(e.target.checked)}
+        />
+        Enabled
+      </label>
+      <WorkflowSteps steps={steps} onChange={setSteps} webhook={webhook} />
+      <ErrorText error={save.error} />
+      <Button
+        className="justify-self-end"
+        type="submit"
+        disabled={save.isPending}
+      >
+        Save workflow
+      </Button>
+    </form>
   );
 }

@@ -353,3 +353,28 @@ func TestRewindSideChatsPinSnoozeAndSearch(t *testing.T) {
 	}
 	expect(t, "cancel ws slow", alice.do("POST", "/sessions/"+sess.Id+"/cancel", nil, nil), 202)
 }
+
+func TestSessionTitleLengthAndAutoTitle(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	alice := e.login("alice", "Alice", "alice@example.com")
+	ag := e.fakeAgent(alice, "")
+
+	var s gen.Session
+	expect(t, "create untitled", alice.do("POST", "/agents/"+ag.Id+"/sessions", map[string]any{}, &s), 201)
+
+	prompt := `we need RBAC. we currently just ship the roles "admin" and "user" and want custom roles per team`
+	e.turnText(alice, s.Id, prompt)
+	var got gen.Session
+	expect(t, "get session", alice.do("GET", "/sessions/"+s.Id, nil, &got), 200)
+	if got.Title != prompt {
+		t.Fatalf("auto-derived title = %q, want %q", got.Title, prompt)
+	}
+
+	valid200 := strings.Repeat("é", 200)
+	expect(t, "rename 200 multibyte runes", alice.do("PATCH", "/sessions/"+s.Id, map[string]any{"title": valid200}, &got), 200)
+	if got.Title != valid200 {
+		t.Fatalf("renamed title len = %d, want 200 runes", len([]rune(got.Title)))
+	}
+	expect(t, "rename 201 runes rejected", alice.do("PATCH", "/sessions/"+s.Id, map[string]any{"title": valid200 + "x"}, nil), 400)
+}

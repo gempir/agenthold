@@ -25,11 +25,6 @@ import { PermissionModePicker } from '@/components/agent/PermissionModePicker';
 import { rememberThreadModel } from '@/hooks/useDraftModel';
 import { choiceLabel, toChoice, type Choice } from '@/lib/models';
 
-export function useHarnessName(id: string) {
-  const harnesses = useQuery(harnessesQuery);
-  return harnesses.data?.find((h) => h.id === id)?.name ?? id;
-}
-
 /** Installs a harness on the agent so its threads can use it. */
 export function useInstallHarness(agent: Agent) {
   const qc = useQueryClient();
@@ -165,6 +160,30 @@ export function HarnessMeta({
     onSuccess: () =>
       qc.invalidateQueries({ queryKey: ['agents', agent.id, 'sessions'] }),
   });
+  const refreshModels = useMutation({
+    mutationFn: (harness: string) =>
+      unwrap(
+        api.POST('/agents/{agentId}/models/refresh', {
+          params: {
+            path: { agentId: agent.id },
+            query: harness && harness !== agent.harness ? { harness } : {},
+          },
+        }),
+      ),
+    onSuccess: async (data, harness) => {
+      qc.setQueryData(
+        modelsQuery(
+          agent.id,
+          harness && harness !== agent.harness ? harness : undefined,
+        ).queryKey,
+        data,
+      );
+      await qc.invalidateQueries({
+        predicate: (q) =>
+          q.queryKey[0] === 'agents' && q.queryKey[2] === 'models',
+      });
+    },
+  });
   const value = session
     ? setModel.isPending && setModel.variables
       ? setModel.variables.choice
@@ -237,6 +256,8 @@ export function HarnessMeta({
             : onDraft?.(effectiveHarness, c)
         }
         onOpenLogins={() => void navigate({ to: '/settings/providers' })}
+        onRefresh={canUse ? (h) => refreshModels.mutateAsync(h) : undefined}
+        canRefresh={(h) => isOwner || h === agent.harness}
         footerEnd={
           session || onPermissionMode ? (
             <PermissionModePicker

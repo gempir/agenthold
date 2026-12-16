@@ -1,12 +1,10 @@
-import { Loader2 } from 'lucide-react';
-
 export function Loading({ label = 'Loading' }: { label?: string }) {
   return (
     <div
       role="status"
       className="flex items-center gap-2 p-6 text-sm text-muted-foreground"
     >
-      <Loader2 className="size-4 animate-spin" aria-hidden />
+      <span className="orbit-spinner" aria-hidden />
       {label}...
     </div>
   );

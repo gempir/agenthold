@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/gempir/agenthold/internal/api/gen"
-	"github.com/gempir/agenthold/internal/apps"
 	"github.com/gempir/agenthold/internal/node"
 	"github.com/gempir/agenthold/internal/sandbox"
 	"github.com/gempir/agenthold/internal/tunnel"
@@ -297,14 +296,12 @@ func (a *API) GetAdminOverview(ctx context.Context, _ gen.GetAdminOverviewReques
 		ag, sb, owner := r.Agent, r.Sandbox, r.User
 		info := nodeByID(infos, sb.NodeID)
 		m := gen.OverviewMachine{
-			Id: ag.ID, Name: ag.Name, Kind: gen.OverviewMachineKind(ag.Kind), IsTemplate: ag.IsTemplate == 1,
+			Id: ag.ID, Name: ag.Name, IsTemplate: ag.IsTemplate == 1,
 			Owner: apiUser(owner), NodeId: &info.ID, NodeName: &info.Name,
 			State: gen.SandboxState(sb.State), StateError: sb.Error, StateChangedAt: ts(sb.StateChangedAt),
 			Cpus: float32(ag.Cpus), MemoryMb: ag.MemoryMb, CreatedAt: ts(ag.CreatedAt),
 		}
-		if ag.Kind == apps.KindAgent {
-			m.Harness, m.Model = &ag.Harness, &ag.Model
-		}
+		m.Harness, m.Model = &ag.Harness, &ag.Model
 		idleMinutes := int(ag.IdleMinutes)
 		m.IdleMinutes = &idleMinutes
 		running := sandbox.Phase(sb.State) == sandbox.PhaseRunning

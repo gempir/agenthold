@@ -1,10 +1,30 @@
 package egress
 
-import "net/netip"
+import (
+	"net/netip"
 
-// blockedNets are never reachable from sandboxes, whatever else: the
-// server's own and other private networks, loopback, link-local (including
-// cloud metadata at 169.254.169.254), CGNAT, multicast and reserved ranges.
+	"github.com/gempir/agenthold/internal/config"
+)
+
+// PrivateAllowlist permits specific private-network destinations through the
+// egress proxy.
+type PrivateAllowlist = config.PrivateAllowlist
+
+// ParsePrivateAllowlist validates and compiles egress.allow_private entries.
+func ParsePrivateAllowlist(entries []string) (*PrivateAllowlist, error) {
+	return config.ParsePrivateAllowlist(entries)
+}
+
+// PrivateAddr reports whether ip falls in a private/CGNAT/ULA range that
+// egress.allow_private may permit.
+func PrivateAddr(ip netip.Addr) bool {
+	return config.PrivateAddr(ip)
+}
+
+// blockedNets are blocked by default from sandboxes: private networks,
+// loopback, link-local (including cloud metadata at 169.254.169.254), CGNAT,
+// multicast and reserved ranges. Only ranges in PrivateAddr may be opened
+// via egress.allow_private.
 var blockedNets = func() []netip.Prefix {
 	var out []netip.Prefix
 	for _, s := range []string{

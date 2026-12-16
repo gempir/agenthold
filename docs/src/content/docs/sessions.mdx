@@ -22,7 +22,7 @@ whether it is working (a thread that finished while the page was open shows **Do
 **settle** it: hover its card and click **✓ Settle**, or use **Settle** in the thread's header. A settled thread
 moves into the folded **Settled** section at the bottom of the sidebar (with its count; whether it is folded is
 remembered per browser). It stays readable and usable: open it from there, and **Unsettle** it on its row or in its
-header. A new message in a settled thread, from anyone (a person, Slack, a schedule, another agent), makes it
+header. A new message in a settled thread, from anyone (a person, a schedule, another agent), makes it
 active again.
 
 - **Who can settle.** Whoever may send prompts to the agent: its owner and the people it is shared with. The agent
@@ -319,6 +319,17 @@ models, one that never ran on this agent only its default model. A dot on a harn
 Users the agent is shared with can use the installed harnesses. `GET /agents/{id}/models?harness=<id>` is for those who
 may configure the agent: it returns the stored catalog or the built-in list of that harness, with the login the agent
 would have there.
+
+## Agent instructions
+
+Set an agent’s **AGENTS.md** when creating it or under **Agent settings → General**. Use Markdown
+to describe its role, preferred workflows, or response style. Clones inherit the source agent’s
+instructions, and you can edit the copy during creation.
+
+Agenthold stores these instructions with the agent and includes the current version alongside
+each regular prompt, including prompts in project threads. Edits take effect on the next prompt
+in existing threads. The harness still discovers its workspace guidance as usual. Native slash
+commands are sent directly to the harness.
 
 ## Base image
 

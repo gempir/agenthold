@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
+import { clearSessionCache } from '@/lib/sessionCache';
 
 /** Signs out and lands on the login page, whatever the server answered. */
 export function useLogout() {
@@ -14,6 +15,7 @@ export function useLogout() {
     },
     onSettled: async () => {
       qc.clear();
+      clearSessionCache();
       await navigate({ to: '/login', search: {} });
     },
   });

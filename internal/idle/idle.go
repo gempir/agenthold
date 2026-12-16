@@ -1,5 +1,5 @@
 // Package idle puts agents to sleep when nobody uses them. A machine whose
-// idle timeout is 0 (apps by default) never sleeps for idleness. An agent is idle
+// idle timeout is 0 never sleeps for idleness. An agent is idle
 // when it has no running turn, no background task (such as a Monitor), no open
 // terminal and no activity (prompts, terminal or file use, CPU used by
 // processes in its sandbox) for its idle timeout. Sleeping stops the sandbox; the disk and conversations survive and
@@ -159,7 +159,7 @@ func (s *Sleeper) Tick(ctx context.Context) error {
 			continue
 		}
 		if a.IdleMinutes <= 0 {
-			continue // always on (apps by default)
+			continue // always on
 		}
 		if s.Busy != nil && s.Busy(id) || s.Tracker.Terminals(id) > 0 || s.cpuBusy(ctx, id, now) {
 			s.Tracker.Touch(id)

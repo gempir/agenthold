@@ -371,8 +371,44 @@ func (c *harnessConn) backgroundTaskList(acpID string) []BackgroundTask {
 	return nil
 }
 
+// selfTurnRunning reports whether a native session is running a turn the
+// harness started on its own.
+func (c *harnessConn) selfTurnRunning(acpID string) bool {
+	if r, ok := c.proto.(backgroundReporter); ok && !c.closed() {
+		return r.selfTurnRunning(acpID)
+	}
+	return false
+}
+
+// anySelfTurnRunning reports whether any active session on this connection is
+// running a self-started turn.
+func (c *harnessConn) anySelfTurnRunning() bool {
+	c.mu.Lock()
+	ids := make([]string, 0, len(c.active))
+	for acpID := range c.active {
+		ids = append(ids, acpID)
+	}
+	c.mu.Unlock()
+	for _, acpID := range ids {
+		if c.selfTurnRunning(acpID) {
+			return true
+		}
+	}
+	return false
+}
+
+// onSelfTurnChange forwards harness self-turn start/end transitions to the
+// session manager so live streams and queued messages stay in sync.
+func (c *harnessConn) onSelfTurnChange(nativeID string, running bool) {
+	sessionID, ok := c.sessionFor(acp.SessionId(nativeID))
+	if !ok || c.m == nil {
+		return
+	}
+	c.m.onSelfTurnChange(c.agentID, sessionID, running)
+}
+
 // working reports whether any session of this connection runs a background
-// task.
+// task or a self-started turn.
 func (c *harnessConn) working() bool {
 	c.mu.Lock()
 	ids := make([]string, 0, len(c.active))
@@ -381,7 +417,7 @@ func (c *harnessConn) working() bool {
 	}
 	c.mu.Unlock()
 	for _, acpID := range ids {
-		if c.backgroundTasks(acpID) > 0 {
+		if c.backgroundTasks(acpID) > 0 || c.selfTurnRunning(acpID) {
 			return true
 		}
 	}
@@ -391,7 +427,7 @@ func (c *harnessConn) working() bool {
 type idleSession struct{ acpID, sessionID string }
 
 // idleSessions are the active, bound sessions (no probes) whose last turn
-// ended before since and that run no background task.
+// ended before since and that run no background task or self-started turn.
 func (c *harnessConn) idleSessions(since time.Time) []idleSession {
 	c.mu.Lock()
 	var out []idleSession
@@ -403,8 +439,11 @@ func (c *harnessConn) idleSessions(since time.Time) []idleSession {
 		out = append(out, idleSession{acpID, sessionID})
 	}
 	c.mu.Unlock()
-	// Closing a session would end its Monitors and background shells.
-	return slices.DeleteFunc(out, func(s idleSession) bool { return c.backgroundTasks(s.acpID) > 0 })
+	// Closing a session would end its Monitors, background shells, or a
+	// self-started turn.
+	return slices.DeleteFunc(out, func(s idleSession) bool {
+		return c.backgroundTasks(s.acpID) > 0 || c.selfTurnRunning(s.acpID)
+	})
 }
 
 // beginClose marks the session as being closed and forgets it: the next

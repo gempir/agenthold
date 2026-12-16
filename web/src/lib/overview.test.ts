@@ -12,7 +12,6 @@ import {
 const machine = (over: Partial<OverviewMachine>): OverviewMachine => ({
   id: 'm',
   name: 'm',
-  kind: 'agent',
   isTemplate: false,
   owner: { id: 'u', name: 'Alice', email: 'alice@example.com', avatarUrl: '' },
   nodeId: 'local',
@@ -89,7 +88,6 @@ describe('filterMachines', () => {
     machine({
       id: '2',
       name: 'site',
-      kind: 'app',
       state: 'sleeping',
       nodeId: 'n2',
       owner: { id: 'u2', name: 'Bob', email: 'bob@corp.test', avatarUrl: '' },
@@ -103,7 +101,6 @@ describe('filterMachines', () => {
     expect(ids({ text: 'corp.test' })).toEqual(['2']);
   });
   it('combines the filters', () => {
-    expect(ids({ kind: 'app' })).toEqual(['2']);
     expect(ids({ state: 'running' })).toEqual(['1']);
     expect(ids({ node: 'n2', state: 'running' })).toEqual([]);
     expect(ids({})).toEqual(['1', '2']);

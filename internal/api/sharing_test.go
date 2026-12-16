@@ -12,6 +12,8 @@ import (
 
 	"github.com/gempir/agenthold/internal/api/gen"
 	"github.com/gempir/agenthold/internal/auth/authtest"
+	"github.com/gempir/agenthold/internal/config"
+	"github.com/gempir/agenthold/internal/store/db"
 )
 
 // team: alice owns an agent; bob, carol and dave have signed in.
@@ -317,4 +319,121 @@ func TestSharedUserWatchesLiveSession(t *testing.T) {
 			break
 		}
 	}
+}
+
+func TestAdminCanAccessOtherUsersAgent(t *testing.T) {
+	t.Parallel()
+	e := newEnvWith(t, func(c *config.Config) {
+		c.Auth.Admins = []string{"ops@example.com"}
+	})
+	ops := e.login("ops", "Ops", "ops@example.com")
+	alice := e.login("alice", "Alice", "alice@example.com")
+	bob := e.login("bob", "Bob", "bob@example.com")
+	dave := e.login("dave", "Dave", "dave@example.com")
+
+	var ag gen.Agent
+	expect(t, "alice creates agent", alice.do("POST", "/agents", gen.AgentInput{
+		Name:         "alice-box",
+		Harness:      ptr("fake"),
+		Instructions: ptr("owner note"),
+	}, &ag), 201)
+	e.sandboxes.Wait()
+
+	var sess gen.Session
+	expect(t, "alice creates session", alice.do("POST", "/agents/"+ag.Id+"/sessions", map[string]string{"title": "Alice thread"}, &sess), 201)
+
+	// GET /agents stays scoped to the admin's own + shared agents.
+	var adminAgents []gen.Agent
+	expect(t, "admin list agents", ops.do("GET", "/agents", nil, &adminAgents), 200)
+	if len(adminAgents) != 0 {
+		t.Fatalf("expected 0 listed agents for admin, got %d", len(adminAgents))
+	}
+
+	// Non-admin stranger still gets 404.
+	expect(t, "stranger get agent", dave.do("GET", "/agents/"+ag.Id, nil, nil), 404)
+	expect(t, "stranger list sessions", dave.do("GET", "/agents/"+ag.Id+"/sessions", nil, nil), 404)
+
+	// Admin can inspect and manage another user's agent with owner-level role.
+	var got gen.Agent
+	expect(t, "admin get agent", ops.do("GET", "/agents/"+ag.Id, nil, &got), 200)
+	if got.Role != gen.Owner || got.Owner.Email != "alice@example.com" || got.Instructions == nil || *got.Instructions != "owner note" {
+		t.Fatalf("admin got agent = %+v", got)
+	}
+
+	var sessions []gen.Session
+	expect(t, "admin list sessions", ops.do("GET", "/agents/"+ag.Id+"/sessions", nil, &sessions), 200)
+	if len(sessions) != 1 || sessions[0].Id != sess.Id {
+		t.Fatalf("admin sessions = %+v", sessions)
+	}
+	expect(t, "admin get session", ops.do("GET", "/sessions/"+sess.Id, nil, nil), 200)
+	expect(t, "admin session events", ops.do("GET", "/sessions/"+sess.Id+"/events", nil, nil), 200)
+	expect(t, "admin list files", ops.do("GET", "/agents/"+ag.Id+"/files", nil, nil), 200)
+	expect(t, "admin list shares", ops.do("GET", "/agents/"+ag.Id+"/shares", nil, nil), 200)
+	expect(t, "admin audit log", ops.do("GET", "/agents/"+ag.Id+"/audit", nil, nil), 200)
+	expect(t, "admin patch agent", ops.do("PATCH", "/agents/"+ag.Id, gen.AgentPatch{IdleMinutes: ptr(30)}, nil), 200)
+	expect(t, "admin share with owner fails", ops.do("POST", "/agents/"+ag.Id+"/shares", gen.ShareInput{Email: "alice@example.com"}, nil), 400)
+	expect(t, "admin share with bob", ops.do("POST", "/agents/"+ag.Id+"/shares", gen.ShareInput{Email: "bob@example.com"}, nil), 200)
+	expect(t, "admin unshare bob", ops.do("DELETE", "/agents/"+ag.Id+"/shares/"+bob.me().Id, nil, nil), 204)
+
+	// Admin terminal is not refused.
+	r := ops.raw("GET", "/agents/"+ag.Id+"/terminal", nil)
+	r.Body.Close()
+	if r.StatusCode == http.StatusForbidden || r.StatusCode == http.StatusNotFound {
+		t.Fatalf("admin terminal status = %d", r.StatusCode)
+	}
+
+	// Admin can prompt and control lifecycle.
+	expect(t, "admin prompt", ops.do("POST", "/sessions/"+sess.Id+"/prompt", map[string]string{"text": "hi"}, nil), 202)
+	e.sessions.Wait()
+	expect(t, "admin stop", ops.do("POST", "/agents/"+ag.Id+"/stop", nil, nil), 202)
+	e.sandboxes.Wait()
+	expect(t, "admin start", ops.do("POST", "/agents/"+ag.Id+"/start", nil, nil), 202)
+	e.sandboxes.Wait()
+
+	// Admin cloning another user's agent does not copy the owner's account login.
+	var cloned gen.Agent
+	expect(t, "admin clone", ops.do("POST", "/agents/"+ag.Id+"/clone", gen.CloneInput{Name: "ops-copy"}, &cloned), 201)
+	e.sandboxes.Wait()
+	if cloned.Owner.Email != "ops@example.com" || cloned.Login.User != nil {
+		t.Fatalf("cloned agent = %+v", cloned)
+	}
+
+	// If Alice explicitly shares her agent with ops, GET /agents returns owner role consistently.
+	expect(t, "alice shares with ops", alice.do("POST", "/agents/"+ag.Id+"/shares", gen.ShareInput{Email: "ops@example.com"}, nil), 200)
+	expect(t, "admin list agents with share", ops.do("GET", "/agents", nil, &adminAgents), 200)
+	var sharedFound *gen.Agent
+	for i := range adminAgents {
+		if adminAgents[i].Id == ag.Id {
+			sharedFound = &adminAgents[i]
+		}
+	}
+	if sharedFound == nil || sharedFound.Role != gen.Owner || sharedFound.Owner.Email != "alice@example.com" {
+		t.Fatalf("shared agent in admin list = %+v", sharedFound)
+	}
+	expect(t, "alice unshares ops", alice.do("DELETE", "/agents/"+ag.Id+"/shares/"+ops.me().Id, nil, nil), 204)
+
+	// Demoting the admin cuts live stream and revokes access immediately.
+	watcher := e.stream(ops, sess.Id, 0)
+	opsID := ops.me().Id
+	if err := e.store.SetUserRoleOverride(t.Context(), db.SetUserRoleOverrideParams{RoleOverride: "user", UpdatedAt: 1, ID: opsID}); err != nil {
+		t.Fatal(err)
+	}
+	rctx, rcancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer rcancel()
+	for {
+		if _, _, err := watcher.ws.Read(rctx); err != nil {
+			if websocket.CloseStatus(err) != websocket.StatusPolicyViolation {
+				t.Fatalf("demoted admin stream ended with %v, want policy violation", err)
+			}
+			break
+		}
+	}
+	expect(t, "demoted admin get agent", ops.do("GET", "/agents/"+ag.Id, nil, nil), 404)
+
+	// Re-promoting restores access, including delete.
+	if err := e.store.SetUserRoleOverride(t.Context(), db.SetUserRoleOverrideParams{RoleOverride: "admin", UpdatedAt: 2, ID: opsID}); err != nil {
+		t.Fatal(err)
+	}
+	expect(t, "admin delete agent", ops.do("DELETE", "/agents/"+ag.Id, nil, nil), 202)
+	e.sandboxes.Wait()
 }

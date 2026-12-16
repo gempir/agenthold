@@ -16,7 +16,6 @@ import (
 	"github.com/gempir/agenthold/internal/authz"
 	"github.com/gempir/agenthold/internal/harness"
 	"github.com/gempir/agenthold/internal/id"
-	"github.com/gempir/agenthold/internal/session"
 	"github.com/gempir/agenthold/internal/store/db"
 )
 
@@ -48,6 +47,17 @@ func (a *API) ownerHasHarness(ctx context.Context, userID, harnessID string) (bo
 		return false, err
 	}
 	return row.OwnerID == userID, nil
+}
+
+// agentCanUseHarness reports whether actorID may select harnessID for an agent
+// owned by ownerID: any visible built-in harness, or a custom harness owned by
+// either the actor or the agent's owner.
+func (a *API) agentCanUseHarness(ctx context.Context, actorID, ownerID, harnessID string) (bool, error) {
+	ok, err := a.ownerHasHarness(ctx, actorID, harnessID)
+	if err != nil || ok || ownerID == "" || ownerID == actorID {
+		return ok, err
+	}
+	return a.ownerHasHarness(ctx, ownerID, harnessID)
 }
 
 // SearchAcpRegistry implements gen.StrictServerInterface.
@@ -522,9 +532,6 @@ func (a *API) InstallAgentHarness(ctx context.Context, req gen.InstallAgentHarne
 		return nil, badRequest("harness is required")
 	}
 	ag := acc.Row.Agent
-	if ag.Kind == "app" {
-		return nil, errStatus(http.StatusConflict, session.ErrNoHarness.Error())
-	}
 	h := strings.TrimSpace(req.Body.Harness)
 	if ok, err := a.ownerHasHarness(ctx, me(ctx).ID, h); err != nil {
 		return nil, err

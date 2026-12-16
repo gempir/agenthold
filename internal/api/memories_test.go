@@ -3,6 +3,7 @@ package api_test
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -138,5 +139,60 @@ func TestProjectAndAgentMemoriesAPI(t *testing.T) {
 	memoryMD, err := os.ReadFile(filepath.Join(home, "MEMORY.md"))
 	if err != nil || !strings.Contains(string(memoryMD), "Always run bun run lint") {
 		t.Fatalf("home MEMORY.md missing imported memory: %v\n%s", err, memoryMD)
+	}
+}
+
+func TestImportMemoriesWhenCreatingAgent(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	alice := e.login("alice", "Alice", "alice@example.com")
+	bob := e.login("bob", "Bob", "bob@example.com")
+	source := e.fakeAgent(bob, "")
+	template := e.fakeAgent(alice, "")
+	var sourceMemory gen.Memory
+	expect(t, "save source memory", bob.do("POST", "/agents/"+source.Id+"/memories", gen.MemoryInput{
+		Title: "Build notes", Content: "Run the checks.", Tags: ptr([]string{"ci"}), Pinned: ptr(true),
+	}, &sourceMemory), 201)
+	expect(t, "save template memory", alice.do("POST", "/agents/"+template.Id+"/memories", gen.MemoryInput{
+		Title: "Build notes", Content: "Use the bundled toolchain.",
+	}, nil), 201)
+	expect(t, "mark template", alice.do("PATCH", "/agents/"+template.Id, gen.AgentPatch{IsTemplate: ptr(true)}, nil), 200)
+	e.sandboxes.Wait()
+
+	create := gen.AgentInput{Name: "new", Harness: ptr("fake"), MemorySourceAgentId: &source.Id}
+	clone := gen.CloneInput{Name: "from template", MemorySourceAgentId: &source.Id}
+	clonePath := "/agents/" + template.Id + "/clone"
+	expect(t, "cannot import from an unshared source on create", alice.do("POST", "/agents", create, nil), 404)
+	expect(t, "cannot import from an unshared source on clone", alice.do("POST", clonePath, clone, nil), 404)
+	var agents []gen.Agent
+	expect(t, "list after rejected creates", alice.do("GET", "/agents?template=all", nil, &agents), 200)
+	if len(agents) != 1 || agents[0].Id != template.Id {
+		t.Fatalf("rejected creates changed the agent list: %+v", agents)
+	}
+
+	expect(t, "share source", bob.do("POST", "/agents/"+source.Id+"/shares", map[string]string{"email": "alice@example.com"}, nil), 200)
+	for _, tt := range []struct {
+		path string
+		body any
+		want int
+	}{
+		{"/agents", create, 1},
+		{clonePath, clone, 2},
+	} {
+		var target gen.Agent
+		expect(t, "create with memories", alice.do("POST", tt.path, tt.body, &target), 201)
+		var memories []gen.Memory
+		expect(t, "list copied memories", alice.do("GET", "/agents/"+target.Id+"/memories", nil, &memories), 200)
+		if len(memories) != tt.want {
+			t.Fatalf("%s copied %d memories, want %d", tt.path, len(memories), tt.want)
+		}
+		copied := memories[0] // the imported memory is pinned
+		if copied.Id == sourceMemory.Id || copied.Title != sourceMemory.Title || copied.Content != sourceMemory.Content ||
+			!slices.Equal(copied.Tags, sourceMemory.Tags) || !copied.Pinned || copied.Shared {
+			t.Fatalf("invalid memory copy: %+v", copied)
+		}
+		if tt.want == 2 && memories[1].Content != "Use the bundled toolchain." {
+			t.Fatalf("missing inherited template memory: %+v", memories)
+		}
 	}
 }

@@ -278,6 +278,119 @@ func TestPrivateAddressesBlocked(t *testing.T) {
 	}
 }
 
+func TestAllowPrivate(t *testing.T) {
+	f := newFixture(t)
+	plain := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprintf(w, "ok:%s", r.Host)
+	}))
+	defer plain.Close()
+	pu, _ := url.Parse(plain.URL)
+
+	allow, err := ParsePrivateAllowlist([]string{
+		"grafana-internal.moebel.check24-test.de",
+		"*.corp.example",
+		"192.168.50.0/24",
+		"100.64.10.20",
+		"fd00:1234::/32",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.proxy.Reachable = nil // real production reachability checks
+	f.proxy.GuestPool = netip.MustParsePrefix("10.213.0.0/16")
+	f.proxy.AllowPrivate = allow
+	f.proxy.localAddrs = func() ([]netip.Addr, error) {
+		return []netip.Addr{netip.MustParseAddr("192.168.50.1"), netip.MustParseAddr("10.20.30.99")}, nil
+	}
+
+	resolved := map[string]string{
+		"grafana-internal.moebel.check24-test.de": "10.20.30.40",
+		"metrics.corp.example":                    "172.16.4.5",
+		"corp.example":                            "172.16.4.5",
+		"unlisted.internal":                       "10.20.30.40",
+		"in-cidr.internal":                        "192.168.50.25",
+		"ula.internal":                            "fd00:1234::9",
+		"rebind-loopback.corp.example":            "127.0.0.1",
+		"rebind-metadata.corp.example":            "169.254.169.254",
+		"rebind-guest.corp.example":               "10.213.0.2",
+		"rebind-host.corp.example":                "10.20.30.99",
+	}
+	f.proxy.Lookup = func(_ context.Context, host string) ([]netip.Addr, error) {
+		ip, ok := resolved[host]
+		if !ok {
+			return nil, fmt.Errorf("unknown host %s", host)
+		}
+		return []netip.Addr{netip.MustParseAddr(ip)}, nil
+	}
+	var dialed []string
+	f.proxy.Dial = func(ctx context.Context, network, addr string) (net.Conn, error) {
+		dialed = append(dialed, addr)
+		var d net.Dialer
+		return d.DialContext(ctx, network, pu.Host)
+	}
+
+	c := f.explicitClient(f.ca.Pool())
+	for _, tc := range []struct {
+		name       string
+		target     string
+		wantStatus int
+	}{
+		{"exact hostname", "http://grafana-internal.moebel.check24-test.de/api/health", http.StatusOK},
+		{"wildcard subdomain", "http://metrics.corp.example/", http.StatusOK},
+		{"wildcard does not match bare domain", "http://corp.example/", http.StatusForbidden},
+		{"unlisted hostname blocked", "http://unlisted.internal/", http.StatusForbidden},
+		{"hostname resolving into allowed CIDR", "http://in-cidr.internal/", http.StatusOK},
+		{"direct IP in allowed CIDR", "http://192.168.50.30/", http.StatusOK},
+		{"direct single allowed CGNAT IP", "http://100.64.10.20/", http.StatusOK},
+		{"direct unlisted private IP blocked", "http://10.20.30.40/", http.StatusForbidden},
+		{"IPv6 ULA in allowed CIDR", "http://ula.internal/", http.StatusOK},
+		{"loopback always blocked", "http://rebind-loopback.corp.example/", http.StatusForbidden},
+		{"metadata always blocked", "http://rebind-metadata.corp.example/", http.StatusForbidden},
+		{"guest pool always blocked", "http://rebind-guest.corp.example/", http.StatusForbidden},
+		{"host interface IP always blocked via hostname", "http://rebind-host.corp.example/", http.StatusForbidden},
+		{"host interface IP always blocked via CIDR", "http://192.168.50.1/", http.StatusForbidden},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			res, err := c.Get(tc.target)
+			if err != nil {
+				t.Fatal(err)
+			}
+			res.Body.Close()
+			if res.StatusCode != tc.wantStatus {
+				t.Fatalf("GET %s = %d, want %d", tc.target, res.StatusCode, tc.wantStatus)
+			}
+		})
+	}
+	if len(dialed) != 6 {
+		t.Fatalf("unexpected upstream dials (%d): %v", len(dialed), dialed)
+	}
+
+	// HTTPS passthrough to an allowlisted private hostname also works.
+	tlsDial := f.tlsUp.Listener.Addr().String()
+	f.proxy.Dial = func(ctx context.Context, network, _ string) (net.Conn, error) {
+		var d net.Dialer
+		return d.DialContext(ctx, network, tlsDial)
+	}
+	roots := x509.NewCertPool()
+	roots.AddCert(f.tlsUp.Certificate())
+	tc := f.explicitClient(roots)
+	tc.Transport.(*http.Transport).TLSClientConfig.ServerName = "grafana-internal.moebel.check24-test.de"
+	// httptest's leaf cert is for example.com / 127.0.0.1, so verify handshake via InsecureSkipVerify
+	// while still sending the real SNI "grafana-internal.moebel.check24-test.de".
+	tc.Transport.(*http.Transport).TLSClientConfig.InsecureSkipVerify = true
+	res, err := tc.Get("https://grafana-internal.moebel.check24-test.de/api/health")
+	if err != nil {
+		t.Fatalf("HTTPS passthrough to allowlisted private host failed: %v", err)
+	}
+	res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("HTTPS status = %d", res.StatusCode)
+	}
+	if got := <-f.gotAuth; got != "" {
+		t.Fatalf("unexpected auth %q", got)
+	}
+}
+
 func TestDNS(t *testing.T) {
 	// Upstream answers every A query with 93.184.216.34.
 	pc, err := net.ListenPacket("udp", "127.0.0.1:0")

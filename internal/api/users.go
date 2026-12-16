@@ -47,16 +47,12 @@ func (a *API) checkAgentQuota(ctx context.Context, q *db.Queries, u db.User) err
 	if limit == nil {
 		return nil
 	}
-	// Other API processes (PostgreSQL) wait here until this transaction ends.
-	if err := q.LockUser(ctx, u.ID); err != nil {
-		return err
-	}
 	n, err := q.CountOwnedAgents(ctx, u.ID)
 	if err != nil {
 		return err
 	}
 	if n >= int64(*limit) {
-			if *limit == 0 {
+		if *limit == 0 {
 			return errStatus(http.StatusForbidden, "your account cannot create agents; ask an admin")
 		}
 		return errStatus(http.StatusForbidden, fmt.Sprintf("you already have %d of %d agents (templates and clones count); delete one or ask an admin for more", n, *limit))

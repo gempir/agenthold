@@ -224,10 +224,10 @@ function GitHubCard({ settings }: { settings: GitSettings }) {
       <div>
         <h2 className="text-sm font-semibold">GitHub</h2>
         <p className="text-sm text-muted-foreground">
-          Connect your GitHub account so your agents can clone, push and use the
-          GitHub CLI (<code>gh</code>) on {host}. The token stays on this
-          server: the egress proxy adds it to your agents&apos; requests to
-          GitHub and it never enters a sandbox.
+          Connect your GitHub account so your agents can clone and push on{' '}
+          {host}. The token stays on this server: the egress proxy adds it to
+          your agents&apos; git requests to GitHub and it never enters a
+          sandbox.
         </p>
       </div>
       {connected && !flow && (
@@ -301,7 +301,7 @@ function GitHubCard({ settings }: { settings: GitSettings }) {
               onClick={() => {
                 if (
                   confirm(
-                    'Disconnect GitHub? Your agents lose access to private repositories and the GitHub CLI.',
+                    'Disconnect GitHub? Your agents lose access to private repositories.',
                   )
                 )
                   disconnect.mutate(connected.id);

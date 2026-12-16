@@ -86,6 +86,11 @@ type Proxy struct {
 	// GuestPool is never reachable upstream, including when an operator uses
 	// public addresses for the VM network.
 	GuestPool netip.Prefix
+	// AllowPrivate permits private-network destinations (RFC 1918, CGNAT,
+	// IPv6 ULA) matching configured hostnames, wildcards, IPs, or CIDRs.
+	// GuestPool, loopback, link-local, and local host interface addresses
+	// remain unconditionally blocked.
+	AllowPrivate *PrivateAllowlist
 	// Log, if set, receives every event. It must not block.
 
 	Log func(Event)
@@ -102,6 +107,9 @@ type Proxy struct {
 	Logger      *slog.Logger
 	// PeekTimeout is how long to wait for the client to speak first. Default 1s.
 	PeekTimeout time.Duration
+
+	// localAddrs overrides net.InterfaceAddrs in tests.
+	localAddrs func() ([]netip.Addr, error)
 
 	transportOnce sync.Once
 	transport     *http.Transport
@@ -131,28 +139,55 @@ func (p *Proxy) logger() *slog.Logger {
 	return slog.Default()
 }
 
-func (p *Proxy) reachable(ip netip.Addr) bool {
-	if p.GuestPool.IsValid() && p.GuestPool.Contains(ip.Unmap()) {
+func (p *Proxy) reachable(ip netip.Addr) bool { return p.reachableFor("", ip) }
+
+func (p *Proxy) reachableFor(host string, ip netip.Addr) bool {
+	ip = ip.Unmap()
+	if !ip.IsValid() {
+		return false
+	}
+	if p.GuestPool.IsValid() && p.GuestPool.Contains(ip) {
 		return false
 	}
 	if p.Reachable != nil {
 		return p.Reachable(ip)
 	}
 	if !PublicAddr(ip) {
-		return false
-	}
-	// A node can have a public address too. Do not let the proxy turn a
-	// guest request for it into access to an unrelated host listener.
-	addrs, err := net.InterfaceAddrs()
-	if err != nil {
-		return false
-	}
-	for _, addr := range addrs {
-		if prefix, err := netip.ParsePrefix(addr.String()); err == nil && prefix.Addr().Unmap() == ip.Unmap() {
+		if !PrivateAddr(ip) || p.AllowPrivate == nil || !p.AllowPrivate.Allows(host, ip) {
 			return false
 		}
 	}
+	// A node can have a public or private address too. Do not let the proxy
+	// turn a guest request for it into access to an unrelated host listener.
+	if p.isLocalAddr(ip) {
+		return false
+	}
 	return true
+}
+
+func (p *Proxy) isLocalAddr(ip netip.Addr) bool {
+	if p.localAddrs != nil {
+		addrs, err := p.localAddrs()
+		if err != nil {
+			return true
+		}
+		for _, a := range addrs {
+			if a.Unmap() == ip {
+				return true
+			}
+		}
+		return false
+	}
+	addrs, err := net.InterfaceAddrs()
+	if err != nil {
+		return true
+	}
+	for _, addr := range addrs {
+		if prefix, err := netip.ParsePrefix(addr.String()); err == nil && prefix.Addr().Unmap() == ip {
+			return true
+		}
+	}
+	return false
 }
 
 func (p *Proxy) lookup(ctx context.Context, host string) ([]netip.Addr, error) {
@@ -171,30 +206,32 @@ func (p *Proxy) dial(ctx context.Context, network, addr string) (net.Conn, error
 }
 
 // resolve picks the upstream address for host (or ip when host is empty),
-// refusing private destinations. Names are resolved here, not taken from the
-// client, so a forged SNI or Host header cannot redirect to another address.
+// refusing private destinations unless permitted by AllowPrivate. Names are
+// resolved here, not taken from the client, so a forged SNI or Host header
+// cannot redirect to another address.
 func (p *Proxy) resolve(ctx context.Context, host string, ip netip.Addr) (netip.Addr, error) {
 	if host == "" {
-		if !p.reachable(ip) {
+		if !p.reachableFor("", ip) {
 			return netip.Addr{}, blockedError{fmt.Sprintf("%s is not a public address", ip)}
 		}
-		return ip, nil
+		return ip.Unmap(), nil
 	}
 	if lit, err := netip.ParseAddr(host); err == nil {
 		return p.resolve(ctx, "", lit)
 	}
+	host = strings.ToLower(strings.TrimSuffix(host, "."))
 	ips, err := p.lookup(ctx, host)
 	if err != nil {
 		return netip.Addr{}, fmt.Errorf("resolve %s: %w", host, err)
 	}
 	for _, a := range ips {
-		if a.Unmap().Is4() && p.reachable(a) {
+		if a.Unmap().Is4() && p.reachableFor(host, a) {
 			return a.Unmap(), nil
 		}
 	}
 	for _, a := range ips {
-		if p.reachable(a) {
-			return a, nil
+		if p.reachableFor(host, a) {
+			return a.Unmap(), nil
 		}
 	}
 	return netip.Addr{}, blockedError{fmt.Sprintf("%s does not resolve to a public address", host)}

@@ -1,5 +1,5 @@
 ---
-title: "API, tokens and triggers"
+title: "API, tokens and workflows"
 description: "Call the HTTP API with personal access tokens, and run agents on schedules and webhooks."
 ---
 
@@ -23,6 +23,70 @@ curl -H "Authorization: Bearer $TOKEN" https://agents.example.com/api/v1/me
 
 WebSocket endpoints (session streams, terminals) accept the same header. Only a hash of each token is stored.
 Tokens can expire, and you can revoke them at any time.
+
+## Agent workflows
+
+Open **Workflows** at the bottom of the left sidebar. Filter by agent or view all
+workflows together. Choose **New workflow**, select an agent you own, then choose
+**Schedule** or **Webhook**.
+Write the first prompt, then use **Add step** for each follow-up. Use the arrows to reorder steps. Save the workflow and open its thread to see each turn.
+
+For example, set a weekday schedule for `0 9 * * 1-5` and give the agent three steps.
+
+1. List pull requests opened since yesterday that still need a review.
+2. Group the results by project and flag any failing builds.
+3. Draft a morning briefing with links and a suggested review order.
+
+Each workflow uses one agent and reuses its thread across runs. A step can refer to
+the preceding results. Only the first webhook prompt receives the marked request
+body. Treat it as untrusted throughout the workflow.
+
+A normal turn completion advances the workflow, even if the agent reports a problem
+in its reply. A turn error or cancellation stops it. Use Stop in the thread to
+interrupt a run. Edits apply to future runs. Pending steps do not survive a controller
+restart.
+
+### Pass an agent reply to a later step
+
+Place the cursor in a follow-up prompt and choose **Insert response**. Pick any
+earlier step. For example, step 3 can use both responses in the same prompt.
+
+```text
+Write a briefing based on {{steps.1.output}} and prioritize it using {{steps.2.output}}.
+```
+
+Step numbers start at 1. The editor updates references when you move steps.
+Remove references to a step before deleting it or moving it after a step that uses it.
+
+The runner inserts the final text after the last tool call from the specified turn
+of this run. It marks the response as untrusted data and leaves any placeholders
+inside it untouched. A missing text response or an expanded prompt larger than
+256 KiB stops the workflow with a notice in its thread.
+
+### Manual and external signals
+
+Use **Run now** or call the same endpoint from a script with a personal token.
+Disable the schedule for manual-only runs. The cron field is still required.
+
+```sh
+curl -X POST -H "Authorization: Bearer $TOKEN" \
+  "https://agents.example.com/api/v1/schedules/$SCHEDULE_ID/run"
+```
+
+When creating or updating a schedule or webhook via the API, put the first prompt
+in `prompt` or `promptTemplate` respectively. Supply up to 49 more prompts in
+`steps`, each up to 16,000 characters. Omitting `steps` on update clears them.
+For example, send this body to `POST /api/v1/agents/{agentId}/schedules`.
+
+```json
+{
+  "name": "Morning review",
+  "cron": "0 9 * * 1-5",
+  "timezone": "Europe/Berlin",
+  "prompt": "List pull requests that need review.",
+  "steps": ["Flag failing builds.", "Draft a briefing with links using {{steps.1.output}} and {{steps.2.output}}."]
+}
+```
 
 ## Schedules
 

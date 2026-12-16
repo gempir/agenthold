@@ -41,6 +41,7 @@ type (
 	proxyDirectory  struct {
 		mu       sync.RWMutex
 		agents   []configuredAgent
+		builders map[netip.Addr]*egress.Agent
 		requests chan interceptEvent
 	}
 )
@@ -60,12 +61,32 @@ func (d *proxyDirectory) AgentForSource(ctx context.Context, ip netip.Addr) (*eg
 	}
 	d.mu.RLock()
 	defer d.mu.RUnlock()
+	if builder := d.builders[ip.Unmap()]; builder != nil {
+		return builder, nil
+	}
 	for _, a := range d.agents {
 		if a.subnet.IsValid() && a.subnet.Contains(ip) {
 			return a.agent, nil
 		}
 	}
 	return nil, nil
+}
+
+// RegisterBuilderEgress authorizes one builder IP without agent credentials.
+// Controller config pushes leave this node-local registration in place.
+func (n *Local) RegisterBuilderEgress(id string, ip netip.Addr) func() {
+	ip = ip.Unmap()
+	builder := &egress.Agent{ID: id}
+	n.proxy.mu.Lock()
+	n.proxy.builders[ip] = builder
+	n.proxy.mu.Unlock()
+	return func() {
+		n.proxy.mu.Lock()
+		defer n.proxy.mu.Unlock()
+		if n.proxy.builders[ip] == builder {
+			delete(n.proxy.builders, ip)
+		}
+	}
 }
 
 // SetAgentConfigs atomically replaces the proxy rules with an owned snapshot.

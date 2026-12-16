@@ -294,13 +294,40 @@ func (a *API) ImportAgentMemories(ctx context.Context, req gen.ImportAgentMemori
 	if err != nil {
 		return nil, err
 	}
-	a.record(ctx, dst.Row.Agent, audit.MemoryImport, src.Row.Agent.ID, map[string]any{
-		"sourceAgent": src.Row.Agent.Name, "imported": res.Imported, "updated": res.Updated, "skipped": res.Skipped,
-	})
+	a.recordMemoryImport(ctx, dst.Row.Agent, src.Row.Agent, res)
 	return gen.ImportAgentMemories200JSONResponse{
 		Imported: res.Imported,
 		Updated:  res.Updated,
 		Skipped:  res.Skipped,
 		Memories: apiMemories(res.Memories),
 	}, nil
+}
+
+func (a *API) recordMemoryImport(ctx context.Context, target, source db.Agent, res memory.ImportResult) {
+	a.record(ctx, target, audit.MemoryImport, source.ID, map[string]any{
+		"sourceAgent": source.Name, "imported": res.Imported, "updated": res.Updated, "skipped": res.Skipped,
+	})
+}
+
+type newAgentMemoryImport struct {
+	source db.Agent
+	result memory.ImportResult
+}
+
+// importNewAgentMemories checks source access and stores the copies in the
+// same transaction as agent creation.
+func (a *API) importNewAgentMemories(ctx context.Context, q *db.Queries, targetID, sourceID string) (newAgentMemoryImport, error) {
+	u := me(ctx)
+	src, err := (authz.Checker{Q: q}).Agent(ctx, u.ID, sourceID, authz.AgentRead)
+	if err != nil {
+		return newAgentMemoryImport{}, err
+	}
+	res, err := a.memSvc().ImportAgentTx(ctx, q, memory.ImportAgentParams{
+		TargetAgentID: targetID,
+		SourceAgentID: src.Row.Agent.ID,
+		Mode:          memory.ImportModeDuplicate,
+		ActorID:       u.ID,
+		ActorName:     u.Name,
+	})
+	return newAgentMemoryImport{source: src.Row.Agent, result: res}, err
 }

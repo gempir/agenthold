@@ -56,7 +56,6 @@ it('shows the role in the user menu and hides admin links from users', async () 
   mockApi({
     'GET /me': me('user', { used: 1, max: 2 }),
     'GET /agents': [],
-    'GET /apps': [],
   });
   renderApp('/');
   await userEvent.click(
@@ -86,7 +85,6 @@ it('says how many agents are left and blocks creating past the quota', async () 
     'GET /me': me('creator', { used: 2, max: 2 }),
     'GET /agents': [],
     'GET /agents?template=true': [],
-    'GET /apps': [],
     'GET /harnesses': [],
     'GET /sandbox/limits': {
       driver: 'fake',

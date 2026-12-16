@@ -19,12 +19,20 @@ type AgentAccess struct {
 	Role Role
 }
 
-// RoleOf computes userID's role on an agent.
+// RoleOf computes userID's role on an agent. Installation admins have full
+// (Owner) access to every agent.
 func (c Checker) RoleOf(ctx context.Context, userID string, a db.Agent) (Role, error) {
 	if userID == "" {
 		return None, nil
 	}
 	if userID == a.OwnerID {
+		return Owner, nil
+	}
+	acc, err := c.UserAccessByID(ctx, userID)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return None, err
+	}
+	if err == nil && acc.Has(PermInstallationManage) {
 		return Owner, nil
 	}
 	team, err := c.TeamAccess(ctx, userID, a.TeamID)
@@ -88,6 +96,20 @@ type SessionAccess struct {
 func (c Checker) SessionRoleOf(ctx context.Context, userID string, sess db.AgentSession, agent db.Agent) (SessionRole, Role, error) {
 	if userID == "" {
 		return SessionNone, None, nil
+	}
+	if sess.ParentKind == db.ClaudeSubagent {
+		parent, err := c.Q.GetAgentSession(ctx, sess.OriginSessionID)
+		if errors.Is(err, sql.ErrNoRows) || (err == nil && parent.AgentID != sess.AgentID) {
+			return SessionNone, None, nil
+		}
+		if err != nil {
+			return SessionNone, None, err
+		}
+		role, agRole, err := c.SessionRoleOf(ctx, userID, parent, agent)
+		if CanSession(role, SessionRead) {
+			return SessionViewer, agRole, err
+		}
+		return SessionNone, agRole, err
 	}
 	agRole, err := c.RoleOf(ctx, userID, agent)
 	if err != nil {

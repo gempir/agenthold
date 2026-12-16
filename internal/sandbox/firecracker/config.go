@@ -230,7 +230,7 @@ func validateSpec(s sandbox.Spec) error {
 	if r.MemoryMB < 0 || r.MemoryMB > 1<<20 {
 		return errors.New("memory limit must be between 0 and 1048576 MiB")
 	}
-	if r.DiskGB < 0 || r.DiskGB > 1<<20 {
+	if r.DiskGB < 0 || r.DiskGB > sandbox.MaxDiskGB {
 		return errors.New("disk limit must be between 0 and 1048576 GiB")
 	}
 	for k, v := range s.Env {

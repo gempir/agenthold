@@ -649,6 +649,7 @@ func TestPreviewWakes(t *testing.T) {
 	ex := e.expose(alice, tm.agent.Id, app.port, "public")
 	sleep := func() {
 		t.Helper()
+		e.sandboxes.Wait()
 		expect(t, "stop", alice.do("POST", "/agents/"+tm.agent.Id+"/stop", nil, nil), 202)
 		e.sandboxes.Wait()
 		if s := alice.agent(tm.agent.Id).State; s != gen.SandboxStateSleeping {

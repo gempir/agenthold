@@ -10,19 +10,12 @@ import (
 
 	"github.com/gempir/agenthold/internal/api/gen"
 	"github.com/gempir/agenthold/internal/audit"
-	"github.com/gempir/agenthold/internal/auth"
 	"github.com/gempir/agenthold/internal/authz"
 	"github.com/gempir/agenthold/internal/store/db"
 )
 
 // record writes an audit entry for an agent action by the current user.
 func (a *API) record(ctx context.Context, ag db.Agent, action, target string, details map[string]any) {
-	if via := auth.Via(ctx); via != "" {
-		if details == nil {
-			details = map[string]any{}
-		}
-		details["via"] = via
-	}
 	a.Audit.Record(ctx, audit.Entry{
 		AgentID: ag.ID, UserID: me(ctx).ID,
 		Action: action, Target: target, Details: details,
@@ -74,7 +67,10 @@ func (a *API) ShareAgent(ctx context.Context, req gen.ShareAgentRequestObject) (
 	}
 	target := users[0]
 	if target.ID == ag.OwnerID {
-		return nil, badRequest("you own this agent")
+		if target.ID == me(ctx).ID {
+			return nil, badRequest("you own this agent")
+		}
+		return nil, badRequest("this user already owns this agent")
 	}
 	now := a.Now().Unix()
 	if err := a.Store.ShareAgent(ctx, db.ShareAgentParams{AgentID: ag.ID, UserID: target.ID, CreatedAt: now}); err != nil {

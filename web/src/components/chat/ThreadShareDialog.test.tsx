@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { expect, it } from 'bun:test';
@@ -18,7 +18,7 @@ const bob = {
   avatarUrl: '',
 };
 
-it('manages thread shares, creates/revokes a 24h guest link, and sends a handoff', async () => {
+it('manages thread shares, and sends a handoff', async () => {
   let shares: {
     user: { id: string; email: string; name: string; avatarUrl: string };
     role: 'viewer' | 'collaborator';
@@ -32,15 +32,6 @@ it('manages thread shares, creates/revokes a 24h guest link, and sends a handoff
       createdAt: '2030-01-01T00:00:00Z',
     },
   ];
-  let links: {
-    id: string;
-    sessionId: string;
-    createdBy: string;
-    expiresAt: string;
-    createdAt: string;
-    active: boolean;
-  }[] = [];
-
   const { calls } = mockApi({
     'GET /me': { user: alice },
     'GET /sessions/s1/shares': () => ({ body: { owner: alice, shares } }),
@@ -57,30 +48,6 @@ it('manages thread shares, creates/revokes a 24h guest link, and sends a handoff
     },
     'DELETE /sessions/s1/shares/u2': () => {
       shares = shares.filter((s) => s.user.id !== 'u2');
-      return { status: 204 };
-    },
-    'GET /sessions/s1/guest-links': () => ({ body: links }),
-    'POST /sessions/s1/guest-links': () => {
-      const link = {
-        id: 'gl1',
-        sessionId: 's1',
-        createdBy: 'u1',
-        expiresAt: '2030-01-02T00:00:00Z',
-        createdAt: '2030-01-01T00:00:00Z',
-        active: true,
-      };
-      links = [link];
-      return {
-        status: 201,
-        body: {
-          link,
-          token: 'tok1234567890abcdef',
-          url: '/guest/tok1234567890abcdef',
-        },
-      };
-    },
-    'DELETE /sessions/s1/guest-links/gl1': () => {
-      links = [];
       return { status: 204 };
     },
     'POST /sessions/s1/handoff': () => ({
@@ -125,21 +92,6 @@ it('manages thread shares, creates/revokes a 24h guest link, and sends a handoff
         (c.body as { role?: string })?.role === 'collaborator',
     ),
   ).toBe(true);
-
-  // Create guest link and see one-time URL, then revoke it.
-  await userEvent.click(
-    screen.getByRole('button', { name: 'Create guest link' }),
-  );
-  const urlInput = await screen.findByLabelText('Guest link URL');
-  expect((urlInput as HTMLInputElement).value).toContain(
-    '/guest/tok1234567890abcdef',
-  );
-  await userEvent.click(screen.getByRole('button', { name: 'Revoke' }));
-  await waitFor(() =>
-    expect(
-      calls.some((c) => c.key === 'DELETE /sessions/s1/guest-links/gl1'),
-    ).toBe(true),
-  );
 
   // Send @teammate handoff.
   await userEvent.type(screen.getByLabelText('Hand off to'), '@Bob');

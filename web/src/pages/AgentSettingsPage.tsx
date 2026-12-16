@@ -1,15 +1,15 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, useNavigate } from '@tanstack/react-router';
+import { Link } from '@tanstack/react-router';
 import { MessageSquare } from 'lucide-react';
 import { agentQuery, meQuery, type Agent } from '@/api/queries';
 import { ActivityTab } from '@/components/ActivityTab';
 import { AgentAvatar } from '@/components/AgentAvatar';
 import { HarnessPanel } from '@/components/HarnessPanel';
 import { MemorySection } from '@/components/MemorySection';
+import { SkillsManager } from '@/components/skills/SkillsManager';
 import { ServicesTab } from '@/components/ServicesTab';
 import { SharingTab } from '@/components/SharingTab';
 import { Loading } from '@/components/Spinner';
-import { TriggersTab } from '@/components/TriggersTab';
 import { Button } from '@/components/ui/button';
 import {
   AgentControls,
@@ -22,6 +22,7 @@ import { MoveAgent } from '@/components/agent/MoveAgent';
 import { AgentTeam } from '@/components/agent/AgentTeam';
 import { AgentLoadError } from '@/components/agent/AgentLoadError';
 import { AGENT_SECTIONS, type AgentSection } from '@/components/agent/sections';
+import { StorageTab } from '@/components/agent/StorageTab';
 import {
   SettingsHeader,
   SettingsLayout,
@@ -66,7 +67,12 @@ export function AgentSettingsPage({
       crumbs={
         <>
           <Crumb>
-            <AgentAvatar name={a.name} state={a.state} className="size-4" />
+            <AgentAvatar
+              agentId={a.id}
+              name={a.name}
+              state={a.state}
+              className="size-4"
+            />
             <Link
               to="/a/$agentId"
               params={{ agentId }}
@@ -119,7 +125,6 @@ function Section({
   section: AgentSection;
 }) {
   const qc = useQueryClient();
-  const navigate = useNavigate();
   const me = useQuery(meQuery).data;
   const { canUse, isOwner } = accessOf(a);
   const setAgent = (n: Agent) => qc.setQueryData(['agents', a.id], n);
@@ -146,23 +151,19 @@ function Section({
       return <HarnessPanel agent={a} isOwner={isOwner} onSaved={setAgent} />;
     case 'memory':
       return <MemorySection scope="agent" agentId={a.id} canEdit={isOwner} />;
-    case 'services':
-      return <ServicesTab agentId={a.id} isOwner={isOwner} />;
-    case 'triggers':
+    case 'skills':
       return (
-        <TriggersTab
+        <SkillsManager
+          scope="agent"
           agentId={a.id}
-          isOwner={isOwner}
-          canUse={canUse}
-          onOpenSession={(id) =>
-            void navigate({
-              to: '/a/$agentId',
-              params: { agentId: a.id },
-              search: { s: id },
-            })
-          }
+          canEdit={isOwner}
+          showInlineCreateButton
         />
       );
+    case 'services':
+      return <ServicesTab agentId={a.id} isOwner={isOwner} />;
+    case 'storage':
+      return <StorageTab agentId={a.id} canWrite={canUse} />;
     case 'sharing':
       return <SharingTab agentId={a.id} isOwner={isOwner} />;
     case 'activity':

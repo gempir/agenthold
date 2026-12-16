@@ -101,7 +101,7 @@ export function PushNotificationsSection() {
       </p>
       {error && <p role="alert">{error}</p>}
       {supported && (
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Button
             disabled={busy}
             onClick={() =>

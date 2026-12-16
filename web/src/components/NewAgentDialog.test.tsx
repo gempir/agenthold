@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClientProvider } from '@tanstack/react-query';
 import {
@@ -51,7 +51,35 @@ it('submits the server defaults once limits loaded, never the input minimums', a
   await userEvent.type(screen.getByLabelText('Name'), 'a');
   await userEvent.click(create);
   const post = calls.find((c) => c.key === 'POST /agents');
-  expect(post?.body).toMatchObject({ cpus: 2, memoryMb: 4096 });
+  expect(post?.body).toMatchObject({
+    cpus: 2,
+    memoryMb: 4096,
+    diskGb: 10,
+    idleMinutes: 1440,
+  });
+});
+
+it('submits the configured disk size and converts sleep hours to minutes', async () => {
+  const { calls } = mockApi({
+    'GET /sandbox/limits': limits,
+    'GET /harnesses': [],
+    'POST /agents': { status: 500, body: { error: 'stop' } },
+  });
+  renderDialog();
+  await screen.findByDisplayValue('4096');
+  fireEvent.change(screen.getByLabelText('Disk (GiB)'), {
+    target: { value: '32' },
+  });
+  fireEvent.change(screen.getByLabelText('Sleep after (hours)'), {
+    target: { value: '1.5' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+  await waitFor(() =>
+    expect(calls.find((c) => c.key === 'POST /agents')?.body).toMatchObject({
+      diskGb: 32,
+      idleMinutes: 90,
+    }),
+  );
 });
 
 const GIB = 1024 ** 3;

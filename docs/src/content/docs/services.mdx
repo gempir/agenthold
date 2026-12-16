@@ -1,0 +1,44 @@
+---
+title: "Services"
+description: "Keep long-running commands supervised inside an agent's sandbox."
+---
+
+A service is a long-running command that sandboxd supervises inside an agent's sandbox, such as a dev server,
+worker or database.
+
+A service is `(machine, name, command, workdir, env, enabled)`. The command runs with the login shell (`sh -lc`) as
+the `agent` user, in `workdir` (relative to the home), with `env` added to the machine's environment. It runs in its
+own cgroup, independent of threads and terminals:
+
+- When it exits, it is restarted after a delay that starts at 1 second and doubles up to 30 seconds; a run that
+  lasted 60 seconds resets the delay. A command that cannot be started at all (its working directory is missing) is
+  shown as `failed` and retried the same way.
+- Stopping it kills the whole cgroup: everything the command started goes with it, and its port is free again.
+- Its output (stdout and stderr) goes to `~/.agenthold/services/<name>/log`, rotated at 10 MiB with one older file
+  kept (`log.1`). Lines starting with `agenthold:` are written by the supervisor (starts, exits, restarts).
+- Services start with the machine, before it connects to the server: the server writes them into the machine's boot
+  configuration at every start, and changes made while it runs apply at once.
+- A sleeping machine's services are down. Services alone do not keep a machine awake: an agent with services
+  still sleeps after its idle timeout (traffic to its preview URLs counts as activity).
+
+Owners create, change, start, stop, restart and remove services in the machine's **Services** settings or with
+`PUT /api/v1/agents/{id}/services/{name}` and its siblings ([API reference](/api/)). Users the machine is shared with
+see their status and follow their logs.
+
+Never put secret values such as API keys into a service's `env`: it is stored in plain text and readable inside
+the machine.
+
+### Keeping a dev server alive
+
+Background processes an agent starts during a turn (`bun run dev &`, `nohup ...`) are stopped when the harness ends,
+so a dev server started that way dies with the turn. Agents use their platform tools instead:
+
+| Tool | What it does |
+|---|---|
+| `start_service(name, command, workdir?, env?)` | create or update a service of the agent's own machine and start it (restart it if unchanged) |
+| `stop_service(name)` | stop it (it stays defined) |
+| `list_services` | services with their state, restarts and last exit |
+| `service_logs(name, lines?)` | the last lines of its output |
+
+Together with `expose_port`, an agent can run `start_service("web", "bun run dev --port 5173", "app")` and then
+`expose_port(5173)` to hand its owner a URL of a dev server that keeps running between turns.

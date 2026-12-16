@@ -91,6 +91,17 @@ func TestGitChangesMergeAndBranchDelete(t *testing.T) {
 	if r.Changes.Commits != 1 || !r.Changes.Dirty || files["feature.txt"] != "A" || files["README.md"] != "M" || files["new.txt"] != "?" {
 		t.Fatalf("changes = %+v", r.Changes)
 	}
+	// The commit is on this branch only; once another branch holds it, it
+	// is not unique any more.
+	if r.Changes.Unique == nil || *r.Changes.Unique != 1 {
+		t.Fatalf("unique = %v", r.Changes.Unique)
+	}
+	gitT(t, repo, "branch", "keep", "ah/one")
+	r = gitReq(t, s, tunnel.GitRequest{Action: tunnel.GitChanges, Path: "ws/one", FromRef: "main"})
+	if r.Changes.Unique == nil || *r.Changes.Unique != 0 || r.Changes.Commits != 1 {
+		t.Fatalf("after branching: %+v", r.Changes)
+	}
+	gitT(t, repo, "branch", "-D", "keep")
 
 	// Merge refuses a dirty main checkout, merges a clean one.
 	if err := os.WriteFile(filepath.Join(repo, "README.md"), []byte("dirty\n"), 0o644); err != nil {

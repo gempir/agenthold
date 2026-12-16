@@ -63,10 +63,6 @@ function ModeIcon({
   }
 }
 
-export function permissionModeLabel(mode: PermissionMode): string {
-  return PERMISSION_MODES.find((m) => m.value === mode)?.label ?? 'Full access';
-}
-
 /**
  * Sleek permission-mode pill placed beside the model picker in the composer
  * footer bar.

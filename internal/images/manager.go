@@ -56,7 +56,7 @@ var (
 	ErrNotFound      = errors.New("image not found")
 	ErrBuildNotFound = errors.New("image build not found")
 	ErrNameTaken     = errors.New("an image with that name already exists")
-	ErrImageInUse    = errors.New("image is still used by one or more agents or apps")
+	ErrImageInUse    = errors.New("image is still used by one or more agents")
 	ErrNotBuilt      = errors.New("image has no ready build yet; build it first")
 	ErrNoBuildNode   = errors.New("no connected node is available to build images")
 	ErrValidation    = errors.New("invalid image configuration")

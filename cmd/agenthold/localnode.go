@@ -261,14 +261,15 @@ func (h *localHost) firecrackerLayerBuilder(d *firecracker.Driver, hub *tunnel.H
 		}
 
 		opts := firecracker.BuildLayerOptions{
-			BuildID:    req.BuildID,
-			BootFiles:  bootFiles,
-			Env:        req.BuildEnv,
-			CPUs:       req.CPUs,
-			MemoryMB:   req.MemoryMB,
-			DiskGB:     req.DiskGB,
-			TunnelPort: tunnelPort,
-			SetToken:   h.node.SetTunnelToken,
+			BuildID:        req.BuildID,
+			BootFiles:      bootFiles,
+			Env:            req.BuildEnv,
+			CPUs:           req.CPUs,
+			MemoryMB:       req.MemoryMB,
+			DiskGB:         req.DiskGB,
+			TunnelPort:     tunnelPort,
+			SetToken:       h.node.SetTunnelToken,
+			RegisterEgress: h.node.RegisterBuilderEgress,
 			WaitSession: func(ctx context.Context, agentID string) (*tunnel.Session, error) {
 				if err := hub.WaitConnected(ctx, agentID); err != nil {
 					return nil, err

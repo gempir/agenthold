@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'bun:test';
 import {
   applyEvent,
+  applyEvents,
+  applyMetaEvents,
   groupItems,
   type ChatItem,
   initialChatState,
   parseStreamMessage,
+  sessionStreamUrl,
   type ChatState,
   type SessionEvent,
   type ToolCall,
@@ -558,4 +561,126 @@ it('marks an in-flight retrying card succeeded once real harness work arrives, b
     attempt: 1,
     status: 'succeeded',
   });
+});
+
+it('applyEvents matches single-event folding identically', () => {
+  n = 0;
+  const evs: SessionEvent[] = [
+    upd({
+      sessionUpdate: 'available_commands_update',
+      harness: 'claude-code',
+      availableCommands: [{ name: 'compact', description: 'Compact' }],
+    }),
+    ev('prompt', { text: 'go', user: { id: 'u1', name: 'Alice' } }),
+    chunk('agent_thought_chunk', 'step 1 '),
+    chunk('agent_thought_chunk', 'step 2'),
+    upd({
+      sessionUpdate: 'tool_call',
+      toolCallId: 't1',
+      title: 'Run tests',
+      kind: 'execute',
+      status: 'in_progress',
+    }),
+    upd({
+      sessionUpdate: 'tool_call_update',
+      toolCallId: 't1',
+      status: 'completed',
+      rawOutput: 'ok',
+    }),
+    chunk('agent_message_chunk', 'Done '),
+    chunk('agent_message_chunk', 'now!'),
+    upd({ sessionUpdate: 'usage_update', used: 1200, size: 10000 }),
+    ev('turn_end', { stopReason: 'end_turn' }),
+  ];
+  expect(applyEvents(initialChatState, evs)).toEqual(
+    evs.reduce(applyEvent, initialChatState),
+  );
+});
+
+it('applyMetaEvents fills missing commands without changing lastSeq or items', () => {
+  n = 0;
+  const base = applyEvents(initialChatState, [
+    ev('prompt', { text: 'later turn' }, 50),
+  ]);
+  const meta = [
+    upd(
+      {
+        sessionUpdate: 'available_commands_update',
+        harness: 'claude-code',
+        availableCommands: [{ name: 'compact', description: 'Compact' }],
+      },
+      1,
+    ),
+  ];
+  const merged = applyMetaEvents(base, meta);
+  expect(merged.lastSeq).toBe(50);
+  expect(merged.items).toEqual(base.items);
+  expect(merged.commands?.list).toEqual([
+    { name: 'compact', description: 'Compact' },
+  ]);
+});
+
+it('parses backlog frames and builds batched/tail stream URLs', () => {
+  expect(
+    parseStreamMessage(
+      JSON.stringify({
+        type: 'backlog',
+        events: [{ seq: 10, at: 'x', type: 'notice', data: { message: 'hi' } }],
+        oldestSeq: 10,
+        lastSeq: 10,
+        hasMore: true,
+      }),
+    ),
+  ).toEqual({
+    type: 'backlog',
+    events: [{ seq: 10, at: 'x', type: 'notice', data: { message: 'hi' } }],
+    oldestSeq: 10,
+    lastSeq: 10,
+    hasMore: true,
+  });
+
+  const loc = { protocol: 'https:', host: 'example.com' };
+  expect(sessionStreamUrl(loc, 's1', 0, { batch: true, tail: 80 })).toBe(
+    'wss://example.com/api/v1/sessions/s1/stream?batch=1&tail=80&after=0',
+  );
+  // Resuming from a cached cursor drops tail and only requests incremental catch-up.
+  expect(sessionStreamUrl(loc, 's1', 42, { batch: true, tail: 80 })).toBe(
+    'wss://example.com/api/v1/sessions/s1/stream?batch=1&after=42',
+  );
+});
+
+it('tracks when the current turn started from event times', () => {
+  const at = (type: SessionEvent['type'], t: string, data = {}) => ({
+    ...ev(type, data),
+    at: t,
+  });
+  n = 0;
+  let s = fold([
+    at('prompt', '2030-01-01T00:00:00Z', { text: 'hi' }),
+    at('update', '2030-01-01T00:00:05Z', { sessionUpdate: 'x' }),
+  ]);
+  expect(s.turnStartedAt).toBe('2030-01-01T00:00:00Z');
+  s = applyEvent(s, at('turn_end', '2030-01-01T00:01:00Z'));
+  expect(s.turnStartedAt).toBeNull();
+  s = applyEvent(s, at('notice', '2030-01-01T00:02:00Z', { message: 'm' }));
+  expect(s.turnStartedAt).toBeNull();
+  s = applyEvent(s, at('prompt', '2030-01-01T00:04:00Z', { text: 'more' }));
+  expect(s.turnStartedAt).toBe('2030-01-01T00:04:00Z');
+});
+
+it('takes the turn start from the meta prompt of a page starting mid-turn', () => {
+  n = 0;
+  const prompt = {
+    ...ev('prompt', { text: 'long task' }, 1),
+    at: '2030-01-01T00:00:00Z',
+  };
+  const midTurn = fold([chunk('agent_message_chunk', 'still going')]);
+  expect(midTurn.turnStartedAt).toBeNull();
+  const seeded = applyMetaEvents(midTurn, [prompt]);
+  expect(seeded.turnStartedAt).toBe('2030-01-01T00:00:00Z');
+  // The prompt stays meta: it is not rendered as a message.
+  expect(seeded.items.some((i) => i.kind === 'user')).toBe(false);
+  // Once the page holds the turn's end, a stale meta prompt is ignored.
+  const ended = applyEvent(midTurn, ev('turn_end', { stopReason: 'end_turn' }));
+  expect(applyMetaEvents(ended, [prompt]).turnStartedAt).toBeNull();
 });

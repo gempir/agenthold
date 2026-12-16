@@ -1,13 +1,12 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate, useSearch } from '@tanstack/react-router';
-import { Bot, ChevronDown, Plus } from 'lucide-react';
+import { Bot, Plus } from 'lucide-react';
 import { meQuery, type PermissionMode, type Session } from '@/api/queries';
-import { AgentAvatar } from '@/components/AgentAvatar';
+import { AgentPicker } from '@/components/AgentPicker';
 import type { DraftModelTarget } from '@/components/ModelPicker';
 import { ErrorText, Loading } from '@/components/Spinner';
 import { Button } from '@/components/ui/button';
-import { Menu, MenuItem, MenuSeparator } from '@/components/ui/menu';
 import { AgentNotice } from '@/components/agent/AgentNotice';
 import {
   EMPTY_GIT_DRAFT,
@@ -17,7 +16,7 @@ import {
   useGitDraft,
 } from '@/components/agent/GitMeta';
 import { HarnessMeta } from '@/components/agent/HarnessMeta';
-import { agentDraftKey } from '@/lib/drafts';
+import { agentDraftKey, moveDraft } from '@/lib/drafts';
 import { can } from '@/lib/roles';
 import { DEFAULT_COMPOSER_PLACEHOLDER } from '@/components/chat/Composer';
 import { DraftChat } from '@/components/chat/DraftChat';
@@ -98,6 +97,7 @@ export function NewChatPage() {
       <DraftChat
         draftKey={agentDraftKey(chosen.agent.id)}
         agentId={chosen.agent.id}
+        agentName={chosen.agent.name}
         cwd={gitDraft.cwd || undefined}
         heading={greeting(me.data?.user.name)}
         sub="What should we work on?"
@@ -136,76 +136,18 @@ export function NewChatPage() {
         }}
         meta={
           <>
-            <Menu
-              trigger={({ open, toggle }) => (
-                <button
-                  type="button"
-                  aria-label="Agent"
-                  aria-haspopup="menu"
-                  aria-expanded={open}
-                  onClick={toggle}
-                  className="flex items-center gap-1.5 rounded-md px-1.5 py-1 text-foreground hover:bg-accent"
-                >
-                  <AgentAvatar
-                    name={chosen.agent.name}
-                    state={chosen.agent.state}
-                    className="size-4"
-                  />
-                  <span className="max-w-40 truncate">{chosen.agent.name}</span>
-                  <ChevronDown className="size-3.5 text-muted-foreground" />
-                </button>
-              )}
-              className="bottom-full top-auto mb-1"
-            >
-              {(close) => (
-                <>
-                  {candidates.map(({ agent }) => (
-                    <MenuItem
-                      key={agent.id}
-                      active={agent.id === chosen.agent.id}
-                      onClick={() => {
-                        void navigate({
-                          to: '/new',
-                          search: { agent: agent.id },
-                          replace: true,
-                        });
-                        setDraftMultiModels([]);
-                        if (gitDraft.cwd) setGitDraft(EMPTY_GIT_DRAFT);
-                        close();
-                      }}
-                    >
-                      <AgentAvatar
-                        name={agent.name}
-                        state={agent.state}
-                        className="size-4"
-                      />
-                      <span className="min-w-0 flex-1 truncate">
-                        {agent.name}
-                      </span>
-                      {(agent.team || agent.role === 'shared') && (
-                        <span className="text-xs text-muted-foreground">
-                          {agent.team?.name ?? agent.owner.name}
-                        </span>
-                      )}
-                    </MenuItem>
-                  ))}
-                  {mayCreate && (
-                    <>
-                      <MenuSeparator />
-                      <MenuItem
-                        onClick={() => {
-                          close();
-                          shell.openNewAgent();
-                        }}
-                      >
-                        <Plus className="size-4 text-muted-foreground" />
-                        New agent
-                      </MenuItem>
-                    </>
-                  )}
-                </>
-              )}
-            </Menu>
+            <AgentPicker
+              compact
+              agents={candidates.map((x) => x.agent)}
+              value={chosen.agent.id}
+              onCreate={mayCreate ? shell.openNewAgent : undefined}
+              onChange={(agent) => {
+                moveDraft(agentDraftKey(chosen.agent.id), agentDraftKey(agent));
+                void navigate({ to: '/new', search: { agent }, replace: true });
+                setDraftMultiModels([]);
+                if (gitDraft.cwd) setGitDraft(EMPTY_GIT_DRAFT);
+              }}
+            />
             <HarnessMeta
               agent={chosen.agent}
               draftHarness={draftHarness}
@@ -224,11 +166,11 @@ export function NewChatPage() {
     );
 
   return (
-    <>
-      <TopBar>
+    <div className="starfield starfield-quiet starfield-sky relative flex min-h-0 flex-1 flex-col overflow-clip">
+      <TopBar className="[--edge-color:transparent]">
         <Crumb current>New thread</Crumb>
       </TopBar>
       {body}
-    </>
+    </div>
   );
 }

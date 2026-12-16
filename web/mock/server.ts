@@ -8,13 +8,34 @@ import type { components } from '../src/api/schema';
 import * as fx from './fixtures';
 
 type S = components['schemas'];
+type SessionSocketData = {
+  kind: 'session';
+  sessionId: string;
+  after: number;
+  tail: number;
+  batch: boolean;
+};
 
-type Socket = ServerWebSocket<{ sessionId: string }>;
+type CLILoginSocketData = {
+  kind: 'cli-login';
+  toolId: string;
+  step: number;
+  tokenBuf: string;
+};
+
+type AgentTerminalSocketData = {
+  kind: 'agent-terminal';
+  agentId: string;
+};
+
+type SocketData =
+  SessionSocketData | CLILoginSocketData | AgentTerminalSocketData;
+type Socket = ServerWebSocket<SocketData>;
 
 const sockets = new Map<string, Set<Socket>>();
 const logs = new Map<
   string,
-  (fx.Event & { seq: number; createdAt: string })[]
+  (fx.Event & { seq: number; at: string; createdAt: string })[]
 >();
 
 function logOf(sessionId: string) {
@@ -24,21 +45,42 @@ function logOf(sessionId: string) {
     logs.set(sessionId, log);
     const s = fx.sessions.find((x) => x.id === sessionId);
     const events =
-      sessionId === 's1'
-        ? fx.conversation
-        : sessionId === 's-retry'
-          ? fx.retryConversation
-          : s
-            ? fx.conversation.slice(0, 6)
-            : [];
+      sessionId === 's1c'
+        ? fx.claudeSubagentConversation
+        : sessionId === 's1'
+          ? fx.conversation
+          : sessionId === 's2'
+            ? fx.longConversation
+            : sessionId === 's-retry'
+              ? fx.retryConversation
+              : s
+                ? fx.conversation.slice(0, 6)
+                : [];
     for (const e of events) append(sessionId, e);
   }
   return log;
 }
 
+function historyPageOf(sessionId: string, before: number, limit: number) {
+  const log = logOf(sessionId);
+  const running = !!fx.sessions.find((s) => s.id === sessionId)?.running;
+  const filtered = before > 0 ? log.filter((e) => e.seq < before) : log;
+  const clamped = Math.min(Math.max(limit || 80, 1), 500);
+  const start = Math.max(0, filtered.length - clamped);
+  const slice = filtered.slice(start);
+  return {
+    events: slice,
+    oldestSeq: slice[0]?.seq ?? 0,
+    lastSeq: slice[slice.length - 1]?.seq ?? 0,
+    hasMore: start > 0,
+    running,
+  };
+}
+
 function append(sessionId: string, e: fx.Event) {
   const log = logOf(sessionId);
-  const ev = { ...e, seq: log.length + 1, createdAt: new Date().toISOString() };
+  const at = new Date().toISOString();
+  const ev = { ...e, seq: log.length + 1, at, createdAt: at };
   log.push(ev);
   send(sessionId, ev);
 }
@@ -73,8 +115,8 @@ const fixed: Record<string, () => unknown> = {
   '/cli-presets': () => fx.cliPresets,
   '/cli-tools': () => fx.cliToolsList,
   '/agents': () => fx.agents,
-  '/apps': () => fx.apps,
   '/harnesses': () => fx.harnesses,
+  '/sandbox/limits': () => fx.sandboxLimits,
   '/projects': () => fx.projects,
   '/nodes': () => fx.nodes,
   '/images': () => fx.images,
@@ -123,32 +165,75 @@ const json = (body: unknown, status = 200) => Response.json(body, { status });
 
 /** Lists whose fixtures are simply empty. */
 const EMPTY =
-  /\/(queue|guest-requests|review-comments|guest-links|schedules|webhooks|audit|providers|harnesses|shared-threads|repos|tokens|workflows|workflow-runs|search|commits)$/;
+  /\/(queue|review-comments|schedules|webhooks|audit|providers|harnesses|shared-threads|repos|tokens|search|commits)$/;
 
 async function handle(req: Request): Promise<Response> {
   const url = new URL(req.url);
   const path = url.pathname.replace(/^\/api\/v1/, '');
   if (req.method === 'GET') {
-    if (path === '/agents' && url.searchParams.has('template')) return json([]);
+    if (path === '/agents' && url.searchParams.has('template'))
+      return json(fx.templates);
     if (path in fixed) return json(fixed[path]());
     const [, kind, id, sub] = path.split('/');
-    if (kind === 'agents' || kind === 'apps') {
-      const list = kind === 'agents' ? fx.agents : fx.apps;
-      const machine = list.find((x) => x.id === id);
+    if (kind === 'agents') {
+      const machine = [...fx.agents, ...fx.templates].find((x) => x.id === id);
       if (machine && !sub) return json(machine);
       if (sub === 'sessions')
         return json(fx.sessions.filter((s) => s.agentId === id));
+      if (sub === 'webhooks' && id === 'a3')
+        return json([
+          {
+            id: 'hook-review',
+            agentId: id,
+            sessionId: fx.sessions.find((s) => s.agentId === id)?.id,
+            name: 'Review incoming issues',
+            enabled: true,
+            signed: true,
+            promptTemplate: 'Read this issue. {{payload}}',
+            steps: ['Summarize {{steps.1.output}}'],
+          },
+        ]);
+      if (sub === 'schedules' && id === 'a1')
+        return json([
+          {
+            id: 'daily',
+            agentId: id,
+            sessionId: fx.sessions[0]?.id,
+            name: 'Morning review',
+            cron: '0 9 * * 1-5',
+            timezone: 'UTC',
+            enabled: true,
+            nextRunAt: new Date(Date.now() + 3600000).toISOString(),
+            prompt: 'Collect open issues.',
+            steps: [
+              'Rank by impact. {{steps.1.output}}',
+              'Write a short briefing. {{steps.2.output}}',
+            ],
+          },
+        ]);
       if (sub === 'models') {
         const own = fx.agents.find((a) => a.id === id)?.harness ?? '';
         return json(fx.catalog(url.searchParams.get('harness') ?? own));
       }
       if (sub === 'usage') return json({ usage: fx.usage() });
       if (sub === 'services') return json({ services: [] });
+      if (sub === 'storage') return json(fx.storage(id));
       if (sub === 'exposures') return json({ exposures: [] });
       if (sub === 'memories')
         return json(
           fx.memories.filter((m) => m.scope === 'agent' && m.agentId === id),
         );
+      if (sub === 'skills')
+        return json({
+          skills: fx.agentSkills.filter((s) => s.agentId === id),
+          globalSkills: fx.skills.filter((s) => s.enabled),
+          toolSkills: fx.toolProvidedSkills,
+        });
+    }
+    if (kind === 'sessions' && sub === 'history') {
+      const before = Number(url.searchParams.get('before') ?? 0) || 0;
+      const limit = Number(url.searchParams.get('limit') ?? 80) || 80;
+      return json(historyPageOf(id, before, limit));
     }
     if (kind === 'projects') {
       const project = fx.projects.find((p) => p.id === id);
@@ -162,12 +247,44 @@ async function handle(req: Request): Promise<Response> {
       if (project && sub === 'status')
         return json({ threads: [], overlaps: [] });
     }
+    if (path === '/skills') {
+      return json({ skills: fx.skills, toolSkills: fx.toolProvidedSkills });
+    }
+    if (path === '/skills/catalog') {
+      const q = (url.searchParams.get('q') ?? '').trim().toLowerCase();
+      const tab = url.searchParams.get('tab') ?? 'all-time';
+      const filtered = q
+        ? fx.skillCatalog.filter(
+            (s) =>
+              s.name.toLowerCase().includes(q) ||
+              s.source.toLowerCase().includes(q),
+          )
+        : fx.skillCatalog;
+      return json({
+        tab: q ? 'search' : tab,
+        ...(q ? { query: q } : {}),
+        page: Number(url.searchParams.get('page') ?? 0) || 0,
+        total: filtered.length,
+        hasMore: false,
+        skills: filtered,
+      });
+    }
+    if (kind === 'skills' && id && !sub) {
+      const sk = fx.skills.find((s) => s.id === id);
+      if (!sk) return json({ error: 'not found' }, 404);
+      return json(sk);
+    }
     if (path.endsWith('/shares')) return json({ owner: fx.user, shares: [] });
     if (EMPTY.test(path)) return json([]);
     return json({ error: `not mocked: ${path}` }, 404);
   }
 
   const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+  const refreshMatch = path.match(/^\/agents\/([^/]+)\/models\/refresh$/);
+  if (req.method === 'POST' && refreshMatch) {
+    const own = fx.agents.find((a) => a.id === refreshMatch[1])?.harness ?? '';
+    return json(fx.catalog(url.searchParams.get('harness') ?? own));
+  }
   if (path.endsWith('/sign-in'))
     return json({
       flowId: 'af_mock',
@@ -175,6 +292,8 @@ async function handle(req: Request): Promise<Response> {
       authorizationUrl:
         'https://accounts.google.com/o/oauth2/auth?redirect_uri=https%3A%2F%2Fantigravity.google%2Foauth-callback&response_type=code&state=mock',
     });
+  if (/^\/me\/clis\/[^/]+\/cli-login\/start$/.test(path))
+    return json(fx.failedCLILogin);
   if (path === '/admin/harness-versions/check') return json(fx.harnessVersions);
   const rbac = handleRbac(req.method, path, body);
   if (rbac) return rbac;
@@ -284,13 +403,210 @@ async function handle(req: Request): Promise<Response> {
       return new Response(null, { status: 204 });
     }
   }
+
+  if (path === '/skills' && req.method === 'POST') {
+    const nowIso = new Date().toISOString();
+    const slug = String(body.slug ?? 'custom-skill');
+    const created: (typeof fx.skills)[number] = {
+      id: `skl_${Date.now()}`,
+      slug,
+      name: String(body.name ?? slug),
+      description: String(body.description ?? ''),
+      content: String(body.content ?? ''),
+      files: Array.isArray(body.files)
+        ? (body.files as (typeof fx.skills)[number]['files'])
+        : [],
+      sourceType: 'manual',
+      enabled: body.enabled !== false,
+      createdBy: fx.user.id,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    };
+    fx.skills.unshift(created);
+    return json(created, 201);
+  }
+  if (path === '/skills/inspect' && req.method === 'POST') {
+    const source = String(body.source ?? 'vercel-labs/agent-skills');
+    return json({
+      source,
+      sourceType: 'github',
+      repo: source.replace(/^https?:\/\/github\.com\//, ''),
+      ref: 'HEAD',
+      commit: 'a1b2c3d4e5f60718293a4b5c6d7e8f9012345678',
+      sourceUrl: `https://github.com/${source.replace(/^https?:\/\/github\.com\//, '')}`,
+      skills: [
+        {
+          slug: 'find-skills',
+          skillId: 'find-skills',
+          name: 'find-skills',
+          description: 'Helps users discover and install agent skills.',
+          path: 'skills/find-skills',
+          content:
+            '---\nname: find-skills\ndescription: Helps users discover and install agent skills.\n---\n\n# Find Skills\n',
+          files: [],
+          sourceType: 'github',
+          sourceRepo: source.replace(/^https?:\/\/github\.com\//, ''),
+          sourceRef: 'a1b2c3d4e5f60718293a4b5c6d7e8f9012345678',
+          sourceUrl: `https://github.com/${source.replace(/^https?:\/\/github\.com\//, '')}/tree/main/skills/find-skills`,
+        },
+      ],
+    });
+  }
+  if (path === '/skills/install' && req.method === 'POST') {
+    const nowIso = new Date().toISOString();
+    const source = String(body.source ?? 'vercel-labs/skills');
+    const skillId = String(body.skillId ?? 'find-skills');
+    const created: (typeof fx.skills)[number] = {
+      id: `skl_${Date.now()}`,
+      slug: skillId,
+      name: skillId,
+      description: `Installed from ${source}`,
+      content: `---\nname: ${skillId}\ndescription: Installed from ${source}\n---\n\n# ${skillId}\n`,
+      files: [],
+      sourceType: 'skills_sh',
+      sourceRepo: source,
+      sourceRef: 'a1b2c3d4e5f60718293a4b5c6d7e8f9012345678',
+      sourcePath: `skills/${skillId}`,
+      sourceSkillId: skillId,
+      sourceUrl: `https://github.com/${source}`,
+      enabled: true,
+      createdBy: fx.user.id,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    };
+    const idx = fx.skills.findIndex((s) => s.slug === created.slug);
+    if (idx >= 0) fx.skills[idx] = created;
+    else fx.skills.unshift(created);
+    return json(created, 201);
+  }
+  const skillRefresh = /^\/skills\/([^/]+)\/refresh$/.exec(path);
+  if (skillRefresh && req.method === 'POST') {
+    const sk = fx.skills.find((s) => s.id === skillRefresh[1]);
+    if (!sk) return json({ error: 'not found' }, 404);
+    sk.updatedAt = new Date().toISOString();
+    return json(sk);
+  }
+  const skillItem = /^\/skills\/([^/]+)$/.exec(path);
+  if (skillItem) {
+    const idx = fx.skills.findIndex((s) => s.id === skillItem[1]);
+    if (idx < 0) return json({ error: 'not found' }, 404);
+    if (req.method === 'PUT') {
+      const cur = fx.skills[idx];
+      fx.skills[idx] = {
+        ...cur,
+        slug: String(body.slug ?? cur.slug),
+        name: String(body.name ?? cur.name),
+        description: String(body.description ?? cur.description),
+        content: String(body.content ?? cur.content),
+        enabled: typeof body.enabled === 'boolean' ? body.enabled : cur.enabled,
+        updatedAt: new Date().toISOString(),
+      };
+      return json(fx.skills[idx]);
+    }
+    if (req.method === 'DELETE') {
+      fx.skills.splice(idx, 1);
+      return new Response(null, { status: 204 });
+    }
+  }
+  const agentSkillInstall = /^\/agents\/([^/]+)\/skills\/install$/.exec(path);
+  if (agentSkillInstall && req.method === 'POST') {
+    const agentId = agentSkillInstall[1];
+    const nowIso = new Date().toISOString();
+    const source = String(body.source ?? 'vercel-labs/skills');
+    const skillId = String(body.skillId ?? 'find-skills');
+    const created: (typeof fx.agentSkills)[number] = {
+      id: `askl_${Date.now()}`,
+      agentId,
+      slug: skillId,
+      name: skillId,
+      description: `Installed from ${source}`,
+      content: `---\nname: ${skillId}\ndescription: Installed from ${source}\n---\n\n# ${skillId}\n`,
+      files: [],
+      sourceType: 'skills_sh',
+      sourceRepo: source,
+      sourceRef: 'a1b2c3d4e5f60718293a4b5c6d7e8f9012345678',
+      sourcePath: `skills/${skillId}`,
+      sourceSkillId: skillId,
+      sourceUrl: `https://github.com/${source}`,
+      enabled: true,
+      createdBy: fx.user.id,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    };
+    const idx = fx.agentSkills.findIndex(
+      (s) => s.agentId === agentId && s.slug === created.slug,
+    );
+    if (idx >= 0) fx.agentSkills[idx] = created;
+    else fx.agentSkills.unshift(created);
+    return json(created, 201);
+  }
+  const agentSkillCreate = /^\/agents\/([^/]+)\/skills$/.exec(path);
+  if (agentSkillCreate && req.method === 'POST') {
+    const agentId = agentSkillCreate[1];
+    const nowIso = new Date().toISOString();
+    const slug = String(body.slug ?? 'custom-skill');
+    const created: (typeof fx.agentSkills)[number] = {
+      id: `askl_${Date.now()}`,
+      agentId,
+      slug,
+      name: String(body.name ?? slug),
+      description: String(body.description ?? ''),
+      content: String(body.content ?? ''),
+      files: Array.isArray(body.files)
+        ? (body.files as (typeof fx.agentSkills)[number]['files'])
+        : [],
+      sourceType: 'manual',
+      enabled: body.enabled !== false,
+      createdBy: fx.user.id,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    };
+    fx.agentSkills.unshift(created);
+    return json(created, 201);
+  }
+  const agentSkillRefresh =
+    /^\/agents\/([^/]+)\/skills\/([^/]+)\/refresh$/.exec(path);
+  if (agentSkillRefresh && req.method === 'POST') {
+    const sk = fx.agentSkills.find(
+      (s) =>
+        s.agentId === agentSkillRefresh[1] && s.id === agentSkillRefresh[2],
+    );
+    if (!sk) return json({ error: 'not found' }, 404);
+    sk.updatedAt = new Date().toISOString();
+    return json(sk);
+  }
+  const agentSkillItem = /^\/agents\/([^/]+)\/skills\/([^/]+)$/.exec(path);
+  if (agentSkillItem) {
+    const idx = fx.agentSkills.findIndex(
+      (s) => s.agentId === agentSkillItem[1] && s.id === agentSkillItem[2],
+    );
+    if (idx < 0) return json({ error: 'not found' }, 404);
+    if (req.method === 'PUT') {
+      const cur = fx.agentSkills[idx];
+      fx.agentSkills[idx] = {
+        ...cur,
+        slug: String(body.slug ?? cur.slug),
+        name: String(body.name ?? cur.name),
+        description: String(body.description ?? cur.description),
+        content: String(body.content ?? cur.content),
+        enabled: typeof body.enabled === 'boolean' ? body.enabled : cur.enabled,
+        updatedAt: new Date().toISOString(),
+      };
+      return json(fx.agentSkills[idx]);
+    }
+    if (req.method === 'DELETE') {
+      fx.agentSkills.splice(idx, 1);
+      return new Response(null, { status: 204 });
+    }
+  }
+  if (kind === 'agents' && action === 'storage') return json({ removed: [] });
   const s = kind === 'sessions' && fx.sessions.find((x) => x.id === id);
   if (kind === 'agents' && action === 'sessions') {
     const created: (typeof fx.sessions)[number] = {
       ...fx.sessions[0],
       id: `n${Date.now()}`,
       agentId: id,
-      title: String(body.text ?? body.title ?? '').slice(0, 60),
+      title: String(body.text ?? body.title ?? '').slice(0, 200),
       project: undefined,
       running: false,
     };
@@ -348,27 +664,192 @@ async function handle(req: Request): Promise<Response> {
 }
 
 export function serveMock(port: number) {
-  return Bun.serve<{ sessionId: string }>({
+  const enc = new TextEncoder();
+  return Bun.serve<SocketData>({
     port,
     hostname: '127.0.0.1',
     fetch(req, server) {
-      const m = /\/sessions\/([^/]+)\/stream$/.exec(new URL(req.url).pathname);
-      if (m && server.upgrade(req, { data: { sessionId: m[1] } }))
+      const url = new URL(req.url);
+      const agentTerm = /\/agents\/([^/]+)\/terminal$/.exec(url.pathname);
+      if (
+        agentTerm &&
+        server.upgrade(req, {
+          data: { kind: 'agent-terminal', agentId: agentTerm[1] },
+        })
+      )
+        return undefined;
+      const cliTerm = /\/me\/clis\/([^/]+)\/cli-login\/terminal$/.exec(
+        url.pathname,
+      );
+      if (
+        cliTerm &&
+        server.upgrade(req, {
+          data: {
+            kind: 'cli-login',
+            toolId: cliTerm[1],
+            step: 0,
+            tokenBuf: '',
+          },
+        })
+      )
+        return undefined;
+      const m = /\/sessions\/([^/]+)\/stream$/.exec(url.pathname);
+      if (
+        m &&
+        server.upgrade(req, {
+          data: {
+            kind: 'session',
+            sessionId: m[1],
+            after: Number(url.searchParams.get('after') ?? 0) || 0,
+            tail: Number(url.searchParams.get('tail') ?? 0) || 0,
+            batch:
+              url.searchParams.get('batch') === '1' ||
+              url.searchParams.get('batch') === 'true',
+          },
+        })
+      )
         return undefined;
       return handle(req);
     },
     websocket: {
       open(ws) {
-        const { sessionId } = ws.data;
-        for (const e of logOf(sessionId)) ws.send(JSON.stringify(e));
-        const running = fx.sessions.find((s) => s.id === sessionId)?.running;
-        ws.send(JSON.stringify({ type: 'status', running: !!running }));
+        if (ws.data.kind === 'agent-terminal') {
+          const { agentId } = ws.data;
+          const ag = fx.agents.find((a) => a.id === agentId);
+          const host = ag?.name ?? agentId;
+          ws.send(
+            enc.encode(
+              `\x1b[32magent@${host}\x1b[39m:\x1b[34m~/repo\x1b[39m$ git status -sb\r\n` +
+                '## main...origin/main\r\n' +
+                ' \x1b[32mM\x1b[39m web/src/components/TerminalTab.tsx\r\n' +
+                `\x1b[32magent@${host}\x1b[39m:\x1b[34m~/repo\x1b[39m$ `,
+            ),
+          );
+          return;
+        }
+        if (ws.data.kind === 'cli-login') {
+          const authUrl =
+            'https://auth.atlassian.com/oauth/activate?user_code=403B-48D6';
+          ws.send(
+            enc.encode(
+              '\r\n  TWG Login (OAuth)\r\n  ─────────────────\r\n\r\n' +
+                `  Visit: \x1b[38;5;74m${authUrl}\x1b[39m\r\n` +
+                '  Code:  403B-48D6\r\n\r\n' +
+                '  \x1b[36m◆\x1b[39m  Open in browser?\r\n' +
+                '  \x1b[36m│\x1b[39m  \x1b[32m●\x1b[39m Y / ○ n\r\n',
+            ),
+          );
+          ws.send(JSON.stringify({ type: 'url', url: authUrl }));
+          return;
+        }
+        const { sessionId, after, tail, batch } = ws.data;
+        const running = !!fx.sessions.find((s) => s.id === sessionId)?.running;
+        ws.send(JSON.stringify({ type: 'status', running }));
+        if (after === 0 && tail > 0) {
+          const page = historyPageOf(sessionId, 0, tail);
+          ws.send(
+            JSON.stringify({
+              type: 'backlog',
+              events: page.events,
+              oldestSeq: page.oldestSeq,
+              lastSeq: page.lastSeq,
+              hasMore: page.hasMore,
+            }),
+          );
+        } else {
+          const backlog = logOf(sessionId).filter((e) => e.seq > after);
+          if (batch) {
+            ws.send(
+              JSON.stringify({
+                type: 'backlog',
+                events: backlog,
+                lastSeq: backlog[backlog.length - 1]?.seq ?? after,
+              }),
+            );
+          } else {
+            for (const e of backlog) ws.send(JSON.stringify(e));
+          }
+        }
         const set = sockets.get(sessionId) ?? new Set();
         sockets.set(sessionId, set.add(ws));
       },
-      message() {},
+      message(ws, raw) {
+        if (ws.data.kind === 'agent-terminal') {
+          if (typeof raw !== 'string') {
+            ws.send(raw);
+          }
+          return;
+        }
+        if (ws.data.kind !== 'cli-login') return;
+        if (typeof raw === 'string') {
+          try {
+            const msg = JSON.parse(raw) as { type?: string; url?: string };
+            if (msg.type === 'callback' && msg.url) {
+              ws.send(
+                JSON.stringify({
+                  type: 'callback_result',
+                  ok: true,
+                  message: 'Callback delivered to the sign-in process.',
+                }),
+              );
+            }
+          } catch {
+            // ignore
+          }
+          return;
+        }
+        const text = new TextDecoder().decode(
+          raw instanceof Uint8Array ? raw : new Uint8Array(raw),
+        );
+        if (ws.data.step === 0) {
+          ws.data.step = 1;
+          const bbUrl =
+            'https://id.atlassian.com/manage-profile/security/api-tokens?appId=bitbucket';
+          ws.send(
+            enc.encode(
+              `\r\n  \x1b[32m✓\x1b[39m OAuth login verified.\r\n\r\n` +
+                '  🔑 Bitbucket Token Setup\r\n  ────────────────────────\r\n' +
+                `  Visit: \x1b[38;5;74m${bbUrl}\x1b[39m\r\n\r\n` +
+                '  \x1b[36m◆\x1b[39m  Read Bitbucket token from clipboard?\r\n' +
+                '  \x1b[36m│\x1b[39m  \x1b[32m●\x1b[39m Y / ○ n\r\n',
+            ),
+          );
+          ws.send(JSON.stringify({ type: 'url', url: bbUrl }));
+          return;
+        }
+        if (ws.data.step === 1) {
+          ws.data.step = 2;
+          ws.send(enc.encode('\r\n  Paste Bitbucket token (Enter = skip): '));
+          return;
+        }
+        if (ws.data.step === 2) {
+          for (const ch of text) {
+            if (ch === '\r' || ch === '\n') {
+              ws.data.step = 3;
+              ws.send(
+                enc.encode(
+                  '\r\n\r\n  \x1b[32m✓\x1b[39m Bitbucket token saved.\r\n',
+                ),
+              );
+              ws.send(
+                JSON.stringify({
+                  type: 'completed',
+                  label: 'Signed in (2 files)',
+                  message: 'Signed in (2 files).',
+                }),
+              );
+              ws.close();
+              return;
+            }
+            ws.data.tokenBuf += ch;
+            ws.send(enc.encode('*'));
+          }
+        }
+      },
       close(ws) {
-        sockets.get(ws.data.sessionId)?.delete(ws);
+        if (ws.data.kind === 'session') {
+          sockets.get(ws.data.sessionId)?.delete(ws);
+        }
       },
     },
   });

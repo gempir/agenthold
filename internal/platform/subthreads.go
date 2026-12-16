@@ -239,8 +239,8 @@ func (p *Service) startSubthread(ctx context.Context, caller db.Agent, parentSes
 	}
 
 	title := strings.TrimSpace(in.Title)
-	if len(title) > 200 {
-		title = string([]rune(title)[:200])
+	if r := []rune(title); len(r) > session.MaxTitleRunes {
+		title = string(r[:session.MaxTitleRunes])
 	}
 	child, err := p.Sessions.CreateWith(ctx, caller.ID, caller.OwnerID, title, opts)
 	if err != nil {
@@ -270,7 +270,7 @@ func (p *Service) startSubthread(ctx context.Context, caller db.Agent, parentSes
 	}
 	displayTitle := child.Title
 	if session.IsPlaceholderTitle(displayTitle) {
-		displayTitle = truncate(strings.Join(strings.Fields(text), " "), 60)
+		displayTitle = session.TitleFrom(text)
 	}
 	emitStatus := func(status, summary string) {
 		if parentSessionID == "" {

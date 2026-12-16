@@ -131,10 +131,6 @@ export type SessionAccessRole = components['schemas']['SessionAccessRole'];
 export type SessionShare = components['schemas']['SessionShare'];
 export type SessionAccessList = components['schemas']['SessionAccessList'];
 export type SharedThread = components['schemas']['SharedThread'];
-export type GuestLink = components['schemas']['GuestLink'];
-export type GuestLinkCreated = components['schemas']['GuestLinkCreated'];
-export type GuestRequest = components['schemas']['GuestRequest'];
-export type GuestThreadView = components['schemas']['GuestThreadView'];
 export type SessionReviewComment =
   components['schemas']['SessionReviewComment'];
 export type ReviewCommentSide = components['schemas']['ReviewCommentSide'];
@@ -163,42 +159,12 @@ export const sessionQueueQuery = (sessionId: string) =>
     retry: false,
   });
 
-export const mySharedThreadsQuery = queryOptions({
-  queryKey: ['me', 'shared-threads'],
-  queryFn: () => unwrap(api.GET('/me/shared-threads')),
-  retry: false,
-});
-
 export const sessionSharesQuery = (sessionId: string) =>
   queryOptions({
     queryKey: ['sessions', sessionId, 'shares'],
     queryFn: () =>
       unwrap(
         api.GET('/sessions/{sessionId}/shares', {
-          params: { path: { sessionId } },
-        }),
-      ),
-    retry: false,
-  });
-
-export const sessionGuestLinksQuery = (sessionId: string) =>
-  queryOptions({
-    queryKey: ['sessions', sessionId, 'guest-links'],
-    queryFn: () =>
-      unwrap(
-        api.GET('/sessions/{sessionId}/guest-links', {
-          params: { path: { sessionId } },
-        }),
-      ),
-    retry: false,
-  });
-
-export const sessionGuestRequestsQuery = (sessionId: string) =>
-  queryOptions({
-    queryKey: ['sessions', sessionId, 'guest-requests'],
-    queryFn: () =>
-      unwrap(
-        api.GET('/sessions/{sessionId}/guest-requests', {
           params: { path: { sessionId } },
         }),
       ),
@@ -375,22 +341,21 @@ export const servicesQuery = (agentId: string) =>
     retry: false,
   });
 
-export type App = components['schemas']['App'];
+export type AgentStorage = components['schemas']['AgentStorage'];
+export type StorageWorkspace = components['schemas']['StorageWorkspace'];
+export type AgentDiskUsage = components['schemas']['AgentDiskUsage'];
 
-/** Apps you own and apps shared with you. */
-export const appsQuery = queryOptions({
-  queryKey: ['apps'],
-  queryFn: () => unwrap(api.GET('/apps')),
-  refetchInterval: (q) => agentsPollInterval(q.state.data),
-  retry: false,
-});
-
-export const appQuery = (appId: string) =>
+/** What takes space in an agent's machine; measuring takes a moment. */
+export const agentStorageQuery = (agentId: string) =>
   queryOptions({
-    queryKey: ['apps', appId],
+    queryKey: ['agents', agentId, 'storage'],
     queryFn: () =>
-      unwrap(api.GET('/apps/{appId}', { params: { path: { appId } } })),
-    refetchInterval: (q) => agentPollInterval(q.state.data),
+      unwrap(
+        api.GET('/agents/{agentId}/storage', {
+          params: { path: { agentId } },
+        }),
+      ),
+    staleTime: 30_000,
     retry: false,
   });
 
@@ -633,35 +598,6 @@ export const orgProvidersQuery = queryOptions({
   retry: false,
 });
 
-export type Workflow = components['schemas']['Workflow'];
-export type WorkflowInput = components['schemas']['WorkflowInput'];
-export type WorkflowDefinition = components['schemas']['WorkflowDefinition'];
-export type WorkflowStepDef = components['schemas']['WorkflowStepDef'];
-export type WorkflowStepKind = components['schemas']['WorkflowStepKind'];
-export type WorkflowRun = components['schemas']['WorkflowRun'];
-export type WorkflowStep = components['schemas']['WorkflowStep'];
-export type WorkflowRunFilter = 'all' | 'needs_input' | 'running';
-
-export const workflowsQuery = queryOptions({
-  queryKey: ['workflows'],
-  queryFn: () => unwrap(api.GET('/workflows')),
-  retry: false,
-});
-
-export const workflowRunsQuery = (status: WorkflowRunFilter = 'all') =>
-  queryOptions({
-    queryKey: ['workflow-runs', status],
-    queryFn: () =>
-      unwrap(
-        api.GET('/workflow-runs', {
-          params: { query: { status } },
-        }),
-      ),
-    refetchInterval: 5000,
-    refetchIntervalInBackground: false,
-    retry: false,
-  });
-
 /** Live CPU and memory of a running agent's machine, for the thread bar. */
 export const AGENT_USAGE_POLL_MS = 5000;
 export const agentUsageQuery = (id: string) =>
@@ -765,3 +701,66 @@ export const harnessVersionsQuery = queryOptions({
   queryFn: () => unwrap(api.GET('/admin/harness-versions')),
   retry: false,
 });
+
+export type SkillFile = components['schemas']['SkillFile'];
+export type CLIToolSkillConfig = components['schemas']['CLIToolSkillConfig'];
+export type Skill = components['schemas']['Skill'];
+export type ToolProvidedSkill = components['schemas']['ToolProvidedSkill'];
+export type SkillsList = components['schemas']['SkillsList'];
+export type AgentSkillsList = components['schemas']['AgentSkillsList'];
+export type SkillInput = components['schemas']['SkillInput'];
+export type SkillCatalogEntry = components['schemas']['SkillCatalogEntry'];
+export type SkillCatalogPage = components['schemas']['SkillCatalogPage'];
+export type RemoteSkill = components['schemas']['RemoteSkill'];
+export type SkillInspectResult = components['schemas']['SkillInspectResult'];
+export type SkillInstallInput = components['schemas']['SkillInstallInput'];
+
+export const skillsQuery = queryOptions({
+  queryKey: ['skills'],
+  queryFn: () => unwrap(api.GET('/skills')),
+  retry: false,
+});
+
+export const agentSkillsQuery = (agentId: string) =>
+  queryOptions({
+    queryKey: ['agents', agentId, 'skills'],
+    queryFn: () =>
+      unwrap(
+        api.GET('/agents/{agentId}/skills', {
+          params: { path: { agentId } },
+        }),
+      ),
+    retry: false,
+  });
+
+export const skillCatalogQuery = (params: {
+  q?: string;
+  tab?: 'all-time' | 'trending' | 'hot';
+  page?: number;
+  limit?: number;
+}) =>
+  queryOptions({
+    queryKey: [
+      'skills',
+      'catalog',
+      params.q ?? '',
+      params.tab ?? 'all-time',
+      params.page ?? 0,
+      params.limit ?? 30,
+    ],
+    queryFn: () =>
+      unwrap(
+        api.GET('/skills/catalog', {
+          params: {
+            query: {
+              ...(params.q ? { q: params.q } : {}),
+              ...(params.tab ? { tab: params.tab } : {}),
+              ...(params.page != null ? { page: params.page } : {}),
+              ...(params.limit != null ? { limit: params.limit } : {}),
+            },
+          },
+        }),
+      ),
+    staleTime: 60_000,
+    retry: false,
+  });

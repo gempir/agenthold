@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { memo, useMemo, useState } from 'react';
 import { structuredPatch } from 'diff';
 import {
   Check,
@@ -14,6 +14,7 @@ import {
   Trash2,
   Wrench,
   type LucideIcon,
+  type LucideProps,
 } from 'lucide-react';
 import type { ToolCall, ToolContent, ToolKind } from '@/lib/session';
 import { cn } from '@/lib/utils';
@@ -107,6 +108,15 @@ const ICONS: Record<ToolKind, LucideIcon> = {
   other: Wrench,
 };
 
+/** The icon for a tool call's kind. */
+export function ToolKindIcon({
+  kind,
+  ...props
+}: { kind: ToolKind } & LucideProps) {
+  const Icon = ICONS[kind] ?? Wrench;
+  return <Icon {...props} />;
+}
+
 const STATUS_CLASSES = {
   pending: 'text-subtle-foreground',
   in_progress: 'text-subtle-foreground motion-safe:animate-pulse',
@@ -114,7 +124,7 @@ const STATUS_CLASSES = {
   failed: 'text-destructive/60',
 } satisfies Record<ToolCall['status'], string>;
 
-export function DiffView({
+export const DiffView = memo(function DiffView({
   path,
   oldText,
   newText,
@@ -123,9 +133,13 @@ export function DiffView({
   oldText?: string | null;
   newText: string;
 }) {
-  const patch = structuredPatch(path, path, oldText ?? '', newText, '', '', {
-    context: 3,
-  });
+  const patch = useMemo(
+    () =>
+      structuredPatch(path, path, oldText ?? '', newText, '', '', {
+        context: 3,
+      }),
+    [path, oldText, newText],
+  );
   return (
     <div
       data-testid="diff"
@@ -160,7 +174,7 @@ export function DiffView({
       ))}
     </div>
   );
-}
+});
 
 function OutputContent({ c }: { c: ToolContent }) {
   if (c.type === 'terminal')
@@ -178,8 +192,34 @@ function OutputContent({ c }: { c: ToolContent }) {
   return null;
 }
 
+/** Unwrap the single shell-quoted script in a Bash invocation for the summary row. */
+function unwrapBashCommand(command: string): string {
+  const prefix = '/bin/bash -lc ';
+  if (!command.startsWith(prefix)) return command;
+
+  const argument = command.slice(prefix.length);
+  let script = '';
+  let end = 0;
+  for (const part of argument.matchAll(
+    /"((?:[^"\\]|\\.)*)"|'([^']*)'|[\w./:@%+=-]+/gs,
+  )) {
+    if (part.index !== end) return command;
+    script += part[1]?.replace(/\\(["\\$`])/g, '$1') ?? part[2] ?? part[0];
+    end += part[0].length;
+  }
+  return end === argument.length && script.trim() ? script : command;
+}
+
+/** A tool call's one-line title and the command, path or query beside it. */
+export function toolSummary(tool: ToolCall): { title: string; detail: string } {
+  const title = (
+    tool.toolKind === 'execute' ? unwrapBashCommand(tool.title) : tool.title
+  ).replace(/\s+/g, ' ');
+  return { title, detail: toolDetail(tool, title) };
+}
+
 /** The command, path or query a tool was called with, when the title doesn't already carry it. */
-function toolDetail(tool: ToolCall): string {
+function toolDetail(tool: ToolCall, title: string): string {
   const input = tool.rawInput;
   if (!input || typeof input !== 'object') return '';
   const o = input as Record<string, unknown>;
@@ -195,8 +235,12 @@ function toolDetail(tool: ToolCall): string {
     let v = o[k];
     if (Array.isArray(v)) v = v.join(' ');
     if (typeof v === 'string' && v.trim()) {
-      const d = v.replace(/\s+/g, ' ').trim();
-      return tool.title.includes(d) ? '' : d;
+      const text =
+        tool.toolKind === 'execute' && (k === 'command' || k === 'cmd')
+          ? unwrapBashCommand(v)
+          : v;
+      const detail = text.replace(/\s+/g, ' ').trim();
+      return title.includes(detail) ? '' : detail;
     }
   }
   return '';
@@ -268,8 +312,35 @@ function CopyCommandButton({ text }: { text: string }) {
   );
 }
 
+function hasNonEmptyInput(input: unknown, hasDiff: boolean): boolean {
+  if (input == null) return false;
+  if (typeof input !== 'object' || Array.isArray(input)) {
+    return typeof input === 'string' ? input.length > 0 : true;
+  }
+  for (const [key, v] of Object.entries(input as Record<string, unknown>)) {
+    if (v === undefined) continue;
+    if (hasDiff && DIFF_INPUT_KEYS.has(key)) continue;
+    return true;
+  }
+  return false;
+}
+
+function hasNonEmptyOutput(output: unknown, hasMcpApp: boolean): boolean {
+  if (output == null) return false;
+  if (typeof output === 'string') return output.trim().length > 0;
+  if (Array.isArray(output)) return output.length > 0;
+  if (typeof output === 'object') {
+    const obj = output as Record<string, unknown>;
+    const keys = Object.keys(obj);
+    if (keys.length === 0) return false;
+    if (hasMcpApp && keys.every((k) => MCP_APP_KEYS.has(k))) return false;
+    return true;
+  }
+  return true;
+}
+
 /** One tool call as a quiet one-line row that expands to its input and output. */
-export function ToolCard({
+export const ToolCard = memo(function ToolCard({
   tool,
   sessionId,
   canUse = false,
@@ -280,30 +351,49 @@ export function ToolCard({
   canUse?: boolean;
   running?: boolean;
 }) {
-  const diffContents = tool.content.filter((c) => c.type === 'diff');
+  const diffContents = useMemo(
+    () => tool.content.filter((c) => c.type === 'diff'),
+    [tool.content],
+  );
   const hasDiff = diffContents.length > 0;
   const [open, setOpen] = useState(hasDiff);
   const Icon = ICONS[tool.toolKind] ?? Wrench;
   const isCommand = tool.toolKind === 'execute';
   // A diff already names its file and shows the change; don't repeat those fields.
-  const diffPaths = new Set(diffContents.map((c) => c.path));
-  const locations = tool.locations.filter((l) => !diffPaths.has(l.path));
-  const detail = toolDetail(tool);
+  const locations = useMemo(() => {
+    if (tool.locations.length === 0) return tool.locations;
+    if (!hasDiff) return tool.locations;
+    const diffPaths = new Set(diffContents.map((c) => c.path));
+    return tool.locations.filter((l) => !diffPaths.has(l.path));
+  }, [tool.locations, hasDiff, diffContents]);
+  const { title, detail } = toolSummary(tool);
   const hint = toolHint(tool);
-  const inputFields = formatToolInput(tool.rawInput);
-  const visibleInputFields = hasDiff
-    ? inputFields.filter((f) => !DIFF_INPUT_KEYS.has(f.key))
-    : inputFields;
-  const hasInput = visibleInputFields.length > 0 || Boolean(hint);
-  const outputContents = tool.content.filter(
-    (c) =>
-      c.type === 'terminal' || Boolean(c.type === 'content' && c.content?.text),
+  const hasInput = hasNonEmptyInput(tool.rawInput, hasDiff) || Boolean(hint);
+  const outputContents = useMemo(
+    () =>
+      tool.content.filter(
+        (c) =>
+          c.type === 'terminal' ||
+          Boolean(c.type === 'content' && c.content?.text),
+      ),
+    [tool.content],
   );
-  const rawOutputText =
-    tool.content.length === 0
-      ? formatToolOutput(tool.rawOutput, Boolean(tool.mcpApp))
-      : '';
-  const hasOutput = outputContents.length > 0 || Boolean(rawOutputText);
+  // Only serialize potentially large JSON input/output once expanded.
+  const visibleInputFields = useMemo(() => {
+    if (!open || !hasInput) return [];
+    const inputFields = formatToolInput(tool.rawInput);
+    return hasDiff
+      ? inputFields.filter((f) => !DIFF_INPUT_KEYS.has(f.key))
+      : inputFields;
+  }, [open, hasInput, tool.rawInput, hasDiff]);
+  const rawOutputText = useMemo(() => {
+    if (!open || tool.content.length > 0) return '';
+    return formatToolOutput(tool.rawOutput, Boolean(tool.mcpApp));
+  }, [open, tool.content.length, tool.rawOutput, tool.mcpApp]);
+  const hasOutput =
+    outputContents.length > 0 ||
+    (tool.content.length === 0 &&
+      hasNonEmptyOutput(tool.rawOutput, Boolean(tool.mcpApp)));
   const hasBody = hasInput || hasOutput || hasDiff || locations.length > 0;
   const command = isCommand ? rawCommand(tool) || detail || tool.title : '';
   return (
@@ -323,7 +413,7 @@ export function ToolCard({
           />
           <span className="min-w-0 truncate">
             <span className="text-muted-foreground group-enabled:group-hover:text-foreground">
-              {tool.title.replace(/\s+/g, ' ')}
+              {title}
             </span>
             {detail && (
               <span className="ml-2 font-mono text-2xs text-subtle-foreground">
@@ -433,4 +523,4 @@ export function ToolCard({
       )}
     </div>
   );
-}
+});

@@ -45,6 +45,7 @@ func init() {
 			return env
 		},
 		CredentialPaths: []string{".claude/.credentials.json"},
+		SkillsDir:       ".claude/skills",
 		TerminalLogins: map[string][]string{
 			"claude-login": {"claude", "auth", "login"},
 		},

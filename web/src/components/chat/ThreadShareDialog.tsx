@@ -1,21 +1,10 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import {
-  Check,
-  Copy,
-  Link2,
-  Send,
-  Share2,
-  Trash2,
-  UserPlus,
-  Users,
-} from 'lucide-react';
+import { Send, Share2, Trash2, UserPlus, Users } from 'lucide-react';
 import { api, unwrap } from '@/api/client';
 import {
   meQuery,
-  sessionGuestLinksQuery,
   sessionSharesQuery,
-  type GuestLinkCreated,
   type SessionShareRole,
 } from '@/api/queries';
 import { Avatar } from '@/components/Avatar';
@@ -52,17 +41,8 @@ export function ThreadShareDialog({
     ...sessionSharesQuery(sessionId),
     enabled: open,
   });
-  const guestLinks = useQuery({
-    ...sessionGuestLinksQuery(sessionId),
-    enabled: open && isOwner,
-  });
-
   const [email, setEmail] = useState('');
   const [role, setRole] = useState<SessionShareRole>('viewer');
-  const [createdGuest, setCreatedGuest] = useState<GuestLinkCreated | null>(
-    null,
-  );
-  const [copied, setCopied] = useState(false);
   const [handoffTarget, setHandoffTarget] = useState('');
   const [handoffNote, setHandoffNote] = useState('');
   const [handoffDone, setHandoffDone] = useState<string | null>(null);
@@ -97,39 +77,6 @@ export function ThreadShareDialog({
     },
   });
 
-  const createGuestLink = useMutation({
-    mutationFn: () =>
-      unwrap(
-        api.POST('/sessions/{sessionId}/guest-links', {
-          params: { path: { sessionId } },
-        }),
-      ),
-    onSuccess: async (res) => {
-      setCreatedGuest(res);
-      setCopied(false);
-      await qc.invalidateQueries({
-        queryKey: sessionGuestLinksQuery(sessionId).queryKey,
-      });
-    },
-  });
-
-  const revokeGuestLink = useMutation({
-    mutationFn: (linkId: string) =>
-      unwrap(
-        api.DELETE('/sessions/{sessionId}/guest-links/{linkId}', {
-          params: { path: { sessionId, linkId } },
-        }),
-      ),
-    onSuccess: async (_, linkId) => {
-      if (createdGuest?.link.id === linkId) {
-        setCreatedGuest(null);
-      }
-      await qc.invalidateQueries({
-        queryKey: sessionGuestLinksQuery(sessionId).queryKey,
-      });
-    },
-  });
-
   const sendHandoff = useMutation({
     mutationFn: () =>
       unwrap(
@@ -148,23 +95,7 @@ export function ThreadShareDialog({
     },
   });
 
-  const fullGuestUrl = createdGuest
-    ? `${globalThis.location?.origin ?? ''}${createdGuest.url}`
-    : '';
-
-  const copyGuestUrl = async () => {
-    if (!fullGuestUrl) return;
-    try {
-      await globalThis.navigator?.clipboard?.writeText(fullGuestUrl);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch {
-      // clipboard unavailable
-    }
-  };
-
   const myId = me.data?.user.id;
-  const activeLinks = (guestLinks.data ?? []).filter((l) => l.active);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -177,7 +108,7 @@ export function ThreadShareDialog({
           <DialogDescription>
             {sessionTitle
               ? `Share "${sessionTitle}" without exposing the rest of the agent.`
-              : 'Share this single thread with teammates or a 24-hour guest link.'}
+              : 'Share this single thread with teammates.'}
           </DialogDescription>
         </DialogHeader>
 
@@ -298,100 +229,12 @@ export function ThreadShareDialog({
                 {shares.data && shares.data.shares.length === 0 && (
                   <li className="px-1 py-1 text-xs text-muted-foreground">
                     Not shared with anyone else yet. Viewers can read and add
-                    review comments; Collaborators can also prompt and approve
-                    guest messages.
+                    review comments; Collaborators can also prompt.
                   </li>
                 )}
               </ul>
             )}
           </section>
-
-          {/* Guest link */}
-          {isOwner && (
-            <section className="grid gap-2.5 border-t pt-4">
-              <div className="flex items-center justify-between gap-2">
-                <h3 className="flex items-center gap-1.5 text-xs font-medium tracking-wide text-muted-foreground uppercase">
-                  <Link2 className="size-3.5" aria-hidden />
-                  Guest link (24h read-only + request queue)
-                </h3>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  className="h-7 text-xs"
-                  disabled={createGuestLink.isPending}
-                  onClick={() => createGuestLink.mutate()}
-                >
-                  Create guest link
-                </Button>
-              </div>
-              <ErrorText
-                error={createGuestLink.error ?? revokeGuestLink.error}
-              />
-
-              {createdGuest && (
-                <div
-                  data-testid="guest-link-created"
-                  className="grid gap-1.5 rounded-lg border border-success/30 bg-success-soft p-2.5 text-xs"
-                >
-                  <p className="font-medium text-foreground">
-                    Copy this link now — the raw token is shown only once:
-                  </p>
-                  <div className="flex items-center gap-1.5">
-                    <Input
-                      readOnly
-                      aria-label="Guest link URL"
-                      value={fullGuestUrl}
-                      className="h-7 font-mono text-xs"
-                    />
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="secondary"
-                      className="h-7 shrink-0"
-                      onClick={() => void copyGuestUrl()}
-                    >
-                      {copied ? (
-                        <Check className="size-3.5" aria-hidden />
-                      ) : (
-                        <Copy className="size-3.5" aria-hidden />
-                      )}
-                      {copied ? 'Copied' : 'Copy'}
-                    </Button>
-                  </div>
-                </div>
-              )}
-
-              {activeLinks.length > 0 && (
-                <ul
-                  aria-label="Active guest links"
-                  className="grid gap-1.5 text-xs"
-                >
-                  {activeLinks.map((l) => (
-                    <li
-                      key={l.id}
-                      className="flex items-center justify-between gap-2 rounded-md border px-2.5 py-1.5"
-                    >
-                      <span className="text-muted-foreground">
-                        Active · expires{' '}
-                        {new Date(l.expiresAt).toLocaleString()}
-                      </span>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        className="h-6 px-2 text-xs text-destructive hover:text-destructive"
-                        disabled={revokeGuestLink.isPending}
-                        onClick={() => revokeGuestLink.mutate(l.id)}
-                      >
-                        Revoke
-                      </Button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </section>
-          )}
 
           {/* @teammate handoff */}
           {canPrompt && (

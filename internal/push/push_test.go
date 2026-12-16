@@ -24,7 +24,7 @@ import (
 func TestDeliveryEncryptionSignatureAndPruning(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	st, err := store.Open(ctx, "sqlite::memory:")
+	st, err := store.Open(ctx, ":memory:")
 	if err != nil {
 		t.Fatal(err)
 	}

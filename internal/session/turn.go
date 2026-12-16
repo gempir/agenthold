@@ -136,7 +136,7 @@ func (m *Manager) PromptWith(ctx context.Context, sessionID, userID, userName, t
 		m.recordUnsettledByActivity(lctx, sess, userID, opts)
 	}
 	if IsPlaceholderTitle(sess.Title) {
-		if err := m.store.RenameAgentSessionTitle(lctx, sessionID, titleFrom(text)); err != nil {
+		if err := m.store.RenameAgentSessionTitle(lctx, sessionID, TitleFrom(text)); err != nil {
 			m.lg.Warn("title session", "session", sessionID, "err", err)
 		}
 	}

@@ -298,7 +298,7 @@ export function AgentPage({
                   <CrumbSep className="@max-lg/topbar:hidden" />
                 </>
               )}
-              <Crumb current className="min-w-0">
+              <Crumb current className="min-w-0 flex-1">
                 <EditableTitle session={selected} canRename={access.canUse} />
                 {selected.pinnedAt && (
                   <span className="shrink-0 rounded-md bg-selected px-1.5 py-1 text-2xs leading-none font-normal text-muted-foreground">

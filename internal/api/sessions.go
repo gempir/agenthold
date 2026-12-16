@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
@@ -492,7 +493,7 @@ func (a *API) StartSubthread(ctx context.Context, req gen.StartSubthreadRequestO
 	modelOpts := map[string]string{}
 	if b := req.Body; b != nil {
 		title = strings.TrimSpace(deref(b.Title))
-		if len(title) > 200 {
+		if utf8.RuneCountInString(title) > session.MaxTitleRunes {
 			return nil, badRequest("title must be at most 200 characters")
 		}
 		harnessID = strings.TrimSpace(deref(b.Harness))
@@ -566,7 +567,7 @@ func (a *API) StartSubthread(ctx context.Context, req gen.StartSubthreadRequestO
 	}
 	displayTitle := child.Title
 	if text != "" && session.IsPlaceholderTitle(displayTitle) {
-		displayTitle = truncateRunes(strings.Join(strings.Fields(text), " "), 60)
+		displayTitle = session.TitleFrom(text)
 	}
 	ev := map[string]any{
 		"sessionId": child.ID,
@@ -629,7 +630,7 @@ func (a *API) RenameSession(ctx context.Context, req gen.RenameSessionRequestObj
 		return nil, err
 	}
 	title := strings.TrimSpace(req.Body.Title)
-	if title == "" || len(title) > 200 {
+	if title == "" || utf8.RuneCountInString(title) > session.MaxTitleRunes {
 		return nil, badRequest("title must be 1 to 200 characters")
 	}
 	if err := a.Store.RenameAgentSessionTitle(ctx, s.ID, title); err != nil {

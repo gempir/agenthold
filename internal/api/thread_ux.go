@@ -375,7 +375,7 @@ func (a *API) StartSideChat(ctx context.Context, req gen.StartSideChatRequestObj
 	modelOpts := map[string]string{}
 	if b := req.Body; b != nil {
 		title = strings.TrimSpace(deref(b.Title))
-		if len(title) > 200 {
+		if utf8.RuneCountInString(title) > session.MaxTitleRunes {
 			return nil, badRequest("title must be at most 200 characters")
 		}
 		harnessID = strings.TrimSpace(deref(b.Harness))

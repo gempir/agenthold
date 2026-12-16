@@ -4,7 +4,6 @@ import (
 	"context"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/gempir/agenthold/internal/id"
 	"github.com/gempir/agenthold/internal/push"
@@ -119,10 +118,16 @@ func (m *Manager) Subscribe(ctx context.Context, sessionID string, after int64, 
 	return m.log.subscribe(ctx, sessionID, after, viewer)
 }
 
-func titleFrom(text string) string {
+// MaxTitleRunes is the maximum length of a thread title, matching the API limit.
+const MaxTitleRunes = 200
+
+// TitleFrom derives a thread title from its opening message. It collapses
+// whitespace and caps at MaxTitleRunes without baking in an ellipsis so every
+// UI surface can truncate to its own available width.
+func TitleFrom(text string) string {
 	t := strings.Join(strings.Fields(text), " ")
-	if utf8.RuneCountInString(t) > 60 {
-		t = string([]rune(t)[:60]) + "…"
+	if r := []rune(t); len(r) > MaxTitleRunes {
+		t = string(r[:MaxTitleRunes])
 	}
 	if t == "" {
 		t = "Session"

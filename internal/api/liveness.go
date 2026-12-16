@@ -9,9 +9,6 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
-
-	"github.com/gempir/agenthold/internal/auth"
-	"github.com/gempir/agenthold/internal/config"
 )
 
 // roleRecheck is how often a long-lived connection (terminal, log and

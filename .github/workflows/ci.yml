@@ -217,10 +217,6 @@ jobs:
           wait "$p1"
           wait "$p2"
       - run: make generate SQLC=~/.local/bin/sqlc OAPI_CODEGEN=~/.local/bin/oapi-codegen
-      - uses: actions/upload-artifact@v7
-        with:
-          name: generated-api
-          path: internal/api/gen/api.gen.go
       - name: Generated code is up to date
         run: git diff --exit-code
 

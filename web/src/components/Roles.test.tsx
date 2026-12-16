@@ -71,7 +71,7 @@ it('hides agent creation from users without agents.create', async () => {
     'GET /agents': [],
     'GET /apps': [],
   });
-  renderApp('/');
+  renderApp('/new');
   expect(await screen.findByText(/No agents are available yet/)).toBeVisible();
   expect(screen.queryByRole('button', { name: 'Create an agent' })).toBeNull();
   await userEvent.click(

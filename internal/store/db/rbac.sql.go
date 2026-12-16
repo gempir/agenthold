@@ -552,7 +552,7 @@ func (q *Queries) UserPermissions(ctx context.Context, userID string) ([]UserPer
 }
 
 const userTeamAccess = `-- name: UserTeamAccess :one
-SELECT CAST(COALESCE(MAX(team_roles.access), '') AS TEXT) AS access
+SELECT CAST(COALESCE(MIN(team_roles.access), '') AS TEXT) AS access
 FROM team_roles
 JOIN user_roles ON user_roles.role = team_roles.role
 WHERE team_roles.team_id = ? AND user_roles.user_id = ?
@@ -572,7 +572,7 @@ func (q *Queries) UserTeamAccess(ctx context.Context, arg UserTeamAccessParams) 
 }
 
 const userTeams = `-- name: UserTeams :many
-SELECT teams.id, teams.name, teams.description, CAST(MAX(team_roles.access) AS TEXT) AS access
+SELECT teams.id, teams.name, teams.description, CAST(MIN(team_roles.access) AS TEXT) AS access
 FROM teams
 JOIN team_roles ON team_roles.team_id = teams.id
 JOIN user_roles ON user_roles.role = team_roles.role
@@ -589,7 +589,7 @@ type UserTeamsRow struct {
 }
 
 // The teams a user is in through its roles, with the highest access any of
-// them gives ('maintainer' sorts after 'member').
+// them gives ('maintainer' sorts before 'member').
 func (q *Queries) UserTeams(ctx context.Context, userID string) ([]UserTeamsRow, error) {
 	rows, err := q.db.QueryContext(ctx, userTeams, userID)
 	if err != nil {

@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/gempir/agenthold/internal/api/gen"
-	"github.com/gempir/agenthold/internal/auth"
 	"github.com/gempir/agenthold/internal/node"
 	"github.com/gempir/agenthold/internal/version"
 )

@@ -404,7 +404,7 @@ type Querier interface {
 	// A user's access to one team: '' when it is not in it.
 	UserTeamAccess(ctx context.Context, arg UserTeamAccessParams) (string, error)
 	// The teams a user is in through its roles, with the highest access any of
-	// them gives ('maintainer' sorts after 'member').
+	// them gives ('maintainer' sorts before 'member').
 	UserTeams(ctx context.Context, userID string) ([]UserTeamsRow, error)
 }
 

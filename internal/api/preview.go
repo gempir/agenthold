@@ -14,7 +14,6 @@ import (
 
 	"github.com/gempir/agenthold/internal/auth"
 	"github.com/gempir/agenthold/internal/authz"
-	"github.com/gempir/agenthold/internal/config"
 	"github.com/gempir/agenthold/internal/id"
 	"github.com/gempir/agenthold/internal/preview"
 	"github.com/gempir/agenthold/internal/store/db"

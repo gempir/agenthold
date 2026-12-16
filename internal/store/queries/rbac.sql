@@ -88,8 +88,8 @@ UPDATE agents SET team_id = '' WHERE team_id = ?;
 
 -- name: UserTeams :many
 -- The teams a user is in through its roles, with the highest access any of
--- them gives ('maintainer' sorts after 'member').
-SELECT teams.id, teams.name, teams.description, CAST(MAX(team_roles.access) AS TEXT) AS access
+-- them gives ('maintainer' sorts before 'member').
+SELECT teams.id, teams.name, teams.description, CAST(MIN(team_roles.access) AS TEXT) AS access
 FROM teams
 JOIN team_roles ON team_roles.team_id = teams.id
 JOIN user_roles ON user_roles.role = team_roles.role
@@ -99,7 +99,7 @@ ORDER BY teams.name, teams.id;
 
 -- name: UserTeamAccess :one
 -- A user's access to one team: '' when it is not in it.
-SELECT CAST(COALESCE(MAX(team_roles.access), '') AS TEXT) AS access
+SELECT CAST(COALESCE(MIN(team_roles.access), '') AS TEXT) AS access
 FROM team_roles
 JOIN user_roles ON user_roles.role = team_roles.role
 WHERE team_roles.team_id = ? AND user_roles.user_id = ?;

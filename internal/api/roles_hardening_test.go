@@ -18,7 +18,7 @@ import (
 
 func (e *env) disable(userID string) {
 	e.t.Helper()
-	if err := e.store.SetUserRoleOverride(e.t.Context(), db.SetUserRoleOverrideParams{RoleOverride: "disabled", UpdatedAt: 1, ID: userID}); err != nil {
+	if err := e.store.SetUserDisabled(e.t.Context(), db.SetUserDisabledParams{Disabled: 1, UpdatedAt: 1, ID: userID}); err != nil {
 		e.t.Fatal(err)
 	}
 }
@@ -158,7 +158,7 @@ func TestRoleMappingChangeSignsOut(t *testing.T) {
 		c.Auth.Providers[0].DefaultRole = config.RoleUser
 	})
 	alice, _ := e.oidcLogin(authtest.User{Subject: "a", Name: "A", Claims: map[string]any{"roles": []string{"x"}}})
-	if alice.meFull().Role != gen.RoleAdmin {
+	if !isOnly(alice.meFull(), "admin") {
 		t.Fatal("not admin before")
 	}
 	restart := func(path string) {
@@ -177,7 +177,7 @@ func TestRoleMappingChangeSignsOut(t *testing.T) {
 	}
 	// The same mapping: the stored result stands, the session too.
 	restart("contains(roles[*], 'x') && 'Admin'")
-	if alice.meFull().Role != gen.RoleAdmin {
+	if !isOnly(alice.meFull(), "admin") {
 		t.Fatal("an unchanged mapping changed the role")
 	}
 	// Another mapping: the old result is void and the user signs in again.

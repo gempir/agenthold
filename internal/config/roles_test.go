@@ -52,7 +52,8 @@ auth:
       github_allowed_ids: [1234]
       github_roles:
         Admin: [9765622]
-        user: ["42"]
+        user: ["42", 9765622]
+        Team-Payments: ["42"]
 `)
 	if err != nil {
 		t.Fatal(err)
@@ -63,6 +64,9 @@ auth:
 	}
 	if got := gh.GitHubRoles[RoleAdmin]; len(got) != 1 || got[0] != "9765622" {
 		t.Fatalf("github_roles = %+v", gh.GitHubRoles)
+	}
+	if got := gh.GitHubRoles["team-payments"]; len(got) != 1 || got[0] != "42" {
+		t.Fatalf("custom role = %+v", gh.GitHubRoles)
 	}
 	if gh.GitHubAllowedIDs[0] != "1234" {
 		t.Fatalf("allowed = %+v", gh.GitHubAllowedIDs)
@@ -91,15 +95,15 @@ auth:
   providers:
     - {id: gh, type: github, client_id: x, github_roles: {admin: [1], disabled: [1]}}
 `, "listed under both"},
-		"unknown default role": {`
+		"invalid default role": {`
 auth:
-  default_role: viewer
-`, "unknown role"},
-		"unknown github role": {`
+  default_role: "a viewer!"
+`, "invalid role name"},
+		"invalid github role": {`
 auth:
   providers:
-    - {id: gh, type: github, client_id: x, github_roles: {editor: [1]}}
-`, "unknown role"},
+    - {id: gh, type: github, client_id: x, github_roles: {"an editor": [1]}}
+`, "invalid role name"},
 		"negative quota": {`
 auth:
   user_max_agents: -1

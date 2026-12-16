@@ -32,7 +32,7 @@ func newTestService(t *testing.T) (*clis.Service, *store.Store, db.User, db.Agen
 	}); err != nil {
 		t.Fatalf("create user: %v", err)
 	}
-	if err := st.SetUserRole(ctx, db.SetUserRoleParams{Role: "User", ID: "usr_alice"}); err != nil {
+	if err := st.AddUserRole(ctx, db.AddUserRoleParams{UserID: "usr_alice", Source: "config", Role: "user"}); err != nil {
 		t.Fatalf("set user role: %v", err)
 	}
 	user, err := st.GetUser(ctx, "usr_alice")
@@ -158,12 +158,12 @@ func TestTokenModeVerifyEgressAndFallback(t *testing.T) {
 	}
 
 	// Reject bad user token.
-	if _, err := svc.ConnectToken(ctx, user.ID, user.Role, tool.Row.ID, map[string]string{"token": "bad"}); err == nil {
+	if _, err := svc.ConnectToken(ctx, user.ID, []string{"user"}, tool.Row.ID, map[string]string{"token": "bad"}); err == nil {
 		t.Fatal("expected invalid token to be rejected")
 	}
 
 	// Connect user token — overrides org fallback.
-	st, err := svc.ConnectToken(ctx, user.ID, user.Role, tool.Row.ID, map[string]string{"token": "glsa_real_user_token"})
+	st, err := svc.ConnectToken(ctx, user.ID, []string{"user"}, tool.Row.ID, map[string]string{"token": "glsa_real_user_token"})
 	if err != nil {
 		t.Fatalf("connect token: %v", err)
 	}
@@ -193,7 +193,7 @@ func TestTokenModeVerifyEgressAndFallback(t *testing.T) {
 	if err := svc.Disconnect(ctx, user.ID, tool.Row.ID); err != nil {
 		t.Fatalf("disconnect: %v", err)
 	}
-	list, err := svc.ListForUser(ctx, user.ID, user.Role)
+	list, err := svc.ListForUser(ctx, user.ID, []string{"user"})
 	if err != nil || len(list) != 1 || list[0].Source != clis.CredSourceOrgFallback {
 		t.Fatalf("expected org fallback after disconnect, got %+v", list)
 	}
@@ -287,7 +287,7 @@ func TestOAuth2AuthCodeDeviceAndRefresh(t *testing.T) {
 		t.Fatalf("create oauth tool: %v", err)
 	}
 
-	authURL, err := svc.StartOAuthAuthCode(ctx, user.ID, user.Role, tool.Row.ID, "https://agenthold.test/callback")
+	authURL, err := svc.StartOAuthAuthCode(ctx, user.ID, []string{"user"}, tool.Row.ID, "https://agenthold.test/callback")
 	if err != nil {
 		t.Fatalf("start auth code: %v", err)
 	}
@@ -338,7 +338,7 @@ func TestOAuth2AuthCodeDeviceAndRefresh(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create device tool: %v", err)
 	}
-	df, err := svc.StartOAuthDeviceFlow(ctx, user.ID, user.Role, devTool.Row.ID)
+	df, err := svc.StartOAuthDeviceFlow(ctx, user.ID, []string{"user"}, devTool.Row.ID)
 	if err != nil || df.UserCode != "ABCD-1234" {
 		t.Fatalf("start device flow: %+v err=%v", df, err)
 	}
@@ -375,7 +375,7 @@ func TestCLILoginSaveAndRoleFilter(t *testing.T) {
 	}
 
 	// Regular user cannot see admin-only tool.
-	list, err := svc.ListForUser(ctx, user.ID, "user")
+	list, err := svc.ListForUser(ctx, user.ID, []string{"user"})
 	if err != nil || len(list) != 0 {
 		t.Fatalf("expected 0 tools for user role, got %d err=%v", len(list), err)
 	}

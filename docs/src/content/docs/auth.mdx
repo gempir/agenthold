@@ -53,68 +53,104 @@ creates two separate users, because an email claim alone does not prove that bot
 A user exists once they have signed in. Agents are shared by the email address a provider reported as
 verified; see [Sharing and audit](/sharing/).
 
-## Roles
+## Roles, permissions and teams
 
-Every user has one of three roles:
+A user has **any number of roles** (0 to N). A role is a named set of **permissions**; a user may do what any of
+its roles permits. Admins define roles and decide which permissions each has under **Users & roles**; the
+permissions themselves are fixed:
 
-| Role | May |
+| Permission | Allows |
 | --- | --- |
-| **Admin** | Everything: the **Overview** (every node, machine and user), nodes and join tokens, picking the node of a new agent, the Slack connection, role overrides, and all a User may, with no agent limit. |
-| **User** | Use the agents it owns and the ones shared with it (threads, prompts, terminal, files) and create its own agents, up to `auth.user_max_agents` (default 2; templates and clones count). |
-| **Disabled** | Nothing. The user can sign in, but sees *"Your account has no access to this agenthold"* and can only sign out. Every API call but `GET /me` and sign-in/out answers 403, its API tokens and Slack link do nothing, its schedules and webhooks do not run, and its agents get no platform tools. |
+| `access` | Signing in and using agenthold: the agents the user owns, that are shared with it, or that belong to one of its teams (threads, prompts, terminal, files). Without it the user is **disabled**, whatever else its roles grant. |
+| `agents.create` | Creating and cloning agents, up to `auth.user_max_agents` (default 2; templates and clones count). |
+| `agents.unlimited` | Owning any number of agents: `auth.user_max_agents` does not apply. |
+| `users.manage` | The users list, giving and taking roles, disabling users, and defining roles, permissions and teams. |
+| `installation.manage` | The **Overview** (every node, machine and user), nodes and join tokens, picking the node of a new agent and moving agents, images, CLI tools, Slack, organization providers, harness versions and the server log. |
 
-**New installs default to Disabled**: a person who signs in and matches no rule below gets no access until the
-config or an admin gives them a role. Sharing does not change roles: a shared agent is usable by a User (and an
-Admin), not by a Disabled user.
+Two roles are **built in** and cannot be deleted:
 
-### Where a role comes from
+| Role | Permissions by default |
+| --- | --- |
+| `admin` | All of them, always (its permissions cannot be changed, so an installation cannot lock itself out). |
+| `user` | `access` only. **It cannot create agents**: give `agents.create` to `user`, or to another role, to allow that. |
 
-The rules, in order; the first that applies decides:
+A **disabled** user (no role with `access`, or an admin's *Disable*) can sign in, but sees *"Your account has no
+access to this agenthold"* and can only sign out. Every API call but `GET /me` and sign-in/out answers 403, its API
+tokens and Slack link do nothing, its schedules and webhooks do not run, and its agents get no platform tools.
 
-1. The **local admin** (`auth.local`) is always Admin. No override applies to it.
-2. An admin's **override** for the user (Overview, *Users*), if one is set.
-3. The **provider's gate**: a strict provider refuses a user its mapping gives no role, and no user is created.
-   Strict means an OIDC provider with `role_attribute_strict: true`, or a GitHub provider with a non-empty
-   `github_allowed_ids` (as before roles existed). Nothing below opens the gate, `auth.admins` included.
-4. A verified e-mail address listed in **`auth.admins`**: Admin, for a user who passed the gate and whom the
-   mapping did not explicitly make Disabled.
-5. The **provider's mapping**:
-   - GitHub: `github_roles` by numeric user id, else an id in `github_allowed_ids` gets User
-     ([GitHub sign-in](/auth-github/)).
-   - OIDC: `role_attribute_path`, a JMESPath expression over the ID token and userinfo claims, like Grafana's
-     ([Keycloak and OIDC](/auth-keycloak/)).
-6. **Nothing matched**: the provider's `default_role`, else `auth.default_role` (default `disabled`).
+**New installs default to no roles**: a person who signs in and matches no rule below gets no access until the
+config or an admin gives them a role. Sharing does not change roles: a shared agent is usable by a user with
+`access`, not by a disabled user.
 
-The role is evaluated at **every sign-in** and stored with the user. It is also re-evaluated for every user when
-the server **starts**, so removing someone from `auth.admins` or `github_roles` takes effect with the restart that
-loads the new config, not at their next sign-in. OIDC claims are not stored: at a start the result of the user's
-last `role_attribute_path` evaluation is reused, as long as the expression is unchanged. If `role_attribute_path`
-changed, the old result is discarded and the provider's users are signed out, so their next sign-in evaluates
-the new expression. A role removed in the identity provider applies at the user's next sign-in. agenthold keeps
-its own session and does not refresh provider tokens, but no session lasts longer than `session_max_age`
-(default 7 days) however much it is used, so everybody signs in, and is re-evaluated, at least that often. To cut
-somebody off at once, set an override to **Disabled** in the Overview.
+Nobody can hand out a permission they do not have: giving or taking a role, or changing a role's permissions,
+needs every permission involved. So `users.manage` alone does not make anybody an admin.
 
-The role is read from the database on every request: a change (sign-in, restart or override) applies to the
-user's existing sessions and API tokens immediately. Open connections (terminal, thread and log streams, WebSockets
-to previews) re-check it every 2 seconds and are closed when the user is Disabled.
+### Where roles come from
 
-### Overrides
+A user's roles are the union of two sources:
 
-Admins see a **Users** list at the bottom of the Overview with each user's provider, agent count, last sign-in,
-the role configuration gives them and an override select (`PUT /api/v1/admin/users/{id}/role`, body
-`{"override": "admin" | "user" | "disabled" | null}`). An override wins over configuration until it is cleared
-(*From configuration*), and it also lets a user in whom a strict provider would refuse. Admins cannot change
-their own role (another admin can) or the local admin's, so an installation cannot lose its last admin by
-accident. Overrides exist because identity-provider changes only apply at the next sign-in and config changes
-need a restart; they are logged, and the config file stays the place for durable rules.
+- **Configuration**, evaluated at every sign-in and at every server start:
+  1. The **local admin** (`auth.local`) always has `admin`.
+  2. The **provider's gate**: a strict provider refuses a user its mapping gives no role, and no user is created
+     (unless an admin already gave that user a role). Strict means an OIDC provider with
+     `role_attribute_strict: true`, or a GitHub provider with a non-empty `github_allowed_ids`. Nothing below
+     opens the gate, `auth.admins` included.
+  3. The **provider's mapping**:
+     - GitHub: every `github_roles` entry that lists the numeric user id; an id only in `github_allowed_ids`
+       gets `user` ([GitHub sign-in](/auth-github/)).
+     - OIDC: `role_attribute_path`, a JMESPath expression over the ID token and userinfo claims that yields one
+       role name or a **list** of them, so Keycloak client roles map one to one
+       (`resource_access.agenthold.roles`, see [Keycloak and OIDC](/auth-keycloak/)).
+     - A mapping that yields `disabled` gives no roles at all.
+  4. **Nothing matched**: the provider's `default_role`, else `auth.default_role` (default `disabled`: none).
+  5. A verified e-mail address in **`auth.admins`** adds `admin`, unless the mapping yielded `disabled`.
+- **Admins** (under **Users & roles**, `PUT /api/v1/admin/users/{id}/roles`, body
+  `{"roles": ["ops"], "disabled": false}`): roles given by hand, for providers without a role mapping, and a
+  **Disable** switch that cuts the user off whatever its roles. Admins cannot change their own roles, and the
+  local admin cannot be disabled.
+
+Configuration may name roles nobody defined yet (a Keycloak client role, a `github_roles` key): the user holds
+them, the users list shows them as *not defined*, and they grant nothing until an admin defines a role of that
+name, at which point they apply at once. Role names are lowercase letters, digits and `_ . : -` (any case in
+configuration and claims). Deleting a role removes admins' grants of it and its team memberships; configuration
+that still names it grants nothing until it is defined again.
+
+Configured roles are re-evaluated for every user when the server **starts**, so removing someone from
+`auth.admins` or `github_roles` takes effect with the restart that loads the new config, not at their next
+sign-in. OIDC claims are not stored: at a start the result of the user's last `role_attribute_path` evaluation is
+reused, as long as the expression is unchanged. If `role_attribute_path` changed, the old result is discarded and
+the provider's users are signed out, so their next sign-in evaluates the new expression. A role removed in the
+identity provider applies at the user's next sign-in. agenthold keeps its own session and does not refresh
+provider tokens, but no session lasts longer than `session_max_age` (default 7 days) however much it is used, so
+everybody signs in, and is re-evaluated, at least that often. To cut somebody off at once, **Disable** them.
+
+Roles and permissions are read from the database on every request: a change (sign-in, restart, an admin's
+change, a role's new permissions) applies to the user's existing sessions and API tokens immediately. Open
+connections (terminal, thread and log streams, WebSockets to previews) re-check it every 2 seconds and are closed
+when the user is disabled.
+
+### Teams
+
+A **team** is a group of users defined by roles: an admin creates a team and lists the roles whose holders are
+in it, each as **member** or **maintainer**. Users join and leave teams as they gain and lose those roles, so a
+team can follow a Keycloak client role with no manual membership.
+
+An agent belongs to its **owner** (the user who created it) and, optionally, to **one team** (`teamId` when
+creating it, or later in its settings, by whoever controls it and is in the target team). The team's members
+use the agent like a user it is shared with (threads, terminal, files, start and stop); its maintainers control
+it like the owner (settings, secrets, sharing, rebuild, delete). Team agents still count toward their owner's
+`auth.user_max_agents`. Deleting a team leaves its agents with their owners.
 
 ```yaml
 auth:
-  default_role: disabled        # admin | user | disabled (any case); default disabled
-  user_max_agents: 2            # agents a User may own, templates and clones included; default 2, 0 = none
-  admins: [ops@example.com]     # verified e-mail addresses that get Admin
+  default_role: disabled        # a role name, or disabled for none; default disabled
+  user_max_agents: 2            # agents a user with agents.create may own; default 2, 0 = none
+  admins: [ops@example.com]     # verified e-mail addresses that get admin
 ```
+
+**Upgrading** from the three fixed roles: Admin and User become the `admin` and `user` roles (an override becomes a
+role given by an admin, an override to Disabled becomes *Disable*). The `user` role no longer creates agents by
+default: give it `agents.create` under **Users & roles** to keep the old behaviour.
 
 ## Sessions
 
@@ -133,9 +169,9 @@ data_dir: /data                    # default ./data
 auth:
   session_ttl: 720h                # Go duration, default 30 days
   session_max_age: 168h            # absolute session lifetime, default 7 days
-  default_role: disabled           # role when no rule matches: admin | user | disabled
-  user_max_agents: 2               # agents a User may own (Admins: no limit)
-  admins: []                       # verified e-mails that get the Admin role
+  default_role: disabled           # role when no rule matches (a role name), or disabled for none
+  user_max_agents: 2               # agents a user with agents.create may own (agents.unlimited: no limit)
+  admins: []                       # verified e-mails that get the admin role
   local:                           # optional, the one local admin
     username: admin
     password_hash: $argon2id$...   # from agenthold hash-password
@@ -148,13 +184,13 @@ auth:
       scopes: [openid, profile, email]   # optional, see defaults below
       issuer: https://sso.example.com/realms/main   # oidc, required
       discovery_url: ""            # oidc, optional
-      role_attribute_path: ""      # oidc, optional JMESPath returning Admin | User | Disabled
+      role_attribute_path: ""      # oidc, optional JMESPath returning a role name or a list of them
       role_attribute_strict: false # oidc, refuse sign-in when the path yields no role
       default_role: ""             # optional, overrides auth.default_role for this provider
       github_url: ""               # github, optional
       github_api_url: ""           # github, optional
-      github_allowed_ids: []       # github, optional numeric ids: at least User; others refused
-      github_roles: {}             # github, optional {admin: [ids], user: [ids], disabled: [ids]}
+      github_allowed_ids: []       # github, optional numeric ids: at least user; others refused
+      github_roles: {}             # github, optional {admin: [ids], user: [ids], ops: [ids], disabled: [ids]}
 preview:
   host_suffix: ""                  # e.g. .apps.example.com; empty = preview URLs off, see Preview URLs
 ```
@@ -170,11 +206,11 @@ preview:
 | `discovery_url` | oidc | Base URL to fetch `/.well-known/openid-configuration` from, when the server cannot reach `issuer`. |
 | `github_url` | github | Default `https://github.com`. |
 | `github_api_url` | github | Default `https://api.github.com`. |
-| `role_attribute_path` | oidc | JMESPath over the ID token claims, then the userinfo claims; must return `Admin`, `User` or `Disabled` (any case). Checked at startup. |
+| `role_attribute_path` | oidc | JMESPath over the ID token claims, then the userinfo claims; returns a role name or a list of role names (any case; `Disabled` for none). Checked at startup. |
 | `role_attribute_strict` | oidc | Refuse sign-in when `role_attribute_path` yields no valid role. Needs `role_attribute_path`. |
 | `default_role` | all | Role for this provider's users no rule matches. Default `auth.default_role`. |
-| `github_allowed_ids` | github | Numeric user ids that may sign in, with at least the User role. Non-empty means: others are refused. |
-| `github_roles` | github | Numeric user ids per role. Listed ids may sign in even if `github_allowed_ids` omits them. An id may be in one role only. |
+| `github_allowed_ids` | github | Numeric user ids that may sign in, with at least the `user` role. Non-empty means: others are refused. |
+| `github_roles` | github | Numeric user ids per role (any role name). Listed ids may sign in even if `github_allowed_ids` omits them. An id may be in several roles, but not in `disabled` and another. |
 
 Environment overrides: `AGENTHOLD_LISTEN`, `AGENTHOLD_PUBLIC_URL`, `AGENTHOLD_DATA_DIR`, `AGENTHOLD_DEV_PROXY`,
 `AGENTHOLD_PREVIEW_HOST_SUFFIX`. `preview.host_suffix` is described in [Preview URLs](/previews/).

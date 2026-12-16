@@ -58,6 +58,7 @@ import (
 	"github.com/gempir/agenthold/internal/server"
 	"github.com/gempir/agenthold/internal/session"
 	"github.com/gempir/agenthold/internal/store"
+	"github.com/gempir/agenthold/internal/store/db"
 	"github.com/gempir/agenthold/internal/tools"
 	"github.com/gempir/agenthold/internal/trigger"
 	"github.com/gempir/agenthold/internal/tunnel"
@@ -230,6 +231,11 @@ func newEnvOpts(t *testing.T, configure func(*config.Config), remote bool) *env 
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
+	// Test users create agents: the shipped user role does not (roles tests
+	// take the permission away again to test that).
+	if err := st.AddRolePermission(t.Context(), db.AddRolePermissionParams{Role: "user", Permission: "agents.create"}); err != nil {
+		t.Fatal(err)
+	}
 	authSvc, err := auth.NewService(st, cfg)
 	if err != nil {
 		t.Fatal(err)

@@ -610,6 +610,7 @@ export default function ChatView({
   /** Makes file links in replies open in the file viewer. */
   onOpenFile?: OpenFile;
 } & ThreadOpeners) {
+  const branch = session?.git?.branch || session?.project?.branch;
   const qc = useQueryClient();
   const me = useQuery(meQuery);
   const [liveQueue, setLiveQueue] = useState<{
@@ -917,13 +918,13 @@ export default function ChatView({
                 {session.project.name}
               </div>
             )}
-            {session?.git?.branch && (
+            {branch && (
               <div className="flex items-start gap-2">
                 <GitBranch
                   className="mt-0.5 size-4 shrink-0 text-muted-foreground"
                   aria-label="Branch"
                 />
-                <code className="min-w-0">{session.git.branch}</code>
+                <code className="min-w-0">{branch}</code>
               </div>
             )}
             {state.plan?.length ? (

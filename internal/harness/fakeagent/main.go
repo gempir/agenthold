@@ -7,6 +7,7 @@
 //	whoami                   the account login it was given (env and file)
 //	model                    the session's model, effort and fast mode (see models.go)
 //	mode                     the session's mode
+//	workflow <tool> <json>   call a workflow tool over MCP
 //	anything else            echo it back
 //
 // Failures, for tests of everything around a harness:
@@ -476,8 +477,8 @@ func (a *agent) Prompt(_ context.Context, p acp.PromptRequest) (acp.PromptRespon
 			_ = a.say(ctx, sid, fmt.Sprintf("chunk %d ", i))
 		}
 		answer = "done"
-	case len(fields) >= 1 && (fields[0] == "ask" || fields[0] == "send" || fields[0] == "agents" || fields[0] == "wakeup"):
-		// Agent-to-agent through the platform MCP server, like a real harness would.
+	case len(fields) >= 1 && (fields[0] == "ask" || fields[0] == "send" || fields[0] == "agents" || fields[0] == "wakeup" || fields[0] == "workflow"):
+		// Use the platform MCP server like a real harness would.
 		srv := a.platformServer(sid)
 		if srv == nil {
 			answer = "no agenthold MCP server in this session"
@@ -485,6 +486,14 @@ func (a *agent) Prompt(_ context.Context, p acp.PromptRequest) (acp.PromptRespon
 		}
 		tool, args := "list_agents", map[string]any{}
 		switch {
+		case fields[0] == "workflow":
+			if len(fields) < 3 || (fields[1] != "list_workflows" && !strings.HasSuffix(fields[1], "_workflow")) {
+				return acp.PromptResponse{}, fmt.Errorf("usage: workflow <tool> <json>")
+			}
+			tool = fields[1]
+			if err := json.Unmarshal([]byte(strings.TrimSpace(strings.TrimPrefix(in, "workflow "+tool))), &args); err != nil {
+				return acp.PromptResponse{}, err
+			}
 		case fields[0] == "wakeup":
 			// "wakeup <seconds> [prompt…]" or "wakeup stop": schedule_wakeup.
 			tool, args = "schedule_wakeup", map[string]any{"stop": true}

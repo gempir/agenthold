@@ -9,8 +9,6 @@ The HTTP API is described by `api/openapi.yaml`, which the server also publishes
 [API reference](/api/) on this site is generated from it. Your own server also serves a viewer at `/api/docs`, which loads the Scalar viewer from jsDelivr in your browser. Everything the
 web UI does goes through this API.
 
-An mcp is planned. soon
-
 ## Personal access tokens
 
 Create tokens under **API tokens** (top bar) or with `POST /api/v1/me/tokens`. A token acts as you, with exactly
@@ -26,16 +24,15 @@ Tokens can expire, and you can revoke them at any time.
 
 ## Agent workflows
 
-Open **Workflows** at the bottom of the left sidebar. Filter by agent or view all
-workflows together. Choose **New workflow**, select an agent you own, then choose
-**Schedule** or **Webhook**.
-Write the first prompt, then use **Add step** for each follow-up. Use the arrows to reorder steps. Save the workflow and open its thread to see each turn.
+Ask an agent to set up a workflow for itself. For example, “Every weekday at 9 am
+Berlin time, find open pull requests that need review, flag failing builds, then
+draft a briefing with links. Run it once now too.” The agent can handle this
+through its built-in `agenthold` MCP tools without a personal token or UI setup.
 
-For example, set a weekday schedule for `0 9 * * 1-5` and give the agent three steps.
-
-1. List pull requests opened since yesterday that still need a review.
-2. Group the results by project and flag any failing builds.
-3. Draft a morning briefing with links and a suggested review order.
+You can also open **Workflows** in the sidebar to inspect or edit what the agent
+created. To create one there, choose **New workflow**, select an agent you own
+and choose **Schedule** or **Webhook**. Write the first prompt, use **Add step**
+for each follow-up and use the arrows to reorder steps.
 
 Each workflow uses one agent and reuses its thread across runs. A step can refer to
 the preceding results. Only the first webhook prompt receives the marked request
@@ -45,6 +42,47 @@ A normal turn completion advances the workflow, even if the agent reports a prob
 in its reply. A turn error or cancellation stops it. Use Stop in the thread to
 interrupt a run. Edits apply to future runs. Pending steps do not survive a controller
 restart.
+
+### Manage workflows through MCP
+
+The workflow tools operate on the calling agent during a turn prompted by
+someone who can configure that agent. They use the same workflows and threads
+as the UI. For the weekday briefing, the agent calls `create_workflow` with
+these arguments.
+
+```json
+{
+  "name": "Morning review",
+  "trigger": "schedule",
+  "cron": "0 9 * * 1-5",
+  "timezone": "Europe/Berlin",
+  "prompt": "List pull requests that need review.",
+  "steps": [
+    "Flag failing builds for {{steps.1.output}}.",
+    "Draft a briefing with links using {{steps.1.output}} and {{steps.2.output}}."
+  ]
+}
+```
+
+The result includes `workflow_id` and `thread_id`. Pass `workflow_id` to
+`run_workflow` to start the schedule now and `thread_id` to `read_thread` to
+follow it. For manual-only runs, supply a cron expression and set `enabled`
+to `false`. For a one-time reminder in the current thread, use
+[`schedule_wakeup`](/agents/#wake-ups).
+
+For a webhook, use `"trigger": "webhook"`, omit `cron` and `timezone`, and put
+`{{payload}}` in `prompt` where the request body belongs. The agent can set
+`signing_secret` and `signature_header` for [signed deliveries](#webhooks).
+Only creation returns the secret `url`. Keep it private. Tool inputs and results
+can appear in thread history, so use a trusted thread for webhook setup.
+
+- `list_workflows` returns IDs and trigger status. Use `get_workflow` with a
+  `workflow_id` to read the prompts and settings.
+- `update_workflow` takes the ID and just the fields to change. Set `enabled` to
+  `false` to pause automatic runs or `true` to resume. An empty `steps` array
+  clears follow-ups. An empty `signing_secret` turns off signature verification.
+- `delete_workflow` removes the trigger. Its thread remains and any active run
+  can finish.
 
 ### Pass an agent reply to a later step
 

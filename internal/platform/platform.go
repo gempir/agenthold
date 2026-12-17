@@ -26,6 +26,7 @@ import (
 	"github.com/gempir/agenthold/internal/skills"
 	"github.com/gempir/agenthold/internal/store"
 	"github.com/gempir/agenthold/internal/store/db"
+	"github.com/gempir/agenthold/internal/trigger"
 	"github.com/gempir/agenthold/internal/tunnel"
 )
 
@@ -45,6 +46,8 @@ type Service struct {
 	AskTimeout time.Duration
 	// Now is the clock (tests); default time.Now.
 	Now func() time.Time
+	// Triggers manages workflows for the calling agent.
+	Triggers *trigger.Runner
 	// Preview serves exposures; the exposure tools are listed when it is enabled.
 	Preview *preview.Service
 	// Services manages long-running commands in agents.
@@ -137,6 +140,9 @@ func (p *Service) tools() []map[string]any {
 	out = append(out, subthreadTools...)
 	out = append(out, visualTools...)
 	out = append(out, wakeupTools...)
+	if p.Triggers != nil {
+		out = append(out, workflowTools...)
+	}
 	if p.Preview.Enabled() {
 		out = append(out, exposureTools...)
 	}
@@ -204,6 +210,12 @@ func (p *Service) Call(ctx context.Context, callerID, sessionID, tool string, ar
 	}
 	if isWakeupTool(tool) {
 		return p.wakeupCall(ctx, caller, sessionID, args)
+	}
+	if p.Triggers != nil {
+		switch tool {
+		case "list_workflows", "get_workflow", "create_workflow", "update_workflow", "run_workflow", "delete_workflow":
+			return p.workflowCall(ctx, caller, sessionID, tool, args)
+		}
 	}
 	if p.Projects != nil && isProjectTool(tool) {
 		return p.projectCall(ctx, caller, sessionID, tool, args)

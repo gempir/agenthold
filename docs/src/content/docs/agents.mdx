@@ -15,6 +15,12 @@ tools:
 | `settle_thread(thread_id?)` | settles one of its own threads (default: the current one) |
 | `unsettle_thread(thread_id)` | makes one of its own settled threads active again |
 | `schedule_wakeup(delay_seconds, prompt, reason?)` | continues the current thread later (see [Wake-ups](#wake-ups)); `stop: true` cancels |
+| `list_workflows()` | lists this agent's [workflows](/automation/#manage-workflows-through-mcp) with their IDs and trigger status |
+| `get_workflow(workflow_id)` | reads the prompts and trigger settings |
+| `create_workflow(name, trigger, prompt, …)` | creates a schedule or webhook with its own thread |
+| `update_workflow(workflow_id, …)` | changes prompts or trigger settings, including pausing and resuming |
+| `run_workflow(workflow_id)` | runs a schedule immediately, even when disabled |
+| `delete_workflow(workflow_id)` | removes a workflow and keeps its thread |
 
 `agent` is a name or an id. Messaging a sleeping agent wakes it.
 

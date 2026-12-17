@@ -106,6 +106,10 @@ const (
 	SkillRefresh        = "skill.refresh"
 	CLICredRefreshError = "cli_credential.refresh_failed"
 
+	WorkflowCreate = "workflow.create"
+	WorkflowUpdate = "workflow.update"
+	WorkflowDelete = "workflow.delete"
+
 	MemorySave   = "memory.save"
 	MemoryDelete = "memory.delete"
 	MemoryImport = "memory.import"

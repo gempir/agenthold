@@ -351,8 +351,10 @@ func newEnvOpts(t *testing.T, configure func(*config.Config), remote bool) *env 
 	e.sessions.SetTools(tools.Provider{PlatformCommand: sandboxdBin, Store: st, CLIs: e.clis})
 	e.preview = &preview.Service{Store: st, Hosts: preview.NewHosts(".apps.test", srv.URL)}
 	e.identity = sharedSigner
+	runner := &trigger.Runner{Store: st, Sessions: e.sessions, Audit: &audit.Log{Store: st}, Box: box, PublicURL: srv.URL}
 	platformSvc := &platform.Service{
-		Store: st, Sessions: e.sessions, Audit: &audit.Log{Store: st}, Preview: e.preview, Services: e.services, Projects: e.projects, Memories: memSvc, CLIs: e.clis, Skills: e.skills, Images: e.images,
+		Triggers: runner,
+		Store:    st, Sessions: e.sessions, Audit: &audit.Log{Store: st}, Preview: e.preview, Services: e.services, Projects: e.projects, Memories: memSvc, CLIs: e.clis, Skills: e.skills, Images: e.images,
 		Now: e.clock.Now,
 	}
 	e.platform = platformSvc
@@ -387,7 +389,7 @@ func newEnvOpts(t *testing.T, configure func(*config.Config), remote bool) *env 
 		},
 		Store: st, Auth: authSvc, PublicURL: srv.URL, Sandboxes: e.sandboxes, Node: n, Nodes: nodes, Limits: cfg.Sandbox,
 		Box: box, Egress: e.directory, Sessions: e.sessions, Idle: e.sleeper, Audit: &audit.Log{Store: st}, ShowTestHarness: true,
-		Triggers: &trigger.Runner{Store: st, Sessions: e.sessions, Audit: &audit.Log{Store: st}}, Logins: e.logins, Git: e.git, CLIs: e.clis, Skills: e.skills, Projects: e.projects, Memories: memSvc,
+		Triggers: runner, Logins: e.logins, Git: e.git, CLIs: e.clis, Skills: e.skills, Projects: e.projects, Memories: memSvc,
 		Preview: e.preview, Identity: e.identity, Services: e.services, Images: e.images, UserMaxAgents: cfg.Auth.UserMaxAgents,
 		ACPStore: e.acpStore, Harnesses: resolver, Now: e.clock.Now,
 	})

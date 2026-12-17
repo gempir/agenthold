@@ -20,6 +20,7 @@ import (
 
 	"github.com/gempir/agenthold/internal/audit"
 	"github.com/gempir/agenthold/internal/authz"
+	"github.com/gempir/agenthold/internal/secrets"
 	"github.com/gempir/agenthold/internal/session"
 	"github.com/gempir/agenthold/internal/store"
 	"github.com/gempir/agenthold/internal/store/db"
@@ -46,9 +47,11 @@ func Next(expr, tz string, from time.Time) (time.Time, error) {
 
 // Runner prompts sessions on behalf of triggers.
 type Runner struct {
-	Store    *store.Store
-	Sessions *session.Manager
-	Audit    *audit.Log
+	Store     *store.Store
+	Sessions  *session.Manager
+	Audit     *audit.Log
+	Box       *secrets.Box
+	PublicURL string
 }
 
 // ErrBusy means the trigger's session already runs a turn.

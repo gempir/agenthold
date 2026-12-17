@@ -466,7 +466,7 @@ func run() error {
 	go loginSvc.Run(ctx)
 	go gitSvc.Run(ctx)
 	go cliSvc.Run(ctx)
-	runner := &trigger.Runner{Store: st, Sessions: sessions, Audit: auditLog}
+	runner := &trigger.Runner{Store: st, Sessions: sessions, Audit: auditLog, Box: box, PublicURL: cfg.PublicURL}
 	go (&trigger.Scheduler{Runner: runner, Log: logger.With("component", "trigger")}).Run(ctx)
 	platformTools := tools.Provider{
 		PlatformCommand: sandbox.SandboxdDir + "/sandboxd",
@@ -497,7 +497,8 @@ func run() error {
 		go previewSvc.Run(ctx, 10*time.Minute, logger)
 	}
 	platformSvc := &platform.Service{
-		Store: st, Sessions: sessions, Audit: auditLog, Log: logger, Preview: previewSvc, Services: servicesMgr, Projects: projects, Memories: memorySvc, CLIs: cliSvc, Skills: skillsSvc, Images: imageMgr,
+		Triggers: runner,
+		Store:    st, Sessions: sessions, Audit: auditLog, Log: logger, Preview: previewSvc, Services: servicesMgr, Projects: projects, Memories: memorySvc, CLIs: cliSvc, Skills: skillsSvc, Images: imageMgr,
 	}
 	go func() {
 		for {

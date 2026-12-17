@@ -8,14 +8,14 @@
   --ease-sine: cubic-bezier(0.37, 0, 0.63, 1);
   --star: oklch(1 0 0 / 30%);
   --star-bright: oklch(1 0 0 / 55%);
-  --nebula-a: oklch(1 0 0 / 2.5%);
-  --nebula-b: oklch(0.85 0.02 240 / 2%);
+  --nebula-a: oklch(1 0 0 / 1.2%);
+  --nebula-b: oklch(0.85 0.02 240 / 1%);
   --sun-core: oklch(0.99 0.04 94);
   --sun-hot: oklch(0.94 0.16 88);
   --sun-edge: oklch(0.71 0.21 48);
   --orbit-line: oklch(1 0 0 / 8%);
-  /* The night sky behind the solar system: the content sheet itself. */
-  --sky: var(--background);
+  /* The night sky behind the solar system: near-black, darker than the sheet. */
+  --sky: #020203;
   --stars: var(--stars-dark, none);
   --glints: var(--glints-dark, none);
 }

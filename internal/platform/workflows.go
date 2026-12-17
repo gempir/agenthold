@@ -149,14 +149,15 @@ func (p *Service) workflowCall(ctx context.Context, caller db.Agent, sessionID, 
 	if err := in.parse(tool, raw); err != nil {
 		return nil, err
 	}
-	if tool == "list_workflows" {
+	var action string
+	switch tool {
+	case "list_workflows":
 		return p.listWorkflows(ctx, caller.ID)
-	}
-
-	action := audit.WorkflowUpdate
-	if tool == "create_workflow" {
+	case "create_workflow":
 		action = audit.WorkflowCreate
-	} else if tool == "delete_workflow" {
+	case "update_workflow":
+		action = audit.WorkflowUpdate
+	case "delete_workflow":
 		action = audit.WorkflowDelete
 	}
 	// Record the actual prompter even when a team maintainer configured the

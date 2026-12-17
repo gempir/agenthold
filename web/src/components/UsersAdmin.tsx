@@ -9,10 +9,10 @@ import {
 } from '@/api/queries';
 import { Avatar } from '@/components/Avatar';
 import { ErrorText, Loading } from '@/components/Spinner';
+import { SettingsHeader } from '@/components/layout/SettingsLayout';
 import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
-import { SectionHeader } from '@/components/ui/section-header';
 import { Select } from '@/components/ui/select';
 import { roleLabel } from '@/lib/roles';
 import { relTime, useNow } from '@/lib/time';
@@ -29,54 +29,55 @@ export function UsersAdmin() {
   const now = useNow(60_000);
   const defined = roles.data?.roles.map((r) => r.name) ?? [];
   return (
-    <section aria-labelledby="users-heading" className="grid gap-3">
-      <SectionHeader
-        id="users-heading"
+    <>
+      <SettingsHeader
         title="Users"
-        description="Roles from sign-in come from the configuration and the identity provider. Roles given here add to them and apply at the user's next request."
+        description="Assign roles or disable accounts. Roles you assign here add to those granted at sign-in and take effect on the user's next request."
       />
-      {users.isPending && <Loading />}
-      <ErrorText error={users.error} />
-      {users.data && (
-        <Card className="overflow-x-auto p-0">
-          <table className="w-full border-collapse text-sm">
-            <thead className="border-b border-divider bg-muted/40 text-left text-xs text-muted-foreground">
-              <tr>
-                <th className="px-3.5 py-2.5 font-medium whitespace-nowrap">
-                  User
-                </th>
-                <th className="px-3.5 py-2.5 font-medium whitespace-nowrap">
-                  Signs in with
-                </th>
-                <th className="px-3.5 py-2.5 font-medium whitespace-nowrap">
-                  Agents
-                </th>
-                <th className="px-3.5 py-2.5 font-medium whitespace-nowrap">
-                  Last sign-in
-                </th>
-                <th className="px-3.5 py-2.5 font-medium whitespace-nowrap">
-                  Roles
-                </th>
-                <th className="px-3.5 py-2.5 font-medium whitespace-nowrap">
-                  Disabled
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-divider">
-              {users.data.map((u) => (
-                <UserRow
-                  key={u.user.id}
-                  u={u}
-                  self={u.user.id === myId}
-                  now={now}
-                  defined={defined}
-                />
-              ))}
-            </tbody>
-          </table>
-        </Card>
-      )}
-    </section>
+      <div className="grid gap-3">
+        {users.isPending && <Loading />}
+        <ErrorText error={users.error} />
+        {users.data && (
+          <Card className="overflow-x-auto p-0">
+            <table className="w-full border-collapse text-sm">
+              <thead className="border-b border-divider bg-muted/40 text-left text-xs text-muted-foreground">
+                <tr>
+                  <th className="px-3.5 py-2.5 font-medium whitespace-nowrap">
+                    User
+                  </th>
+                  <th className="px-3.5 py-2.5 font-medium whitespace-nowrap">
+                    Signs in with
+                  </th>
+                  <th className="px-3.5 py-2.5 font-medium whitespace-nowrap">
+                    Agents
+                  </th>
+                  <th className="px-3.5 py-2.5 font-medium whitespace-nowrap">
+                    Last sign-in
+                  </th>
+                  <th className="px-3.5 py-2.5 font-medium whitespace-nowrap">
+                    Roles
+                  </th>
+                  <th className="px-3.5 py-2.5 font-medium whitespace-nowrap">
+                    Disabled
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-divider">
+                {users.data.map((u) => (
+                  <UserRow
+                    key={u.user.id}
+                    u={u}
+                    self={u.user.id === myId}
+                    now={now}
+                    defined={defined}
+                  />
+                ))}
+              </tbody>
+            </table>
+          </Card>
+        )}
+      </div>
+    </>
   );
 }
 

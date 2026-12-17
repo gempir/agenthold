@@ -15,6 +15,10 @@ import { ApiError } from '@/api/client';
 import { AppShell } from '@/components/AppShell';
 import { isPanelTab, type PanelTab } from '@/components/agent/AgentPanel';
 import { isAgentSection, type AgentSection } from '@/components/agent/sections';
+import { RolesAdmin } from '@/components/RolesAdmin';
+import { TeamsAdmin } from '@/components/TeamsAdmin';
+import { UsersAdmin } from '@/components/UsersAdmin';
+import { AccessSettings } from '@/pages/AccessSettings';
 import { AccountSettings } from '@/pages/AccountSettings';
 import { AdminCLIsPage } from '@/pages/AdminCLIsPage';
 import { HarnessVersionsPage } from '@/pages/HarnessVersionsPage';
@@ -29,7 +33,6 @@ import { NewChatPage } from '@/pages/NewChatPage';
 import { NodesPage } from '@/pages/NodesPage';
 import { LogsPage } from '@/pages/LogsPage';
 import { OverviewPage } from '@/pages/OverviewPage';
-import { UsersPage } from '@/pages/UsersPage';
 import { ProfilePage } from '@/pages/ProfilePage';
 import {
   isProjectSection,
@@ -238,10 +241,28 @@ const overviewRoute = createRoute({
   component: OverviewPage,
 });
 
-const usersRoute = createRoute({
+const accessRoute = createRoute({
   getParentRoute: () => settingsRoute,
+  id: 'access',
+  component: AccessSettings,
+});
+
+const usersRoute = createRoute({
+  getParentRoute: () => accessRoute,
   path: '/users',
-  component: UsersPage,
+  component: UsersAdmin,
+});
+
+const rolesRoute = createRoute({
+  getParentRoute: () => accessRoute,
+  path: '/roles',
+  component: RolesAdmin,
+});
+
+const teamsRoute = createRoute({
+  getParentRoute: () => accessRoute,
+  path: '/teams',
+  component: TeamsAdmin,
 });
 
 const logsRoute = createRoute({
@@ -359,7 +380,7 @@ const routeTree = rootRoute.addChildren([
       settingsIndexRoute,
       profileRoute,
       overviewRoute,
-      usersRoute,
+      accessRoute.addChildren([usersRoute, rolesRoute, teamsRoute]),
       logsRoute,
       threadsSettingsRoute,
       projectsSettingsRoute,

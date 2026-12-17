@@ -10,12 +10,12 @@ import {
 } from '@/api/queries';
 import type { components } from '@/api/schema';
 import { ErrorText, Loading } from '@/components/Spinner';
+import { SettingsHeader } from '@/components/layout/SettingsLayout';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
-import { SectionHeader } from '@/components/ui/section-header';
 import { roleLabel, type Permission } from '@/lib/roles';
 
 type PermissionInfo = components['schemas']['PermissionInfo'];
@@ -41,39 +41,39 @@ export function RolesAdmin() {
   const roles = useQuery(adminRolesQuery);
   const [creating, setCreating] = useState(false);
   return (
-    <section aria-labelledby="roles-heading" className="grid gap-3">
-      <SectionHeader
-        id="roles-heading"
+    <>
+      <SettingsHeader
         title="Roles"
-        description="A user has the permissions of all its roles. Identity providers can give roles by name (for example Keycloak client roles)."
-        action={
-          !creating && (
-            <Button size="sm" onClick={() => setCreating(true)}>
-              New role
-            </Button>
-          )
-        }
-      />
-      {roles.isPending && <Loading />}
-      <ErrorText error={roles.error} />
-      {creating && roles.data && (
-        <NewRole
-          permissions={roles.data.permissions}
-          onDone={() => setCreating(false)}
-        />
-      )}
-      {roles.data && (
-        <div className="grid gap-3">
-          {roles.data.roles.map((r) => (
-            <RoleCard
-              key={`${r.name}-${r.permissions.join(',')}`}
-              role={r}
-              permissions={roles.data.permissions}
-            />
-          ))}
-        </div>
-      )}
-    </section>
+        description="Choose which permissions each role grants. Users get the combined permissions of all their roles."
+      >
+        {!creating && (
+          <Button size="sm" onClick={() => setCreating(true)}>
+            New role
+          </Button>
+        )}
+      </SettingsHeader>
+      <div className="grid gap-3">
+        {roles.isPending && <Loading />}
+        <ErrorText error={roles.error} />
+        {creating && roles.data && (
+          <NewRole
+            permissions={roles.data.permissions}
+            onDone={() => setCreating(false)}
+          />
+        )}
+        {roles.data && (
+          <div className="grid gap-3">
+            {roles.data.roles.map((r) => (
+              <RoleCard
+                key={`${r.name}-${r.permissions.join(',')}`}
+                role={r}
+                permissions={roles.data.permissions}
+              />
+            ))}
+          </div>
+        )}
+      </div>
+    </>
   );
 }
 

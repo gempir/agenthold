@@ -59,7 +59,7 @@ auth:
       github_roles:
         admin: ["9765622"]         # gempir
         user: ["583231", "1024", "9765622"]   # octocat, a colleague, gempir
-        ops: ["1024"]              # any role name: define it under Users & roles
+        ops: ["1024"]              # any role name: define it under Settings → Access → Roles
         disabled: ["4242"]         # signed in once, keep out
 ```
 
@@ -68,7 +68,7 @@ An id in `github_roles` may sign in even when `github_allowed_ids` does not list
 created), even an account whose verified e-mail is in `auth.admins`: list admins' ids too. Without it they sign
 in with the provider's `default_role` or `auth.default_role`. Ids are validated at startup; an id may be in
 several roles, but not in `disabled` and another. GitHub has no roles of its own: without `github_roles`, admins
-give roles by hand under **Users & roles**. The precedence with `auth.admins` and the local admin is on the
+give roles by hand under **Settings → Access → Users**. The precedence with `auth.admins` and the local admin is on the
 [Roles](/auth/#roles-permissions-and-teams) page; roles are re-evaluated at every sign-in and server start.
 
 For `make dev`, export `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` in your shell, uncomment the GitHub block

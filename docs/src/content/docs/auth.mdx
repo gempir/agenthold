@@ -56,7 +56,7 @@ verified; see [Sharing and audit](/sharing/).
 ## Roles, permissions and teams
 
 A user has **any number of roles** (0 to N). A role is a named set of **permissions**; a user may do what any of
-its roles permits. Admins define roles and decide which permissions each has under **Users & roles**; the
+its roles permits. Admins define roles and decide which permissions each has under **Settings → Access → Roles**; the
 permissions themselves are fixed:
 
 | Permission | Allows |
@@ -90,7 +90,7 @@ needs every permission involved. So `users.manage` alone does not make anybody a
 Previous role overrides become manual grants. Disabled accounts stay disabled. If an account had a
 configured `admin` role overridden to `user`, the upgrade disables it to prevent the new additive roles
 from restoring admin access. Remove the admin mapping from configuration or the identity provider,
-verify the account's roles in **Users & roles**, then re-enable it.
+verify the account's roles in **Settings → Access → Users**, then re-enable it.
 
 ### Where roles come from
 
@@ -111,7 +111,7 @@ A user's roles are the union of two sources:
      - A mapping that yields `disabled` gives no roles at all.
   4. **Nothing matched**: the provider's `default_role`, else `auth.default_role` (default `disabled`: none).
   5. A verified e-mail address in **`auth.admins`** adds `admin`, unless the mapping yielded `disabled`.
-- **Admins** (under **Users & roles**, `PUT /api/v1/admin/users/{id}/roles`, body
+- **Admins** (under **Settings → Access → Users**, `PUT /api/v1/admin/users/{id}/roles`, body
   `{"roles": ["ops"], "disabled": false}`): roles given by hand, for providers without a role mapping, and a
   **Disable** switch that cuts the user off whatever its roles. Admins cannot change their own roles, and the
   local admin cannot be disabled.
@@ -138,8 +138,8 @@ when the user is disabled.
 
 ### Teams
 
-A **team** is a group of users defined by roles: an admin creates a team and lists the roles whose holders are
-in it, each as **member** or **maintainer**. Users join and leave teams as they gain and lose those roles, so a
+A **team** is a group of users defined by roles. Under **Settings → Access → Teams**, an admin creates a team
+and assigns each role **member** or **maintainer** access. Users join and leave teams as they gain and lose those roles, so a
 team can follow a Keycloak client role with no manual membership.
 
 An agent belongs to its **owner** (the user who created it) and, optionally, to **one team** (`teamId` when
@@ -157,7 +157,7 @@ auth:
 
 **Upgrading** from the three fixed roles: Admin and User become the `admin` and `user` roles (an override becomes a
 role given by an admin, an override to Disabled becomes *Disable*). The `user` role no longer creates agents by
-default: give it `agents.create` under **Users & roles** to keep the old behaviour.
+default: give it `agents.create` under **Settings → Access → Roles** to keep the old behaviour.
 
 ## Sessions
 

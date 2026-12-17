@@ -291,22 +291,13 @@
   --tint: var(--subtle-foreground);
   --glow: var(--subtle-foreground);
 }
-/* The globe turns: slowly at rest, briskly while it works. */
-@media (prefers-reduced-motion: no-preference) {
-  .globe-spin {
-    animation: globe-spin var(--spin, 80s) linear infinite;
-  }
-  .globe[data-active]:not([data-mood='offline']) .globe-spin {
-    animation-duration: var(--spin-active, 2.5s);
-  }
-}
-@keyframes globe-spin {
-  to {
-    transform: translateX(-100px);
-  }
-}
+/* An agent's planet (Globe): a canvas the shared renderer in lib/planet.ts
+   draws and turns. Until its surface is ready, a lit disc in the agent's
+   base color stands in. */
 .globe {
-  overflow: visible;
+  position: relative;
+  display: block;
+  border-radius: 50%;
   transition: filter 400ms;
   &[data-mood='asleep'] {
     filter: saturate(0.6) brightness(0.78);
@@ -317,6 +308,33 @@
   &[data-transient] {
     animation: pulse-slow 2.4s ease-in-out infinite;
   }
+}
+.globe-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle at 36% 32%,
+    var(--globe-base) 0 45%,
+    color-mix(in oklch, var(--globe-base) 35%, black) 100%
+  );
+  &[data-ready] {
+    background: none;
+    border-radius: 0;
+  }
+}
+/* Error: a red dot on the lower right, outlined in the surface color. */
+.globe-flag {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 34%;
+  height: 34%;
+  min-width: 5px;
+  min-height: 5px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1.5px var(--background);
 }
 
 /* --------------------------------------------------------------------- sun */

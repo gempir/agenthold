@@ -20,6 +20,8 @@ await Bun.build({
     chunk: 'assets/[name]-[hash].[ext]',
     asset: 'assets/[name]-[hash].[ext]',
   },
+  // Self-hosted fonts are served from public/ as they are.
+  external: ['/fonts/*'],
   plugins: [tailwind],
 });
 

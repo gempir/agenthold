@@ -50,7 +50,11 @@ cannot:
 
 `cd web && bun run dev:mock` runs the UI on a mock backend (`web/mock`: no VM, server or login), and
 `bun run shot <path>` saves screenshots of it in both themes; check both, and a phone (`--size 390x844`). Add
-fixtures there when a new feature needs data. The look is defined in `web/src/index.css`: a graphite window
-(`sidebar`) with one content sheet (`background`) on it, depth from lightness and shadow rather than borders
+fixtures there when a new feature needs data. The look is defined in `web/src/index.css`: a near-black window
+(`sidebar`) with one content sheet (`background`) on it, cards and floating surfaces carrying a sparse starfield
+(`stars`, dark theme only), depth from lightness and shadow rather than borders
 (`shadow-*`, `material` for anything floating), scroll edges instead of divider lines (`scroll-edge-t/b`), and
-spring motion (`pressable`, `materialize`, `--ease-spring`) that respects reduced motion.
+spring motion (`pressable`, `materialize`, `--ease-spring`) that respects reduced motion. Agent planets are generated from
+the agent's name by `web/src/lib/planet.ts` (an equirectangular texture drawn onto a turning sphere); keep `blobFor`
+stable, or every agent changes colour. Fonts are Geist / Geist Mono, self-hosted in `web/public/fonts`; the logo is
+`web/favicon.svg` (also `AppIcon`).

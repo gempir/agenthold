@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useId, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams, useSearch } from '@tanstack/react-router';
-import { ChevronRight, Layers, PenLine, Search } from 'lucide-react';
+import { ChevronRight, PenLine, Search } from 'lucide-react';
+import { AppIcon } from '@/components/AppIcon';
 import { api, unwrap } from '@/api/client';
 import { harnessesQuery, meQuery, type Agent } from '@/api/queries';
 import { ErrorText } from '@/components/Spinner';
@@ -352,9 +353,9 @@ export function Sidebar() {
         >
           <span
             aria-hidden
-            className="flex size-8 items-center justify-center rounded-lg text-foreground hover:bg-hover"
+            className="flex size-8 items-center justify-center rounded-lg hover:bg-hover"
           >
-            <Layers className="size-4.5" />
+            <AppIcon className="size-6" />
           </span>
         </Link>
         <div className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-lg bg-hover px-2 text-muted-foreground transition-[background-color,box-shadow] focus-within:bg-selected focus-within:ring-3 focus-within:ring-ring/30 hover:bg-selected">

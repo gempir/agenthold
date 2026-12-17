@@ -4,23 +4,24 @@ import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from '@/lib/utils';
 
 const buttonVariants = cva(
-  'inline-flex cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-lg text-sm font-medium pressable focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50',
+  'inline-flex cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-transparent text-sm font-medium pressable focus-visible:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-45',
   {
     variants: {
       variant: {
-        default: 'bg-primary text-primary-foreground hover:bg-primary/90',
+        default:
+          'bg-primary text-primary-foreground hover:bg-[color-mix(in_oklch,var(--primary)_88%,var(--background))]',
         destructive:
-          'bg-destructive text-destructive-foreground hover:bg-destructive/90',
+          'bg-destructive text-destructive-foreground hover:bg-[color-mix(in_oklch,var(--destructive)_88%,var(--background))]',
         outline:
-          'border border-border bg-hover text-foreground hover:bg-selected',
+          'border-input bg-transparent text-foreground hover:border-border-strong hover:bg-hover',
         secondary:
           'bg-secondary text-secondary-foreground hover:bg-secondary/80',
-        ghost: 'hover:bg-hover hover:text-foreground',
-        link: 'text-primary underline-offset-4 hover:underline',
+        ghost: 'text-muted-foreground hover:bg-hover hover:text-foreground',
+        link: 'h-auto px-0.5 text-foreground underline decoration-border-strong underline-offset-4 hover:decoration-current',
       },
       size: {
-        xs: 'h-6 px-2 text-2xs',
-        sm: 'h-7 px-2.5 text-xs',
+        xs: 'h-6 gap-1 rounded-md px-2 text-xs',
+        sm: 'h-7 px-2.5 text-[13px]',
         default: 'h-8 px-3 text-sm',
         lg: 'h-9 px-4 text-sm',
         'icon-xs': 'size-6',

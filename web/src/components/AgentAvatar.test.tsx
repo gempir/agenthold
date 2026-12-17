@@ -1,6 +1,7 @@
 import { expect, it } from 'bun:test';
 import { render } from '@testing-library/react';
 import { AgentAvatar, blobFor, moodFor } from '@/components/AgentAvatar';
+import { kindFor, texture, TW, TH } from '@/lib/planet';
 
 const names = [
   'web-dev',
@@ -35,16 +36,15 @@ it('keeps the colors agents always had', () => {
 
 it('draws an agent as a planet globe', () => {
   const { container } = render(<AgentAvatar name="creator" />);
-  const svg = container.querySelector('svg')!;
-  expect(svg).toHaveClass('agent-avatar', 'globe');
-  expect(svg).not.toHaveAttribute('data-active');
-  expect(svg.querySelector('.globe-spin')).not.toBeNull();
+  const globe = container.firstElementChild!;
+  expect(globe).toHaveClass('agent-avatar', 'globe');
+  expect(globe).not.toHaveAttribute('data-active');
+  expect(globe.querySelector('canvas.globe-canvas')).not.toBeNull();
 });
 
 it('marks the globe active only while working', () => {
   const { container } = render(<AgentAvatar name="creator" active />);
-  const svg = container.querySelector('svg')!;
-  expect(svg).toHaveAttribute('data-active', 'true');
+  expect(container.firstElementChild).toHaveAttribute('data-active', 'true');
 });
 
 it('maps states to moods', () => {
@@ -70,14 +70,20 @@ it('labels the planet with the state, and hides it without one', () => {
   );
   const offline = getByRole('img', { name: 'Node offline' });
   expect(offline).toHaveAttribute('data-mood', 'offline');
-  expect(offline.querySelector('.fill-destructive')).toBeNull();
+  expect(offline.querySelector('.globe-flag')).toBeNull();
   const broken = getByRole('img', { name: 'Error' });
   expect(broken).toHaveAttribute('data-mood', 'broken');
-  expect(broken.querySelector('.fill-destructive')).not.toBeNull();
-  const svgs = container.querySelectorAll('svg');
-  const plain = svgs[svgs.length - 1];
-  expect(plain).toHaveAttribute('aria-hidden', 'true');
-  // Multiple avatars of one agent on a page do not share gradient ids.
-  const ids = [...container.querySelectorAll('[id]')].map((e) => e.id);
-  expect(new Set(ids).size).toBe(ids.length);
+  expect(broken.querySelector('.globe-flag')).not.toBeNull();
+  const globes = container.querySelectorAll('.globe');
+  expect(globes[globes.length - 1]).toHaveAttribute('aria-hidden', 'true');
+});
+
+it('makes the same planet from the same name, and every kind from some name', () => {
+  const a = texture('creator');
+  expect(texture('creator')).toBe(a);
+  expect(a.rgb.length).toBe(TW * TH * 3);
+  const kinds = new Set(
+    Array.from({ length: 400 }, (_, i) => kindFor(`agent-${i}`)),
+  );
+  expect(kinds.size).toBe(8);
 });

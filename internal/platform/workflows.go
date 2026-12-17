@@ -61,110 +61,138 @@ type workflowArgs struct {
 	Trigger string `json:"trigger"`
 }
 
-func (p *Service) workflowCall(ctx context.Context, caller db.Agent, sessionID, tool string, raw json.RawMessage) (any, error) {
+// A shared user can prompt the agent, but cannot configure persistent
+// triggers as its owner. Take the actor from the live turn on this agent.
+func (p *Service) workflowActor(ctx context.Context, caller db.Agent, sessionID string) (string, error) {
 	if caller.IsTemplate == 1 {
-		return nil, sandbox.ErrTemplate
+		return "", sandbox.ErrTemplate
 	}
-	// A shared user can prompt the agent, but cannot configure persistent
-	// triggers as its owner. Take the actor from the live turn on this agent.
 	if _, err := p.ownThread(ctx, caller, "", sessionID); err != nil {
-		return nil, err
+		return "", err
 	}
 	userID := p.Sessions.TurnUser(sessionID)
 	if userID == "" {
-		return nil, errors.New("workflow tools require an active turn")
+		return "", errors.New("workflow tools require an active turn")
+	}
+	if userID == caller.OwnerID {
+		return userID, nil // Call already checked the owner's access.
 	}
 	chk := authz.Checker{Q: p.Store.Queries}
 	if ok, err := chk.Active(ctx, userID); err != nil {
-		return nil, err
+		return "", err
 	} else if !ok {
-		return nil, authz.ErrForbidden
+		return "", authz.ErrForbidden
 	}
 	role, err := chk.RoleOf(ctx, userID, caller)
 	if err != nil {
-		return nil, err
+		return "", err
 	}
 	if !authz.Can(role, authz.AgentConfigure) {
-		return nil, authz.ErrForbidden
+		return "", authz.ErrForbidden
 	}
+	return userID, nil
+}
 
-	var in workflowArgs
+func (in *workflowArgs) parse(tool string, raw json.RawMessage) error {
 	if len(raw) > 0 {
 		dec := json.NewDecoder(bytes.NewReader(raw))
 		dec.DisallowUnknownFields()
-		if err := dec.Decode(&in); err != nil {
-			return nil, fmt.Errorf("invalid arguments: %w", err)
+		if err := dec.Decode(in); err != nil {
+			return fmt.Errorf("invalid arguments: %w", err)
 		}
+	}
+	switch tool {
+	case "list_workflows":
+		if *in != (workflowArgs{}) {
+			return errors.New("list_workflows takes no arguments")
+		}
+		return nil
+	case "create_workflow":
+		if in.ID != "" {
+			return errors.New("use update_workflow to edit an existing workflow")
+		}
+		if in.Trigger != "schedule" && in.Trigger != "webhook" {
+			return errors.New("trigger must be schedule or webhook")
+		}
+		return nil
+	case "update_workflow":
+		if in.WorkflowInput == (trigger.WorkflowInput{}) {
+			return errors.New("supply at least one field to update")
+		}
+	default:
+		if in.WorkflowInput != (trigger.WorkflowInput{}) {
+			return errors.New("only workflow_id is accepted")
+		}
+	}
+	if in.Trigger != "" {
+		return errors.New("the trigger type cannot be changed")
+	}
+	switch {
+	case in.ID == "":
+		return errors.New("workflow_id is required")
+	case strings.HasPrefix(in.ID, "sch_"):
+		in.Trigger = "schedule"
+	case strings.HasPrefix(in.ID, "whk_"):
+		in.Trigger = "webhook"
+	default:
+		return errNoWorkflow
+	}
+	return nil
+}
+
+func (p *Service) workflowCall(ctx context.Context, caller db.Agent, sessionID, tool string, raw json.RawMessage) (any, error) {
+	userID, err := p.workflowActor(ctx, caller, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	var in workflowArgs
+	if err := in.parse(tool, raw); err != nil {
+		return nil, err
 	}
 	if tool == "list_workflows" {
 		return p.listWorkflows(ctx, caller.ID)
 	}
-	create := tool == "create_workflow"
-	var s db.Schedule
-	var w db.Webhook
-	if create {
-		if in.ID != "" {
-			return nil, errors.New("use update_workflow to edit an existing workflow")
-		}
-		switch in.Trigger {
-		case "schedule":
-			s = db.Schedule{AgentID: caller.ID, CreatedBy: userID}
-		case "webhook":
-			w = db.Webhook{AgentID: caller.ID, CreatedBy: userID}
-		default:
-			return nil, errors.New("trigger must be schedule or webhook")
-		}
-	} else {
-		if in.Trigger != "" {
-			return nil, errors.New("the trigger type cannot be changed")
-		}
-		switch {
-		case in.ID == "":
-			return nil, errors.New("workflow_id is required")
-		case strings.HasPrefix(in.ID, "sch_"):
-			s, err = p.Store.GetSchedule(ctx, in.ID)
-		case strings.HasPrefix(in.ID, "whk_"):
-			w, err = p.Store.GetWebhook(ctx, in.ID)
-		default:
-			return nil, errNoWorkflow
-		}
-		if errors.Is(err, sql.ErrNoRows) || (err == nil && s.AgentID != caller.ID && w.AgentID != caller.ID) {
-			return nil, errNoWorkflow
-		}
-		if err != nil {
-			return nil, err
-		}
-	}
-	schedule := s.AgentID != ""
-	switch tool {
-	case "get_workflow":
-		if schedule {
-			return scheduleInfo(s, true), nil
-		}
-		return webhookInfo(w, true), nil
-	case "run_workflow":
-		if !schedule {
-			return nil, errors.New("webhooks run only on POST to their delivery URL")
-		}
-		if err := p.Triggers.RunSchedule(ctx, s, userID); err != nil {
-			return nil, err
-		}
-		return map[string]any{"workflow_id": s.ID, "thread_id": s.SessionID, "started": true}, nil
-	case "delete_workflow":
-		if schedule {
-			err = p.Store.DeleteSchedule(ctx, s.ID)
-		} else {
-			err = p.Store.DeleteWebhook(ctx, w.ID)
-		}
-		if err != nil {
-			return nil, err
-		}
-		p.agentAudit(ctx, caller, caller.ID, audit.WorkflowDelete, in.ID, nil)
-		return "Deleted workflow " + in.ID, nil
-	}
 
-	var out map[string]any
-	if schedule {
+	action := audit.WorkflowUpdate
+	if tool == "create_workflow" {
+		action = audit.WorkflowCreate
+	} else if tool == "delete_workflow" {
+		action = audit.WorkflowDelete
+	}
+	// Record the actual prompter even when a team maintainer configured the
+	// workflow. Neither arguments nor results belong in the audit log.
+	record := func(id string) {
+		p.Audit.Record(ctx, audit.Entry{
+			AgentID: caller.ID, UserID: userID, Action: action, Target: id,
+			Details: map[string]any{"fromAgent": caller.Name, "fromAgentId": caller.ID, "trigger": in.Trigger},
+		})
+	}
+	if in.Trigger == "schedule" {
+		s := db.Schedule{AgentID: caller.ID, CreatedBy: userID}
+		if in.ID != "" {
+			s, err = p.Store.GetSchedule(ctx, in.ID)
+			if errors.Is(err, sql.ErrNoRows) || (err == nil && s.AgentID != caller.ID) {
+				return nil, errNoWorkflow
+			}
+			if err != nil {
+				return nil, err
+			}
+		}
+		switch tool {
+		case "get_workflow":
+			return scheduleInfo(s, true), nil
+		case "run_workflow":
+			if err := p.Triggers.RunSchedule(ctx, s, userID); err != nil {
+				return nil, err
+			}
+			return map[string]any{"workflow_id": s.ID, "thread_id": s.SessionID, "started": true}, nil
+		case "delete_workflow":
+			if err := p.Store.DeleteSchedule(ctx, s.ID); err != nil {
+				return nil, err
+			}
+			record(s.ID)
+			return "Deleted workflow " + s.ID, nil
+		}
 		if in.SigningSecret != nil || in.SignatureHeader != nil {
 			return nil, errors.New("signing_secret and signature_header are only for webhooks")
 		}
@@ -172,26 +200,44 @@ func (p *Service) workflowCall(ctx context.Context, caller db.Agent, sessionID, 
 		if err != nil {
 			return nil, err
 		}
-		out = scheduleInfo(s, false)
-	} else {
-		if in.Cron != nil || in.Timezone != nil {
-			return nil, errors.New("cron and timezone are only for schedules")
+		record(s.ID)
+		return scheduleInfo(s, false), nil
+	}
+
+	w := db.Webhook{AgentID: caller.ID, CreatedBy: userID}
+	if in.ID != "" {
+		w, err = p.Store.GetWebhook(ctx, in.ID)
+		if errors.Is(err, sql.ErrNoRows) || (err == nil && w.AgentID != caller.ID) {
+			return nil, errNoWorkflow
 		}
-		var url string
-		w, url, err = p.Triggers.SaveWebhook(ctx, w, in.WorkflowInput, p.now())
 		if err != nil {
 			return nil, err
 		}
-		out = webhookInfo(w, false)
-		if url != "" {
-			out["url"] = url
+	}
+	switch tool {
+	case "get_workflow":
+		return webhookInfo(w, true), nil
+	case "run_workflow":
+		return nil, errors.New("webhooks run only on POST to their delivery URL")
+	case "delete_workflow":
+		if err := p.Store.DeleteWebhook(ctx, w.ID); err != nil {
+			return nil, err
 		}
+		record(w.ID)
+		return "Deleted workflow " + w.ID, nil
 	}
-	action := audit.WorkflowUpdate
-	if create {
-		action = audit.WorkflowCreate
+	if in.Cron != nil || in.Timezone != nil {
+		return nil, errors.New("cron and timezone are only for schedules")
 	}
-	p.agentAudit(ctx, caller, caller.ID, action, out["workflow_id"].(string), map[string]any{"trigger": out["trigger"], "enabled": out["enabled"]})
+	w, url, err := p.Triggers.SaveWebhook(ctx, w, in.WorkflowInput, p.now())
+	if err != nil {
+		return nil, err
+	}
+	record(w.ID)
+	out := webhookInfo(w, false)
+	if url != "" {
+		out["url"] = url
+	}
 	return out, nil
 }
 

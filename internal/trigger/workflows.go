@@ -52,10 +52,13 @@ func (in WorkflowInput) apply(name, prompt, raw *string, enabled *int64) error {
 	if err := ValidateReferences(*prompt, 1); err != nil {
 		return &InvalidError{err.Error()}
 	}
-	steps := Steps(*raw)
-	if in.Steps != nil {
-		steps = *in.Steps
+	if in.Steps == nil {
+		if *raw == "" {
+			*raw = "[]"
+		}
+		return nil
 	}
+	steps := *in.Steps
 	if len(steps) > 49 {
 		return &InvalidError{"a workflow can have at most 50 steps"}
 	}
@@ -67,10 +70,6 @@ func (in WorkflowInput) apply(name, prompt, raw *string, enabled *int64) error {
 			return &InvalidError{"each follow-up step needs a prompt of 1 to 16000 characters"}
 		}
 	}
-	if len(steps) == 0 {
-		*raw = "[]"
-		return nil
-	}
 	b, err := json.Marshal(steps)
 	*raw = string(b)
 	return err
@@ -79,6 +78,7 @@ func (in WorkflowInput) apply(name, prompt, raw *string, enabled *int64) error {
 // SaveSchedule creates a schedule and its thread when s has no ID, or edits
 // an existing schedule. The caller authorizes the target agent first.
 func (r *Runner) SaveSchedule(ctx context.Context, s db.Schedule, in WorkflowInput, now time.Time) (db.Schedule, error) {
+	wasEnabled := s.Enabled == 1
 	if s.ID == "" {
 		s.Enabled = 1
 	}
@@ -95,11 +95,15 @@ func (r *Runner) SaveSchedule(ctx context.Context, s db.Schedule, in WorkflowInp
 	if s.Timezone == "" {
 		s.Timezone = "UTC"
 	}
-	next, err := Next(s.Cron, s.Timezone, now)
-	if err != nil {
-		return s, &InvalidError{err.Error()}
+	// A prompt-only edit must not skip a run already due or reset an interval.
+	if s.ID == "" || in.Cron != nil || in.Timezone != nil || (!wasEnabled && s.Enabled == 1) {
+		next, err := Next(s.Cron, s.Timezone, now)
+		if err != nil {
+			return s, &InvalidError{err.Error()}
+		}
+		s.NextRunAt = next.Unix()
 	}
-	s.NextRunAt, s.UpdatedAt = next.Unix(), now.Unix()
+	s.UpdatedAt = now.Unix()
 	if s.ID != "" {
 		return s, r.Store.UpdateSchedule(ctx, db.UpdateScheduleParams{
 			Name: s.Name, Cron: s.Cron, Timezone: s.Timezone, Prompt: s.Prompt, StepsJson: s.StepsJson, Enabled: s.Enabled, NextRunAt: s.NextRunAt, UpdatedAt: s.UpdatedAt, ID: s.ID,

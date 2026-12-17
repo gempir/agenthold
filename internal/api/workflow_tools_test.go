@@ -76,11 +76,13 @@ func TestAgentWorkflowSchedule(t *testing.T) {
 		t.Fatalf("missing prior response in follow-up: %q", got)
 	}
 
-	got := e.workflowTool(alice, s.Id, "update_workflow", map[string]any{"workflow_id": sc.Id, "enabled": true, "prompt": "Find new PRs"})
+	got := e.workflowTool(alice, s.Id, "update_workflow", map[string]any{"workflow_id": sc.Id, "enabled": true})
 	if !strings.Contains(got, "next_run_at") {
 		t.Fatalf("update %s", got)
 	}
 	e.clock.Advance(sc.NextRunAt.Sub(e.clock.Now()) + time.Second)
+	// A prompt edit just before the scheduler tick must not skip the due run.
+	e.workflowTool(alice, s.Id, "update_workflow", map[string]any{"workflow_id": sc.Id, "prompt": "Find new PRs"})
 	e.scheduler.Tick(t.Context())
 	e.sessions.Wait()
 	expect(t, "scheduled run", alice.do("GET", "/sessions/"+sc.SessionId+"/events", nil, &events), 200)
@@ -164,7 +166,8 @@ func TestAgentWorkflowAccessAndValidation(t *testing.T) {
 	if got := e.workflowTool(tm.bob, s.Id, "create_workflow", args); !strings.Contains(got, "forbidden") {
 		t.Fatalf("shared user could configure workflows: %s", got)
 	}
-	if _, err := e.platform.Call(t.Context(), agentID, s.Id, "create_workflow", nil); err == nil {
+	raw, _ := json.Marshal(args)
+	if _, err := e.platform.Call(t.Context(), agentID, s.Id, "create_workflow", raw); err == nil {
 		t.Fatal("idle thread allowed workflow creation")
 	}
 	for key, bad := range map[string]any{

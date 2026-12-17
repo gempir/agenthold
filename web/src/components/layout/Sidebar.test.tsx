@@ -641,14 +641,14 @@ it('reflects offline and sleeping agent states on settled thread avatars', async
   const asleepSettled = within(settledList)
     .getByText('Old thread 0')
     .closest('li')!;
-  expect(asleepSettled.querySelector('svg.agent-avatar')).toHaveAttribute(
+  expect(asleepSettled.querySelector('.agent-avatar')).toHaveAttribute(
     'data-mood',
     'asleep',
   );
   const offlineSettled = within(settledList)
     .getByText('Offline settled thread')
     .closest('li')!;
-  expect(offlineSettled.querySelector('svg.agent-avatar')).toHaveAttribute(
+  expect(offlineSettled.querySelector('.agent-avatar')).toHaveAttribute(
     'data-mood',
     'offline',
   );

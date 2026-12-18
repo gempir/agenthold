@@ -511,7 +511,7 @@ const HALF = (() => {
 })();
 
 /** Seconds per turn while the agent works. */
-export const ACTIVE_PERIOD = 2.5;
+export const ACTIVE_PERIOD = 12;
 
 export type PlanetOptions = {
   name: string;

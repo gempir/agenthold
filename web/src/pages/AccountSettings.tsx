@@ -13,9 +13,11 @@ import {
   Plug,
   ScrollText,
   Server,
+  ShieldCheck,
   Sparkles,
   Terminal,
   UserRound,
+  UserRoundCog,
   UsersRound,
   type LucideIcon,
 } from 'lucide-react';
@@ -29,7 +31,7 @@ import { meQuery, versionQuery } from '@/api/queries';
 import { can, type Permission } from '@/lib/roles';
 import { formatVersion } from '@/lib/version';
 
-type NavGroup = 'Account' | 'Workspace' | 'Administration';
+type NavGroup = 'Account' | 'Workspace' | 'Access' | 'Administration';
 
 /**
  * Account-level settings pages, each a child route of /settings. Add a page
@@ -89,18 +91,32 @@ export const ACCOUNT_SETTINGS_NAV: {
     group: 'Workspace',
   },
   {
+    to: '/settings/users',
+    label: 'Users',
+    icon: UserRoundCog,
+    group: 'Access',
+    permission: 'users.manage',
+  },
+  {
+    to: '/settings/roles',
+    label: 'Roles',
+    icon: ShieldCheck,
+    group: 'Access',
+    permission: 'users.manage',
+  },
+  {
+    to: '/settings/teams',
+    label: 'Teams',
+    icon: UsersRound,
+    group: 'Access',
+    permission: 'users.manage',
+  },
+  {
     to: '/settings/overview',
     label: 'Overview',
     icon: LayoutDashboard,
     group: 'Administration',
     admin: true,
-  },
-  {
-    to: '/settings/users',
-    label: 'Users & roles',
-    icon: UsersRound,
-    group: 'Administration',
-    permission: 'users.manage',
   },
   {
     to: '/settings/logs',
@@ -146,7 +162,12 @@ export const ACCOUNT_SETTINGS_NAV: {
   },
 ];
 
-const NAV_GROUPS: NavGroup[] = ['Account', 'Workspace', 'Administration'];
+const NAV_GROUPS: NavGroup[] = [
+  'Account',
+  'Workspace',
+  'Access',
+  'Administration',
+];
 
 function isActive(to: string, path: string): boolean {
   return path.startsWith(to);

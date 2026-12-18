@@ -11,10 +11,10 @@ import {
   type TeamAccess,
 } from '@/api/queries';
 import { ErrorText, Loading } from '@/components/Spinner';
+import { SettingsHeader } from '@/components/layout/SettingsLayout';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import { SectionHeader } from '@/components/ui/section-header';
 import { Select } from '@/components/ui/select';
 import { roleLabel } from '@/lib/roles';
 
@@ -29,29 +29,31 @@ export function TeamsAdmin() {
   const roles = useQuery(adminRolesQuery).data?.roles.map((r) => r.name) ?? [];
   const [creating, setCreating] = useState(false);
   return (
-    <section aria-labelledby="teams-heading" className="grid gap-3">
-      <SectionHeader
-        id="teams-heading"
+    <>
+      <SettingsHeader
         title="Teams"
-        description="Agents can belong to a team. Holders of a team's roles are in it: members use its agents, maintainers control them."
-        action={
-          !creating && (
-            <Button size="sm" onClick={() => setCreating(true)}>
-              New team
-            </Button>
-          )
-        }
-      />
-      {teams.isPending && <Loading />}
-      <ErrorText error={teams.error} />
-      {creating && <TeamForm roles={roles} onDone={() => setCreating(false)} />}
-      {teams.data?.length === 0 && !creating && (
-        <p className="text-sm text-muted-foreground">No teams yet.</p>
-      )}
-      {teams.data?.map((t) => (
-        <TeamForm key={`${t.id}-${t.name}`} team={t} roles={roles} />
-      ))}
-    </section>
+        description="Assign roles to a team. Members can use the team's agents and maintainers can also manage them."
+      >
+        {!creating && (
+          <Button size="sm" onClick={() => setCreating(true)}>
+            New team
+          </Button>
+        )}
+      </SettingsHeader>
+      <div className="grid gap-3">
+        {teams.isPending && <Loading />}
+        <ErrorText error={teams.error} />
+        {creating && (
+          <TeamForm roles={roles} onDone={() => setCreating(false)} />
+        )}
+        {teams.data?.length === 0 && !creating && (
+          <p className="text-sm text-muted-foreground">No teams yet.</p>
+        )}
+        {teams.data?.map((t) => (
+          <TeamForm key={`${t.id}-${t.name}`} team={t} roles={roles} />
+        ))}
+      </div>
+    </>
   );
 }
 

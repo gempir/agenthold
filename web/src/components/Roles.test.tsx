@@ -18,6 +18,7 @@ const PERMS: Record<string, string[]> = {
     'users.manage',
     'installation.manage',
   ],
+  manager: ['access', 'users.manage'],
   creator: ['access', 'agents.create'],
   user: ['access'],
   disabled: [],
@@ -156,7 +157,7 @@ const bobRow = {
   local: false,
   createdAt: '2026-01-01T00:00:00Z',
 };
-const usersPageApi = (extra: Record<string, unknown> = {}) => ({
+const accessSettingsApi = (extra: Record<string, unknown> = {}) => ({
   'GET /me': me('admin'),
   'GET /agents': [],
   'GET /apps': [],
@@ -179,7 +180,7 @@ const usersPageApi = (extra: Record<string, unknown> = {}) => ({
 
 it('lets an admin give a user roles and disable it', async () => {
   const { calls } = mockApi(
-    usersPageApi({
+    accessSettingsApi({
       'PUT /admin/users/u2/roles': ({ body }: { body: unknown }) => ({
         body: { ...bobRow, ...(body as object) },
       }),
@@ -209,7 +210,7 @@ it('lets an admin give a user roles and disable it', async () => {
 
 it('shows roles from sign-in that are not defined', async () => {
   mockApi(
-    usersPageApi({
+    accessSettingsApi({
       'GET /admin/users': [
         { ...bobRow, roles: ['ghost'], configRoles: ['ghost'], active: false },
       ],
@@ -223,13 +224,13 @@ it('shows roles from sign-in that are not defined', async () => {
 
 it('edits the permissions of a role and keeps admin locked', async () => {
   const { calls } = mockApi(
-    usersPageApi({
+    accessSettingsApi({
       'PUT /admin/roles/ops': ({ body }: { body: unknown }) => ({
         body: { ...roleList.roles[2], ...(body as object) },
       }),
     }),
   );
-  renderApp('/settings/users');
+  renderApp('/settings/roles');
   const admin = await screen.findByRole('group', { name: 'Role admin' });
   for (const box of within(admin).getAllByRole('checkbox'))
     expect(box).toBeDisabled();
@@ -246,11 +247,41 @@ it('edits the permissions of a role and keeps admin locked', async () => {
   );
 });
 
-it('hides users and roles from users without users.manage', async () => {
-  mockApi({ 'GET /me': me('user'), 'GET /agents': [], 'GET /apps': [] });
+it('lets a user manager switch between separate access settings pages', async () => {
+  mockApi(accessSettingsApi({ 'GET /me': me('manager') }));
   renderApp('/settings/users');
-  expect(
-    await screen.findByText(/needs the users.manage permission/),
-  ).toBeVisible();
-  expect(screen.queryByRole('link', { name: /Users & roles/ })).toBeNull();
+  expect(await screen.findByLabelText('Roles of Bob')).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'New role' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'New team' })).toBeNull();
+
+  await userEvent.click(screen.getByRole('link', { name: 'Roles' }));
+  expect(await screen.findByRole('group', { name: 'Role ops' })).toBeVisible();
+  expect(screen.queryByLabelText('Roles of Bob')).toBeNull();
+
+  await userEvent.click(screen.getByRole('link', { name: 'Teams' }));
+  expect(await screen.findByText('No teams yet.')).toBeVisible();
+  expect(screen.queryByRole('group', { name: 'Role ops' })).toBeNull();
+
+  await userEvent.click(screen.getByRole('link', { name: 'Users' }));
+  expect(await screen.findByLabelText('Roles of Bob')).toBeVisible();
+  expect(screen.queryByText('No teams yet.')).toBeNull();
 });
+
+it.each(['users', 'roles', 'teams'])(
+  'blocks %s without users.manage',
+  async (page) => {
+    const { calls } = mockApi({
+      'GET /me': me('user'),
+      'GET /agents': [],
+      'GET /apps': [],
+    });
+    renderApp(`/settings/${page}`);
+    expect(
+      await screen.findByText(/needs the users.manage permission/),
+    ).toBeVisible();
+    expect(
+      screen.queryByRole('link', { name: /^(Users|Roles|Teams)$/ }),
+    ).toBeNull();
+    expect(calls.some((c) => c.key.startsWith('GET /admin/'))).toBe(false);
+  },
+);

@@ -72,6 +72,11 @@ export function SettingsNavGroupLabel({
   );
 }
 
+// Keep deep links visible in the horizontal settings strip on phones.
+function revealActiveItem(item: HTMLLIElement | null) {
+  item?.scrollIntoView?.({ block: 'nearest', inline: 'center' });
+}
+
 /** A section entry; wrap a Link or button. */
 export function SettingsNavItem({
   active,
@@ -81,7 +86,7 @@ export function SettingsNavItem({
   children: ReactNode;
 }) {
   return (
-    <li className="shrink-0">
+    <li ref={active ? revealActiveItem : undefined} className="shrink-0">
       <Slot
         aria-current={active ? 'page' : undefined}
         className={cn(

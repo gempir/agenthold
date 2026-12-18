@@ -37,7 +37,7 @@ auth:
 `role_attribute_path`. Like Grafana, it is evaluated once over the ID token's claims merged with the userinfo
 response (the ID token wins where both have a claim). The result is a role name or a **list of role names** (any
 case): every one becomes a role of the user, defined or not ([roles](/auth/#roles-permissions-and-teams) are
-defined under **Users & roles**). `Disabled` means no roles; values that are not role names are skipped, and an
+defined under **Settings → Access → Roles**). `Disabled` means no roles; values that are not role names are skipped, and an
 empty result counts as no match. An invalid expression stops the server at startup. When the userinfo request
 fails or the expression cannot be evaluated (for example a function given the wrong type), the sign-in is
 refused rather than falling back to a default role, so a deny-list expression cannot fail open.

@@ -164,7 +164,7 @@ function UserRow({
       <td className="px-3.5 py-3">
         <div className="flex items-center gap-2.5">
           <Avatar name={u.user.name} url={u.user.avatarUrl} size="sm" />
-          <div className="grid min-w-0">
+          <div className="grid min-w-28">
             <span className="truncate font-medium">
               {u.user.name}
               {self && (

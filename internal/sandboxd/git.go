@@ -295,6 +295,37 @@ func validCloneURL(u string) error {
 	return nil
 }
 
+var scpLike = regexp.MustCompile(`^(?:[A-Za-z0-9._-]+@)?([A-Za-z0-9.-]+\.[A-Za-z]{2,}):([^/\s][^\s]*)$`)
+
+// CloneURL is the URL a clone uses for raw. Project URLs are shared by
+// agents and users, but each user has their own git username (Bitbucket's
+// clone URLs carry it: https://alice@bitbucket.org/ws/repo.git), and the
+// proxy adds the owner's credential, username included. So the user info of
+// http(s) URLs is dropped, and ssh URLs (a sandbox holds no ssh keys and
+// only reaches git over https) become https URLs of the same repository.
+// Other URLs (local paths, ssh with a port) are returned as they are.
+func CloneURL(raw string) string {
+	raw = strings.TrimSpace(raw)
+	if m := scpLike.FindStringSubmatch(raw); m != nil && !strings.Contains(raw, "://") {
+		return "https://" + m[1] + "/" + m[2]
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" {
+		return raw
+	}
+	switch u.Scheme {
+	case "http", "https":
+		u.User = nil
+		return u.String()
+	case "ssh", "git+ssh", "ssh+git":
+		if u.Port() != "" {
+			return raw
+		}
+		return "https://" + u.Hostname() + u.EscapedPath()
+	}
+	return raw
+}
+
 // SanitizeRemoteURL removes credentials from a remote URL: all user info of
 // http(s) URLs, the password of others. Unparsable URLs become "".
 func SanitizeRemoteURL(raw string) string {
@@ -586,7 +617,7 @@ func (d *Daemon) gitClone(ctx context.Context, req tunnel.GitRequest) (tunnel.Gi
 	if req.Branch != "" {
 		args = append(args, "-b", req.Branch)
 	}
-	args = append(args, "--", req.URL, abs)
+	args = append(args, "--", CloneURL(req.URL), abs)
 	out, err := d.runGit(ctx, gitLongTimeout, filepath.Dir(abs), args...)
 	if err != nil {
 		return tunnel.GitReply{}, err

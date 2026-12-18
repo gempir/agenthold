@@ -295,8 +295,9 @@ func TestEgress(t *testing.T) {
 		}
 	}
 	// Another user's credentials are not the agent's.
-	if _, err := f.svc.UpsertCredential(ctx, "usr_2", "bitbucket.org", "", "bb", ""); err != nil {
-		t.Fatal(err)
+	bb, err := f.svc.UpsertCredential(ctx, "usr_2", "bitbucket.org", "", "bb", "")
+	if err != nil || bb.Username != "x-token-auth" {
+		t.Fatalf("bitbucket credential = %+v, %v", bb, err)
 	}
 	injs, err := f.svc.Egress(ctx, f.agent)
 	if err != nil {

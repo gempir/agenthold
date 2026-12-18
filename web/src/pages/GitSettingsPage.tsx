@@ -20,6 +20,12 @@ const PRESETS = [
     username: 'x-access-token',
   },
   { id: 'gitlab', label: 'GitLab', host: 'gitlab.com', username: 'oauth2' },
+  {
+    id: 'bitbucket',
+    label: 'Bitbucket',
+    host: 'bitbucket.org',
+    username: 'x-token-auth',
+  },
   { id: 'custom', label: 'Custom host', host: '', username: '' },
 ] as const;
 

@@ -87,3 +87,27 @@ it('makes the same planet from the same name, and every kind from some name', ()
   );
   expect(kinds.size).toBe(8);
 });
+
+it('keeps terrain, weather and emission specific to the kind of world', () => {
+  const rocky = texture('creator');
+  expect(rocky.kind).toBe('desert');
+  expect(rocky.slopes?.length).toBe(TW * TH * 2);
+  expect(rocky.slopes?.some((s) => s !== 0)).toBe(true);
+  expect(rocky.cloud.some((v) => v > 0)).toBe(true);
+  expect(rocky.glow).toBeNull();
+
+  const giant = texture('web-dev');
+  expect(giant.kind).toBe('gas');
+  expect(giant.slopes).toBeNull();
+  expect(giant.cloud.some((v) => v > 0)).toBe(true);
+  expect(giant.atmo).not.toBeNull();
+
+  const moon = texture('sun');
+  expect(moon.kind).toBe('moon');
+  expect(moon.atmo).toBeNull();
+  expect(moon.cloud.every((v) => v === 0)).toBe(true);
+
+  const lava = texture('agent-26');
+  expect(lava.kind).toBe('lava');
+  expect(lava.glow?.some((v) => v > 0)).toBe(true);
+});

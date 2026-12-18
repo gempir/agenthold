@@ -242,6 +242,22 @@
   place-items: center;
   transition: scale 400ms var(--ease-spring);
 }
+/* Thin sunward halo outside the solid disc. Leave airless moons bare. */
+.planet:not([data-kind='moon'], [data-state='unreachable'])
+  .planet-body::before {
+  content: '';
+  position: absolute;
+  inset: -10%;
+  border-radius: 50%;
+  background: radial-gradient(
+    closest-side,
+    color-mix(in oklch, var(--tint) 48%, white) 82%,
+    color-mix(in oklch, var(--tint) 25%, transparent) 86%,
+    transparent 97%
+  );
+  mask-image: linear-gradient(135deg, black 15%, transparent 70%);
+  pointer-events: none;
+}
 .planet-ring {
   position: absolute;
   inset: 0;

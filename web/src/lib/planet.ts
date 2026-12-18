@@ -556,7 +556,8 @@ const reducedMotion = () =>
 
 function measure(m: Mounted) {
   const css = m.canvas.getBoundingClientRect().width || 24;
-  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  // Supersample small avatars so thin bands and clouds survive at 1x.
+  const dpr = css < 64 ? 2 : Math.min(2, window.devicePixelRatio || 1);
   const size = Math.max(8, Math.round(css * dpr));
   if (size === m.size) return;
   m.size = size;
@@ -592,7 +593,9 @@ function project(m: Mounted) {
       const lam = dx * LIGHT[0] + dy * LIGHT[1] + nz * LIGHT[2];
       const spec =
         Math.max(0, dx * HALF[0] + dy * HALF[1] + nz * HALF[2]) ** 48;
-      const day = Math.sqrt(clamp01((lam + 0.06) / 1.06));
+      // Let twilight fall away gradually at the terminator.
+      const day =
+        Math.sqrt(clamp01((lam + 0.16) / 1.16)) * smooth(-0.16, 0.12, lam);
       const haze = (1 - nz) ** 1.85 * smooth(-0.45, 0.45, lam);
       // Resolve the light along the tangent plane once. As the planet
       // turns, only the slopes beneath this pixel change.
@@ -636,6 +639,13 @@ function sample(
   return top + y * (bottom - top);
 }
 
+// A shared tile of fine detail for close-ups, where a single map texel
+// spans several screen pixels. Wrap both axes and move with the surface.
+const detail = (() => {
+  const rand = rng(1729);
+  return Float32Array.from({ length: TW * TH }, () => rand() - 0.5);
+})();
+
 function draw(m: Mounted, now: number) {
   const t = m.t!;
   if (!m.pix) project(m);
@@ -646,6 +656,8 @@ function draw(m: Mounted, now: number) {
   const moving = !m.opts.still && !reducedMotion();
   const off = t.phase + (moving ? now / 1000 / periodOf(m) : 0);
   const coff = off * 1.25 + 0.3;
+  const detailStrength = smooth(100, 240, m.size) * 0.17;
+  const repeat = t.slopes ? 5 : 2;
   for (let k = 0; k < pix.length; k += 9) {
     const o = pix[k];
     const u = pix[k + 1] + off * TW;
@@ -667,10 +679,27 @@ function draw(m: Mounted, now: number) {
       const south = sample(t.slopes, 2 * i + 1, 2 * j + 1, 2 * down, x, y);
       shade *= 1 - (east * pix[k + 7] + south * pix[k + 8]) / 128;
     }
+    if (detailStrength) {
+      // Stretch the fine detail along the belts of gas giants.
+      const du = u * repeat;
+      const dv = v * 5;
+      const dx = Math.floor(du) % TW;
+      const dy = Math.floor(dv) % TH;
+      const noise = sample(
+        detail,
+        dy * TW + dx,
+        dy * TW + ((dx + 1) % TW),
+        dy === TH - 1 ? -dy * TW : TW,
+        du - Math.floor(du),
+        dv - Math.floor(dv),
+      );
+      shade *= 1 + detailStrength * noise;
+    }
     const a = i * 3;
     const b = j * 3;
     const step = down * 3;
-    const glint = spec * 135 * sample(t.water, i, j, down, x, y);
+    const glint =
+      spec > 0.001 ? spec * 135 * sample(t.water, i, j, down, x, y) : 0;
     let red = sample(t.rgb, a, b, step, x, y) * shade + glint;
     let green = sample(t.rgb, a + 1, b + 1, step, x, y) * shade + glint;
     let blue = sample(t.rgb, a + 2, b + 2, step, x, y) * shade + glint;

@@ -1,6 +1,13 @@
 import { type CSSProperties } from 'react';
 import { type SandboxState } from '@/api/queries';
-import { blobCss, blobFor, Globe, rng, seeded } from '@/components/AgentAvatar';
+import {
+  blobCss,
+  blobFor,
+  Globe,
+  kindFor,
+  rng,
+  seeded,
+} from '@/components/AgentAvatar';
 import { cn } from '@/lib/utils';
 
 export { seeded };
@@ -47,6 +54,7 @@ export function Planet({
     <span
       aria-hidden
       data-state={state}
+      data-kind={kindFor(name)}
       className={cn('planet', className)}
       style={
         {

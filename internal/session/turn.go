@@ -39,10 +39,16 @@ type turn struct {
 	// last directory a shell command of it ran in (touchedDir).
 	touchedPath string
 	touchedDir  bool
-	killTimer   *time.Timer                            // armed by Cancel
+	killTimer   *time.Timer                            // armed by Cancel or preemptTurn
 	perms       map[string]chan acp.PermissionOptionId // pending permission requests
 	retry       *RetryState                            // active automatic retry, if any
 	recovered   int                                    // retry attempt already reported as succeeded
+	startedAt   time.Time                              // when the turn began executing (for LIFO preemption)
+	paused      *PauseState                            // active resource-pressure pause, if any
+	pauseNodeID string                                 // normalized node id for FIFO pause ordering
+	pauseSeq    uint64                                 // monotonic FIFO sequence among paused turns
+	pausedByMgr bool                                   // cancelled by resource guard to pause & resume later
+	pauseReason string                                 // reason for the in-flight preemptive pause
 }
 
 // PromptOpts are optional settings of a turn.
@@ -99,9 +105,11 @@ func (m *Manager) PromptWith(ctx context.Context, sessionID, userID, userName, t
 		sessionID: sessionID, agentID: sess.AgentID, userID: userID, depth: opts.Depth,
 		permissionMode: NormalizePermissionMode(sess.PermissionMode),
 		setup:          setup, stopSetup: stopSetup, prompt: prompt, stopPrompt: stopPrompt,
-		perms: map[string]chan acp.PermissionOptionId{},
+		perms:     map[string]chan acp.PermissionOptionId{},
+		startedAt: time.Now(),
 	}
 	m.turns[sessionID] = t
+	m.notifyTurnAddedLocked()
 	m.wg.Add(1) // under m.mu with !closing: never after Close's Wait started
 	m.mu.Unlock()
 	m.touch(sess.AgentID)
@@ -156,9 +164,9 @@ func (m *Manager) PromptWith(ctx context.Context, sessionID, userID, userName, t
 }
 
 func (m *Manager) releaseTurn(t *turn) {
-	t.stopSetup()
-	t.stopPrompt(nil)
 	m.mu.Lock()
+	stopSetup, stopPrompt := t.stopSetup, t.stopPrompt
+	m.clearTurnPauseLocked(t)
 	delete(m.turns, t.sessionID)
 	var retire *harnessConn
 	why := ""
@@ -166,6 +174,12 @@ func (m *Manager) releaseTurn(t *turn) {
 		retire, why = c, c.staleWhy
 	}
 	m.mu.Unlock()
+	if stopSetup != nil {
+		stopSetup()
+	}
+	if stopPrompt != nil {
+		stopPrompt(nil)
+	}
 	if retire != nil {
 		retire.close(why)
 	}
@@ -176,6 +190,7 @@ func (m *Manager) leaveTurnOpenOnShutdown(t *turn) {
 	m.mu.Lock()
 	t.finished = true
 	t.retry = nil
+	m.clearTurnPauseLocked(t)
 	if t.killTimer != nil {
 		t.killTimer.Stop()
 	}
@@ -253,11 +268,70 @@ func (m *Manager) executeTurn(lctx context.Context, t *turn, spec turnSpec) {
 
 	retriesExhausted := 0
 	for {
+		if !m.waitForResources(lctx, t, spec.sess.AgentID) {
+			if m.checkShutdownLeaveOpen(t) {
+				return
+			}
+			err = context.Canceled
+			break
+		}
 		end, err = m.run(t, spec.sess, spec.text, spec.images, spec.promptSeq, spec.status)
-		if err == nil {
+
+		m.mu.Lock()
+		cancelled := t.cancelled
+		recovered := t.recovered == attempt
+		pausedByMgr := t.pausedByMgr
+		pauseReason := t.pauseReason
+		t.pausedByMgr = false
+		t.pauseReason = ""
+		if t.killTimer != nil {
+			t.killTimer.Stop()
+			t.killTimer = nil
+		}
+		m.mu.Unlock()
+
+		// If the resource guard preempted this turn (and it didn't just finish
+		// normally in the same instant), pause and wait for recovery without
+		// consuming an automatic retry attempt.
+		completedNormally := err == nil && end != nil && end["stopReason"] != acp.StopReasonCancelled && end["stopReason"] != string(acp.StopReasonCancelled)
+		if pausedByMgr && !cancelled && !m.shuttingDown() && !completedNormally {
+			setup, stopSetup := context.WithCancel(m.ctx)
+			prompt, stopPrompt := context.WithCancelCause(m.ctx)
 			m.mu.Lock()
-			recovered := t.recovered == attempt
+			oldStopSetup, oldStopPrompt := t.stopSetup, t.stopPrompt
+			t.setup, t.stopSetup = setup, stopSetup
+			t.prompt, t.stopPrompt = prompt, stopPrompt
+			t.conn = nil
+			t.acpID = ""
+			t.prompting = false
+			t.cancelPermissions()
+			t.retry = nil
+			if t.cancelled {
+				m.mu.Unlock()
+				if oldStopSetup != nil {
+					oldStopSetup()
+				}
+				if oldStopPrompt != nil {
+					oldStopPrompt(nil)
+				}
+				stopSetup()
+				stopPrompt(nil)
+				err = context.Canceled
+				break
+			}
 			m.mu.Unlock()
+			if oldStopSetup != nil {
+				oldStopSetup()
+			}
+			if oldStopPrompt != nil {
+				oldStopPrompt(nil)
+			}
+			m.lg.Info("turn paused due to low host resources, waiting for recovery",
+				"session", sessionID, "agent", spec.sess.AgentID, "reason", pauseReason)
+			continue
+		}
+
+		if err == nil {
 			if attempt > 0 && !recovered {
 				m.emitRetry(lctx, sessionID, retryEvent{
 					Attempt:     attempt,
@@ -268,10 +342,6 @@ func (m *Manager) executeTurn(lctx context.Context, t *turn, spec turnSpec) {
 			break
 		}
 
-		m.mu.Lock()
-		cancelled := t.cancelled
-		recovered := t.recovered == attempt
-		m.mu.Unlock()
 		if cancelled {
 			if attempt > 0 && !recovered {
 				m.emitRetry(lctx, sessionID, retryEvent{
@@ -300,6 +370,21 @@ func (m *Manager) executeTurn(lctx context.Context, t *turn, spec turnSpec) {
 		}
 		if !m.isRetryable(lctx, spec.sess.AgentID, err) {
 			break
+		}
+		// When the node is currently under resource pressure, hold at the
+		// resource gate instead of burning an automatic retry attempt and
+		// hammering the starved host again in 2 seconds.
+		if m.resourcesLow(lctx, spec.sess.AgentID) {
+			m.mu.Lock()
+			t.conn = nil
+			t.acpID = ""
+			t.prompting = false
+			t.cancelPermissions()
+			t.retry = nil
+			m.mu.Unlock()
+			m.lg.Warn("turn interrupted while host resources are low, pausing before retry",
+				"session", sessionID, "agent", spec.sess.AgentID, "err", err)
+			continue
 		}
 		if attempt >= maxRetries {
 			retriesExhausted = attempt
@@ -370,6 +455,7 @@ func (m *Manager) finishTurn(lctx context.Context, t *turn, end map[string]any, 
 	m.mu.Lock()
 	t.finished = true
 	t.retry = nil
+	m.clearTurnPauseLocked(t)
 	if t.killTimer != nil {
 		t.killTimer.Stop()
 	}

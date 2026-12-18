@@ -554,6 +554,23 @@ func run() error {
 		ShowTestHarness: cfg.TestHarness || driverName == "fake", UserMaxAgents: cfg.Auth.UserMaxAgents,
 	})
 	sessions.SetWaker(apiSrv.Wake)
+	if cfg.Sandbox.Resources.IsEnabled() {
+		rc := cfg.Sandbox.Resources
+		pressure := node.NewPressureMonitor(node.PressureConfig{
+			CheckInterval:        rc.CheckInterval,
+			CPUPausePercent:      *rc.CPUPausePercent,
+			CPUResumePercent:     *rc.CPUResumePercent,
+			MemoryPausePercent:   *rc.MemoryPausePercent,
+			MemoryResumePercent:  *rc.MemoryResumePercent,
+			MinAvailableMemoryMB: *rc.MinAvailableMemoryMB,
+			Nodes:                cluster.NodeIDs,
+			Capacity:             cluster.NodeCapacity,
+			Log:                  logger.With("component", "resources"),
+		})
+		go pressure.Run(ctx)
+		sessions.SetResourceTimings(rc.PreemptAfter, rc.ResumeStagger)
+		sessions.SetResourceGuard(nodeResourceGuard{store: st, pressure: pressure})
+	}
 	sandboxes.SetBusy(sessions.AgentBusy)
 	sessions.ResumeInterrupted()
 
@@ -674,6 +691,21 @@ func portOf(addr string) (int, error) {
 		return 0, err
 	}
 	return strconv.Atoi(p)
+}
+
+// nodeResourceGuard maps an agent id to its host node's live pressure status.
+type nodeResourceGuard struct {
+	store    *store.Store
+	pressure *node.PressureMonitor
+}
+
+func (g nodeResourceGuard) Check(ctx context.Context, agentID string) (session.ResourceStatus, <-chan struct{}) {
+	nodeID := node.LocalID
+	if sb, err := g.store.GetSandbox(ctx, agentID); err == nil && sb.NodeID != "" {
+		nodeID = sb.NodeID
+	}
+	st, ch := g.pressure.Status(nodeID)
+	return session.ResourceStatus{Low: st.Low, Reason: st.Reason, NodeID: nodeID}, ch
 }
 
 // healthcheck is for container health checks (the image has no curl).

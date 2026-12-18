@@ -314,6 +314,10 @@ type Capacity struct {
 	// MemoryTotalBytes is the host's installed memory (zero when the node does
 	// not report it, as nodes of earlier releases do not).
 	MemoryTotalBytes uint64 `json:",omitempty"`
+	// CPUBusyTicks and CPUTotalTicks are cumulative aggregate CPU ticks from
+	// /proc/stat (zero when unsupported or omitted by older nodes).
+	CPUBusyTicks  uint64 `json:",omitempty"`
+	CPUTotalTicks uint64 `json:",omitempty"`
 	// DiskAllocatedBytes is the disk the machines' files on the node occupy
 	// (zero when the driver does not account for it).
 	DiskAllocatedBytes uint64 `json:",omitempty"`

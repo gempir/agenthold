@@ -266,12 +266,48 @@ type Sandbox struct {
 	TunnelListen string `yaml:"tunnel_listen"`
 	// IdleCheckInterval is how often idle agents are looked for. Default 30s.
 	IdleCheckInterval time.Duration `yaml:"idle_check_interval"`
+	// Resources configures automatic thread pausing when a host node's CPU or
+	// memory runs low, so turns wait instead of starving each other or timing
+	// out while waking sandboxes.
+	Resources SandboxResources `yaml:"resources"`
 	// SandboxdPath is the binary every machine boots as its sandboxd (its initramfs /init). It is
 	// the agenthold binary itself, which is also sandboxd; release builds always use their own
 	// executable. Default: the running executable. Development only: another static Linux
 	// agenthold build, for example a cross-compiled one.
 	SandboxdPath string `yaml:"sandboxd_path"`
 }
+
+// SandboxResources configures host resource pressure protection for threads.
+type SandboxResources struct {
+	// Enabled turns automatic pausing on or off. Default: true.
+	Enabled *bool `yaml:"enabled"`
+	// CheckInterval is how often connected nodes' CPU and memory are sampled. Default: 5s.
+	CheckInterval time.Duration `yaml:"check_interval"`
+	// CPUPausePercent pauses threads when host CPU usage reaches or exceeds
+	// this percentage (0 disables the CPU check). Default: 90.
+	CPUPausePercent *float64 `yaml:"cpu_pause_percent"`
+	// CPUResumePercent resumes paused threads once host CPU usage falls to
+	// or below this percentage (must be less than cpu_pause_percent). Default: 75.
+	CPUResumePercent *float64 `yaml:"cpu_resume_percent"`
+	// MemoryPausePercent pauses threads when host memory usage reaches or
+	// exceeds this percentage (0 disables the memory percentage check). Default: 90.
+	MemoryPausePercent *float64 `yaml:"memory_pause_percent"`
+	// MemoryResumePercent resumes paused threads once host memory usage falls
+	// to or below this percentage (must be less than memory_pause_percent). Default: 80.
+	MemoryResumePercent *float64 `yaml:"memory_resume_percent"`
+	// MinAvailableMemoryMB pauses threads when available host memory drops
+	// below this many MiB (0 disables the absolute floor). Default: 512.
+	MinAvailableMemoryMB *int64 `yaml:"min_available_memory_mb"`
+	// PreemptAfter is how long a node must stay continuously under pressure
+	// before an excess running turn (beyond 1 active) is paused. Default: 15s.
+	PreemptAfter time.Duration `yaml:"preempt_after"`
+	// ResumeStagger is the minimum delay between resuming consecutive paused
+	// turns on the same node after resources recover. Default: 5s.
+	ResumeStagger time.Duration `yaml:"resume_stagger"`
+}
+
+// IsEnabled reports whether automatic resource pausing is enabled.
+func (r SandboxResources) IsEnabled() bool { return r.Enabled == nil || *r.Enabled }
 
 // Firecracker configures the microVM runtime. Release builds extract the
 // runtime artifacts automatically; explicit paths support development builds.
@@ -567,6 +603,34 @@ func ApplyDefaults(cfg *Config) {
 	if sb.NetworkPool == "" {
 		sb.NetworkPool = "10.213.0.0/16"
 	}
+	res := &sb.Resources
+	if res.Enabled == nil {
+		res.Enabled = boolPtr(true)
+	}
+	if res.CheckInterval == 0 {
+		res.CheckInterval = 5 * time.Second
+	}
+	if res.CPUPausePercent == nil {
+		res.CPUPausePercent = float64Ptr(90)
+	}
+	if res.CPUResumePercent == nil {
+		res.CPUResumePercent = float64Ptr(75)
+	}
+	if res.MemoryPausePercent == nil {
+		res.MemoryPausePercent = float64Ptr(90)
+	}
+	if res.MemoryResumePercent == nil {
+		res.MemoryResumePercent = float64Ptr(80)
+	}
+	if res.MinAvailableMemoryMB == nil {
+		res.MinAvailableMemoryMB = int64Ptr(512)
+	}
+	if res.PreemptAfter == 0 {
+		res.PreemptAfter = 15 * time.Second
+	}
+	if res.ResumeStagger == 0 {
+		res.ResumeStagger = 5 * time.Second
+	}
 	fc := &sb.Firecracker
 	if fc.Binary == "" {
 		fc.Binary = filepath.Join(cfg.DataDir, "runtime", "firecracker")
@@ -699,6 +763,7 @@ func (c *Config) Validate() error {
 	} else if sb.DefaultCPUs > sb.MaxCPUs {
 		errs = append(errs, errors.New("sandbox.default_cpus: must not exceed max_cpus"))
 	}
+	errs = append(errs, sb.Resources.validate()...)
 	if u := c.LegacyDatabase.URL; u != "" && u != c.DatabasePath() && u != "sqlite:"+c.DatabasePath() {
 		errs = append(errs, fmt.Errorf("database.url (AGENTHOLD_DATABASE_URL) was removed: the database is %s; move it there and remove the setting", c.DatabasePath()))
 	}
@@ -910,4 +975,40 @@ func (s Sandbox) LocalDriver(kvmAvailable bool) string {
 	return "none"
 }
 
-func intPtr(n int) *int { return &n }
+func (r SandboxResources) validate() []error {
+	var errs []error
+	if r.CheckInterval < 0 {
+		errs = append(errs, errors.New("sandbox.resources.check_interval: must not be negative"))
+	}
+	if r.PreemptAfter < 0 {
+		errs = append(errs, errors.New("sandbox.resources.preempt_after: must not be negative"))
+	}
+	if r.ResumeStagger < 0 {
+		errs = append(errs, errors.New("sandbox.resources.resume_stagger: must not be negative"))
+	}
+	if r.CPUPausePercent != nil {
+		p := *r.CPUPausePercent
+		if p < 0 || p > 100 {
+			errs = append(errs, errors.New("sandbox.resources.cpu_pause_percent: must be between 0 and 100"))
+		} else if p > 0 && r.CPUResumePercent != nil && (*r.CPUResumePercent < 0 || *r.CPUResumePercent >= p) {
+			errs = append(errs, errors.New("sandbox.resources.cpu_resume_percent: must be >= 0 and less than cpu_pause_percent"))
+		}
+	}
+	if r.MemoryPausePercent != nil {
+		p := *r.MemoryPausePercent
+		if p < 0 || p > 100 {
+			errs = append(errs, errors.New("sandbox.resources.memory_pause_percent: must be between 0 and 100"))
+		} else if p > 0 && r.MemoryResumePercent != nil && (*r.MemoryResumePercent < 0 || *r.MemoryResumePercent >= p) {
+			errs = append(errs, errors.New("sandbox.resources.memory_resume_percent: must be >= 0 and less than memory_pause_percent"))
+		}
+	}
+	if r.MinAvailableMemoryMB != nil && *r.MinAvailableMemoryMB < 0 {
+		errs = append(errs, errors.New("sandbox.resources.min_available_memory_mb: must not be negative"))
+	}
+	return errs
+}
+
+func intPtr(n int) *int             { return &n }
+func int64Ptr(n int64) *int64       { return &n }
+func float64Ptr(f float64) *float64 { return &f }
+func boolPtr(b bool) *bool          { return &b }

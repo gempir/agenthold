@@ -226,9 +226,12 @@ func formatExhaustedMessage(msg string, retries int) string {
 }
 
 func (m *Manager) waitBackoff(t *turn, d time.Duration) bool {
+	m.mu.Lock()
+	setup := t.setup
+	m.mu.Unlock()
 	if d <= 0 {
 		select {
-		case <-t.setup.Done():
+		case <-setup.Done():
 			return false
 		case <-m.ctx.Done():
 			return false
@@ -241,7 +244,7 @@ func (m *Manager) waitBackoff(t *turn, d time.Duration) bool {
 	select {
 	case <-timer.C:
 		return true
-	case <-t.setup.Done():
+	case <-setup.Done():
 		return false
 	case <-m.ctx.Done():
 		return false
@@ -431,9 +434,11 @@ func (m *Manager) ResumeInterrupted() {
 			sessionID: sid, agentID: sess.AgentID, userID: info.userID, depth: info.depth,
 			permissionMode: NormalizePermissionMode(sess.PermissionMode),
 			setup:          setup, stopSetup: stopSetup, prompt: prompt, stopPrompt: stopPrompt,
-			perms: map[string]chan acp.PermissionOptionId{},
+			perms:     map[string]chan acp.PermissionOptionId{},
+			startedAt: time.Now(),
 		}
 		m.turns[sid] = t
+		m.notifyTurnAddedLocked()
 		m.wg.Add(1)
 		m.mu.Unlock()
 

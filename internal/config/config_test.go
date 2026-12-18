@@ -343,3 +343,64 @@ egress:
 		}
 	}
 }
+
+func TestSandboxResourcesDefaultsAndValidate(t *testing.T) {
+	c := &Config{}
+	ApplyDefaults(c)
+	if !c.Sandbox.Resources.IsEnabled() {
+		t.Fatal("expected resources enabled by default")
+	}
+	if err := c.Validate(); err != nil {
+		t.Fatalf("default config invalid: %v", err)
+	}
+	if *c.Sandbox.Resources.CPUPausePercent != 90 || *c.Sandbox.Resources.CPUResumePercent != 75 {
+		t.Fatalf("unexpected CPU defaults: pause=%v resume=%v", *c.Sandbox.Resources.CPUPausePercent, *c.Sandbox.Resources.CPUResumePercent)
+	}
+	if *c.Sandbox.Resources.MemoryPausePercent != 90 || *c.Sandbox.Resources.MemoryResumePercent != 80 {
+		t.Fatalf("unexpected memory defaults: pause=%v resume=%v", *c.Sandbox.Resources.MemoryPausePercent, *c.Sandbox.Resources.MemoryResumePercent)
+	}
+	if *c.Sandbox.Resources.MinAvailableMemoryMB != 512 {
+		t.Fatalf("unexpected min_available_memory_mb: %v", *c.Sandbox.Resources.MinAvailableMemoryMB)
+	}
+
+	// Explicit enabled=false and 0 thresholds are preserved and valid.
+	c2 := &Config{
+		Sandbox: Sandbox{
+			Resources: SandboxResources{
+				Enabled:              boolPtr(false),
+				CPUPausePercent:      float64Ptr(0),
+				MemoryPausePercent:   float64Ptr(0),
+				MinAvailableMemoryMB: int64Ptr(0),
+			},
+		},
+	}
+	ApplyDefaults(c2)
+	if c2.Sandbox.Resources.IsEnabled() {
+		t.Fatal("expected enabled=false preserved")
+	}
+	if err := c2.Validate(); err != nil {
+		t.Fatalf("disabled config invalid: %v", err)
+	}
+
+	// Resume >= pause is rejected.
+	c3 := &Config{}
+	ApplyDefaults(c3)
+	c3.Sandbox.Resources.CPUResumePercent = float64Ptr(90)
+	if err := c3.Validate(); err == nil || !strings.Contains(err.Error(), "cpu_resume_percent") {
+		t.Fatalf("expected cpu_resume_percent error, got %v", err)
+	}
+
+	c4 := &Config{}
+	ApplyDefaults(c4)
+	c4.Sandbox.Resources.MemoryResumePercent = float64Ptr(95)
+	if err := c4.Validate(); err == nil || !strings.Contains(err.Error(), "memory_resume_percent") {
+		t.Fatalf("expected memory_resume_percent error, got %v", err)
+	}
+
+	c5 := &Config{}
+	ApplyDefaults(c5)
+	c5.Sandbox.Resources.MinAvailableMemoryMB = int64Ptr(-1)
+	if err := c5.Validate(); err == nil || !strings.Contains(err.Error(), "min_available_memory_mb") {
+		t.Fatalf("expected min_available_memory_mb error, got %v", err)
+	}
+}

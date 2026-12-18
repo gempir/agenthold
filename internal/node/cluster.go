@@ -281,6 +281,26 @@ func (c *Cluster) connected() map[string]Node {
 	return out
 }
 
+// NodeIDs returns the ids of all currently reachable nodes (local and connected remotes).
+func (c *Cluster) NodeIDs() []string {
+	nodes := c.connected()
+	ids := make([]string, 0, len(nodes))
+	for id := range nodes {
+		ids = append(ids, id)
+	}
+	slices.Sort(ids)
+	return ids
+}
+
+// NodeCapacity queries the live capacity of nodeID (empty or LocalID for the built-in node).
+func (c *Cluster) NodeCapacity(ctx context.Context, nodeID string) (Capacity, error) {
+	n, err := c.byNode(ctx, nodeID)
+	if err != nil {
+		return Capacity{}, err
+	}
+	return n.Capacity(ctx)
+}
+
 func (c *Cluster) heartbeat(ctx context.Context) {
 	t := time.NewTicker(c.cfg.HeartbeatInterval)
 	defer t.Stop()

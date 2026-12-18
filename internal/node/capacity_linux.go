@@ -63,6 +63,46 @@ func parseMemTotal(r io.Reader) (uint64, error) {
 	return 0, errors.New("MemTotal not found")
 }
 
+// parseCPUStat reads the aggregate "cpu" line of /proc/stat: busy is every
+// state except idle and iowait (steal included), total is the sum (excluding
+// guest/guest_nice which are already accounted for in user/nice).
+func parseCPUStat(r io.Reader) (busy, total uint64, ok bool) {
+	sc := bufio.NewScanner(io.LimitReader(r, 1<<20))
+	for sc.Scan() {
+		f := strings.Fields(sc.Text())
+		if len(f) < 5 || f[0] != "cpu" {
+			continue
+		}
+		var v [10]uint64
+		for i := 1; i < len(f) && i <= len(v); i++ {
+			n, err := strconv.ParseUint(f[i], 10, 64)
+			if err != nil {
+				return 0, 0, false
+			}
+			v[i-1] = n
+			total += n
+		}
+		total -= v[8] + v[9]
+		busy = total - v[3] - v[4]
+		return busy, total, true
+	}
+	return 0, 0, false
+}
+
+// linuxCPUStat is best effort: nodes without /proc/stat omit CPU ticks.
+func linuxCPUStat() (busy, total uint64) {
+	f, err := os.Open("/proc/stat")
+	if err != nil {
+		return 0, 0
+	}
+	defer f.Close()
+	busy, total, ok := parseCPUStat(f)
+	if !ok {
+		return 0, 0
+	}
+	return busy, total
+}
+
 // linuxTotalMemory is best effort: the overview shows no memory bar without it.
 func linuxTotalMemory() uint64 {
 	f, err := os.Open("/proc/meminfo")
@@ -143,5 +183,14 @@ func hostCapacity(ctx context.Context, dir string) (Capacity, error) {
 	if err := ctx.Err(); err != nil {
 		return Capacity{}, err
 	}
-	return Capacity{Arch: runtime.GOARCH, CPUs: runtime.NumCPU(), MemoryBytes: memory, DiskBytes: fs.Bavail * uint64(unit), MemoryTotalBytes: linuxTotalMemory()}, nil
+	cpuBusy, cpuTotal := linuxCPUStat()
+	return Capacity{
+		Arch:             runtime.GOARCH,
+		CPUs:             runtime.NumCPU(),
+		MemoryBytes:      memory,
+		DiskBytes:        fs.Bavail * uint64(unit),
+		MemoryTotalBytes: linuxTotalMemory(),
+		CPUBusyTicks:     cpuBusy,
+		CPUTotalTicks:    cpuTotal,
+	}, nil
 }

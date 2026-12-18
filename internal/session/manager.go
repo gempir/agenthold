@@ -117,6 +117,17 @@ type Manager struct {
 	commandsLogged         sync.Map
 	claudeSubagentsRunning sync.Map // IDs of live read-only Claude Code transcripts
 
+	// Resource pressure gating & preemption (optional; nil disables).
+	resources         ResourceGuard
+	watchingResources bool
+	pauseSeq          uint64
+	pauseCh           chan struct{}        // closed+replaced when a paused turn leaves the FIFO queue
+	turnCh            chan struct{}        // closed+replaced when a turn is added
+	lastResume        map[string]time.Time // node id -> last time a paused turn resumed
+	preemptAfter      time.Duration        // 0 uses defaultPreemptAfter
+	resumeStagger     time.Duration        // defaultResumeStagger unless resumeStaggerSet
+	resumeStaggerSet  bool
+
 	// Optional per-Manager overrides (tests); zero uses the package default.
 	openTimeout       time.Duration
 	setupIdle         time.Duration
@@ -193,7 +204,8 @@ func NewManager(st *store.Store, wake Waker, lg *slog.Logger) *Manager {
 	m := &Manager{
 		store: st, wake: wake, log: newLog(st), lg: lg, ctx: ctx, cancel: cancel,
 		conns: map[connKey]*harnessConn{}, turns: map[string]*turn{}, starting: map[connKey]chan struct{}{},
-		warming: map[string]bool{},
+		warming: map[string]bool{}, pauseCh: make(chan struct{}), turnCh: make(chan struct{}),
+		lastResume: map[string]time.Time{},
 	}
 	if wake != nil {
 		m.ResumeInterrupted()

@@ -9,6 +9,7 @@ import {
   Clock,
   Loader2,
   MoreHorizontal,
+  PauseCircle,
   PenLine,
   Pencil,
   Pin,
@@ -135,6 +136,14 @@ export function ThreadCard({
     <span className="flex shrink-0 items-center gap-1 text-2xs font-medium text-warning">
       <PenLine className="size-3" aria-hidden />
       Draft
+    </span>
+  ) : session.running && session.paused ? (
+    <span
+      className="flex shrink-0 items-center gap-1 text-2xs font-medium text-warning"
+      title={`Paused: ${session.paused.reason}`}
+    >
+      <PauseCircle className="size-3" aria-hidden />
+      Paused
     </span>
   ) : session.running && session.retry ? (
     <span
@@ -558,7 +567,15 @@ export function SubthreadRows({
                 className="size-3 shrink-0"
               />
               <span className="min-w-0 flex-1 truncate">{subTitle}</span>
-              {sub.running && sub.retry ? (
+              {sub.running && sub.paused ? (
+                <span
+                  className="flex shrink-0 items-center gap-0.5 text-2xs font-medium text-warning"
+                  title={`Paused: ${sub.paused.reason}`}
+                >
+                  <PauseCircle className="size-3" aria-hidden />
+                  Paused
+                </span>
+              ) : sub.running && sub.retry ? (
                 <span
                   className="flex shrink-0 items-center gap-0.5 text-2xs font-medium text-warning tabular-nums"
                   title={

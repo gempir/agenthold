@@ -169,6 +169,12 @@ func (a *API) apiSessionWith(ctx context.Context, s db.AgentSession, agentHarnes
 		}
 		out.Retry = &sr
 	}
+	if p := a.Sessions.PauseState(s.ID); p != nil {
+		out.Paused = &gen.SessionPause{
+			Reason:   p.Reason,
+			PausedAt: p.PausedAt.UTC(),
+		}
+	}
 	if s.PinnedAt.Valid {
 		p := ts(s.PinnedAt.Int64)
 		out.PinnedAt = &p
@@ -967,7 +973,7 @@ func (a *API) stream(w http.ResponseWriter, r *http.Request) {
 			if wsjson.Write(streamCtx, ws, toWireEvent(e)) != nil {
 				return
 			}
-			if e.Type == session.EventPrompt || e.Type == session.EventTurnEnd || (e.Type == session.EventRetry && !running) {
+			if e.Type == session.EventPrompt || e.Type == session.EventTurnEnd || ((e.Type == session.EventRetry || e.Type == session.EventPause) && !running) {
 				running = e.Type != session.EventTurnEnd
 				_ = wsjson.Write(streamCtx, ws, map[string]any{"type": "status", "running": running})
 			}

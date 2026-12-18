@@ -3,6 +3,7 @@ import {
   AlertCircle,
   Check,
   Clock,
+  PauseCircle,
   Radar,
   RotateCw,
 } from 'lucide-react';
@@ -24,6 +25,12 @@ export function ThreadStatus({
     return (
       <span>
         <Check /> Settled
+      </span>
+    );
+  if (s.running && s.paused)
+    return (
+      <span className="text-warning" title={`Paused: ${s.paused.reason}`}>
+        <PauseCircle /> Paused
       </span>
     );
   if (s.running && s.retry)

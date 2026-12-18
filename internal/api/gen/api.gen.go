@@ -1289,6 +1289,7 @@ const (
 	SessionEventTypeError              SessionEventType = "error"
 	SessionEventTypeMcpApp             SessionEventType = "mcp_app"
 	SessionEventTypeNotice             SessionEventType = "notice"
+	SessionEventTypePause              SessionEventType = "pause"
 	SessionEventTypePermission         SessionEventType = "permission"
 	SessionEventTypePermissionResolved SessionEventType = "permission_resolved"
 	SessionEventTypePrompt             SessionEventType = "prompt"
@@ -1307,6 +1308,8 @@ func (e SessionEventType) Valid() bool {
 	case SessionEventTypeMcpApp:
 		return true
 	case SessionEventTypeNotice:
+		return true
+	case SessionEventTypePause:
 		return true
 	case SessionEventTypePermission:
 		return true
@@ -4053,6 +4056,7 @@ type Session struct {
 		SessionTitle *string `json:"sessionTitle,omitempty"`
 	} `json:"origin,omitempty"`
 	ParentKind     *SessionParentKind `json:"parentKind,omitempty"`
+	Paused         *SessionPause      `json:"paused,omitempty"`
 	PermissionMode *PermissionMode    `json:"permissionMode,omitempty"`
 
 	// PinnedAt When the thread was pinned; absent when not pinned.
@@ -4106,7 +4110,8 @@ type SessionEvent struct {
 	// toolCall, options[{optionId,name,kind}], policy};
 	// permission_resolved: {requestId, optionId, by}; turn_end:
 	// {stopReason}; error/notice: {message}; retry: {attempt,
-	// maxAttempts, status, reason, backoffMs, retryAt}; subthread:
+	// maxAttempts, status, reason, backoffMs, retryAt}; pause: {status,
+	// reason, pausedAt}; subthread:
 	// {sessionId, agentId, title, harness, model, status, summary};
 	// visual:
 	// {title, html, height}; mcp_app: {title, html, server,
@@ -4120,7 +4125,8 @@ type SessionEvent struct {
 // toolCall, options[{optionId,name,kind}], policy};
 // permission_resolved: {requestId, optionId, by}; turn_end:
 // {stopReason}; error/notice: {message}; retry: {attempt,
-// maxAttempts, status, reason, backoffMs, retryAt}; subthread:
+// maxAttempts, status, reason, backoffMs, retryAt}; pause: {status,
+// reason, pausedAt}; subthread:
 // {sessionId, agentId, title, harness, model, status, summary};
 // visual:
 // {title, html, height}; mcp_app: {title, html, server,
@@ -4172,6 +4178,12 @@ type SessionModelInput struct {
 
 // SessionParentKind defines model for SessionParentKind.
 type SessionParentKind string
+
+// SessionPause defines model for SessionPause.
+type SessionPause struct {
+	PausedAt time.Time `json:"pausedAt"`
+	Reason   string    `json:"reason"`
+}
 
 // SessionProject defines model for SessionProject.
 type SessionProject struct {

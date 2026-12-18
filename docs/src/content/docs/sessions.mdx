@@ -170,6 +170,39 @@ or register any local ACP command (`POST /me/harnesses`). Registry agents are do
 persistent home volume, so they survive sleep and system resets without rebuilding VM images. Custom harnesses appear
 alongside built-in harnesses in agent settings and the model picker rail.
 
+### Pausing under low host resources
+
+When a host node's CPU or memory runs low, starting more sandboxes or retrying harnesses immediately makes contention
+worse (for example causing `waiting for sandbox: context deadline exceeded`). By default agenthold monitors each
+connected node's CPU usage and available memory and automatically pauses threads while the host is under pressure:
+
+- **Admission gating**: new turns (and retries) wait before waking a sleeping sandbox or starting a harness while their
+  node is above the pause threshold. Background harness pre-warming is also skipped.
+- **Preemption of excess turns**: if a node stays continuously under pressure for `preempt_after` (default `15s`) with
+  more than one active turn, the newest excess turn (preferring turns still in setup over actively prompting turns) is
+  gracefully cancelled and paused until resources recover. At least one active turn is always kept running per node so
+  work finishes instead of thrashing.
+- **Hysteresis & staggered resume**: paused turns resume automatically once usage drops below the lower resume
+  threshold, in FIFO order spaced by `resume_stagger` (default `5s`) so multiple sandboxes do not boot all at once.
+- **Retry budget preserved**: pausing a turn (or catching a transient error while the node is already under pressure)
+  does not consume one of the 3 automatic retry attempts. Clicking **Stop** cancels a paused turn immediately.
+
+Configure thresholds under `sandbox.resources` in `agenthold.yaml`:
+
+```yaml
+sandbox:
+  resources:
+    enabled: true              # set false to disable automatic pausing
+    check_interval: 5s         # how often host CPU and memory are sampled
+    cpu_pause_percent: 90      # 0 disables the CPU check
+    cpu_resume_percent: 75     # must be less than cpu_pause_percent
+    memory_pause_percent: 90   # 0 disables the memory percentage check
+    memory_resume_percent: 80  # must be less than memory_pause_percent
+    min_available_memory_mb: 512 # 0 disables the absolute free-RAM floor (resumes at 1.5x)
+    preempt_after: 15s         # sustained pressure before pausing an excess active turn
+    resume_stagger: 5s         # delay between resuming consecutive paused turns on one node
+```
+
 ### When a harness fails
 
 When a turn is interrupted by a server restart, a dropped sandbox tunnel, a setup timeout, or an unexpected harness

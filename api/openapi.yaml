@@ -5899,6 +5899,9 @@ components:
         retry:
           $ref: "#/components/schemas/SessionRetry"
           description: "Present while the current turn is automatically retrying after an interruption (such as a server restart or dropped connection)."
+        paused:
+          $ref: "#/components/schemas/SessionPause"
+          description: "Present while the current turn is paused waiting for the host node's resources (CPU or memory) to recover."
         lastTurnFailed: { type: boolean, description: "The last turn ended in an error (cleared when the next turn starts); absent otherwise." }
         backgroundTasks:
           type: array
@@ -6097,6 +6100,13 @@ components:
         reason: { type: string }
         retryAt: { type: string, format: date-time }
 
+    SessionPause:
+      type: object
+      required: [reason, pausedAt]
+      properties:
+        reason: { type: string }
+        pausedAt: { type: string, format: date-time }
+
     SessionEvent:
       type: object
       required: [seq, at, type, data]
@@ -6105,14 +6115,15 @@ components:
         at: { type: string, format: date-time }
         type:
           type: string
-          enum: [prompt, update, permission, permission_resolved, turn_end, error, notice, retry, subthread, visual, mcp_app]
+          enum: [prompt, update, permission, permission_resolved, turn_end, error, notice, retry, pause, subthread, visual, mcp_app]
           description: |
             prompt: {text, user{id,name}}; update: an ACP SessionUpdate
             (discriminated by "sessionUpdate"); permission: {requestId,
             toolCall, options[{optionId,name,kind}], policy};
             permission_resolved: {requestId, optionId, by}; turn_end:
             {stopReason}; error/notice: {message}; retry: {attempt,
-            maxAttempts, status, reason, backoffMs, retryAt}; subthread:
+            maxAttempts, status, reason, backoffMs, retryAt}; pause: {status,
+            reason, pausedAt}; subthread:
             {sessionId, agentId, title, harness, model, status, summary};
             visual:
             {title, html, height}; mcp_app: {title, html, server,

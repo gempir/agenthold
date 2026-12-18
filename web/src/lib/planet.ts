@@ -223,11 +223,13 @@ export const TH = 128;
 export type PlanetTexture = {
   kind: PlanetKind;
   /** Surface color, RGB 0–255 per texel. */
-  rgb: Float32Array;
+  rgb: Uint8ClampedArray;
+  /** East and south slopes for directional relief on solid surfaces. */
+  slopes: Int8Array | null;
   /** Cloud cover 0–1 per texel (a layer that turns faster). */
   cloud: Float32Array;
   /** Emitted light (lava), RGB added on the night side too. */
-  glow: Float32Array;
+  glow: Uint8ClampedArray | null;
   /** 1 where the surface is water (gets a glint). */
   water: Uint8Array;
   /** Atmosphere rim color, or null for airless worlds. */
@@ -241,6 +243,27 @@ export type PlanetTexture = {
   /** Starting longitude, 0–1. */
   phase: number;
 };
+
+/** Central differences, with longitude wrapped and latitude clamped.
+ * Store slopes in signed bytes so the cached maps stay small. */
+function slopesFor(height: Float32Array) {
+  const slopes = new Int8Array(TW * TH * 2);
+  const pack = (delta: number) =>
+    Math.round(Math.max(-127, Math.min(127, delta * 64)));
+  for (let y = 0; y < TH; y++) {
+    const row = y * TW;
+    for (let x = 0; x < TW; x++) {
+      const i = row + x;
+      slopes[i * 2] = pack(
+        height[row + ((x + 1) % TW)] - height[row + ((x + TW - 1) % TW)],
+      );
+      slopes[i * 2 + 1] = pack(
+        height[y === TH - 1 ? i : i + TW] - height[y === 0 ? i : i - TW],
+      );
+    }
+  }
+  return slopes;
+}
 
 const cache = new Map<string, PlanetTexture>();
 
@@ -264,9 +287,11 @@ export function texture(name: string, theme: Theme = 'dark'): PlanetTexture {
   const r = rng(seed);
   const fbm = makeNoise(seed);
   const fbm2 = makeNoise(seed ^ 0x9e3779b9);
-  const rgb = new Float32Array(TW * TH * 3);
+  const giant = kind === 'gas' || kind === 'ringed';
+  const height = giant ? null : new Float32Array(TW * TH);
+  const rgb = new Uint8ClampedArray(TW * TH * 3);
   const cloud = new Float32Array(TW * TH);
-  const glow = new Float32Array(TW * TH * 3);
+  const glow = kind === 'lava' ? new Uint8ClampedArray(TW * TH * 3) : null;
   const water = new Uint8Array(TW * TH);
 
   // Features, placed in (lon, lat) and turned into unit vectors once.
@@ -276,7 +301,7 @@ export function texture(name: string, theme: Theme = 'dark'): PlanetTexture {
   for (let i = 0; i < nCr; i++) {
     const lon = r() * Math.PI * 2;
     const lat = (r() * 2 - 1) * 1.2;
-    const cr = 0.04 + r() ** 2 * 0.22;
+    const cr = 0.028 + r() ** 2 * 0.16;
     craters.push([
       Math.cos(lat) * Math.cos(lon),
       Math.sin(lat),
@@ -292,29 +317,24 @@ export function texture(name: string, theme: Theme = 'dark'): PlanetTexture {
   ];
   const bandF = 7 + r() * 9;
   const bandPh = r() * 6;
-  const warp = 0.18 + r() * 0.3;
+  const warp = 0.09 + r() * 0.13;
   const sea = 0.47 + r() * 0.08;
   const capLat = 1.05 + r() * 0.3;
   const lavaHue = mixed(name, 61);
   const C = {
-    a: T(0),
-    b: T(1),
-    c: T(2),
-    aD: T(0, -0.16),
-    bD: T(1, -0.2),
-    cD: T(2, -0.18),
-    aL: T(0, 0.14, 0.7),
-    bL: T(1, 0.14, 0.7),
-    cL: T(2, 0.16, 0.6),
-    grey: T(0, -0.02, 0.12),
-    greyD: T(0, -0.2, 0.1),
-    greyL: T(0, 0.12, 0.08),
-    deep: T(1, -0.32, 0.9),
-    shelf: T(1, -0.14, 0.8),
-    ice: T(0, 0.24, 0.12),
-    snow: [244, 246, 250] as RGB,
-    rock: T(0, -0.5, 0.3),
-    rockL: T(0, -0.4, 0.25),
+    base: T(0, -0.02, 0.85),
+    shadow: T(0, -0.31, 0.68),
+    light: T(0, 0.15, 0.42),
+    accent: T(1, -0.14, 0.64),
+    pale: T(2, 0.12, 0.34),
+    grey: T(0, -0.04, 0.17),
+    greyD: T(0, -0.29, 0.13),
+    deep: T(1, -0.39, 0.65),
+    shelf: T(1, -0.09, 0.84),
+    ice: mix(T(0, 0.12, 0.32), [155, 204, 244], 0.45),
+    snow: [238, 245, 255] as RGB,
+    rock: T(0, -0.54, 0.25),
+    rockL: T(0, -0.32, 0.37),
     magma: oklchToRgb(0.68, 0.19, 28 + lavaHue * 40),
     magmaHot: oklchToRgb(0.9, 0.12, 75 + lavaHue * 20),
   };
@@ -329,106 +349,118 @@ export function texture(name: string, theme: Theme = 'dark'): PlanetTexture {
       const pz = cl * Math.sin(lon);
       const i = y * TW + x;
       let col: RGB;
-      let cloudA = 0;
+      let elevation = 0;
       let g: RGB | null = null;
-      const crater = () => {
-        let d = 0;
-        let rim = 0;
-        for (const [cx, cy, cz, cr] of craters) {
-          const ang = Math.acos(
-            Math.max(-1, Math.min(1, px * cx + py * cy + pz * cz)),
-          );
-          if (ang < cr * 1.25) {
-            const t = ang / cr;
-            if (t < 1) d = Math.max(d, 0.55 * (1 - t * t));
-            rim = Math.max(rim, smooth(0.8, 1, t) * (1 - smooth(1, 1.25, t)));
-          }
+      const grain = fbm(px * 19, py * 19, pz * 19, 2) - 0.5;
+      if (giant) {
+        // Turbulent belts with thinner, faster streams between them. Bend
+        // the flow around the storm, including where it straddles the seam.
+        const dx = Math.sin(lon - storm[0]) / storm[2];
+        const dy = (lat - storm[1]) / storm[3];
+        const radius =
+          Math.cos(lon - storm[0]) > 0 ? Math.sqrt(dx * dx + dy * dy) : 3;
+        const swirl = smooth(2.4, 0, radius) * 4;
+        const jet =
+          py + (dx * Math.sin(swirl) + dy * (Math.cos(swirl) - 1)) * storm[3];
+        const w = fbm(px * 3, jet * 6, pz * 3) - 0.5;
+        const flow = jet + w * warp;
+        const wisps = fbm2(px * 4, flow * 38, pz * 4, 3);
+        const band = flow * bandF + bandPh;
+        const belt =
+          Math.sin(band) * 0.28 + Math.sin(band * 2.4) * 0.12 + wisps;
+        col = mix(C.shadow, C.base, smooth(0, 0.58, belt));
+        col = mix(col, C.pale, smooth(0.52, 1, belt) * 0.85);
+        col = mix(col, C.accent, smooth(0.35, 0.75, wisps) * 0.4);
+        if (radius < 1.3) {
+          const eye = radius + w * 0.35;
+          col = mix(col, C.light, smooth(1.3, 0.9, eye));
+          col = mix(col, C.accent, smooth(1, 0.45, eye));
         }
-        return [d, rim];
-      };
-      if (kind === 'gas' || kind === 'ringed') {
-        const w = fbm(px * 2.2, py * 2.2, pz * 2.2, 4) - 0.5;
-        const t = Math.sin((py + w * warp) * bandF + bandPh) * 0.5 + 0.5;
-        const t2 =
-          Math.sin((py + w * warp * 1.6) * bandF * 2.3 + bandPh * 2) * 0.5 +
-          0.5;
-        col = t < 0.5 ? mix(C.a, C.b, t * 2) : mix(C.b, C.c, (t - 0.5) * 2);
-        col = mix(col, t2 > 0.5 ? C.aL : C.bD, Math.abs(t2 - 0.5) * 0.55);
-        // The great storm.
-        const dlon = Math.atan2(
-          Math.sin(lon - storm[0]),
-          Math.cos(lon - storm[0]),
-        );
-        const e = (dlon / storm[2]) ** 2 + ((lat - storm[1]) / storm[3]) ** 2;
-        if (e < 1) {
-          const s = 1 - e;
-          col = mix(
-            col,
-            mix(C.cD, C.cL, smooth(0.5, 1, s) * 0.8 + w),
-            smooth(0, 0.35, s),
-          );
-        }
+        cloud[i] = smooth(0.53, 0.82, fbm2(px * 5, py * 46, pz * 5, 3)) * 0.32;
       } else if (kind === 'terra' || kind === 'ocean') {
         const h = fbm(px * 1.7, py * 1.7, pz * 1.7, 5);
         const lvl = kind === 'ocean' ? sea + 0.12 : sea;
         if (h < lvl) {
-          col = mix(C.deep, C.shelf, smooth(lvl - 0.12, lvl, h));
+          col = mix(C.deep, C.shelf, smooth(lvl - 0.16, lvl, h));
           water[i] = 1;
         } else {
           const e = smooth(lvl, lvl + 0.22, h);
-          col = mix(C.a, mix(C.c, C.aL, e), e);
+          col = mix(C.base, C.shadow, e);
+          col = mix(col, C.light, smooth(0.68, 1, e + grain));
+          elevation = (h - lvl) * 5 + grain * 0.35;
         }
         const cap = capLat + (fbm2(px * 3, py * 3, pz * 3, 3) - 0.5) * 0.35;
         if (Math.abs(lat) > cap) {
           col = C.snow;
           water[i] = 0;
         }
-        const cn = fbm2(px * 2.6 + 5, py * 3.4, pz * 2.6, 5);
-        cloudA = smooth(kind === 'ocean' ? 0.5 : 0.54, 0.72, cn) * 0.9;
       } else if (kind === 'desert') {
-        const w = fbm(px * 2, py * 2, pz * 2, 4);
-        const dunes = Math.sin((py * 9 + w * 3 + px * 2) * 3) * 0.5 + 0.5;
-        col = mix(C.a, C.aL, dunes * 0.35);
-        const m = fbm2(px * 1.4, py * 1.4, pz * 1.4, 4);
-        col = mix(col, C.bD, smooth(0.46, 0.38, m) * 0.85);
-        const [d, rim] = crater();
-        col = mix(mix(col, C.aD, d), C.aL, rim * 0.5);
-        if (Math.abs(lat) > capLat + 0.25) col = mix(col, C.snow, 0.7);
-      } else if (kind === 'moon') {
-        const m = fbm(px * 1.6, py * 1.6, pz * 1.6, 5);
-        col = mix(C.greyL, C.grey, smooth(0.4, 0.6, m));
+        const basin = fbm2(px * 1.4, py * 1.4, pz * 1.4, 4);
+        const ridges = Math.abs(fbm(px * 4, py * 4, pz * 4) - 0.5);
+        col = mix(C.shadow, C.base, smooth(0.26, 0.62, basin));
+        col = mix(col, C.accent, smooth(0.47, 0.29, basin) * 0.45);
         col = mix(
           col,
-          C.greyD,
-          smooth(0.42, 0.32, fbm2(px * 1.2, py * 1.2, pz * 1.2, 3)) * 0.8,
+          C.light,
+          smooth(0.06, 0.32, ridges + grain * 0.2) * 0.78,
         );
-        const [d, rim] = crater();
-        col = mix(mix(col, C.greyD, d), C.greyL, rim * 0.7);
-        col = mix(col, C.a, 0.12);
+        elevation = basin + ridges * 1.55 + grain * 0.26;
+      } else if (kind === 'moon') {
+        const m = fbm(px * 1.6, py * 1.6, pz * 1.6, 5);
+        const highland = smooth(0.32, 0.65, m);
+        col = mix(C.greyD, C.grey, highland);
+        elevation = m * 2 + grain * (0.32 + highland * 0.5);
       } else if (kind === 'ice') {
         const m = fbm(px * 2.4, py * 2.4, pz * 2.4, 5);
-        col = mix(C.ice, mix(C.aL, C.bL, m), 0.35);
-        const crack = Math.abs(fbm2(px * 3.2, py * 3.2, pz * 3.2, 4) - 0.5);
-        col = mix(col, C.bD, smooth(0.032, 0.008, crack) * 0.6);
-        const [d, rim] = crater();
-        col = mix(mix(col, C.bD, d * 0.5), C.snow, rim * 0.4);
-        if (Math.abs(lat) > capLat - 0.1) col = mix(col, C.snow, 0.85);
+        const f = Math.abs(fbm2(px * 3.2, py * 3.2, pz * 3.2) - 0.5);
+        const rift = smooth(0.12, 0, f);
+        col = mix(C.ice, C.snow, smooth(0.3, 0.75, m + grain * 0.28));
+        col = mix(col, C.shadow, rift * rift * 0.52);
+        elevation = m - rift * 0.16 + grain * 0.22;
       } else {
         // Lava: dark crust, glowing fissures and pools.
         const m = fbm(px * 2, py * 2, pz * 2, 5);
-        col = mix(C.rock, C.rockL, m);
-        const f = Math.abs(fbm2(px * 2.6, py * 2.6, pz * 2.6, 4) - 0.5);
-        const k = Math.max(smooth(0.035, 0.004, f), smooth(0.62, 0.72, m));
-        col = mix(col, C.magma, k);
-        g = mix(C.magma, C.magmaHot, smooth(0.5, 1, k)).map(
-          (v) => v * k * 0.9,
+        col = mix(C.rock, C.rockL, smooth(0.25, 0.7, m + grain * 0.5));
+        const f = Math.abs(fbm2(px * 2.6, py * 2.6, pz * 2.6) - 0.5);
+        const k = Math.max(smooth(0.066, 0, f), smooth(0.62, 0.76, m));
+        elevation = m + grain * 0.5 - k * 0.23;
+        g = mix(C.magma, C.magmaHot, smooth(0.7, 1, k)).map(
+          (v) => v * k,
         ) as RGB;
       }
+      for (const [cx, cy, cz, cr] of craters) {
+        // Squared chord distance avoids an acos for every crater and texel.
+        const d2 = 2 * (1 - px * cx - py * cy - pz * cz);
+        if (d2 >= cr * cr * 1.96) continue;
+        const d = Math.sqrt(Math.max(0, d2)) / cr;
+        const floor = smooth(1, 0.45, d);
+        const rim = smooth(0.72, 1, d) * smooth(1.4, 1, d);
+        elevation += ((rim * 0.11 - floor * 0.24) * cr * TH) / Math.PI;
+        col = mix(mix(col, C.greyD, floor * 0.24), C.snow, rim * 0.24);
+      }
+      if (height) height[i] = elevation;
+      if (
+        kind === 'terra' ||
+        kind === 'ocean' ||
+        kind === 'desert' ||
+        kind === 'ice'
+      ) {
+        // Shear the weather by latitude. The entire cloud map drifts
+        // independently of the surface at draw time.
+        const wind =
+          0.48 * Math.sin(py * 5) +
+          (fbm(px * 3, py * 3, pz * 3, 3) - 0.5) * 0.85;
+        const wx = cl * Math.cos(lon + wind);
+        const wz = cl * Math.sin(lon + wind);
+        const vapor = fbm2(wx * 4 + 5, py * 6, wz * 4, 5);
+        const dry = kind === 'desert' || kind === 'ice';
+        cloud[i] = smooth(dry ? 0.52 : 0.43, 0.74, vapor) * (dry ? 0.54 : 0.94);
+      }
+      col = mix(col, C.snow, Math.max(0, grain) * (giant ? 0.13 : 0.26));
       rgb[i * 3] = col[0];
       rgb[i * 3 + 1] = col[1];
       rgb[i * 3 + 2] = col[2];
-      cloud[i] = cloudA;
-      if (g) {
+      if (g && glow) {
         glow[i * 3] = g[0];
         glow[i * 3 + 1] = g[1];
         glow[i * 3 + 2] = g[2];
@@ -438,6 +470,7 @@ export function texture(name: string, theme: Theme = 'dark'): PlanetTexture {
   const t: PlanetTexture = {
     kind,
     rgb,
+    slopes: height && slopesFor(height),
     cloud,
     glow,
     water,
@@ -446,7 +479,11 @@ export function texture(name: string, theme: Theme = 'dark'): PlanetTexture {
         ? null
         : kind === 'lava'
           ? oklchToRgb(0.7, 0.16, 40)
-          : T(2, 0.2, 0.6),
+          : mix(
+              C.light,
+              [108, 183, 255],
+              giant || kind === 'desert' ? 0.24 : 0.66,
+            ),
     ring:
       kind === 'ringed'
         ? [T(1, 0.12, 0.6), T(2, 0.04, 0.8), T(0, 0.2, 0.4)]
@@ -491,7 +528,7 @@ type Mounted = {
   theme: Theme | null;
   size: number;
   t: PlanetTexture | null;
-  /** Per lit pixel: offset, u, row, lambert, z, specular, coverage. */
+  /** Per lit pixel: offset, u, v, daylight, haze, specular, coverage, light east/south. */
   pix: Float32Array | null;
   img: ImageData | null;
   visible: boolean;
@@ -519,7 +556,8 @@ const reducedMotion = () =>
 
 function measure(m: Mounted) {
   const css = m.canvas.getBoundingClientRect().width || 24;
-  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  // Supersample small avatars so thin bands and clouds survive at 1x.
+  const dpr = css < 64 ? 2 : Math.min(2, window.devicePixelRatio || 1);
   const size = Math.max(8, Math.round(css * dpr));
   if (size === m.size) return;
   m.size = size;
@@ -536,7 +574,10 @@ function project(m: Mounted) {
   const c = S / 2;
   const ct = Math.cos(t.tilt);
   const st = Math.sin(t.tilt);
-  const out: number[] = [];
+  const lx = LIGHT[0] * ct + LIGHT[1] * st;
+  const ly = -LIGHT[0] * st + LIGHT[1] * ct;
+  const out = new Float32Array(S * S * 9);
+  let k = 0;
   for (let y = 0; y < S; y++)
     for (let x = 0; x < S; x++) {
       const dx = (x + 0.5 - c) / R;
@@ -552,23 +593,58 @@ function project(m: Mounted) {
       const lam = dx * LIGHT[0] + dy * LIGHT[1] + nz * LIGHT[2];
       const spec =
         Math.max(0, dx * HALF[0] + dy * HALF[1] + nz * HALF[2]) ** 48;
-      out.push(
-        (y * S + x) * 4,
-        lon / (Math.PI * 2) + 0.5,
-        Math.min(TH - 1, Math.floor((0.5 - lat / Math.PI) * TH)),
-        lam,
-        nz,
-        spec,
-        clamp01(edge + 0.5),
+      // Let twilight fall away gradually at the terminator.
+      const day =
+        Math.sqrt(clamp01((lam + 0.16) / 1.16)) * smooth(-0.16, 0.12, lam);
+      const haze = (1 - nz) ** 1.85 * smooth(-0.45, 0.45, lam);
+      // Resolve the light along the tangent plane once. As the planet
+      // turns, only the slopes beneath this pixel change.
+      const east = lx * Math.cos(lon) - LIGHT[2] * Math.sin(lon);
+      const south =
+        ly * Math.cos(lat) +
+        Math.sin(lat) * (lx * Math.sin(lon) + LIGHT[2] * Math.cos(lon));
+      out[k++] = (y * S + x) * 4;
+      out[k++] = (lon / (Math.PI * 2) + 0.5) * TW - 0.5;
+      out[k++] = Math.max(
+        0,
+        Math.min(TH - 1, (0.5 - lat / Math.PI) * TH - 0.5),
       );
+      out[k++] = day;
+      out[k++] = haze;
+      out[k++] = spec;
+      out[k++] = clamp01(edge + 0.5);
+      out[k++] = east;
+      out[k++] = south;
     }
-  m.pix = Float32Array.from(out);
+  m.pix = out.subarray(0, k);
   m.img = m.ctx.createImageData(S, S);
 }
 
 function periodOf(m: Mounted) {
   return m.opts.active ? ACTIVE_PERIOD : m.t!.period;
 }
+
+/** Bilinear filtering at texel centers. i and j are the left and right
+ * texels (wrapped at the seam), down is zero on the last row. */
+function sample(
+  map: ArrayLike<number>,
+  i: number,
+  j: number,
+  down: number,
+  x: number,
+  y: number,
+) {
+  const top = map[i] + x * (map[j] - map[i]);
+  const bottom = map[i + down] + x * (map[j + down] - map[i + down]);
+  return top + y * (bottom - top);
+}
+
+// A shared tile of fine detail for close-ups, where a single map texel
+// spans several screen pixels. Wrap both axes and move with the surface.
+const detail = (() => {
+  const rand = rng(1729);
+  return Float32Array.from({ length: TW * TH }, () => rand() - 0.5);
+})();
 
 function draw(m: Mounted, now: number) {
   const t = m.t!;
@@ -580,49 +656,80 @@ function draw(m: Mounted, now: number) {
   const moving = !m.opts.still && !reducedMotion();
   const off = t.phase + (moving ? now / 1000 / periodOf(m) : 0);
   const coff = off * 1.25 + 0.3;
-  for (let k = 0; k < pix.length; k += 7) {
+  const detailStrength = smooth(100, 240, m.size) * 0.17;
+  const repeat = t.slopes ? 5 : 2;
+  for (let k = 0; k < pix.length; k += 9) {
     const o = pix[k];
-    const u0 = pix[k + 1];
-    const row = pix[k + 2];
-    const lam = pix[k + 3];
-    const nz = pix[k + 4];
+    const u = pix[k + 1] + off * TW;
+    const v = pix[k + 2];
+    const day = pix[k + 3];
+    const haze = pix[k + 4];
     const spec = pix[k + 5];
     const cov = pix[k + 6];
-    const u = u0 + off;
-    const i = row * TW + (Math.floor((u - Math.floor(u)) * TW) % TW);
-    const uc = u0 + coff;
-    const ic = row * TW + (Math.floor((uc - Math.floor(uc)) * TW) % TW);
-    const day = smooth(-0.18, 0.55, lam);
-    const shade = 0.1 + 0.9 * day;
-    let r = t.rgb[i * 3] * shade;
-    let g = t.rgb[i * 3 + 1] * shade;
-    let b = t.rgb[i * 3 + 2] * shade;
-    if (t.water[i]) {
-      const s = 255 * spec * 0.7 * day;
-      r += s;
-      g += s;
-      b += s;
+    const row = Math.floor(v) * TW;
+    const col = Math.floor(u) % TW;
+    const x = u - Math.floor(u);
+    const y = v - Math.floor(v);
+    const i = row + col;
+    const j = row + ((col + 1) % TW);
+    const down = v < TH - 1 ? TW : 0;
+    let shade = 0.055 + 1.02 * day;
+    if (t.slopes) {
+      const east = sample(t.slopes, 2 * i, 2 * j, 2 * down, x, y);
+      const south = sample(t.slopes, 2 * i + 1, 2 * j + 1, 2 * down, x, y);
+      shade *= 1 - (east * pix[k + 7] + south * pix[k + 8]) / 128;
     }
-    const ca = t.cloud[ic];
-    if (ca) {
-      const cs = 238 * (0.12 + 0.88 * day);
-      r += (cs - r) * ca;
-      g += (cs - g) * ca;
-      b += (cs + 6 - b) * ca;
+    if (detailStrength) {
+      // Stretch the fine detail along the belts of gas giants.
+      const du = u * repeat;
+      const dv = v * 5;
+      const dx = Math.floor(du) % TW;
+      const dy = Math.floor(dv) % TH;
+      const noise = sample(
+        detail,
+        dy * TW + dx,
+        dy * TW + ((dx + 1) % TW),
+        dy === TH - 1 ? -dy * TW : TW,
+        du - Math.floor(du),
+        dv - Math.floor(dv),
+      );
+      shade *= 1 + detailStrength * noise;
     }
-    const night = 1 - day * 0.4;
-    r += t.glow[i * 3] * night;
-    g += t.glow[i * 3 + 1] * night;
-    b += t.glow[i * 3 + 2] * night;
+    const a = i * 3;
+    const b = j * 3;
+    const step = down * 3;
+    const glint =
+      spec > 0.001 ? spec * 135 * sample(t.water, i, j, down, x, y) : 0;
+    let red = sample(t.rgb, a, b, step, x, y) * shade + glint;
+    let green = sample(t.rgb, a + 1, b + 1, step, x, y) * shade + glint;
+    let blue = sample(t.rgb, a + 2, b + 2, step, x, y) * shade + glint;
+    if (t.glow) {
+      red += sample(t.glow, a, b, step, x, y);
+      green += sample(t.glow, a + 1, b + 1, step, x, y);
+      blue += sample(t.glow, a + 2, b + 2, step, x, y);
+    }
     if (t.atmo) {
-      const a = (1 - nz) ** 2.5 * 0.85 * smooth(-0.35, 0.4, lam);
-      r += (t.atmo[0] - r) * a;
-      g += (t.atmo[1] - g) * a;
-      b += (t.atmo[2] - b) * a;
+      const uc = pix[k + 1] + coff * TW;
+      const cx = Math.floor(uc) % TW;
+      const ca = sample(
+        t.cloud,
+        row + cx,
+        row + ((cx + 1) % TW),
+        down,
+        uc - Math.floor(uc),
+        y,
+      );
+      const cs = 17 + 236 * day;
+      red += (cs - red) * ca;
+      green += (cs - green) * ca;
+      blue += (cs + 6 - blue) * ca;
+      red += (t.atmo[0] - red) * haze;
+      green += (t.atmo[1] - green) * haze;
+      blue += (t.atmo[2] - blue) * haze;
     }
-    d[o] = r;
-    d[o + 1] = g;
-    d[o + 2] = b;
+    d[o] = red;
+    d[o + 1] = green;
+    d[o + 2] = blue;
     d[o + 3] = 255 * cov;
   }
   m.ctx.putImageData(img, 0, 0);

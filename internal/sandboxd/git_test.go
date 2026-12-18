@@ -269,6 +269,25 @@ func TestGitRemoteURLs(t *testing.T) {
 	}
 }
 
+func TestCloneURL(t *testing.T) {
+	t.Parallel()
+	for in, want := range map[string]string{
+		"https://alice@bitbucket.org/ws/repo.git":      "https://bitbucket.org/ws/repo.git",
+		"https://alice:pw@bitbucket.org/ws/repo.git":   "https://bitbucket.org/ws/repo.git",
+		"https://github.com/o/r.git":                   "https://github.com/o/r.git",
+		"git@bitbucket.org:ws/repo.git":                "https://bitbucket.org/ws/repo.git",
+		"git@github.com:o/r.git":                       "https://github.com/o/r.git",
+		"ssh://git@gitlab.com/group/sub/repo.git":      "https://gitlab.com/group/sub/repo.git",
+		"ssh://git@bitbucket.example.com:7999/p/r.git": "ssh://git@bitbucket.example.com:7999/p/r.git",
+		"/srv/repos/local.git":                         "/srv/repos/local.git",
+		"file:///srv/repos/local.git":                  "file:///srv/repos/local.git",
+	} {
+		if got := sandboxd.CloneURL(in); got != want {
+			t.Errorf("CloneURL(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
 func TestGitRejectsBadInput(t *testing.T) {
 	t.Parallel()
 	requireGit(t)

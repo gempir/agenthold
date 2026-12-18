@@ -76,9 +76,15 @@ token with an optional label and username, encrypted at rest with the master key
 [egress](/egress/#credential-injection)).
 
 The egress proxy adds the credential as HTTP Basic auth to HTTPS requests for that host. The presets set the
-username: `x-access-token` for GitHub, `oauth2` for GitLab and `git` for other hosts. You can override it. The
-token never enters the sandbox, and the proxy adds the `Authorization` header only to requests for the
-credential's host. It never adds it to plain HTTP.
+username: `x-access-token` for GitHub, `oauth2` for GitLab, `x-token-auth` for Bitbucket Cloud (repository,
+project and workspace access tokens; for a personal API token enter your Bitbucket username) and `git` for other
+hosts. You can override it. The token never enters the sandbox, and the proxy adds the `Authorization` header only
+to requests for the credential's host. It never adds it to plain HTTP.
+
+Project and clone URLs are shared between agents and users, but git usernames are personal (Bitbucket's clone
+URLs look like `https://alice@bitbucket.org/ws/repo.git`). So clones drop the username from `http(s)` URLs, and
+the proxy uses the one stored in the credential of whoever owns the agent. `ssh://` and `git@host:owner/repo`
+URLs are cloned over HTTPS too, since a sandbox holds no ssh keys. Use `ssh://` URLs with a port as they are.
 
 Remove a credential with `DELETE /api/v1/me/git/credentials/{credentialId}`.
 

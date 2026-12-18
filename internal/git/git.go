@@ -224,6 +224,10 @@ func DefaultUsername(host string) string {
 		return "x-access-token"
 	case "gitlab.com":
 		return "oauth2"
+	case "bitbucket.org":
+		// Repository, project and workspace access tokens. API tokens
+		// (personal) need the user's Bitbucket username instead.
+		return "x-token-auth"
 	}
 	return "git"
 }

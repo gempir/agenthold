@@ -186,7 +186,8 @@ export function useSessionStream(
           );
           setSnap(next);
           if (m.event.type === 'turn_end') turnEndHandler.current?.();
-          if (m.event.type === 'retry') retryHandler.current?.();
+          if (m.event.type === 'retry' || m.event.type === 'pause')
+            retryHandler.current?.();
         }
       };
       sock.onclose = () => {

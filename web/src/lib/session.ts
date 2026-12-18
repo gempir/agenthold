@@ -121,8 +121,20 @@ export type ChatItem =
     }
   | CompactionItem
   | RetryItem
+  | PauseItem
   | { kind: 'turn_end'; seq: number; stopReason: string }
   | { kind: 'notice' | 'error'; seq: number; message: string };
+
+export type PauseStatus = 'paused' | 'resumed' | 'cancelled';
+
+/** A pause while a turn waits for host CPU or memory to recover. */
+export interface PauseItem {
+  kind: 'pause';
+  seq: number;
+  status: PauseStatus;
+  reason?: string;
+  pausedAt?: string;
+}
 
 export type RetryStatus =
   'waiting' | 'retrying' | 'succeeded' | 'failed' | 'cancelled';
@@ -529,6 +541,48 @@ function applyRetry(s: ChatState, seq: number, d: Obj): ChatState {
   return { ...s, items: [...items, item] };
 }
 
+function applyPause(s: ChatState, seq: number, d: Obj): ChatState {
+  const rawStatus = str(d.status);
+  const status: PauseStatus =
+    rawStatus === 'paused' ||
+    rawStatus === 'resumed' ||
+    rawStatus === 'cancelled'
+      ? rawStatus
+      : 'paused';
+  const reason = str(d.reason) || undefined;
+  const pausedAt = str(d.pausedAt) || undefined;
+
+  let existing = -1;
+  const items = s.items.slice();
+  for (let i = items.length - 1; i >= 0; i--) {
+    const it = items[i];
+    if (it.kind === 'user') break;
+    if (it.kind === 'pause' && it.status === 'paused') {
+      existing = i;
+      break;
+    }
+  }
+  if (existing >= 0) {
+    const prev = items[existing] as PauseItem;
+    items[existing] = {
+      ...prev,
+      status,
+      reason: reason ?? prev.reason,
+      pausedAt:
+        status === 'paused' ? (pausedAt ?? prev.pausedAt) : prev.pausedAt,
+    };
+    return { ...s, items };
+  }
+  const item: PauseItem = {
+    kind: 'pause',
+    seq,
+    status,
+    ...(reason ? { reason } : {}),
+    ...(pausedAt ? { pausedAt } : {}),
+  };
+  return { ...s, items: [...items, item] };
+}
+
 /** Marks any in-flight retry attempt in the current turn as succeeded once the
  * harness produces real work again (defense-in-depth alongside backend recovery). */
 function settleRetryingOnWork(items: ChatItem[]): ChatItem[] {
@@ -543,6 +597,13 @@ function settleRetryingOnWork(items: ChatItem[]): ChatItem[] {
         changed = true;
       }
       next[i] = { ...it, status: 'succeeded', retryAt: undefined };
+    }
+    if (it.kind === 'pause' && it.status === 'paused') {
+      if (!changed) {
+        next = items.slice();
+        changed = true;
+      }
+      next[i] = { ...it, status: 'resumed' };
     }
   }
   return next;
@@ -733,6 +794,15 @@ export function applyEvent(s: ChatState, ev: SessionEvent): ChatState {
             ) {
               return { ...it, status: retrySettled, retryAt: undefined };
             }
+            if (it.kind === 'pause' && it.status === 'paused') {
+              return {
+                ...it,
+                status:
+                  stopReason === 'cancelled'
+                    ? ('cancelled' as const)
+                    : ('resumed' as const),
+              };
+            }
             return it;
           }),
           { kind: 'turn_end', seq: ev.seq, stopReason },
@@ -742,6 +812,9 @@ export function applyEvent(s: ChatState, ev: SessionEvent): ChatState {
     }
     case 'retry':
       next = applyRetry(s, ev.seq, d);
+      break;
+    case 'pause':
+      next = applyPause(s, ev.seq, d);
       break;
     case 'error':
     case 'notice':

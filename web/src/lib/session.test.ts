@@ -563,6 +563,43 @@ it('marks an in-flight retrying card succeeded once real harness work arrives, b
   });
 });
 
+it('folds pause events and settles open pauses on resume, work, or turn_end', () => {
+  n = 0;
+  const paused = fold([
+    ev('prompt', { text: 'go', user: { id: 'u1', name: 'Alice' } }),
+    ev('pause', {
+      status: 'paused',
+      reason: 'host CPU at 95%',
+      pausedAt: '2030-01-01T00:00:01Z',
+    }),
+    ev('pause', {
+      status: 'paused',
+      reason: 'host memory at 92% (320 MiB free)',
+      pausedAt: '2030-01-01T00:00:01Z',
+    }),
+  ]);
+  const items = paused.items.filter((i) => i.kind === 'pause');
+  expect(items).toHaveLength(1);
+  expect(items[0]).toMatchObject({
+    kind: 'pause',
+    status: 'paused',
+    reason: 'host memory at 92% (320 MiB free)',
+  });
+
+  const resumed = applyEvent(paused, ev('pause', { status: 'resumed' }));
+  expect(resumed.items.find((i) => i.kind === 'pause')).toMatchObject({
+    status: 'resumed',
+  });
+
+  const cancelled = applyEvent(
+    paused,
+    ev('turn_end', { stopReason: 'cancelled' }),
+  );
+  expect(cancelled.items.find((i) => i.kind === 'pause')).toMatchObject({
+    status: 'cancelled',
+  });
+});
+
 it('applyEvents matches single-event folding identically', () => {
   n = 0;
   const evs: SessionEvent[] = [

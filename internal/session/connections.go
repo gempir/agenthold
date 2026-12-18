@@ -170,6 +170,9 @@ func (m *Manager) Warm(agentID string) {
 		if err != nil || sb.State != "running" {
 			return
 		}
+		if m.resourcesLow(ctx, agentID) {
+			return
+		}
 		if _, err := m.connectionFor(ctx, agentID, ag.Harness, nil); err != nil && m.ctx.Err() == nil {
 			m.lg.Debug("harness: background warm-up skipped", "agent", agentID, "err", err)
 		}

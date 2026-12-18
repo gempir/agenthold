@@ -1,8 +1,15 @@
 import { useState } from 'react';
-import { Check, CircleAlert, Loader2, Radar, RotateCw } from 'lucide-react';
+import {
+  Check,
+  CircleAlert,
+  Loader2,
+  PauseCircle,
+  Radar,
+  RotateCw,
+} from 'lucide-react';
 import { AgentAvatar } from '@/components/AgentAvatar';
 import { elapsed, useNow } from '@/lib/time';
-import type { CompactionItem, RetryItem } from '@/lib/session';
+import type { CompactionItem, PauseItem, RetryItem } from '@/lib/session';
 import type { Session } from '@/api/queries';
 import { cn } from '@/lib/utils';
 
@@ -212,6 +219,82 @@ export function RetryBanner({ item }: { item: RetryItem }) {
   );
 }
 
+/** Inline card shown while a turn is paused waiting for host resources to recover. */
+export function PauseBanner({ item }: { item: PauseItem }) {
+  const isPaused = item.status === 'paused';
+  const now = useNow(isPaused ? 1000 : 60_000, isPaused);
+  const parsed = item.pausedAt ? Date.parse(item.pausedAt) : Number.NaN;
+  const elapsedLabel =
+    isPaused && Number.isFinite(parsed)
+      ? elapsed(Math.max(0, now - parsed))
+      : '';
+
+  const cardClass = isPaused
+    ? 'border-warning/35 bg-warning-soft'
+    : item.status === 'resumed'
+      ? 'border-success/30 bg-success-soft'
+      : 'border-border bg-card/70';
+
+  const title = isPaused
+    ? 'Paused · Waiting for host resources'
+    : item.status === 'resumed'
+      ? 'Resumed after host resources recovered'
+      : 'Paused turn cancelled';
+
+  return (
+    <div
+      role={isPaused ? 'status' : undefined}
+      data-testid="pause-banner"
+      data-pause-status={item.status}
+      className={cn(
+        'materialize grid gap-1.5 rounded-xl border px-3.5 py-2.5 text-sm shadow-xs',
+        cardClass,
+      )}
+    >
+      <div className="flex flex-wrap items-center gap-2">
+        {item.status === 'resumed' ? (
+          <Check className="size-4 shrink-0 text-success" aria-hidden />
+        ) : (
+          <PauseCircle
+            className={cn(
+              'size-4 shrink-0',
+              isPaused ? 'text-warning' : 'text-muted-foreground',
+            )}
+            aria-hidden
+          />
+        )}
+        <span
+          className={cn(
+            'min-w-0 flex-1 font-medium',
+            item.status === 'cancelled'
+              ? 'text-muted-foreground'
+              : 'text-foreground',
+          )}
+        >
+          {title}
+        </span>
+        {isPaused && elapsedLabel && (
+          <span className="shrink-0 rounded-md border border-warning/30 bg-background/60 px-2 py-0.5 text-2xs font-medium text-warning tabular-nums">
+            {elapsedLabel}
+          </span>
+        )}
+        {item.status === 'resumed' && (
+          <span className="shrink-0 rounded-md border border-success/25 bg-background/50 px-2 py-0.5 text-2xs font-medium text-success">
+            Resumed
+          </span>
+        )}
+      </div>
+      {item.reason && (
+        <p className="text-xs leading-relaxed text-muted-foreground">
+          {isPaused
+            ? `${item.reason} — this turn will resume automatically once load drops.`
+            : item.reason}
+        </p>
+      )}
+    </div>
+  );
+}
+
 /** "Working 12s", counted from `since` (the turn's start) when known, else
  * from when this component mounted. With the agent's name, its blob churns in
  * place of the spinner. */
@@ -220,11 +303,13 @@ export function WorkingStatus({
   tone = 'info',
   since,
   agentName,
+  paused = false,
 }: {
   label?: string;
   tone?: 'info' | 'warning';
   since?: string | null;
   agentName?: string;
+  paused?: boolean;
 }) {
   const [mounted] = useState(() => Date.now());
   const now = useNow(1000);
@@ -238,9 +323,11 @@ export function WorkingStatus({
       {agentName ? (
         <AgentAvatar
           name={agentName}
-          active
+          active={!paused}
           className="size-[26px] drop-shadow-[0_0_8px_#ffffff1f]"
         />
+      ) : paused ? (
+        <PauseCircle className="size-3.5 text-warning" aria-hidden />
       ) : (
         <Loader2
           className={cn(

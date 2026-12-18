@@ -37,6 +37,11 @@ func foldAnswer(answer *strings.Builder, ev Event) {
 		if json.Unmarshal(ev.Data, &r) == nil && (r.Status == "waiting" || r.Status == "retrying") {
 			answer.Reset()
 		}
+	case EventPause:
+		var p pauseEvent
+		if json.Unmarshal(ev.Data, &p) == nil && (p.Status == "paused" || p.Status == "resumed") {
+			answer.Reset()
+		}
 	}
 }
 
@@ -54,7 +59,7 @@ func (m *Manager) TurnAnswer(ctx context.Context, sessionID string, promptSeq in
 				return strings.TrimSpace(answer.String()), nil
 			case EventPrompt:
 				return "", errors.New("another prompt interrupted the workflow response")
-			case EventUpdate, EventRetry:
+			case EventUpdate, EventRetry, EventPause:
 				foldAnswer(&answer, eventFromRow(row))
 			}
 			promptSeq = row.Seq
@@ -85,7 +90,7 @@ func (m *Manager) Ask(ctx context.Context, sessionID, userID, userName, text str
 		select {
 		case ev := <-sub.C:
 			switch ev.Type {
-			case EventUpdate, EventRetry:
+			case EventUpdate, EventRetry, EventPause:
 				foldAnswer(&answer, ev)
 			case EventError:
 				var e struct {
@@ -133,7 +138,7 @@ func (m *Manager) WaitTurn(ctx context.Context, sessionID string) (string, error
 			answer.Reset()
 			lastErr = ""
 			lastStop = ""
-		case EventUpdate, EventRetry:
+		case EventUpdate, EventRetry, EventPause:
 			foldAnswer(&answer, ev)
 		case EventError:
 			var e struct {
@@ -205,14 +210,16 @@ func (m *Manager) Cancel(ctx context.Context, sessionID string) error {
 	again := t.cancelled
 	t.cancelled = true
 	t.cancelPermissions()
-	conn, acpID, prompting := t.conn, t.acpID, t.prompting
-	if prompting && !again {
+	conn, acpID, prompting, stopSetup := t.conn, t.acpID, t.prompting, t.stopSetup
+	if prompting && !again && t.killTimer == nil {
 		grace := m.cancelGraceDur()
 		t.killTimer = time.AfterFunc(grace, func() { m.cancelExpired(t) })
 	}
 	m.mu.Unlock()
 	if !prompting {
-		t.stopSetup()
+		if stopSetup != nil {
+			stopSetup()
+		}
 		return nil
 	}
 	return conn.proto.Cancel(ctx, acpID)

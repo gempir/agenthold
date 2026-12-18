@@ -18,6 +18,7 @@ import {
   CircleAlert,
   GitBranch,
   Loader2,
+  PauseCircle,
   RotateCw,
   ShieldCheck,
   ShieldQuestion,
@@ -35,6 +36,7 @@ import {
   BackgroundTasksStatus,
   ChatNotice,
   CompactionMarker,
+  PauseBanner,
   RetryBanner,
   WorkingStatus,
 } from '@/components/chat/ChatStatus';
@@ -334,7 +336,15 @@ function SubthreadCard({
         <span className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">
           {title}
         </span>
-        {status === 'running' && live?.retry ? (
+        {status === 'running' && live?.paused ? (
+          <span
+            className="flex shrink-0 items-center gap-1 rounded-md border border-warning/30 bg-warning-soft px-2 py-0.5 text-2xs font-medium text-warning"
+            title={`Paused: ${live.paused.reason}`}
+          >
+            <PauseCircle className="size-3" aria-hidden />
+            Paused
+          </span>
+        ) : status === 'running' && live?.retry ? (
           <span className="flex shrink-0 items-center gap-1 rounded-md border border-warning/30 bg-warning-soft px-2 py-0.5 text-2xs font-medium text-warning tabular-nums">
             <RotateCw className="size-3 animate-spin" aria-hidden />
             Retrying {live.retry.attempt}/{live.retry.maxAttempts}
@@ -503,6 +513,8 @@ const Item = memo(function Item({
       return <CompactionMarker item={item} />;
     case 'retry':
       return <RetryBanner item={item} />;
+    case 'pause':
+      return <PauseBanner item={item} />;
   }
 });
 
@@ -896,6 +908,26 @@ export default function ChatView({
     }
   }
 
+  let activePause: { reason?: string } | null = null;
+  let sawSettledPause = false;
+  if (running) {
+    for (let i = state.items.length - 1; i >= 0; i--) {
+      const it = state.items[i];
+      if (it.kind === 'user' || it.kind === 'turn_end') break;
+      if (it.kind === 'pause') {
+        if (it.status === 'paused') {
+          activePause = { reason: it.reason };
+        } else {
+          sawSettledPause = true;
+        }
+        break;
+      }
+    }
+    if (!activePause && !sawSettledPause && session?.paused) {
+      activePause = { reason: session.paused.reason };
+    }
+  }
+
   return (
     <div ref={containerRef} className="relative flex min-h-0 flex-1 flex-col">
       <QuoteSelectionPopover
@@ -1012,17 +1044,20 @@ export default function ChatView({
             <WorkingStatus
               since={state.turnStartedAt}
               agentName={agentName}
-              tone={activeRetry ? 'warning' : 'info'}
+              paused={!!activePause}
+              tone={activePause || activeRetry ? 'warning' : 'info'}
               label={
-                activeRetry
-                  ? activeRetry.status === 'waiting'
-                    ? `Retrying (${activeRetry.attempt}/${activeRetry.maxAttempts})…`
-                    : `Retrying (${activeRetry.attempt}/${activeRetry.maxAttempts})`
-                  : agentState === 'sleeping' || agentState === 'starting'
-                    ? 'Waking the agent…'
-                    : awaitingPermission
-                      ? 'Waiting for approval'
-                      : 'Working'
+                activePause
+                  ? 'Paused · waiting for resources'
+                  : activeRetry
+                    ? activeRetry.status === 'waiting'
+                      ? `Retrying (${activeRetry.attempt}/${activeRetry.maxAttempts})…`
+                      : `Retrying (${activeRetry.attempt}/${activeRetry.maxAttempts})`
+                    : agentState === 'sleeping' || agentState === 'starting'
+                      ? 'Waking the agent…'
+                      : awaitingPermission
+                        ? 'Waiting for approval'
+                        : 'Working'
               }
             />
           )}

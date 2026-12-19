@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, it } from 'bun:test';
 import { mockApi, renderApp } from '@/test-utils';
@@ -128,4 +128,42 @@ it('hides sleeping and offline planets from the filter menu', async () => {
     expect(main.queryByRole('button', { name: /^lab,/ })).toBeNull(),
   );
   expect(main.getByRole('button', { name: /^builder,/ })).toBeVisible();
+});
+
+it('enters and exits full screen, hiding sidebar and home chrome', async () => {
+  const main = await home();
+  expect(screen.getByRole('complementary')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Filters' })).toBeVisible();
+  expect(main.getByText(/4 agents/)).toBeVisible();
+
+  await userEvent.click(screen.getByRole('button', { name: 'Full screen' }));
+
+  expect(screen.queryByRole('complementary')).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Filters' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Open sidebar' })).toBeNull();
+  expect(main.queryByText(/4 agents/)).toBeNull();
+  expect(main.getByRole('button', { name: /^builder,/ })).toBeVisible();
+
+  await userEvent.click(
+    screen.getByRole('button', { name: 'Exit full screen' }),
+  );
+
+  expect(screen.getByRole('complementary')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Filters' })).toBeVisible();
+  expect(main.getByText(/4 agents/)).toBeVisible();
+});
+
+it('exits full screen on Escape and on browser fullscreenchange', async () => {
+  await home();
+  await userEvent.click(screen.getByRole('button', { name: 'Full screen' }));
+  expect(screen.queryByRole('complementary')).toBeNull();
+
+  await userEvent.keyboard('{Escape}');
+  expect(screen.getByRole('complementary')).toBeInTheDocument();
+
+  await userEvent.click(screen.getByRole('button', { name: 'Full screen' }));
+  expect(screen.queryByRole('complementary')).toBeNull();
+
+  fireEvent(document, new Event('fullscreenchange'));
+  expect(screen.getByRole('complementary')).toBeInTheDocument();
 });

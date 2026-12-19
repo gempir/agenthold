@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Outlet, useRouterState } from '@tanstack/react-router';
 import { meQuery } from '@/api/queries';
@@ -61,6 +61,11 @@ export function AppShell() {
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);
   };
+  const [fullscreen, setFullscreenState] = useState(false);
+  const setFullscreen = useCallback((f: boolean) => {
+    setFullscreenState(f);
+    if (f) setDrawerAt(null);
+  }, []);
   const [newAgent, setNewAgent] = useState(false);
   // Shared by the desktop sidebar and the drawer, and settable from pages.
   const [sidebarView, setSidebarView] = useState<SidebarView>('threads');
@@ -74,11 +79,13 @@ export function AppShell() {
         setCollapsedState(c);
         writePref('sidebar', c ? 'collapsed' : 'open');
       },
+      fullscreen,
+      setFullscreen,
       openNewAgent: () => setNewAgent(true),
       sidebarView,
       setSidebarView,
     }),
-    [drawerOpen, href, collapsed, sidebarView],
+    [drawerOpen, href, collapsed, fullscreen, setFullscreen, sidebarView],
   );
 
   if (me.isPending)
@@ -99,7 +106,7 @@ export function AppShell() {
   return (
     <ShellContext.Provider value={shell}>
       <div className="fixed inset-x-0 top-(--vv-top,0px) flex h-(--vv-height,100dvh) overflow-hidden bg-background md:bg-sidebar">
-        {!collapsed && (
+        {!collapsed && !fullscreen && (
           <aside
             style={{ width }}
             className="relative hidden shrink-0 md:block"
@@ -126,7 +133,7 @@ export function AppShell() {
             </div>
           </aside>
         )}
-        {drawerPresent && (
+        {!fullscreen && drawerPresent && (
           <div className="absolute inset-0 z-40 md:hidden">
             <div
               ref={drawerScrim}

@@ -7,6 +7,9 @@ export interface ShellState {
   /** Desktop: the sidebar is hidden to give the thread the full width. */
   collapsed: boolean;
   setCollapsed: (c: boolean) => void;
+  /** Hide all surrounding chrome (sidebar, drawer) for a distraction-free view. */
+  fullscreen: boolean;
+  setFullscreen: (f: boolean) => void;
   openNewAgent: () => void;
   /** What the sidebar lists: threads, or (from its bottom menu) agents. */
   sidebarView: SidebarView;

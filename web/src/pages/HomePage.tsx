@@ -1,6 +1,12 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import { useNavigate, useSearch } from '@tanstack/react-router';
-import { Check, ListFilter, Plus } from 'lucide-react';
+import { Check, ListFilter, Maximize2, Minimize2, Plus } from 'lucide-react';
 import { meQuery, type Agent } from '@/api/queries';
 import { useQuery } from '@tanstack/react-query';
 import { can } from '@/lib/roles';
@@ -25,7 +31,12 @@ const FAR_ZOOM = 'scale(2.4)';
 
 export function HomePage() {
   useDocumentTitle('Home');
-  const { openNewAgent } = useShell();
+  const { openNewAgent, fullscreen, setFullscreen } = useShell();
+  const [controlsVisible, setControlsVisible] = useState(true);
+  const idleTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
+    undefined,
+  );
+  const fullscreenRef = useRef(fullscreen);
   const mayCreate = can(useQuery(meQuery).data, 'agents.create');
   const { agents, chats, loading, error } = useChatIndex();
   const { search, change } = useHomeFilters();
@@ -116,15 +127,136 @@ export function HomePage() {
     change({ agent: orbiters[(focusIndex + dir + n) % n].agent.id });
   };
 
+  const enterFullscreen = useCallback(() => {
+    setFullscreen(true);
+    setControlsVisible(true);
+    const req = document.documentElement.requestFullscreen?.();
+    if (req) void Promise.resolve(req).catch(() => {});
+  }, [setFullscreen]);
+
+  const exitFullscreen = useCallback(() => {
+    setFullscreen(false);
+    if (document.fullscreenElement) {
+      const exit = document.exitFullscreen?.();
+      if (exit) void Promise.resolve(exit).catch(() => {});
+    }
+  }, [setFullscreen]);
+
+  useEffect(() => {
+    fullscreenRef.current = fullscreen;
+  }, [fullscreen]);
+
+  useEffect(
+    () => () => {
+      if (!fullscreenRef.current) return;
+      setFullscreen(false);
+      if (document.fullscreenElement) {
+        const exit = document.exitFullscreen?.();
+        if (exit) void Promise.resolve(exit).catch(() => {});
+      }
+    },
+    [setFullscreen],
+  );
+
+  useEffect(() => {
+    if (!fullscreen) return;
+    const onFsChange = () => {
+      if (!document.fullscreenElement) setFullscreen(false);
+    };
+    document.addEventListener('fullscreenchange', onFsChange);
+    return () => document.removeEventListener('fullscreenchange', onFsChange);
+  }, [fullscreen, setFullscreen]);
+
+  useEffect(() => {
+    if (!fullscreen || focusedId) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
+      const t = e.target as HTMLElement | null;
+      if (
+        t?.closest(
+          'input, textarea, [contenteditable], [role="menu"], [role="dialog"]',
+        )
+      )
+        return;
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        exitFullscreen();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [fullscreen, focusedId, exitFullscreen]);
+
+  const scheduleHideControls = useCallback(() => {
+    clearTimeout(idleTimer.current);
+    idleTimer.current = setTimeout(() => setControlsVisible(false), 2500);
+  }, []);
+
+  useEffect(() => {
+    if (!fullscreen) {
+      clearTimeout(idleTimer.current);
+      return;
+    }
+    scheduleHideControls();
+    const reveal = () => {
+      setControlsVisible(true);
+      scheduleHideControls();
+    };
+    window.addEventListener('pointermove', reveal);
+    window.addEventListener('pointerdown', reveal);
+    return () => {
+      clearTimeout(idleTimer.current);
+      window.removeEventListener('pointermove', reveal);
+      window.removeEventListener('pointerdown', reveal);
+    };
+  }, [fullscreen, scheduleHideControls]);
+
   const working = orbiters.reduce((s, o) => s + o.working.length, 0);
   const open = orbiters.reduce((s, o) => s + o.open, 0);
 
   return (
     <div className="starfield starfield-sky relative flex min-h-0 flex-1 flex-col overflow-clip">
-      <TopBar
-        className="[--edge-color:transparent]"
-        actions={agents.length > 0 && !focused && <HomeFilters />}
-      />
+      {!fullscreen ? (
+        <TopBar
+          className="[--edge-color:transparent]"
+          actions={
+            agents.length > 0 &&
+            !focused && (
+              <>
+                <HomeFilters />
+                {orbiters.length > 0 && (
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label="Full screen"
+                    title="Full screen"
+                    onClick={enterFullscreen}
+                    className="text-subtle-foreground hover:text-foreground"
+                  >
+                    <Maximize2 className="size-4" />
+                  </Button>
+                )}
+              </>
+            )
+          }
+        />
+      ) : (
+        <div className="pointer-events-none absolute top-0 right-0 z-20 flex h-[calc(3rem+var(--safe-top))] items-center pt-(--safe-top) pr-[max(0.75rem,var(--safe-right))] md:h-[calc(2.75rem+var(--safe-top))] md:pr-[max(1rem,var(--safe-right))]">
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Exit full screen"
+            title="Exit full screen (Esc)"
+            onClick={exitFullscreen}
+            className={cn(
+              'pointer-events-auto text-subtle-foreground transition-opacity duration-300 hover:text-foreground hover:opacity-100 focus-visible:opacity-100 motion-reduce:transition-none',
+              controlsVisible ? 'opacity-70' : 'opacity-0',
+            )}
+          >
+            <Minimize2 className="size-4" />
+          </Button>
+        </div>
+      )}
       {error && (
         <div className="px-5 py-2">
           <ErrorText error={error} />
@@ -175,7 +307,7 @@ export function HomePage() {
               All agents are hidden by the filters.
             </div>
           )}
-          {!focused && orbiters.length > 0 && (
+          {!fullscreen && !focused && orbiters.length > 0 && (
             <p
               aria-live="polite"
               className="pointer-events-none absolute bottom-[max(1rem,var(--safe-bottom))] left-5 font-mono text-2xs tracking-widest text-subtle-foreground uppercase"

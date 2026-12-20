@@ -390,6 +390,10 @@
 .space {
   container: space / size;
 }
+.fullscreen-idle,
+.fullscreen-idle * {
+  cursor: none !important;
+}
 .solar {
   --tilt-y: 0.66;
   --W: min(92cqw, calc(86cqh / var(--tilt-y)));

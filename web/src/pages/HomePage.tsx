@@ -4,6 +4,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type MouseEvent as ReactMouseEvent,
 } from 'react';
 import { useNavigate, useSearch } from '@tanstack/react-router';
 import { Check, ListFilter, Maximize2, Minimize2, Plus } from 'lucide-react';
@@ -36,6 +37,7 @@ export function HomePage() {
   const idleTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
     undefined,
   );
+  const lastPointer = useRef({ x: NaN, y: NaN });
   const fullscreenRef = useRef(fullscreen);
   const mayCreate = can(useQuery(meQuery).data, 'agents.create');
   const { agents, chats, loading, error } = useChatIndex();
@@ -127,12 +129,18 @@ export function HomePage() {
     change({ agent: orbiters[(focusIndex + dir + n) % n].agent.id });
   };
 
-  const enterFullscreen = useCallback(() => {
-    setFullscreen(true);
-    setControlsVisible(true);
-    const req = document.documentElement.requestFullscreen?.();
-    if (req) void Promise.resolve(req).catch(() => {});
-  }, [setFullscreen]);
+  const enterFullscreen = useCallback(
+    (e: ReactMouseEvent) => {
+      lastPointer.current = e.detail
+        ? { x: e.clientX, y: e.clientY }
+        : { x: NaN, y: NaN };
+      setFullscreen(true);
+      setControlsVisible(true);
+      const req = document.documentElement.requestFullscreen?.();
+      if (req) void Promise.resolve(req).catch(() => {});
+    },
+    [setFullscreen],
+  );
 
   const exitFullscreen = useCallback(() => {
     setFullscreen(false);
@@ -202,20 +210,37 @@ export function HomePage() {
       setControlsVisible(true);
       scheduleHideControls();
     };
-    window.addEventListener('pointermove', reveal);
+    const onMove = (e: PointerEvent) => {
+      // Toggling cursor: none can fire a synthetic pointermove at the same
+      // coordinates; only reveal when the pointer actually moved.
+      if (
+        e.clientX === lastPointer.current.x &&
+        e.clientY === lastPointer.current.y
+      )
+        return;
+      lastPointer.current = { x: e.clientX, y: e.clientY };
+      reveal();
+    };
+    window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerdown', reveal);
     return () => {
       clearTimeout(idleTimer.current);
-      window.removeEventListener('pointermove', reveal);
+      window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerdown', reveal);
     };
   }, [fullscreen, scheduleHideControls]);
 
   const working = orbiters.reduce((s, o) => s + o.working.length, 0);
   const open = orbiters.reduce((s, o) => s + o.open, 0);
+  const idle = fullscreen && !controlsVisible;
 
   return (
-    <div className="starfield starfield-sky relative flex min-h-0 flex-1 flex-col overflow-clip">
+    <div
+      className={cn(
+        'starfield starfield-sky relative flex min-h-0 flex-1 flex-col overflow-clip',
+        idle && 'fullscreen-idle',
+      )}
+    >
       {!fullscreen ? (
         <TopBar
           className="[--edge-color:transparent]"
@@ -249,8 +274,8 @@ export function HomePage() {
             title="Exit full screen (Esc)"
             onClick={exitFullscreen}
             className={cn(
-              'pointer-events-auto text-subtle-foreground transition-opacity duration-300 hover:text-foreground hover:opacity-100 focus-visible:opacity-100 motion-reduce:transition-none',
-              controlsVisible ? 'opacity-70' : 'opacity-0',
+              'pointer-events-auto text-subtle-foreground transition-opacity duration-300 hover:text-foreground focus-visible:opacity-100 motion-reduce:transition-none',
+              controlsVisible ? 'opacity-70 hover:opacity-100' : 'opacity-0',
             )}
           >
             <Minimize2 className="size-4" />

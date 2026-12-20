@@ -878,10 +878,9 @@ export default function ChatView({
       break;
     }
   }
+  const lastVisibleGroup = visibleGroups[visibleGroups.length - 1];
   const lastLiveGroupIdx =
-    visibleGroups.length > 0 &&
-    visibleGroups[visibleGroups.length - 1].kind === 'item' &&
-    visibleGroups[visibleGroups.length - 1].item.kind === 'plan'
+    lastVisibleGroup?.kind === 'item' && lastVisibleGroup.item.kind === 'plan'
       ? visibleGroups.length - 2
       : visibleGroups.length - 1;
   const awaitingPermission =

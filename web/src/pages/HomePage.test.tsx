@@ -1,6 +1,12 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import {
+  act,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { expect, it } from 'bun:test';
+import { expect, it, vi } from 'bun:test';
 import { mockApi, renderApp } from '@/test-utils';
 
 const user = { id: 'me', name: 'Alice', email: 'alice@example.com' };
@@ -166,4 +172,40 @@ it('exits full screen on Escape and on browser fullscreenchange', async () => {
 
   fireEvent(document, new Event('fullscreenchange'));
   expect(screen.getByRole('complementary')).toBeInTheDocument();
+});
+
+it('hides the cursor and exit button when idle in full screen and reveals on pointer move', async () => {
+  await home();
+  vi.useFakeTimers();
+  try {
+    fireEvent.click(screen.getByRole('button', { name: 'Full screen' }), {
+      detail: 1,
+      clientX: 400,
+      clientY: 20,
+    });
+    expect(document.querySelector('.fullscreen-idle')).toBeNull();
+
+    act(() => {
+      vi.advanceTimersByTime(2500);
+    });
+    expect(document.querySelector('.fullscreen-idle')).not.toBeNull();
+
+    // A synthetic pointermove at the same coordinates should not wake controls.
+    fireEvent.pointerMove(window, { clientX: 400, clientY: 20 });
+    expect(document.querySelector('.fullscreen-idle')).not.toBeNull();
+
+    // Moving the pointer reveals the cursor and exit button again.
+    fireEvent.pointerMove(window, { clientX: 420, clientY: 20 });
+    expect(document.querySelector('.fullscreen-idle')).toBeNull();
+
+    act(() => {
+      vi.advanceTimersByTime(2500);
+    });
+    expect(document.querySelector('.fullscreen-idle')).not.toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Exit full screen' }));
+    expect(document.querySelector('.fullscreen-idle')).toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
 });

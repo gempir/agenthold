@@ -1185,3 +1185,123 @@ it('windows long history to the tail and loads earlier local and server messages
     screen.queryByRole('button', { name: 'Load earlier messages' }),
   ).toBeNull();
 });
+
+it('renders plans inline at the end of the agent turn and creates a new element for a later plan', async () => {
+  mockApi({});
+  renderChat(true);
+  const sock = FakeSocket.all[0];
+
+  act(() => {
+    sock.emit({ type: 'status', running: true });
+    sock.emit(ev(1, 'prompt', { text: 'Build feature A' }));
+    sock.emit(
+      ev(2, 'update', {
+        sessionUpdate: 'tool_call',
+        toolCallId: 't1',
+        title: 'Read a.ts',
+        kind: 'read',
+        status: 'completed',
+      }),
+    );
+    sock.emit(
+      ev(3, 'update', {
+        sessionUpdate: 'plan',
+        entries: [
+          { content: 'Inspect a.ts', status: 'completed' },
+          { content: 'Update a.ts', status: 'in_progress' },
+        ],
+      }),
+    );
+    sock.emit(
+      ev(4, 'update', {
+        sessionUpdate: 'tool_call',
+        toolCallId: 't2',
+        title: 'Edit a.ts',
+        kind: 'edit',
+        status: 'in_progress',
+      }),
+    );
+  });
+
+  // While running with a trailing plan, the folded work group stays live and shows the active step.
+  expect(
+    await screen.findByRole('button', { name: /Edit a\.ts/ }),
+  ).toBeInTheDocument();
+
+  act(() => {
+    sock.emit(
+      ev(5, 'update', {
+        sessionUpdate: 'tool_call_update',
+        toolCallId: 't2',
+        status: 'completed',
+      }),
+    );
+    sock.emit(
+      ev(6, 'update', {
+        sessionUpdate: 'plan',
+        entries: [
+          { content: 'Inspect a.ts', status: 'completed' },
+          { content: 'Update a.ts', status: 'completed' },
+        ],
+      }),
+    );
+    sock.emit(
+      ev(7, 'update', {
+        sessionUpdate: 'agent_message_chunk',
+        content: { type: 'text', text: 'Feature A is complete.' },
+      }),
+    );
+    sock.emit(ev(8, 'turn_end', { stopReason: 'end_turn' }));
+    // Continue the thread without a new plan.
+    sock.emit(ev(9, 'prompt', { text: 'Thanks, quick follow-up' }));
+    sock.emit(
+      ev(10, 'update', {
+        sessionUpdate: 'agent_message_chunk',
+        content: { type: 'text', text: 'Happy to help!' },
+      }),
+    );
+    sock.emit(ev(11, 'turn_end', { stopReason: 'end_turn' }));
+    // Start a new plan in a later turn.
+    sock.emit(ev(12, 'prompt', { text: 'Now build feature B' }));
+    sock.emit(
+      ev(13, 'update', {
+        sessionUpdate: 'plan',
+        entries: [{ content: 'Implement B', status: 'completed' }],
+      }),
+    );
+    sock.emit(
+      ev(14, 'update', {
+        sessionUpdate: 'agent_message_chunk',
+        content: { type: 'text', text: 'Feature B is complete.' },
+      }),
+    );
+    sock.emit(ev(15, 'turn_end', { stopReason: 'end_turn' }));
+    sock.emit({ type: 'status', running: false });
+  });
+
+  const planLists = await screen.findAllByRole('list', { name: 'Plan' });
+  expect(planLists).toHaveLength(2);
+  expect(planLists[0]).toHaveTextContent('Inspect a.ts');
+  expect(planLists[0]).toHaveTextContent('Update a.ts');
+  expect(planLists[1]).toHaveTextContent('Implement B');
+
+  const msgA = await screen.findByText('Feature A is complete.');
+  const followUp = await screen.findByText('Thanks, quick follow-up');
+  const msgB = await screen.findByText('Feature B is complete.');
+
+  // First plan sits after Feature A's message and before the follow-up prompt.
+  expect(
+    msgA.compareDocumentPosition(planLists[0]) &
+      Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+  expect(
+    planLists[0].compareDocumentPosition(followUp) &
+      Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+
+  // Second plan sits after Feature B's message.
+  expect(
+    msgB.compareDocumentPosition(planLists[1]) &
+      Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+});

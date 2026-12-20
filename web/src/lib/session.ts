@@ -81,6 +81,12 @@ export interface PlanEntry {
   status: string;
 }
 
+export interface PlanItem {
+  kind: 'plan';
+  seq: number;
+  entries: PlanEntry[];
+}
+
 export interface SubthreadItem {
   kind: 'subthread';
   parentKind?: 'claude_subagent';
@@ -108,6 +114,7 @@ export type ChatItem =
   | { kind: 'agent'; seq: number; text: string }
   | { kind: 'thought'; seq: number; text: string }
   | ToolCall
+  | PlanItem
   | SubthreadItem
   | VisualItem
   | McpAppItem
@@ -183,7 +190,6 @@ export interface HarnessCommands {
 
 export interface ChatState {
   items: ChatItem[];
-  plan: PlanEntry[] | null;
   usage: ContextUsage | null;
   commands: HarnessCommands | null;
   lastSeq: number;
@@ -194,7 +200,6 @@ export interface ChatState {
 
 export const initialChatState: ChatState = {
   items: [],
-  plan: null,
   usage: null,
   commands: null,
   lastSeq: 0,
@@ -217,13 +222,53 @@ function appendChunk(
   seq: number,
   text: string,
 ): ChatItem[] {
-  const last = items[items.length - 1];
-  if (last && last.kind === kind && (last.kind !== 'user' || last.chunked)) {
-    return [...items.slice(0, -1), { ...last, text: last.text + text }];
+  let targetIdx = items.length - 1;
+  // A plan update interleaved mid-stream shouldn't split consecutive agent/thought chunks.
+  if (kind !== 'user' && targetIdx >= 0 && items[targetIdx].kind === 'plan') {
+    targetIdx--;
+  }
+  const target = targetIdx >= 0 ? items[targetIdx] : undefined;
+  if (
+    target &&
+    target.kind === kind &&
+    (target.kind !== 'user' || target.chunked)
+  ) {
+    const next = items.slice();
+    next[targetIdx] = { ...target, text: target.text + text };
+    return next;
   }
   if (kind === 'user')
     return [...items, { kind, seq, text, chunked: true } as ChatItem];
   return [...items, { kind, seq, text }];
+}
+
+/** Updates the current turn's plan item in place, or appends a new one for this
+ * turn. Past turns' plans stay anchored where they occurred. */
+function upsertPlan(
+  items: ChatItem[],
+  seq: number,
+  entries: PlanEntry[],
+): ChatItem[] {
+  let existing = -1;
+  for (let i = items.length - 1; i >= 0; i--) {
+    const it = items[i];
+    if (it.kind === 'user' || it.kind === 'turn_end') break;
+    if (it.kind === 'plan') {
+      existing = i;
+      break;
+    }
+  }
+  if (existing >= 0) {
+    if (entries.length === 0) {
+      return [...items.slice(0, existing), ...items.slice(existing + 1)];
+    }
+    const prev = items[existing] as PlanItem;
+    const next = items.slice();
+    next[existing] = { ...prev, entries };
+    return next;
+  }
+  if (entries.length === 0) return items;
+  return [...items, { kind: 'plan', seq, entries }];
 }
 
 function parseMcpAppActions(raw: unknown): McpAppAction[] | undefined {
@@ -656,16 +701,18 @@ function applyUpdate(s: ChatState, seq: number, u: Obj): ChatState {
               ]
             : [],
         );
-        return { ...s, items, plan };
+        return { ...s, items: upsertPlan(items, seq, plan) };
       }
       return { ...s, items };
     }
-    case 'plan':
+    case 'plan': {
+      const items = settleRetryingOnWork(s.items);
+      if (!Array.isArray(u.entries)) return { ...s, items };
       return {
         ...s,
-        items: settleRetryingOnWork(s.items),
-        plan: Array.isArray(u.entries) ? (u.entries as PlanEntry[]) : s.plan,
+        items: upsertPlan(items, seq, u.entries as PlanEntry[]),
       };
+    }
     case 'available_commands_update': {
       const list = Array.isArray(u.availableCommands)
         ? u.availableCommands.filter(isObj).flatMap((c) => {
@@ -930,7 +977,7 @@ function turnStart(s: ChatState, ev: SessionEvent): string | null {
 
 /**
  * Applies metadata-only events (such as `available_commands_update`,
- * `usage_update`, `plan`) from earlier in a truncated log without adding items
+ * `usage_update`) from earlier in a truncated log without adding items
  * or changing `lastSeq`. Only fills fields not already populated by newer
  * events.
  */
@@ -945,7 +992,6 @@ export function applyMetaEvents(
   }
   const commands = s.commands ?? metaState.commands;
   const usage = s.usage ?? metaState.usage;
-  const plan = s.plan ?? metaState.plan;
   // A page starting mid-turn comes with the turn's prompt; a turn boundary
   // inside the page (prompt or turn_end) takes precedence.
   const turnStartedAt =
@@ -958,11 +1004,10 @@ export function applyMetaEvents(
   if (
     commands === s.commands &&
     usage === s.usage &&
-    plan === s.plan &&
     turnStartedAt === s.turnStartedAt
   )
     return s;
-  return { ...s, commands, usage, plan, turnStartedAt };
+  return { ...s, commands, usage, turnStartedAt };
 }
 
 export function applyEvents(
@@ -1151,9 +1196,18 @@ export type ChatGroup =
 const isWork = (i: ChatItem) =>
   (i.kind === 'tool' && !i.mcpApp) || i.kind === 'thought';
 
-/** Folds runs of two or more consecutive tool calls and thoughts into one
- * "work" group so the conversation reads as messages, not as a log. */
-export function groupItems(items: ChatItem[]): ChatGroup[] {
+const isTurnBoundary = (i: ChatItem) =>
+  i.kind === 'user' || i.kind === 'turn_end';
+
+const isTrailingTurnStatus = (i: ChatItem) =>
+  i.kind === 'permission' ||
+  i.kind === 'retry' ||
+  i.kind === 'pause' ||
+  i.kind === 'error' ||
+  i.kind === 'notice';
+
+function groupTurnItems(turnItems: ChatItem[]): ChatGroup[] {
+  const plans: PlanItem[] = [];
   const out: ChatGroup[] = [];
   let run: ChatItem[] = [];
   const flush = () => {
@@ -1161,7 +1215,11 @@ export function groupItems(items: ChatItem[]): ChatGroup[] {
     else if (run.length > 1) out.push({ kind: 'work', items: run });
     run = [];
   };
-  for (const i of items) {
+  for (const i of turnItems) {
+    if (i.kind === 'plan') {
+      if (i.entries.length > 0) plans.push(i);
+      continue;
+    }
     if (isWork(i)) run.push(i);
     else {
       flush();
@@ -1169,5 +1227,45 @@ export function groupItems(items: ChatItem[]): ChatGroup[] {
     }
   }
   flush();
+  if (plans.length > 0) {
+    let insertAt = out.length;
+    while (insertAt > 0) {
+      const prev = out[insertAt - 1];
+      if (prev.kind === 'item' && isTrailingTurnStatus(prev.item)) {
+        insertAt--;
+      } else {
+        break;
+      }
+    }
+    out.splice(
+      insertAt,
+      0,
+      ...plans.map((item) => ({ kind: 'item' as const, item })),
+    );
+  }
+  return out;
+}
+
+/** Folds runs of two or more consecutive tool calls and thoughts into one
+ * "work" group so the conversation reads as messages, not as a log, and places
+ * each turn's plan at the end of that turn's agent output. */
+export function groupItems(items: ChatItem[]): ChatGroup[] {
+  const out: ChatGroup[] = [];
+  let turn: ChatItem[] = [];
+  const flushTurn = () => {
+    if (turn.length > 0) {
+      out.push(...groupTurnItems(turn));
+      turn = [];
+    }
+  };
+  for (const i of items) {
+    if (isTurnBoundary(i)) {
+      flushTurn();
+      out.push({ kind: 'item', item: i });
+    } else {
+      turn.push(i);
+    }
+  }
+  flushTurn();
   return out;
 }

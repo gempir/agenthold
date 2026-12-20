@@ -110,7 +110,7 @@ it('ignores duplicate or older seq', () => {
   expect(applyEvent(s1, { ...a, seq: 0 })).toBe(s1);
 });
 
-it('keeps latest plan and records turn_end/errors', () => {
+it('keeps latest plan per turn and records turn_end/errors', () => {
   n = 0;
   const s = fold([
     upd({
@@ -125,8 +125,12 @@ it('keeps latest plan and records turn_end/errors', () => {
     ev('turn_end', { stopReason: 'cancelled' }),
     ev('error', { message: 'boom' }),
   ]);
-  expect(s.plan?.[0].content).toBe('b');
-  expect(s.items.map((i) => i.kind)).toEqual(['turn_end', 'error']);
+  expect(s.items.map((i) => i.kind)).toEqual(['plan', 'turn_end', 'error']);
+  expect(s.items[0]).toMatchObject({
+    kind: 'plan',
+    seq: 1,
+    entries: [{ content: 'b', status: 'completed' }],
+  });
 });
 
 it('parses stream messages', () => {
@@ -720,4 +724,135 @@ it('takes the turn start from the meta prompt of a page starting mid-turn', () =
   // Once the page holds the turn's end, a stale meta prompt is ignored.
   const ended = applyEvent(midTurn, ev('turn_end', { stopReason: 'end_turn' }));
   expect(applyMetaEvents(ended, [prompt]).turnStartedAt).toBeNull();
+});
+
+it('anchors each plan at the end of its turn and creates a new plan for later turns', () => {
+  n = 0;
+  const s = fold([
+    ev('prompt', { text: 'Implement feature A' }),
+    upd({
+      sessionUpdate: 'tool_call',
+      toolCallId: 't1',
+      title: 'Read file',
+      kind: 'read',
+      status: 'completed',
+    }),
+    upd({
+      sessionUpdate: 'plan',
+      entries: [
+        { content: 'Read code', status: 'completed' },
+        { content: 'Edit code', status: 'in_progress' },
+      ],
+    }),
+    upd({
+      sessionUpdate: 'tool_call',
+      toolCallId: 't2',
+      title: 'Edit file',
+      kind: 'edit',
+      status: 'completed',
+    }),
+    chunk('agent_message_chunk', 'Done '),
+    upd({
+      sessionUpdate: 'plan',
+      entries: [
+        { content: 'Read code', status: 'completed' },
+        { content: 'Edit code', status: 'completed' },
+      ],
+    }),
+    chunk('agent_message_chunk', 'with A.'),
+    ev('turn_end', { stopReason: 'end_turn' }),
+    // Follow-up turn without a plan: first plan must stay in turn 1.
+    ev('prompt', { text: 'Explain how it works' }),
+    chunk('agent_message_chunk', 'It works like this.'),
+    ev('turn_end', { stopReason: 'end_turn' }),
+    // Third turn with an update_steps tool call: gets its own plan element.
+    ev('prompt', { text: 'Now build feature B' }),
+    upd({
+      sessionUpdate: 'tool_call',
+      toolCallId: 't3',
+      title: 'Run update_steps',
+      kind: 'other',
+      status: 'completed',
+      rawInput: {
+        steps: [{ title: 'Build B', status: 'in_progress' }],
+      },
+    }),
+    chunk('agent_message_chunk', 'Built B.'),
+    upd({
+      sessionUpdate: 'tool_call',
+      toolCallId: 't4',
+      title: 'Run update_steps',
+      kind: 'other',
+      status: 'completed',
+      rawInput: {
+        steps: [{ title: 'Build B', status: 'done' }],
+      },
+    }),
+    ev('turn_end', { stopReason: 'end_turn' }),
+  ]);
+
+  const groups = groupItems(s.items);
+  // Consecutive tools around the first plan still fold into one work group,
+  // consecutive agent chunks around the plan update still merge, and each
+  // plan sits right after its turn's last agent output.
+  expect(groups.map((g) => (g.kind === 'work' ? 'work' : g.item.kind))).toEqual(
+    [
+      'user',
+      'work',
+      'agent',
+      'plan',
+      'turn_end',
+      'user',
+      'agent',
+      'turn_end',
+      'user',
+      'tool',
+      'agent',
+      'tool',
+      'plan',
+      'turn_end',
+    ],
+  );
+  const agent1 = groups[2];
+  expect(
+    agent1.kind === 'item' && agent1.item.kind === 'agent' && agent1.item.text,
+  ).toBe('Done with A.');
+  const plan1 = groups[3];
+  expect(plan1.kind === 'item' && plan1.item).toMatchObject({
+    kind: 'plan',
+    entries: [
+      { content: 'Read code', status: 'completed' },
+      { content: 'Edit code', status: 'completed' },
+    ],
+  });
+  const plan2 = groups[12];
+  expect(plan2.kind === 'item' && plan2.item).toMatchObject({
+    kind: 'plan',
+    entries: [{ content: 'Build B', status: 'completed' }],
+  });
+});
+
+it('places a turn plan before trailing permission/error/pause items and removes it when cleared', () => {
+  n = 0;
+  const s = fold([
+    ev('prompt', { text: 'Run deploy' }),
+    upd({
+      sessionUpdate: 'plan',
+      entries: [{ content: 'Deploy', status: 'in_progress' }],
+    }),
+    ev('permission', {
+      requestId: 'r1',
+      toolCall: { toolCallId: 't1', title: 'Run deploy.sh' },
+      options: [{ optionId: 'allow', name: 'Allow', kind: 'allow_once' }],
+    }),
+  ]);
+  expect(
+    groupItems(s.items).map((g) => (g.kind === 'work' ? 'work' : g.item.kind)),
+  ).toEqual(['user', 'plan', 'permission']);
+
+  const cleared = applyEvent(
+    s,
+    upd({ sessionUpdate: 'plan', entries: [] }, 99),
+  );
+  expect(cleared.items.some((i) => i.kind === 'plan')).toBe(false);
 });

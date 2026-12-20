@@ -478,6 +478,8 @@ const Item = memo(function Item({
           running={running}
         />
       );
+    case 'plan':
+      return item.entries.length > 0 ? <Plan entries={item.entries} /> : null;
     case 'visual':
       return <HtmlRenderCard item={item} sessionId={sessionId} />;
     case 'mcp_app':
@@ -787,7 +789,7 @@ export default function ChatView({
       return;
     }
     if (stick.current) pinToBottom(el);
-  }, [visibleGroups, state.plan, running, pinToBottom]);
+  }, [visibleGroups, running, pinToBottom]);
 
   // Keep the latest message pinned above the composer when the viewport
   // shrinks (e.g. mobile keyboard opening) or content grows (images/cards).
@@ -869,7 +871,18 @@ export default function ChatView({
     return new Map(subthreads.map((s) => [s.id, s]));
   }, [subthreads]);
 
-  const last = state.items[state.items.length - 1];
+  let last: ChatItem | undefined;
+  for (let i = state.items.length - 1; i >= 0; i--) {
+    if (state.items[i].kind !== 'plan') {
+      last = state.items[i];
+      break;
+    }
+  }
+  const lastVisibleGroup = visibleGroups[visibleGroups.length - 1];
+  const lastLiveGroupIdx =
+    lastVisibleGroup?.kind === 'item' && lastVisibleGroup.item.kind === 'plan'
+      ? visibleGroups.length - 2
+      : visibleGroups.length - 1;
   const awaitingPermission =
     last?.kind === 'permission' && !last.resolved && running;
   let activeRetry: {
@@ -1010,7 +1023,7 @@ export default function ChatView({
               <WorkGroup
                 key={`w-${g.items[0].seq}`}
                 items={g.items}
-                live={running && i === visibleGroups.length - 1}
+                live={running && i === lastLiveGroupIdx}
                 sessionId={sessionId}
                 canUse={canUse}
                 running={running}
@@ -1036,7 +1049,6 @@ export default function ChatView({
               />
             ),
           )}
-          {state.plan && state.plan.length > 0 && <Plan entries={state.plan} />}
           {!running && session?.backgroundTasks && (
             <BackgroundTasksStatus tasks={session.backgroundTasks} />
           )}

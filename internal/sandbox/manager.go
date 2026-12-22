@@ -210,6 +210,9 @@ func (m *Manager) boot(ctx context.Context, agentID string, id ID) error {
 	began := time.Now()
 	m.log.Info("wake: starting the machine", "agent", agentID)
 	boot := Boot{AgentID: agentID, Token: token, TunnelPort: m.opts.TunnelPort}
+	if a, err := m.store.GetAgent(ctx, agentID); err == nil {
+		boot.Hostname = Hostname(a.Name)
+	}
 	if m.opts.BootFiles != nil {
 		files, err := m.opts.BootFiles(ctx, agentID)
 		if err != nil {

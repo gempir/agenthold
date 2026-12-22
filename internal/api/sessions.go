@@ -84,11 +84,16 @@ func (a *API) GetHarness(ctx context.Context, req gen.GetHarnessRequestObject) (
 	if err != nil {
 		return nil, errStatus(http.StatusConflict, err.Error())
 	}
-	out := gen.GetHarness200JSONResponse{
-		Harness: acc.Row.Agent.Harness, Connected: info.Connected, AgentName: info.AgentName,
+	return gen.GetHarness200JSONResponse(a.harnessState(ctx, acc.Row.Agent.Harness, info)), nil
+}
+
+// harnessState describes info as the API's HarnessState.
+func (a *API) harnessState(ctx context.Context, harnessID string, info session.HarnessInfo) gen.HarnessState {
+	out := gen.HarnessState{
+		Harness: harnessID, Connected: info.Connected, UpdatePending: info.UpdatePending, AgentName: info.AgentName,
 		AgentVersion: info.AgentVer, LoadSession: info.LoadSession, AuthMethods: []gen.AuthMethodInfo{},
 	}
-	ad, _, _ := a.resolveAdapter(ctx, acc.Row.Agent.Harness)
+	ad, _, _ := a.resolveAdapter(ctx, harnessID)
 	for _, m := range info.AuthMethods {
 		if ad == nil {
 			break
@@ -97,7 +102,26 @@ func (a *API) GetHarness(ctx context.Context, req gen.GetHarnessRequestObject) (
 			out.AuthMethods = append(out.AuthMethods, gen.AuthMethodInfo{Id: am.ID, Name: am.Name, Description: am.Description, Type: am.Type})
 		}
 	}
-	return out, nil
+	return out
+}
+
+// UpdateAgentHarness implements gen.StrictServerInterface.
+func (a *API) UpdateAgentHarness(ctx context.Context, req gen.UpdateAgentHarnessRequestObject) (gen.UpdateAgentHarnessResponseObject, error) {
+	acc, err := a.authz.Agent(ctx, me(ctx).ID, req.AgentId, authz.AgentConfigure)
+	if err != nil {
+		return nil, err
+	}
+	restarted, err := a.Sessions.UpdateHarness(ctx, req.AgentId)
+	if err != nil {
+		return nil, errStatus(http.StatusConflict, err.Error())
+	}
+	info, err := a.Sessions.Harness(ctx, req.AgentId, false)
+	if err != nil {
+		return nil, errStatus(http.StatusConflict, err.Error())
+	}
+	res := gen.UpdateAgentHarness200JSONResponse{Restarted: restarted}
+	res.Harness = a.harnessState(ctx, acc.Row.Agent.Harness, info)
+	return res, nil
 }
 
 // loginCommand returns the command that runs a terminal login method.

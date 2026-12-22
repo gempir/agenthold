@@ -1465,6 +1465,31 @@ paths:
         "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
 
+  /agents/{agentId}/harness/update:
+    parameters:
+      - $ref: "#/components/parameters/AgentId"
+    post:
+      operationId: updateAgentHarness
+      tags: [sessions]
+      description: |
+        Bring the agent's harness to the selected version now (see /admin/harness-versions): install it in the
+        sandbox and restart the harness on it, waking the agent if needed. A harness that a turn uses restarts
+        once the turn ends (`restarted` false). Owner only.
+      responses:
+        "200":
+          description: The harness after the update.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [restarted, harness]
+                properties:
+                  restarted: { type: boolean }
+                  harness: { $ref: "#/components/schemas/HarnessState" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+
   /agents/{agentId}/models:
     parameters:
       - $ref: "#/components/parameters/AgentId"
@@ -5855,10 +5880,15 @@ components:
 
     HarnessState:
       type: object
-      required: [harness, connected, agentName, agentVersion, loadSession, authMethods]
+      required: [harness, connected, updatePending, agentName, agentVersion, loadSession, authMethods]
       properties:
         harness: { type: string }
         connected: { type: boolean }
+        updatePending:
+          type: boolean
+          description: |
+            The running harness is older than the selected version and restarts on it once no turn uses it
+            (or on `POST /agents/{agentId}/harness/update`).
         agentName: { type: string }
         agentVersion: { type: string }
         loadSession: { type: boolean }

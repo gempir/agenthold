@@ -4,6 +4,7 @@ import { lazy, Suspense, useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { TriangleAlert } from 'lucide-react';
+import { useUpdateHarness } from '@/hooks/useUpdateHarness';
 import { api, unwrap } from '@/api/client';
 import {
   agentsQuery,
@@ -51,6 +52,7 @@ export function HarnessPanel({
       {isOwner ? (
         <>
           <InstalledHarnesses agent={agent} />
+          <UpdateHarness agent={agent} />
           <HarnessForm key={agent.updatedAt} agent={agent} onSaved={onSaved} />
         </>
       ) : (
@@ -298,6 +300,37 @@ function HarnessForm({
 }
 
 /** The harnesses installed on the agent, and a way to install another. */
+function UpdateHarness({ agent }: { agent: Agent }) {
+  const update = useUpdateHarness(agent.id);
+  return (
+    <div className="grid gap-1.5 text-sm">
+      <div className="flex flex-wrap items-center gap-2">
+        <Button
+          type="button"
+          variant="outline"
+          disabled={update.isPending}
+          onClick={() => update.mutate()}
+        >
+          {update.isPending ? 'Updating…' : 'Update harness now'}
+        </Button>
+        {update.data && (
+          <span className="text-muted-foreground" role="status">
+            {update.data.restarted
+              ? 'Running ' + (update.data.harness.agentVersion || 'the latest')
+              : 'Restarts when the running turn ends'}
+          </span>
+        )}
+      </div>
+      <p className="text-xs text-muted-foreground">
+        Installs the selected harness version (see Harness versions in admin)
+        and restarts the harness on it. This wakes the agent; a running turn
+        finishes first. Models refresh afterwards.
+      </p>
+      <ErrorText error={update.error} />
+    </div>
+  );
+}
+
 function InstalledHarnesses({ agent }: { agent: Agent }) {
   const all = useQuery(harnessesQuery).data ?? [];
   const install = useInstallHarness(agent);

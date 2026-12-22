@@ -235,6 +235,21 @@ export const modelsQuery = (agentId: string, harness?: string) =>
     retry: false,
   });
 
+/**
+ * The agent's harness as it runs now (does not wake the agent). Polled slowly:
+ * `updatePending` appears once a newer harness version is installed.
+ */
+export const harnessStateQuery = (agentId: string) =>
+  queryOptions({
+    queryKey: ['agents', agentId, 'harness'],
+    queryFn: () =>
+      unwrap(
+        api.GET('/agents/{agentId}/harness', { params: { path: { agentId } } }),
+      ),
+    refetchInterval: 60_000,
+    retry: false,
+  });
+
 export const harnessesQuery = queryOptions({
   queryKey: ['harnesses'],
   queryFn: () => unwrap(api.GET('/harnesses')),

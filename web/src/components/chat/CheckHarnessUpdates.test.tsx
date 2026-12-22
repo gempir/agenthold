@@ -53,7 +53,7 @@ it('checks and updates all harnesses of the agent, then lists the outcome', asyn
 });
 
 it('is only offered to the owner', async () => {
-  mockApi({ 'GET /agents/a1': agent('collaborator') });
+  mockApi({ 'GET /agents/a1': agent('shared') });
   renderButton();
   await new Promise((r) => setTimeout(r, 50));
   expect(

@@ -121,3 +121,16 @@ func (m *Manager) UpdateHarness(ctx context.Context, agentID, harnessID string) 
 	out.After, out.Restarted = c.version, c != conn
 	return out, nil
 }
+
+// RunningHarnessVersion is the version of the agent's running process of
+// harnessID, and whether one runs (a sleeping agent or a harness that never
+// started has none).
+func (m *Manager) RunningHarnessVersion(agentID, harnessID string) (version string, running bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	c := m.conns[connKey{agentID: agentID, harness: harnessID}]
+	if c == nil || c.closed() {
+		return "", false
+	}
+	return c.version, true
+}

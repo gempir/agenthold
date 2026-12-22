@@ -1231,7 +1231,12 @@ export interface paths {
             };
             cookie?: never;
         };
-        get?: never;
+        /**
+         * @description Look for new releases of the built-in harnesses and report, for every harness installed on the agent, the
+         *     version it runs and the version an update would install. Changes nothing in the sandbox and does not wake
+         *     the agent (a harness that is not running reports the image's version). Owner only.
+         */
+        get: operations["checkAgentHarnesses"];
         put?: never;
         /**
          * @description Look for new releases of the built-in harnesses and bring every harness installed on the agent to the
@@ -4936,6 +4941,19 @@ export interface components {
             /** @description "terminal": run it in the agent terminal (terminal?auth=<id>). */
             type: string;
         };
+        HarnessUpdateCheck: {
+            harness: string;
+            name: string;
+            /** @description Its versions are managed by agenthold (a built-in harness). */
+            managed: boolean;
+            /** @description The harness process runs now; otherwise `version` is the image's. */
+            running: boolean;
+            /** @description The version it runs. */
+            version: string;
+            /** @description The version an update installs. */
+            latest: string;
+            updateAvailable: boolean;
+        };
         HarnessUpdateResult: {
             harness: string;
             name: string;
@@ -8527,6 +8545,35 @@ export interface operations {
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
+        };
+    };
+    checkAgentHarnesses: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The agent ID. */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One entry per installed harness. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description The release channels could not be reached. */
+                        checkError?: string;
+                        harnesses: components["schemas"]["HarnessUpdateCheck"][];
+                    };
+                };
+            };
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
         };
     };
     updateAgentHarnesses: {

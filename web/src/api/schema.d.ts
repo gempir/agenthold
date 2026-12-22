@@ -1221,6 +1221,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/agents/{agentId}/harnesses/update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The agent ID. */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Look for new releases of the built-in harnesses and bring every harness installed on the agent to the
+         *     selected version: install it in the sandbox and restart the harness on it, waking the agent if needed.
+         *     A harness that a turn uses restarts once the turn ends (`restarted` false). One result per harness; a
+         *     failure of one does not stop the others. Owner only.
+         */
+        post: operations["updateAgentHarnesses"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/agents/{agentId}/models": {
         parameters: {
             query?: never;
@@ -4911,6 +4936,18 @@ export interface components {
             /** @description "terminal": run it in the agent terminal (terminal?auth=<id>). */
             type: string;
         };
+        HarnessUpdateResult: {
+            harness: string;
+            name: string;
+            /** @description Its versions are managed by agenthold (a built-in harness). */
+            managed: boolean;
+            /** @description Version the harness ran before. */
+            before: string;
+            /** @description Version it runs now. */
+            after: string;
+            restarted: boolean;
+            error?: string;
+        };
         HarnessState: {
             harness: string;
             connected: boolean;
@@ -8490,6 +8527,35 @@ export interface operations {
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
+        };
+    };
+    updateAgentHarnesses: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The agent ID. */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One result per installed harness. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description The release channels could not be reached; the already selected versions applied. */
+                        checkError?: string;
+                        harnesses: components["schemas"]["HarnessUpdateResult"][];
+                    };
+                };
+            };
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
         };
     };
     listModels: {

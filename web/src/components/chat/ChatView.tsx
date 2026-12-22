@@ -46,6 +46,7 @@ import {
   ToolKindIcon,
   toolSummary,
 } from '@/components/chat/ToolCard';
+import { CheckHarnessUpdates } from '@/components/chat/CheckHarnessUpdates';
 import { ThreadViewSettings } from '@/components/chat/ThreadViewSettings';
 import { useThreadViewPrefs } from '@/lib/threadViewPrefs';
 import { HtmlRenderCard } from '@/components/chat/HtmlRenderCard';
@@ -1126,6 +1127,7 @@ export default function ChatView({
         )}
         <div className="mt-1.5 flex min-w-0 items-center gap-2 [[data-keyboard-open=true]_&]:hidden md:flex">
           <div className="min-w-0 flex-1">{composerFooter}</div>
+          {agentId && <CheckHarnessUpdates agentId={agentId} />}
           <ThreadViewSettings />
         </div>
       </div>

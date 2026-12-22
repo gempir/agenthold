@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -116,7 +117,7 @@ func (a *API) UpdateAgentHarness(ctx context.Context, req gen.UpdateAgentHarness
 	if err != nil {
 		return nil, err
 	}
-	restarted, err := a.Sessions.UpdateHarness(ctx, req.AgentId)
+	up, err := a.Sessions.UpdateHarness(ctx, req.AgentId, acc.Row.Agent.Harness)
 	if err != nil {
 		return nil, errStatus(http.StatusConflict, err.Error())
 	}
@@ -124,9 +125,50 @@ func (a *API) UpdateAgentHarness(ctx context.Context, req gen.UpdateAgentHarness
 	if err != nil {
 		return nil, errStatus(http.StatusConflict, err.Error())
 	}
-	res := gen.UpdateAgentHarness200JSONResponse{Restarted: restarted}
+	res := gen.UpdateAgentHarness200JSONResponse{Restarted: up.Restarted}
 	res.Harness = a.harnessState(ctx, acc.Row.Agent, info)
 	return res, nil
+}
+
+// UpdateAgentHarnesses implements gen.StrictServerInterface: it looks for new
+// releases of the built-in harnesses and brings each harness installed on the
+// agent to the selected version.
+func (a *API) UpdateAgentHarnesses(ctx context.Context, req gen.UpdateAgentHarnessesRequestObject) (gen.UpdateAgentHarnessesResponseObject, error) {
+	acc, err := a.authz.Agent(ctx, me(ctx).ID, req.AgentId, authz.AgentConfigure)
+	if err != nil {
+		return nil, err
+	}
+	ag := acc.Row.Agent
+	out := gen.UpdateAgentHarnesses200JSONResponse{Harnesses: []gen.HarnessUpdateResult{}}
+	if a.HarnessVersions != nil {
+		if err := a.HarnessVersions.Check(ctx, ""); err != nil {
+			msg := err.Error()
+			out.CheckError = &msg // the selected versions still apply
+		}
+	}
+	ids, err := a.Store.ListAgentHarnesses(ctx, ag.ID)
+	if err != nil {
+		return nil, err
+	}
+	if !slices.Contains(ids, ag.Harness) {
+		ids = append([]string{ag.Harness}, ids...)
+	}
+	for _, id := range ids {
+		name := id
+		if ad, ok, _ := a.resolveAdapter(ctx, id); ok && ad != nil {
+			name = ad.Name
+		}
+		r := gen.HarnessUpdateResult{Harness: id, Name: name}
+		up, err := a.Sessions.UpdateHarness(ctx, ag.ID, id)
+		r.Managed, r.Restarted = up.Managed, up.Restarted
+		r.Before, r.After = up.Before, up.After
+		if err != nil {
+			msg := err.Error()
+			r.Error = &msg
+		}
+		out.Harnesses = append(out.Harnesses, r)
+	}
+	return out, nil
 }
 
 // loginCommand returns the command that runs a terminal login method.

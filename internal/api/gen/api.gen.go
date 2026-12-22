@@ -3164,6 +3164,22 @@ type HarnessTypeProtocol string
 // HarnessTypeSource defines model for HarnessType.Source.
 type HarnessTypeSource string
 
+// HarnessUpdateResult defines model for HarnessUpdateResult.
+type HarnessUpdateResult struct {
+	// After Version it runs now.
+	After string `json:"after"`
+
+	// Before Version the harness ran before.
+	Before  string  `json:"before"`
+	Error   *string `json:"error,omitempty"`
+	Harness string  `json:"harness"`
+
+	// Managed Its versions are managed by agenthold (a built-in harness).
+	Managed   bool   `json:"managed"`
+	Name      string `json:"name"`
+	Restarted bool   `json:"restarted"`
+}
+
 // HarnessVersionState defines model for HarnessVersionState.
 type HarnessVersionState struct {
 	AutoUpdate bool       `json:"autoUpdate"`
@@ -5805,6 +5821,9 @@ type ServerInterface interface {
 	// (POST /agents/{agentId}/harnesses)
 	InstallAgentHarness(w http.ResponseWriter, r *http.Request, agentId AgentId)
 
+	// (POST /agents/{agentId}/harnesses/update)
+	UpdateAgentHarnesses(w http.ResponseWriter, r *http.Request, agentId AgentId)
+
 	// (DELETE /agents/{agentId}/login)
 	StopUsingLogins(w http.ResponseWriter, r *http.Request, agentId AgentId)
 
@@ -6671,6 +6690,11 @@ func (_ Unimplemented) UpdateAgentHarness(w http.ResponseWriter, r *http.Request
 
 // (POST /agents/{agentId}/harnesses)
 func (_ Unimplemented) InstallAgentHarness(w http.ResponseWriter, r *http.Request, agentId AgentId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /agents/{agentId}/harnesses/update)
+func (_ Unimplemented) UpdateAgentHarnesses(w http.ResponseWriter, r *http.Request, agentId AgentId) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -9563,6 +9587,32 @@ func (siw *ServerInterfaceWrapper) InstallAgentHarness(w http.ResponseWriter, r 
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.InstallAgentHarness(w, r, agentId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateAgentHarnesses operation middleware
+func (siw *ServerInterfaceWrapper) UpdateAgentHarnesses(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "agentId" -------------
+	var agentId AgentId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "agentId", chi.URLParam(r, "agentId"), &agentId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "agentId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateAgentHarnesses(w, r, agentId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -14842,6 +14892,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Post(options.BaseURL+"/agents/{agentId}/harness/update", wrapper.UpdateAgentHarness)
 	})
 	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/agents/{agentId}/harnesses/update", wrapper.UpdateAgentHarnesses)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/agents/{agentId}/models", wrapper.ListModels)
 	})
 	r.Group(func(r chi.Router) {
@@ -19354,6 +19407,60 @@ func (response InstallAgentHarness403JSONResponse) VisitInstallAgentHarnessRespo
 type InstallAgentHarness404JSONResponse Error
 
 func (response InstallAgentHarness404JSONResponse) VisitInstallAgentHarnessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateAgentHarnessesRequestObject struct {
+	AgentId AgentId `json:"agentId"`
+}
+
+type UpdateAgentHarnessesResponseObject interface {
+	VisitUpdateAgentHarnessesResponse(w http.ResponseWriter) error
+}
+
+type UpdateAgentHarnesses200JSONResponse struct {
+	// CheckError The release channels could not be reached; the already selected versions applied.
+	CheckError *string               `json:"checkError,omitempty"`
+	Harnesses  []HarnessUpdateResult `json:"harnesses"`
+}
+
+func (response UpdateAgentHarnesses200JSONResponse) VisitUpdateAgentHarnessesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateAgentHarnesses403JSONResponse struct{ ErrorJSONResponse }
+
+func (response UpdateAgentHarnesses403JSONResponse) VisitUpdateAgentHarnessesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateAgentHarnesses404JSONResponse Error
+
+func (response UpdateAgentHarnesses404JSONResponse) VisitUpdateAgentHarnessesResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response); err != nil {
@@ -29773,6 +29880,9 @@ type StrictServerInterface interface {
 	// (POST /agents/{agentId}/harnesses)
 	InstallAgentHarness(ctx context.Context, request InstallAgentHarnessRequestObject) (InstallAgentHarnessResponseObject, error)
 
+	// (POST /agents/{agentId}/harnesses/update)
+	UpdateAgentHarnesses(ctx context.Context, request UpdateAgentHarnessesRequestObject) (UpdateAgentHarnessesResponseObject, error)
+
 	// (DELETE /agents/{agentId}/login)
 	StopUsingLogins(ctx context.Context, request StopUsingLoginsRequestObject) (StopUsingLoginsResponseObject, error)
 
@@ -32118,6 +32228,32 @@ func (sh *strictHandler) InstallAgentHarness(w http.ResponseWriter, r *http.Requ
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(InstallAgentHarnessResponseObject); ok {
 		if err := validResponse.VisitInstallAgentHarnessResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateAgentHarnesses operation middleware
+func (sh *strictHandler) UpdateAgentHarnesses(w http.ResponseWriter, r *http.Request, agentId AgentId) {
+	var request UpdateAgentHarnessesRequestObject
+
+	request.AgentId = agentId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.UpdateAgentHarnesses(ctx, request.(UpdateAgentHarnessesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateAgentHarnesses")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateAgentHarnessesResponseObject); ok {
+		if err := validResponse.VisitUpdateAgentHarnessesResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

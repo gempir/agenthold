@@ -1551,6 +1551,30 @@ paths:
   /agents/{agentId}/harnesses/update:
     parameters:
       - $ref: "#/components/parameters/AgentId"
+    get:
+      operationId: checkAgentHarnesses
+      tags: [sessions]
+      description: |
+        Look for new releases of the built-in harnesses and report, for every harness installed on the agent, the
+        version it runs and the version an update would install. Changes nothing in the sandbox and does not wake
+        the agent (a harness that is not running reports the image's version). Owner only.
+      responses:
+        "200":
+          description: One entry per installed harness.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [harnesses]
+                properties:
+                  checkError:
+                    type: string
+                    description: The release channels could not be reached.
+                  harnesses:
+                    type: array
+                    items: { $ref: "#/components/schemas/HarnessUpdateCheck" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
     post:
       operationId: updateAgentHarnesses
       tags: [sessions]
@@ -5987,6 +6011,18 @@ components:
         name: { type: string }
         description: { type: string }
         type: { type: string, description: '"terminal": run it in the agent terminal (terminal?auth=<id>).' }
+
+    HarnessUpdateCheck:
+      type: object
+      required: [harness, name, managed, running, version, latest, updateAvailable]
+      properties:
+        harness: { type: string }
+        name: { type: string }
+        managed: { type: boolean, description: Its versions are managed by agenthold (a built-in harness). }
+        running: { type: boolean, description: The harness process runs now; otherwise `version` is the image's. }
+        version: { type: string, description: The version it runs. }
+        latest: { type: string, description: The version an update installs. }
+        updateAvailable: { type: boolean }
 
     HarnessUpdateResult:
       type: object

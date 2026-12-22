@@ -21,6 +21,7 @@ import (
 	"github.com/gempir/agenthold/internal/auth"
 	"github.com/gempir/agenthold/internal/authz"
 	"github.com/gempir/agenthold/internal/harness"
+	"github.com/gempir/agenthold/internal/harnessupdate"
 	"github.com/gempir/agenthold/internal/logins"
 	"github.com/gempir/agenthold/internal/node"
 	"github.com/gempir/agenthold/internal/sandbox"
@@ -130,6 +131,68 @@ func (a *API) UpdateAgentHarness(ctx context.Context, req gen.UpdateAgentHarness
 	return res, nil
 }
 
+// installedHarnessIDs lists the harnesses installed on the agent, its primary one first.
+func (a *API) installedHarnessIDs(ctx context.Context, ag db.Agent) ([]string, error) {
+	ids, err := a.Store.ListAgentHarnesses(ctx, ag.ID)
+	if err != nil {
+		return nil, err
+	}
+	if !slices.Contains(ids, ag.Harness) {
+		ids = append([]string{ag.Harness}, ids...)
+	}
+	return ids, nil
+}
+
+// CheckAgentHarnesses implements gen.StrictServerInterface: it looks for new
+// releases and reports, per installed harness, what runs and what it could be
+// updated to. It changes nothing in the sandbox and does not wake the agent.
+func (a *API) CheckAgentHarnesses(ctx context.Context, req gen.CheckAgentHarnessesRequestObject) (gen.CheckAgentHarnessesResponseObject, error) {
+	acc, err := a.authz.Agent(ctx, me(ctx).ID, req.AgentId, authz.AgentConfigure)
+	if err != nil {
+		return nil, err
+	}
+	ag := acc.Row.Agent
+	out := gen.CheckAgentHarnesses200JSONResponse{Harnesses: []gen.HarnessUpdateCheck{}}
+	states := map[string]harnessupdate.State{}
+	if a.HarnessVersions != nil {
+		if err := a.HarnessVersions.Check(ctx, ""); err != nil {
+			msg := err.Error()
+			out.CheckError = &msg
+		}
+		if list, err := a.HarnessVersions.List(ctx); err == nil {
+			for _, st := range list {
+				states[st.HarnessID] = st
+			}
+		}
+	}
+	ids, err := a.installedHarnessIDs(ctx, ag)
+	if err != nil {
+		return nil, err
+	}
+	for _, id := range ids {
+		name := id
+		if ad, ok, _ := a.resolveAdapter(ctx, id); ok && ad != nil {
+			name = ad.Name
+		}
+		r := gen.HarnessUpdateCheck{Harness: id, Name: name}
+		if st, ok := states[id]; ok && st.Updatable {
+			r.Managed = true
+			r.Version, r.Running = a.Sessions.RunningHarnessVersion(ag.ID, id)
+			if !r.Running {
+				r.Version = st.ImageVersion // what a sleeping sandbox starts from, as far as the server knows
+			}
+			// The version an update installs: the newest release seen, never older than the selected one.
+			r.Latest = st.Version
+			if st.LatestVersion != "" && harnessupdate.Compare(st.LatestVersion, r.Latest) > 0 {
+				r.Latest = st.LatestVersion
+			}
+			r.UpdateAvailable = r.Version != "" && harnessupdate.Compare(r.Latest, r.Version) > 0
+		}
+		out.Harnesses = append(out.Harnesses, r)
+	}
+	return out, nil
+}
+
 // UpdateAgentHarnesses implements gen.StrictServerInterface: it looks for new
 // releases of the built-in harnesses and brings each harness installed on the
 // agent to the selected version.
@@ -146,12 +209,9 @@ func (a *API) UpdateAgentHarnesses(ctx context.Context, req gen.UpdateAgentHarne
 			out.CheckError = &msg // the selected versions still apply
 		}
 	}
-	ids, err := a.Store.ListAgentHarnesses(ctx, ag.ID)
+	ids, err := a.installedHarnessIDs(ctx, ag)
 	if err != nil {
 		return nil, err
-	}
-	if !slices.Contains(ids, ag.Harness) {
-		ids = append([]string{ag.Harness}, ids...)
 	}
 	for _, id := range ids {
 		name := id

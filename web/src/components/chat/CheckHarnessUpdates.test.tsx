@@ -17,9 +17,31 @@ function renderButton() {
   );
 }
 
-it('checks and updates all harnesses of the agent, then lists the outcome', async () => {
+const row = (over: object) => ({
+  harness: 'claude-code',
+  name: 'Claude Code',
+  managed: true,
+  running: true,
+  version: '2.1.330',
+  latest: '2.1.330',
+  updateAvailable: false,
+  ...over,
+});
+
+it('shows each harness with its new version, and Update all installs them', async () => {
   const { calls } = mockApi({
     'GET /agents/a1': agent('owner'),
+    'GET /agents/a1/harnesses/update': {
+      harnesses: [
+        row({ latest: '2.1.355', updateAvailable: true }),
+        row({
+          harness: 'codex',
+          name: 'Codex',
+          version: '0.171.0',
+          latest: '0.171.0',
+        }),
+      ],
+    },
     'POST /agents/a1/harnesses/update': {
       harnesses: [
         {
@@ -30,14 +52,6 @@ it('checks and updates all harnesses of the agent, then lists the outcome', asyn
           after: '2.1.355',
           restarted: true,
         },
-        {
-          harness: 'codex',
-          name: 'Codex',
-          managed: true,
-          before: '0.171.0',
-          after: '0.171.0',
-          restarted: true,
-        },
       ],
     },
   });
@@ -45,11 +59,33 @@ it('checks and updates all harnesses of the agent, then lists the outcome', asyn
   await userEvent.click(
     await screen.findByRole('button', { name: 'Check for harness updates' }),
   );
-  expect(await screen.findByText('2.1.330 → 2.1.355')).toBeTruthy();
-  expect(screen.getByText('up to date (0.171.0)')).toBeTruthy();
+  expect(await screen.findByText(/2\.1\.330 → 2\.1\.355/)).toBeTruthy();
+  expect(screen.getByText(/up to date \(0\.171\.0\)/)).toBeTruthy();
+  // Checking changed nothing.
+  expect(calls.some((c) => c.key === 'POST /agents/a1/harnesses/update')).toBe(
+    false,
+  );
+  await userEvent.click(screen.getByRole('button', { name: 'Update all' }));
+  expect(await screen.findByText('Updated.')).toBeTruthy();
   expect(
     calls.filter((c) => c.key === 'POST /agents/a1/harnesses/update'),
   ).toHaveLength(1);
+});
+
+it('has nothing to update when every harness is current', async () => {
+  mockApi({
+    'GET /agents/a1': agent('owner'),
+    'GET /agents/a1/harnesses/update': { harnesses: [row({})] },
+  });
+  renderButton();
+  await userEvent.click(
+    await screen.findByRole('button', { name: 'Check for harness updates' }),
+  );
+  expect(await screen.findByText(/up to date \(2\.1\.330\)/)).toBeTruthy();
+  expect(
+    (screen.getByRole('button', { name: 'Update all' }) as HTMLButtonElement)
+      .disabled,
+  ).toBe(true);
 });
 
 it('is only offered to the owner', async () => {

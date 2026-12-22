@@ -96,7 +96,7 @@ func (d *Driver) prepare(ctx context.Context, id sandbox.ID, m *manifest, boot s
 		}
 	}
 	data, err := sandboxd.EncodeGuestBoot(sandboxd.GuestBoot{
-		AgentID: boot.AgentID, Token: boot.Token, TunnelPort: boot.TunnelPort,
+		AgentID: boot.AgentID, Token: boot.Token, TunnelPort: boot.TunnelPort, Hostname: boot.Hostname,
 		Env: m.Spec.Env, Files: boot.Files, ResetIdentity: m.Fresh, Layers: guestLayers,
 	})
 	if err != nil {

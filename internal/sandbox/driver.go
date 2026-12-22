@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"net/netip"
+	"strings"
 )
 
 // ID identifies a sandbox inside its driver. It is stable for the life of the
@@ -65,6 +66,8 @@ type Boot struct {
 	AgentID    string
 	Token      string
 	TunnelPort int
+	// Hostname of the guest (a valid DNS label); empty means "agent".
+	Hostname string
 	// Files are written into the sandbox before it starts (path -> content),
 	// for example the egress CA certificate.
 	Files map[string][]byte
@@ -220,4 +223,29 @@ type NodePlacer interface {
 // not connected.
 type Reachability interface {
 	Reachable(ctx context.Context, agentID string) error
+}
+
+// Hostname turns an agent name into a hostname: lowercase letters, digits and
+// single hyphens, at most 63 characters. It returns "" when nothing usable is
+// left, which makes the guest fall back to "agent".
+func Hostname(name string) string {
+	var b strings.Builder
+	dash := false
+	for _, r := range strings.ToLower(name) {
+		switch {
+		case r >= 'a' && r <= 'z' || r >= '0' && r <= '9':
+			if dash && b.Len() > 0 {
+				b.WriteByte('-')
+			}
+			dash = false
+			b.WriteRune(r)
+		default:
+			dash = true
+		}
+	}
+	h := b.String()
+	if len(h) > 63 {
+		h = strings.TrimRight(h[:63], "-")
+	}
+	return h
 }

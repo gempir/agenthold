@@ -1548,6 +1548,35 @@ paths:
         "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
 
+  /agents/{agentId}/harnesses/update:
+    parameters:
+      - $ref: "#/components/parameters/AgentId"
+    post:
+      operationId: updateAgentHarnesses
+      tags: [sessions]
+      description: |
+        Look for new releases of the built-in harnesses and bring every harness installed on the agent to the
+        selected version: install it in the sandbox and restart the harness on it, waking the agent if needed.
+        A harness that a turn uses restarts once the turn ends (`restarted` false). One result per harness; a
+        failure of one does not stop the others. Owner only.
+      responses:
+        "200":
+          description: One result per installed harness.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [harnesses]
+                properties:
+                  checkError:
+                    type: string
+                    description: The release channels could not be reached; the already selected versions applied.
+                  harnesses:
+                    type: array
+                    items: { $ref: "#/components/schemas/HarnessUpdateResult" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+
   /agents/{agentId}/models:
     parameters:
       - $ref: "#/components/parameters/AgentId"
@@ -5958,6 +5987,18 @@ components:
         name: { type: string }
         description: { type: string }
         type: { type: string, description: '"terminal": run it in the agent terminal (terminal?auth=<id>).' }
+
+    HarnessUpdateResult:
+      type: object
+      required: [harness, name, managed, before, after, restarted]
+      properties:
+        harness: { type: string }
+        name: { type: string }
+        managed: { type: boolean, description: Its versions are managed by agenthold (a built-in harness). }
+        before: { type: string, description: Version the harness ran before. }
+        after: { type: string, description: Version it runs now. }
+        restarted: { type: boolean }
+        error: { type: string }
 
     HarnessState:
       type: object

@@ -81,34 +81,43 @@ func (m *Manager) HarnessVersionChanged(harnessID string) {
 	}
 }
 
-// UpdateHarness brings the agent's primary harness to the selected version
-// now: it installs the version in the sandbox (waiting for it) and restarts
-// the process on it. A process that a turn uses restarts once the turn
-// ends; restarted tells whether it restarted already. Nothing runs when the
-// harness is not started.
-func (m *Manager) UpdateHarness(ctx context.Context, agentID string) (restarted bool, err error) {
-	ag, err := m.store.GetAgent(ctx, agentID)
+// HarnessUpdate is the outcome of UpdateHarness.
+type HarnessUpdate struct {
+	// Before and After are the versions the process ran before and runs now
+	// ("" when unknown). Restarted: the process runs the selected version; false
+	// while a turn still uses the old one (it restarts once the turn ends).
+	Before, After string
+	Restarted     bool
+	// Managed: agenthold manages this harness's versions (a built-in one).
+	Managed bool
+}
+
+// UpdateHarness brings the agent's harness to the selected version now: it
+// installs the version in the sandbox (waiting for it) and restarts the
+// process on it, starting the harness (and waking the agent) if needed. A
+// process that a turn uses restarts once the turn ends.
+func (m *Manager) UpdateHarness(ctx context.Context, agentID, harnessID string) (HarnessUpdate, error) {
+	conn, err := m.connectionFor(ctx, agentID, harnessID, nil)
 	if err != nil {
-		return false, err
-	}
-	conn, err := m.connectionFor(ctx, agentID, ag.Harness, nil)
-	if err != nil {
-		return false, err
+		return HarnessUpdate{}, err
 	}
 	if m.versions == nil || conn.ts == nil || (conn.adapter.Package == "" && conn.adapter.Binary == "") {
-		return false, nil
+		return HarnessUpdate{Before: conn.version, After: conn.version}, nil
 	}
+	out := HarnessUpdate{Before: conn.version, After: conn.version, Managed: true}
 	version, err := m.versions.Install(ctx, agentID, conn.adapter, conn.ts, conn.home)
 	if err != nil {
-		return false, err
+		return out, err
 	}
 	if version == "" || version == conn.version {
-		return true, nil // already on the selected version
+		out.Restarted = true // already on the selected version
+		return out, nil
 	}
 	m.retireOutdated(agentID, conn.adapter.ID, version)
-	c, err := m.connectionFor(ctx, agentID, ag.Harness, nil)
+	c, err := m.connectionFor(ctx, agentID, harnessID, nil)
 	if err != nil {
-		return false, err
+		return out, err
 	}
-	return c != conn, nil
+	out.After, out.Restarted = c.version, c != conn
+	return out, nil
 }

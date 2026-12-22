@@ -64,6 +64,7 @@ func init() {
 		// (the account login's token file, or a sign-in made in the sandbox);
 		// without one it fails at once (no browser, see Env).
 		AutoAuthenticate:    []string{"gemini-api-key", "agent-platform", "oauth-personal"},
+		PersonalAuthMethods: []string{"oauth-personal"},
 		AuthenticateEagerly: true,
 		// The model is a session config option; sessions start on agy's own
 		// default and the turn switches them.

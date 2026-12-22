@@ -479,6 +479,9 @@ func (a *API) DeleteTeam(ctx context.Context, req gen.DeleteTeamRequestObject) (
 	if n == 0 {
 		return nil, errNotFound
 	}
+	if a.Egress != nil {
+		a.Egress.Invalidate()
+	}
 	slog.InfoContext(ctx, "team deleted", "team", req.TeamId, "by", me(ctx).ID)
 	return gen.DeleteTeam204Response{}, nil
 }

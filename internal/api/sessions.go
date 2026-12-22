@@ -20,6 +20,7 @@ import (
 	"github.com/gempir/agenthold/internal/auth"
 	"github.com/gempir/agenthold/internal/authz"
 	"github.com/gempir/agenthold/internal/harness"
+	"github.com/gempir/agenthold/internal/logins"
 	"github.com/gempir/agenthold/internal/node"
 	"github.com/gempir/agenthold/internal/sandbox"
 	"github.com/gempir/agenthold/internal/session"
@@ -84,21 +85,25 @@ func (a *API) GetHarness(ctx context.Context, req gen.GetHarnessRequestObject) (
 	if err != nil {
 		return nil, errStatus(http.StatusConflict, err.Error())
 	}
-	return gen.GetHarness200JSONResponse(a.harnessState(ctx, acc.Row.Agent.Harness, info)), nil
+	return gen.GetHarness200JSONResponse(a.harnessState(ctx, acc.Row.Agent, info)), nil
 }
 
 // harnessState describes info as the API's HarnessState.
-func (a *API) harnessState(ctx context.Context, harnessID string, info session.HarnessInfo) gen.HarnessState {
+func (a *API) harnessState(ctx context.Context, ag db.Agent, info session.HarnessInfo) gen.HarnessState {
 	out := gen.HarnessState{
-		Harness: harnessID, Connected: info.Connected, UpdatePending: info.UpdatePending, AgentName: info.AgentName,
+		Harness: ag.Harness, Connected: info.Connected, UpdatePending: info.UpdatePending, AgentName: info.AgentName,
 		AgentVersion: info.AgentVer, LoadSession: info.LoadSession, AuthMethods: []gen.AuthMethodInfo{},
 	}
-	ad, _, _ := a.resolveAdapter(ctx, harnessID)
+	ad, _, _ := a.resolveAdapter(ctx, ag.Harness)
+	team := logins.IsTeamAgent(ag)
 	for _, m := range info.AuthMethods {
 		if ad == nil {
 			break
 		}
 		if am, ok := harness.DescribeAuth(ad, m); ok {
+			if team && (am.Type == "terminal" || am.ID == "oauth-personal") {
+				continue
+			}
 			out.AuthMethods = append(out.AuthMethods, gen.AuthMethodInfo{Id: am.ID, Name: am.Name, Description: am.Description, Type: am.Type})
 		}
 	}
@@ -120,12 +125,15 @@ func (a *API) UpdateAgentHarness(ctx context.Context, req gen.UpdateAgentHarness
 		return nil, errStatus(http.StatusConflict, err.Error())
 	}
 	res := gen.UpdateAgentHarness200JSONResponse{Restarted: restarted}
-	res.Harness = a.harnessState(ctx, acc.Row.Agent.Harness, info)
+	res.Harness = a.harnessState(ctx, acc.Row.Agent, info)
 	return res, nil
 }
 
 // loginCommand returns the command that runs a terminal login method.
 func (a *API) loginCommand(ctx context.Context, agent db.Agent, methodID string) ([]string, map[string]string, error) {
+	if logins.IsTeamAgent(agent) {
+		return nil, nil, errStatus(http.StatusForbidden, "team agents cannot sign in inside the sandbox; use team or organization API credentials instead")
+	}
 	info, err := a.Sessions.Harness(ctx, agent.ID, true)
 	if err != nil {
 		return nil, nil, err

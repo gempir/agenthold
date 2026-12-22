@@ -263,6 +263,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/teams/{teamId}/providers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        /** @description List a team's configured API credentials (never returns secrets). Team members, maintainers and admins. */
+        get: operations["listTeamProviders"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{teamId}/providers/{provider}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                teamId: string;
+                provider: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** @description Configure or update an API credential (API key or gateway only; never personal subscriptions) for a team. Team maintainers and installation admins only. */
+        put: operations["upsertTeamProvider"];
+        post?: never;
+        /** @description Remove a team's API credential for a provider. Team maintainers and installation admins only. */
+        delete: operations["deleteTeamProvider"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/nodes": {
         parameters: {
             query?: never;
@@ -4292,9 +4332,15 @@ export interface components {
          * @enum {string}
          */
         AgentRole: "owner" | "shared";
+        /**
+         * @description personal: belongs to one user and may use personal subscriptions or API keys. team: belongs to a team and uses API credentials (team or organization API key / gateway) only — never personal subscriptions.
+         * @enum {string}
+         */
+        AgentKind: "personal" | "team";
         Agent: {
             id: string;
             name: string;
+            kind: components["schemas"]["AgentKind"];
             /** @description The agent’s Markdown instructions (AGENTS.md). Shown to its owner. */
             instructions?: string;
             owner: components["schemas"]["User"];
@@ -4397,7 +4443,9 @@ export interface components {
             permissionPolicy?: "auto-approve" | "ask";
             /** @description Custom image ID to build the machine from, "base" for the built-in base image, or omit to use the installation's default image. */
             imageId?: string;
-            /** @description A team you are in (`GET /teams`); its members can use the agent, its maintainers control it. */
+            /** @description personal (default when teamId is omitted) or team (requires teamId). Team agents use API credentials only and never bind personal logins or subscriptions. */
+            kind?: components["schemas"]["AgentKind"];
+            /** @description A team you are in (`GET /teams`); required when kind is team and forbidden when kind is personal. Its members can use the agent, its maintainers control it. */
             teamId?: string;
             /** @description Place the agent on this node (an `id` from `GET /nodes`). Omit it for automatic placement. Admins only (403 otherwise). 400 if the node does not exist; 409 if it is offline, cannot report its capacity or has less available memory than `memoryMb`. Admins can move it to another node later (`POST /agents/{agentId}/move`). */
             nodeId?: string;
@@ -4449,6 +4497,9 @@ export interface components {
             asTemplate?: boolean;
             /** @description Copy all saved agent memories from an additional agent you own or that is shared with you. */
             memorySourceAgentId?: string;
+            kind?: components["schemas"]["AgentKind"];
+            /** @description Target team for a team clone (required when kind is team; refused if the source has credentials inside its sandbox). */
+            teamId?: string;
         };
         AgentPatch: {
             /**
@@ -4457,7 +4508,9 @@ export interface components {
              *     disabled when it is converted back, and cannot be enabled while it is a template.
              */
             isTemplate?: boolean;
-            /** @description Move the agent to a team you are in, or "" to make it the owner's only. Needs control of the agent. */
+            /** @description Convert between personal and team. Converting to team requires teamId, clears personal login bindings, and is refused if credentials exist inside the sandbox. */
+            kind?: components["schemas"]["AgentKind"];
+            /** @description Move the agent to a team you are in (making it a team agent), or "" to make it a personal agent. Needs control of the agent. */
             teamId?: string;
             name?: string;
             /** @description Replace the agent’s AGENTS.md. An empty string clears it. */
@@ -4783,22 +4836,27 @@ export interface components {
         /** @description Which login the agent's harness uses. */
         AgentLogin: {
             /**
-             * @description account: the account login of `user`. org: an organization-wide shared provider login fallback.
-             *     sandbox: whatever is signed in inside the sandbox. unsupported: the harness has no account logins.
+             * @description account: the personal account login of `user` (personal agents only).
+             *     team: the team's configured API credential (team agents only; API key or gateway).
+             *     org: an organization-wide shared provider login fallback (team agents only use API key or gateway).
+             *     sandbox: whatever is signed in inside the sandbox (personal agents only).
+             *     unsupported: the harness has no managed provider logins.
              * @enum {string}
              */
-            source: "account" | "org" | "sandbox" | "unsupported";
-            /** @description Whose account logins the agent uses. */
+            source: "account" | "team" | "org" | "sandbox" | "unsupported";
+            /** @description Whose account logins the agent uses (personal agents only). */
             user?: components["schemas"]["User"];
             /** @description You are that user. */
             mine: boolean;
-            /** @description That user has connected a login for the agent's harness. */
+            /** @description A usable credential is connected for the agent's harness. */
             connected: boolean;
             /** @description How that login was connected. */
             kind?: string;
+            /** @description Non-secret label of the active credential */
+            label?: string;
             /** @enum {string} */
             status?: "ok" | "error";
-            /** @description Why the account login is not used although a user is set. */
+            /** @description Why no credential is active. */
             reason?: string;
         };
         ProviderLoginKind: {
@@ -4811,6 +4869,8 @@ export interface components {
             multiline: boolean;
             /** @description Connected with the interactive sign-in (/me/provider-logins/{provider}/sign-in), not by pasting. */
             signIn: boolean;
+            /** @description True for pay-per-use API keys; false for personal subscriptions. */
+            apiKey?: boolean;
         };
         ProviderLogin: {
             kind: string;
@@ -5679,6 +5739,33 @@ export interface components {
             kind: "api_key" | "oauth_token" | "gateway";
             label?: string;
             /** @description API key or OAuth token (write-only; required on initial setup). */
+            credential?: string;
+            /** @description Gateway base URL when kind is gateway. */
+            baseUrl?: string;
+            /** @description Optional custom auth header for gateway kind. */
+            header?: string;
+            hosts?: string[];
+            enabled?: boolean;
+        };
+        TeamProviderLogin: {
+            provider: string;
+            configured: boolean;
+            /** @enum {string} */
+            kind?: "api_key" | "gateway";
+            label?: string;
+            enabled: boolean;
+            updatedBy?: string;
+            /** Format: date-time */
+            updatedAt?: string;
+        };
+        TeamProviderLoginInput: {
+            /**
+             * @description API credentials only (api_key or gateway). Personal subscriptions and OAuth tokens are not allowed for teams.
+             * @enum {string}
+             */
+            kind: "api_key" | "gateway";
+            label?: string;
+            /** @description API key or gateway key (write-only; required on initial setup). */
             credential?: string;
             /** @description Gateway base URL when kind is gateway. */
             baseUrl?: string;
@@ -6720,6 +6807,83 @@ export interface operations {
                 };
             };
             401: components["responses"]["Error"];
+        };
+    };
+    listTeamProviders: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Team API provider credentials. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamProviderLogin"][];
+                };
+            };
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    upsertTeamProvider: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                teamId: string;
+                provider: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TeamProviderLoginInput"];
+            };
+        };
+        responses: {
+            /** @description Configured team API credential. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamProviderLogin"];
+                };
+            };
+            400: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    deleteTeamProvider: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                teamId: string;
+                provider: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
         };
     };
     listNodes: {

@@ -1,19 +1,22 @@
 import { useInstallHarness } from '@/components/agent/HarnessMeta';
 import { BrowserSignIn } from '@/components/BrowserSignIn';
+import { TeamProvidersSection } from '@/components/TeamProvidersSection';
 import { lazy, Suspense, useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { TriangleAlert } from 'lucide-react';
+import { KeyRound, TriangleAlert } from 'lucide-react';
 import { useUpdateHarness } from '@/hooks/useUpdateHarness';
 import { api, unwrap } from '@/api/client';
 import {
   agentsQuery,
   harnessesQuery,
+  meQuery,
   modelsQuery,
   type Agent,
 } from '@/api/queries';
 import { ModelPicker } from '@/components/ModelPicker';
 import { ErrorText, Loading } from '@/components/Spinner';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -38,10 +41,17 @@ export function HarnessPanel({
   isOwner: boolean;
   onSaved: (a: Agent) => void;
 }) {
+  const isTeam = agent.kind === 'team';
   return (
     <section className="grid gap-3 rounded-lg border p-4">
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="text-sm font-semibold">Harnesses</h2>
+        {isTeam && (
+          <Badge variant="soft" tone="info" className="border border-info/25">
+            <KeyRound className="size-3" aria-hidden />
+            Team · API credentials only
+          </Badge>
+        )}
         {agent.credentialsInSandbox && (
           <span className="inline-flex items-center gap-1 rounded-md border border-warning/25 bg-warning-soft px-2 py-0.5 text-xs text-warning">
             <TriangleAlert className="size-3" aria-hidden />
@@ -67,19 +77,94 @@ export function HarnessPanel({
           </dd>
         </dl>
       )}
-      <AccountLogin agent={agent} isOwner={isOwner} onSaved={onSaved} />
-      {isOwner && agent.harness === 'antigravity' && (
-        <AntigravitySignIn agent={agent} />
-      )}
-      {isOwner && (
-        <details className="border-t pt-3">
-          <summary className="cursor-pointer text-sm text-muted-foreground">
-            Sign in inside this sandbox instead
-          </summary>
-          <SignIn agent={agent} />
-        </details>
+      {isTeam ? (
+        <TeamCredentials agent={agent} />
+      ) : (
+        <>
+          <AccountLogin agent={agent} isOwner={isOwner} onSaved={onSaved} />
+          {isOwner && agent.harness === 'antigravity' && (
+            <AntigravitySignIn agent={agent} />
+          )}
+          {isOwner && (
+            <details className="border-t pt-3">
+              <summary className="cursor-pointer text-sm text-muted-foreground">
+                Sign in inside this sandbox instead
+              </summary>
+              <SignIn agent={agent} />
+            </details>
+          )}
+        </>
       )}
     </section>
+  );
+}
+
+/** API credential status and configuration for a team agent. */
+function TeamCredentials({ agent }: { agent: Agent }) {
+  const harnesses = useQuery(harnessesQuery);
+  const me = useQuery(meQuery).data;
+  const name =
+    harnesses.data?.find((h) => h.id === agent.harness)?.name ?? agent.harness;
+  const l = agent.login;
+  const kindLabel =
+    l.kind === 'gateway'
+      ? 'gateway'
+      : l.kind === 'api_key'
+        ? 'API key'
+        : l.kind;
+  const isAdmin = !!me?.admin;
+  const isMaintainer =
+    !!agent.team &&
+    (me?.teams ?? []).some(
+      (t) => t.id === agent.team?.id && t.access === 'maintainer',
+    );
+  const canEditTeam = isAdmin || isMaintainer;
+
+  let text: ReactNode;
+  if (l.source === 'unsupported') {
+    text = `No managed API credentials for ${name}.`;
+  } else if (l.source === 'team' && l.connected) {
+    text = (
+      <>
+        Uses team {agent.team?.name ?? 'team'}&apos;s {name}{' '}
+        {kindLabel ?? 'API credential'}
+        {l.label ? ` (${l.label})` : ''}.
+      </>
+    );
+  } else if (l.source === 'org' && l.connected) {
+    text = (
+      <>
+        Uses the organization&apos;s {name} {kindLabel ?? 'API credential'}
+        {l.label ? ` (${l.label})` : ''}.
+      </>
+    );
+  } else {
+    text = (
+      <>
+        No API credentials configured for {name}. Team agents only use API
+        credentials (API key or gateway) and never personal subscriptions
+        {l.reason ? ` — ${l.reason}` : ''}.
+      </>
+    );
+  }
+
+  return (
+    <div className="grid gap-3 border-t pt-3">
+      <div className="grid gap-1">
+        <h3 className="text-sm font-medium">API credentials</h3>
+        <p className="text-sm" data-testid="agent-login">
+          {text}
+        </p>
+      </div>
+      {agent.team && (
+        <TeamProvidersSection
+          teamId={agent.team.id}
+          teamName={agent.team.name}
+          canEdit={canEditTeam}
+          provider={agent.harness}
+        />
+      )}
+    </div>
   );
 }
 
@@ -138,6 +223,14 @@ function AccountLogin({
       </>
     ) : (
       `${whose} account has no ${name} login.`
+    );
+  } else if (l.source === 'org' && l.connected) {
+    text = (
+      <>
+        Uses the organization&apos;s {name} login
+        {l.label ? ` (${l.label})` : ''}. Connect your own under {settings} to
+        override it.
+      </>
     );
   } else {
     text = `Uses the login inside its sandbox${l.reason ? ` (${l.reason})` : ''}.`;

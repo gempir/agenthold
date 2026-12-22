@@ -175,6 +175,9 @@ func (a *API) StartHarnessAuth(ctx context.Context, req gen.StartHarnessAuthRequ
 		return nil, err
 	}
 	ag := acc.Row.Agent
+	if logins.IsTeamAgent(ag) {
+		return nil, errStatus(http.StatusForbidden, "team agents cannot sign in with a personal account; use team or organization API credentials instead")
+	}
 	if ag.Harness != "antigravity" {
 		return nil, badRequest("interactive browser sign-in is only supported for the Antigravity harness")
 	}
@@ -201,8 +204,12 @@ func (a *API) StartHarnessAuth(ctx context.Context, req gen.StartHarnessAuthRequ
 
 // SubmitHarnessAuth implements gen.StrictServerInterface.
 func (a *API) SubmitHarnessAuth(ctx context.Context, req gen.SubmitHarnessAuthRequestObject) (gen.SubmitHarnessAuthResponseObject, error) {
-	if _, err := a.authz.Agent(ctx, me(ctx).ID, req.AgentId, authz.AgentAuthLogin); err != nil {
+	acc, err := a.authz.Agent(ctx, me(ctx).ID, req.AgentId, authz.AgentAuthLogin)
+	if err != nil {
 		return nil, err
+	}
+	if logins.IsTeamAgent(acc.Row.Agent) {
+		return nil, errStatus(http.StatusForbidden, "team agents cannot sign in with a personal account; use team or organization API credentials instead")
 	}
 	if req.Body == nil {
 		return nil, badRequest("flowId is required")
@@ -216,8 +223,12 @@ func (a *API) SubmitHarnessAuth(ctx context.Context, req gen.SubmitHarnessAuthRe
 
 // CancelHarnessAuth implements gen.StrictServerInterface.
 func (a *API) CancelHarnessAuth(ctx context.Context, req gen.CancelHarnessAuthRequestObject) (gen.CancelHarnessAuthResponseObject, error) {
-	if _, err := a.authz.Agent(ctx, me(ctx).ID, req.AgentId, authz.AgentAuthLogin); err != nil {
+	acc, err := a.authz.Agent(ctx, me(ctx).ID, req.AgentId, authz.AgentAuthLogin)
+	if err != nil {
 		return nil, err
+	}
+	if logins.IsTeamAgent(acc.Row.Agent) {
+		return nil, errStatus(http.StatusForbidden, "team agents cannot sign in with a personal account; use team or organization API credentials instead")
 	}
 	flowID := ""
 	if req.Body != nil && req.Body.FlowId != nil {
@@ -244,10 +255,15 @@ func (a *API) signInAdapter(provider string) (*harness.Adapter, harness.LoginKin
 
 // signInSandbox picks the agent whose sandbox runs an account sign-in: the
 // one asked for, else one the user may sign in, preferring a running one.
+// Never picks a team agent's sandbox for a personal account sign-in.
 func (a *API) signInSandbox(ctx context.Context, userID string, agentID *string) (string, error) {
 	if agentID != nil && *agentID != "" {
-		if _, err := a.authz.Agent(ctx, userID, *agentID, authz.AgentAuthLogin); err != nil {
+		acc, err := a.authz.Agent(ctx, userID, *agentID, authz.AgentAuthLogin)
+		if err != nil {
 			return "", err
+		}
+		if logins.IsTeamAgent(acc.Row.Agent) {
+			return "", errStatus(http.StatusForbidden, "personal sign-in cannot run in a team agent's sandbox; use a personal agent instead")
 		}
 		return *agentID, nil
 	}
@@ -257,7 +273,7 @@ func (a *API) signInSandbox(ctx context.Context, userID string, agentID *string)
 	}
 	pick := ""
 	for _, r := range rows {
-		if r.Agent.OwnerID != userID {
+		if r.Agent.OwnerID != userID || logins.IsTeamAgent(r.Agent) {
 			continue
 		}
 		role, err := a.authz.RoleOf(ctx, userID, r.Agent)

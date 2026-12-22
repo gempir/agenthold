@@ -116,8 +116,15 @@ takes it over: Codex on the computer you copied it from would have to sign in ag
 suggests a temporary `CODEX_HOME`. If the provider rejects the refresh token, the login is marked
 **connect again** on the settings page and the agent's overview.
 
-**Whose login.** Each agent uses the account logins of one user, shown on its **Overview**: by default whoever
-created it. Only you can make an agent use your logins (**Use my logins**), and only for agents you own.
+**Whose login.** Personal agents use the account logins of one user, shown on their **Harness** settings: by
+default whoever created them. Only you can make a personal agent use your logins (**Use my logins**), and only
+for agents you own.
+
+**Team agents.** Team agents (`kind: "team"`) never use personal account logins, personal subscriptions, or
+in-sandbox sign-ins. They use **API credentials** (`api_key` or `gateway`) only: the team's own API credentials
+first (`PUT /api/v1/teams/{teamId}/providers/{provider}`), falling back to organization-wide API credentials
+(`PUT /api/v1/org/providers/{provider}` with `api_key` or `gateway`). Organization OAuth tokens are never delivered
+to team agents.
 Everyone who can prompt that agent (users it is shared with, schedules, webhooks, other agents) then uses your
 login through it, which is why the choice is explicit and visible. You can stop it at any time (**Stop using**),
 also from the settings page, which lists the agents using your logins. Your login is only delivered while you can

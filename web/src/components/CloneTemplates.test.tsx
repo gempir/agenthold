@@ -28,6 +28,7 @@ const agent = (over: Partial<Agent> = {}): Agent => ({
   model: '',
   modelOptions: {},
   permissionPolicy: 'ask',
+  kind: 'personal',
   credentialsInSandbox: false,
   login: { source: 'sandbox', connected: false, mine: false },
   cpus: 2,
@@ -102,6 +103,7 @@ it('offers templates in the new-agent dialog and clones the chosen one', async (
   );
   expect(calls.find((c) => c.key === 'POST /agents/t1/clone')?.body).toEqual({
     name: 'fresh',
+    kind: 'personal',
     instructions: '',
   });
   expect(calls.some((c) => c.key === 'POST /agents')).toBe(false);

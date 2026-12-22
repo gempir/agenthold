@@ -34,6 +34,7 @@ export const providersQuery = queryOptions({
 });
 
 export type Agent = components['schemas']['Agent'];
+export type AgentKind = components['schemas']['AgentKind'];
 export type SandboxState = components['schemas']['SandboxState'];
 export type AgentMove = components['schemas']['AgentMove'];
 export type NodeInfo = components['schemas']['NodeInfo'];
@@ -612,6 +613,23 @@ export const orgProvidersQuery = queryOptions({
   queryFn: () => unwrap(api.GET('/org/providers')),
   retry: false,
 });
+
+export type TeamProviderLogin = components['schemas']['TeamProviderLogin'];
+export type TeamProviderLoginInput =
+  components['schemas']['TeamProviderLoginInput'];
+
+/** API credentials configured for a team (API key or gateway only). */
+export const teamProvidersQuery = (teamId: string) =>
+  queryOptions({
+    queryKey: ['teams', teamId, 'providers'],
+    queryFn: () =>
+      unwrap(
+        api.GET('/teams/{teamId}/providers', {
+          params: { path: { teamId } },
+        }),
+      ),
+    retry: false,
+  });
 
 /** Live CPU and memory of a running agent's machine, for the thread bar. */
 export const AGENT_USAGE_POLL_MS = 5000;

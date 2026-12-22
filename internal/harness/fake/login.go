@@ -31,7 +31,7 @@ const (
 // LoginKinds implements harness.AccountLoginer.
 func (logins) LoginKinds() []harness.LoginKind {
 	return []harness.LoginKind{
-		{ID: "token", Name: "Fake token", Description: "Any value starting with fake-.", InputLabel: "Token"},
+		{ID: "token", Name: "Fake token", Description: "Any value starting with fake-.", InputLabel: "Token", APIKey: true},
 		{ID: "refreshing", Name: "Fake rotating login", Description: `JSON {"access":…,"refresh":…}.`, InputLabel: "Login", Multiline: true},
 	}
 }

@@ -109,12 +109,15 @@ export const isCoarsePointer = () =>
   globalThis.matchMedia?.('(pointer: coarse)').matches ?? false;
 
 /**
- * The harness has no login it could start with (an account login that is not
- * connected or broken): the picker leaves it out.
+ * The harness has no login it could start with (an account or team credential
+ * that is not connected or broken): the picker leaves it out.
  */
 function lacksLogin(h: HarnessChoice): boolean {
   const l = h.catalog?.login;
-  return l?.source === 'account' && (!l.connected || l.status === 'error');
+  return (
+    (l?.source === 'account' || l?.source === 'team') &&
+    (!l.connected || l.status === 'error')
+  );
 }
 
 export function PickerPanel({

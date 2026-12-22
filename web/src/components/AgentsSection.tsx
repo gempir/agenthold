@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
-import { Copy } from 'lucide-react';
+import { Copy, User, Users } from 'lucide-react';
 import { api, unwrap } from '@/api/client';
 import {
   agentsQuery,
@@ -13,6 +13,7 @@ import {
   templatesQuery,
   sandboxLimitsQuery,
   type Agent,
+  type AgentKind,
 } from '@/api/queries';
 import { AgentPicker } from '@/components/AgentPicker';
 import { cn } from '@/lib/utils';
@@ -57,6 +58,9 @@ export function AgentList({ agents }: { agents: Agent[] }) {
           >
             <AgentAvatar agentId={a.id} name={a.name} state={a.state} />
             <span className="font-medium text-foreground">{a.name}</span>
+            <Badge variant="outline" className="text-2xs">
+              {a.kind === 'team' ? 'Team' : 'Personal'}
+            </Badge>
             <AgentStateBadge state={a.state} sleepsAt={a.sleepsAt} />
             {a.needsRebuild && (
               <Badge variant="soft" tone="warning" className="px-2 py-1">
@@ -216,9 +220,16 @@ export function NewAgentDialog({ onClose }: { onClose: () => void }) {
   // Unknown until /me loads; the server decides anyway.
   const mayCreate = !meData || can(meData, 'agents.create');
   const full = !mayCreate || quotaFull(quota);
-  // Agents can belong to a team the user is in; '' is the user's own.
+  // Two kinds of agents: personal (for one user) and team (shared with a team,
+  // API credentials only — never personal subscriptions).
   const teams = meData?.teams ?? [];
-  const [teamId, setTeamId] = useState('');
+  const [kind, setKind] = useState<AgentKind>('personal');
+  const [teamIdPick, setTeamIdPick] = useState('');
+  const templateBlocksTeam = !!template?.credentialsInSandbox;
+  const effectiveKind: AgentKind = templateBlocksTeam ? 'personal' : kind;
+  const teamId =
+    effectiveKind === 'team' ? teamIdPick || teams[0]?.id || '' : '';
+  const missingTeam = effectiveKind === 'team' && !teamId;
   const nodes = useQuery({ ...nodesQuery, enabled: admin }).data ?? [];
   const [nodePick, setNodePick] = useState('');
   const chosen = nodes.find((n) => n.id === nodePick);
@@ -240,6 +251,8 @@ export function NewAgentDialog({ onClose }: { onClose: () => void }) {
               params: { path: { agentId: template.id } },
               body: {
                 name: name.trim(),
+                kind: effectiveKind,
+                ...(effectiveKind === 'team' && teamId && { teamId }),
                 ...(memorySourceAgentId && { memorySourceAgentId }),
                 ...(instructionDraft !== undefined && {
                   instructions: instructionDraft,
@@ -251,6 +264,7 @@ export function NewAgentDialog({ onClose }: { onClose: () => void }) {
             api.POST('/agents', {
               body: {
                 name: name.trim(),
+                kind: effectiveKind,
                 ...(memorySourceAgentId && { memorySourceAgentId }),
                 cpus: cpusN,
                 memoryMb: memN,
@@ -261,7 +275,7 @@ export function NewAgentDialog({ onClose }: { onClose: () => void }) {
                 ...(instructionDraft && { instructions: instructionDraft }),
                 ...(imageId && { imageId }),
                 ...(pickNode && chosen && { nodeId: chosen.id }),
-                ...(teamId && { teamId }),
+                ...(effectiveKind === 'team' && teamId && { teamId }),
               },
             }),
           ),
@@ -279,8 +293,8 @@ export function NewAgentDialog({ onClose }: { onClose: () => void }) {
         <DialogHeader>
           <DialogTitle>New agent</DialogTitle>
           <DialogDescription>
-            Creates an agent with its own sandbox, blank or cloned from a
-            template. You are its owner; a team's members can use it, too.
+            Choose a personal agent (uses your personal logins) or a team agent
+            (shared with a team, API credentials only).
           </DialogDescription>
         </DialogHeader>
         <form
@@ -290,6 +304,98 @@ export function NewAgentDialog({ onClose }: { onClose: () => void }) {
             create.mutate();
           }}
         >
+          <fieldset className="grid gap-1.5 text-sm">
+            <legend className="mb-0.5 font-medium">Agent kind</legend>
+            <div className="grid grid-cols-2 gap-2">
+              <label
+                className={cn(
+                  'flex cursor-pointer flex-col gap-1 rounded-lg border p-2.5 transition-colors hover:bg-hover',
+                  effectiveKind === 'personal'
+                    ? 'border-border-strong bg-hover'
+                    : 'border-input',
+                )}
+              >
+                <span className="flex items-center gap-1.5 font-medium">
+                  <input
+                    type="radio"
+                    name="agent-kind"
+                    value="personal"
+                    checked={effectiveKind === 'personal'}
+                    onChange={() => setKind('personal')}
+                    className="sr-only"
+                  />
+                  <User className="size-3.5 shrink-0" aria-hidden />
+                  Personal
+                </span>
+                <span className="text-xs text-muted-foreground">
+                  For you. Uses your personal subscriptions or API keys.
+                </span>
+              </label>
+              <label
+                className={cn(
+                  'flex flex-col gap-1 rounded-lg border p-2.5 transition-colors',
+                  templateBlocksTeam
+                    ? 'cursor-not-allowed border-input opacity-60'
+                    : 'cursor-pointer hover:bg-hover',
+                  effectiveKind === 'team'
+                    ? 'border-border-strong bg-hover'
+                    : 'border-input',
+                )}
+              >
+                <span className="flex items-center gap-1.5 font-medium">
+                  <input
+                    type="radio"
+                    name="agent-kind"
+                    value="team"
+                    disabled={templateBlocksTeam}
+                    checked={effectiveKind === 'team'}
+                    onChange={() => setKind('team')}
+                    className="sr-only"
+                  />
+                  <Users className="size-3.5 shrink-0" aria-hidden />
+                  Team
+                </span>
+                <span className="text-xs text-muted-foreground">
+                  Shared with a team. API credentials only — never personal
+                  subscriptions.
+                </span>
+              </label>
+            </div>
+            {templateBlocksTeam && (
+              <p className="text-xs text-muted-foreground">
+                This template has credentials inside its sandbox and can only be
+                cloned as a personal agent.
+              </p>
+            )}
+          </fieldset>
+          {effectiveKind === 'team' && (
+            <div className="grid gap-1 text-sm">
+              {teams.length > 0 ? (
+                <label className="grid gap-1 text-sm">
+                  Team
+                  <Select
+                    value={teamId}
+                    onChange={(e) => setTeamIdPick(e.target.value)}
+                  >
+                    {teams.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.name}
+                      </option>
+                    ))}
+                  </Select>
+                </label>
+              ) : (
+                <p role="alert" className="text-xs text-destructive">
+                  You are not in any team yet. Ask an admin to assign your role
+                  to a team before creating a team agent.
+                </p>
+              )}
+              <p className="text-xs text-muted-foreground">
+                Team agents use team or organization API credentials (API key or
+                gateway) and never personal subscriptions.
+              </p>
+            </div>
+          )}
           {templates.length > 0 && (
             <div className="grid min-w-0 gap-1 text-sm">
               Start from
@@ -348,22 +454,6 @@ export function NewAgentDialog({ onClose }: { onClose: () => void }) {
             </p>
           ) : (
             <>
-              {teams.length > 0 && (
-                <label className="grid gap-1 text-sm">
-                  Belongs to
-                  <Select
-                    value={teamId}
-                    onChange={(e) => setTeamId(e.target.value)}
-                  >
-                    <option value="">Just me</option>
-                    {teams.map((t) => (
-                      <option key={t.id} value={t.id}>
-                        Team: {t.name}
-                      </option>
-                    ))}
-                  </Select>
-                </label>
-              )}
               <div className="grid grid-cols-3 gap-3">
                 <label className="grid gap-1 text-sm">
                   CPUs
@@ -539,6 +629,7 @@ export function NewAgentDialog({ onClose }: { onClose: () => void }) {
               disabled={
                 !name.trim() ||
                 full ||
+                missingTeam ||
                 sourceUnavailable ||
                 (!template && !resourcesValid) ||
                 (!template &&

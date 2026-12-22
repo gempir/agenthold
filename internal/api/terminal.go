@@ -16,6 +16,7 @@ import (
 	"github.com/gempir/agenthold/internal/audit"
 	"github.com/gempir/agenthold/internal/auth"
 	"github.com/gempir/agenthold/internal/authz"
+	"github.com/gempir/agenthold/internal/logins"
 	"github.com/gempir/agenthold/internal/node"
 	"github.com/gempir/agenthold/internal/sandbox"
 	"github.com/gempir/agenthold/internal/tunnel"
@@ -111,6 +112,10 @@ func (a *API) terminal(w http.ResponseWriter, r *http.Request) {
 	acc, err := a.authz.Agent(r.Context(), u.ID, agentID, action)
 	if err != nil {
 		writeError(w, r, err)
+		return
+	}
+	if authMethod != "" && logins.IsTeamAgent(acc.Row.Agent) {
+		writeError(w, r, errStatus(http.StatusForbidden, "team agents cannot sign in inside the sandbox; use team or organization API credentials instead"))
 		return
 	}
 	// Accept verifies that Origin matches Host, which protects the

@@ -48,6 +48,7 @@ const makeAgent = (
   model: '',
   modelOptions: {},
   permissionPolicy: 'ask',
+  kind: 'personal',
   credentialsInSandbox: false,
   isTemplate: false,
   login: { source: 'account', connected: true, mine: true },

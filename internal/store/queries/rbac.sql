@@ -83,8 +83,11 @@ DELETE FROM team_roles WHERE team_id = ?;
 SELECT team_id, CAST(COUNT(*) AS INTEGER) AS agents FROM agents WHERE team_id != '' GROUP BY team_id;
 
 -- name: UnassignTeamAgents :exec
--- A deleted team's agents stay with their owners.
-UPDATE agents SET team_id = '' WHERE team_id = ?;
+-- A deleted team's agents stay with their owners as personal agents.
+UPDATE agents SET kind = 'personal', team_id = '' WHERE team_id = ?;
+
+-- name: ListAgentsByTeam :many
+SELECT * FROM agents WHERE team_id = ? ORDER BY name, id;
 
 -- name: UserTeams :many
 -- The teams a user is in through its roles, with the highest access any of
@@ -105,4 +108,11 @@ JOIN user_roles ON user_roles.role = team_roles.role
 WHERE team_roles.team_id = ? AND user_roles.user_id = ?;
 
 -- name: SetAgentTeam :exec
-UPDATE agents SET team_id = ?, updated_at = ? WHERE id = ?;
+-- Keeps kind, team_id and login_user_id consistent: team agents never keep a
+-- personal login binding.
+UPDATE agents
+SET kind = CASE WHEN sqlc.arg(team_id) != '' THEN 'team' ELSE 'personal' END,
+    team_id = sqlc.arg(team_id),
+    login_user_id = CASE WHEN sqlc.arg(team_id) != '' THEN '' ELSE login_user_id END,
+    updated_at = sqlc.arg(updated_at)
+WHERE id = sqlc.arg(id);

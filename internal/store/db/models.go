@@ -31,6 +31,7 @@ type Agent struct {
 	DiskGb               int64
 	Instructions         string
 	TeamID               string
+	Kind                 string
 }
 
 type AgentHarness struct {
@@ -547,6 +548,17 @@ type Team struct {
 	Description string
 	CreatedAt   int64
 	UpdatedAt   int64
+}
+
+type TeamProviderLogin struct {
+	TeamID           string
+	Provider         string
+	Kind             string
+	Label            string
+	EncryptedPayload []byte
+	Enabled          int64
+	UpdatedBy        sql.NullString
+	UpdatedAt        int64
 }
 
 type TeamRole struct {

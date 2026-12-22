@@ -17,6 +17,7 @@ import (
 	"github.com/gempir/agenthold/internal/config"
 	"github.com/gempir/agenthold/internal/harness"
 	"github.com/gempir/agenthold/internal/id"
+	"github.com/gempir/agenthold/internal/logins"
 	"github.com/gempir/agenthold/internal/memory"
 	"github.com/gempir/agenthold/internal/node"
 	"github.com/gempir/agenthold/internal/sandbox"
@@ -33,6 +34,44 @@ func (a *API) GetSandboxLimits(context.Context, gen.GetSandboxLimitsRequestObjec
 		DefaultMemoryMb: l.DefaultMemoryMB, MaxCpus: float32(l.MaxCPUs), MaxMemoryMb: l.MaxMemoryMB,
 		MinMemoryMb: config.MinMemoryMB,
 	}, nil
+}
+
+func agentKindOf(ag db.Agent) gen.AgentKind {
+	if logins.IsTeamAgent(ag) {
+		return gen.AgentKindTeam
+	}
+	return gen.AgentKindPersonal
+}
+
+// resolveAgentKindAndTeam validates kind ("personal" | "team") and teamId together.
+func resolveAgentKindAndTeam(kind *gen.AgentKind, teamID *string) (string, string, error) {
+	tid := ""
+	if teamID != nil {
+		tid = strings.TrimSpace(*teamID)
+	}
+	k := ""
+	if kind != nil {
+		k = strings.TrimSpace(string(*kind))
+	}
+	switch k {
+	case "":
+		if tid != "" {
+			return logins.AgentKindTeam, tid, nil
+		}
+		return logins.AgentKindPersonal, "", nil
+	case logins.AgentKindPersonal:
+		if tid != "" {
+			return "", "", badRequest("personal agents cannot belong to a team")
+		}
+		return logins.AgentKindPersonal, "", nil
+	case logins.AgentKindTeam:
+		if tid == "" {
+			return "", "", badRequest("team agents must belong to a team")
+		}
+		return logins.AgentKindTeam, tid, nil
+	default:
+		return "", "", badRequest("kind must be personal or team")
+	}
 }
 
 func (a *API) apiAgent(ctx context.Context, ag db.Agent, sb db.Sandbox, role authz.Role, infos []node.Info) (gen.Agent, error) {
@@ -60,7 +99,7 @@ func (a *API) apiAgent(ctx context.Context, ag db.Agent, sb db.Sandbox, role aut
 	imgMeta := a.machineImageMeta(ctx, ag)
 	result := gen.Agent{
 		LastActivityAt: lastActivity, SleepsAt: sleepsAt,
-		Id: ag.ID, Name: ag.Name, Owner: apiUser(owner),
+		Id: ag.ID, Name: ag.Name, Kind: agentKindOf(ag), Owner: apiUser(owner),
 		ImageId: &imgMeta.id, ImageName: &imgMeta.name, ImageRevision: &imgMeta.revision, ImageUpdateAvailable: &imgMeta.updateAvailable,
 		Harness: ag.Harness, Harnesses: installed, Cpus: float32(ag.Cpus), MemoryMb: ag.MemoryMb, IdleMinutes: int(ag.IdleMinutes),
 		State: gen.SandboxState(sb.State), StateError: sb.Error, StateChangedAt: ts(sb.StateChangedAt),
@@ -262,9 +301,11 @@ func (a *API) CreateAgent(ctx context.Context, req gen.CreateAgentRequestObject)
 	if !a.can(ctx, authz.PermAgentsCreate) {
 		return nil, errStatus(http.StatusForbidden, "your account cannot create agents (it needs the agents.create permission); ask an admin")
 	}
-	teamID := ""
-	if b.TeamId != nil && strings.TrimSpace(*b.TeamId) != "" {
-		teamID = strings.TrimSpace(*b.TeamId)
+	kind, teamID, err := resolveAgentKindAndTeam(b.Kind, b.TeamId)
+	if err != nil {
+		return nil, err
+	}
+	if teamID != "" {
 		if err := a.checkTeam(ctx, u.ID, teamID); err != nil {
 			return nil, err
 		}
@@ -329,11 +370,16 @@ func (a *API) CreateAgent(ctx context.Context, req gen.CreateAgentRequestObject)
 		if err := a.checkAgentQuota(ctx, q, *u); err != nil {
 			return err
 		}
-		// New agents use their owner's account logins (shown on the agent).
+		// Personal agents use their owner's account logins by default; team
+		// agents never bind personal logins and use API credentials only.
+		loginUserID := u.ID
+		if kind == logins.AgentKindTeam {
+			loginUserID = ""
+		}
 		if err := q.CreateAgent(ctx, db.CreateAgentParams{
 			ID: agentID, OwnerID: u.ID, Name: s.name, Image: "base",
 			Harness: s.harness, Model: s.model, Cpus: s.cpus, MemoryMb: s.memoryMB, DiskGb: diskGB, IdleMinutes: s.idleMinutes,
-			PermissionPolicy: s.policy, LoginUserID: u.ID, CreatedAt: now, UpdatedAt: now,
+			PermissionPolicy: s.policy, LoginUserID: loginUserID, CreatedAt: now, UpdatedAt: now,
 			Instructions: instructions,
 		}); err != nil {
 			return err
@@ -371,7 +417,7 @@ func (a *API) CreateAgent(ctx context.Context, req gen.CreateAgentRequestObject)
 	if err != nil {
 		return nil, err
 	}
-	details := map[string]any{"harness": s.harness}
+	details := map[string]any{"harness": s.harness, "kind": kind}
 	if teamID != "" {
 		details["team"] = teamID
 	}
@@ -459,14 +505,36 @@ func (a *API) UpdateAgent(ctx context.Context, req gen.UpdateAgentRequestObject)
 	if err := a.validateSettings(ctx, me(ctx).ID, ag.OwnerID, ag.Harness, &s); err != nil {
 		return nil, err
 	}
-	teamChanged := b.TeamId != nil && strings.TrimSpace(*b.TeamId) != ag.TeamID
-	newTeam := ag.TeamID
-	if teamChanged {
-		newTeam = strings.TrimSpace(*b.TeamId)
-		if newTeam != "" {
-			if err := a.checkTeam(ctx, me(ctx).ID, newTeam); err != nil {
-				return nil, err
-			}
+	curTeam := ag.TeamID
+	curIsTeam := logins.IsTeamAgent(ag)
+	newTeam := curTeam
+	if b.Kind != nil || b.TeamId != nil {
+		// Determine target kind and team together.
+		effTeam := b.TeamId
+		if b.Kind != nil && *b.Kind == gen.AgentKindTeam && effTeam == nil && curTeam != "" {
+			t := curTeam
+			effTeam = &t
+		}
+		resolvedKind, resolvedTeam, err := resolveAgentKindAndTeam(b.Kind, effTeam)
+		if err != nil {
+			return nil, err
+		}
+		newTeam = resolvedTeam
+		_ = resolvedKind
+	}
+	teamChanged := newTeam != curTeam
+	becomingTeam := !curIsTeam && newTeam != ""
+	if teamChanged && newTeam != "" {
+		if err := a.checkTeam(ctx, me(ctx).ID, newTeam); err != nil {
+			return nil, err
+		}
+	}
+	if becomingTeam {
+		if ag.CredentialsInSandbox == 1 {
+			return nil, errStatus(http.StatusConflict, "personal agents with credentials inside the sandbox cannot be converted to team agents; create a new team agent instead")
+		}
+		if a.Sessions.Busy(ag.ID) {
+			return nil, errStatus(http.StatusConflict, "a conversation of this agent is still running: let it finish or stop it before converting to a team agent")
 		}
 	}
 	newImageID, newImageRev, imageChanged, err := a.resolveMachineImagePatch(ctx, ag, b.ImageId, b.ImageRevision)
@@ -569,9 +637,9 @@ func (a *API) UpdateAgent(ctx context.Context, req gen.UpdateAgentRequestObject)
 	}); err != nil {
 		return nil, err
 	}
-	if harnessChanged {
-		a.Sessions.Disconnect(ag.ID) // the next prompt starts the new harness
-		a.Egress.Invalidate()        // and the proxy injects that harness's login
+	if harnessChanged || teamChanged {
+		a.Sessions.Disconnect(ag.ID) // the next prompt starts with the updated harness / credential policy
+		a.Egress.Invalidate()        // and the proxy injects the matching credentials
 	} else if restart {
 		a.Sessions.Restart(ag.ID)
 	}
@@ -752,9 +820,32 @@ func (a *API) CloneAgent(ctx context.Context, req gen.CloneAgentRequestObject) (
 	}
 	// Cloning a template that failed to create has nothing to copy: ProvisionClone says so.
 	asTemplate := req.Body.AsTemplate != nil && *req.Body.AsTemplate
-	// Only the owner clones, so the clone's account logins are the owner's.
+	cloneKind := logins.AgentKindPersonal
+	cloneTeamID := ""
+	if req.Body.Kind != nil || req.Body.TeamId != nil {
+		var err error
+		cloneKind, cloneTeamID, err = resolveAgentKindAndTeam(req.Body.Kind, req.Body.TeamId)
+		if err != nil {
+			return nil, err
+		}
+		if cloneTeamID != "" {
+			if err := a.checkTeam(ctx, u.ID, cloneTeamID); err != nil {
+				return nil, err
+			}
+		}
+	} else if logins.IsTeamAgent(src) && src.TeamID != "" {
+		// Default to keeping a team agent/template in its team when the cloner is in it.
+		if access, err := a.authz.TeamAccess(ctx, u.ID, src.TeamID); err == nil && access != "" {
+			cloneKind, cloneTeamID = logins.AgentKindTeam, src.TeamID
+		}
+	}
+	if cloneKind == logins.AgentKindTeam && src.CredentialsInSandbox == 1 {
+		return nil, errStatus(http.StatusConflict, "agents with credentials inside the sandbox cannot be cloned as team agents")
+	}
+	// Personal clones inherit the owner's account login binding; team clones
+	// never bind personal logins.
 	loginUser := ""
-	if src.LoginUserID == u.ID {
+	if cloneKind == logins.AgentKindPersonal && src.LoginUserID == u.ID {
 		loginUser = u.ID
 	}
 	now := a.Now().Unix()
@@ -791,6 +882,11 @@ func (a *API) CloneAgent(ctx context.Context, req gen.CloneAgentRequestObject) (
 		}
 		if src.ImageID != "" {
 			if err := q.SetAgentImage(ctx, db.SetAgentImageParams{ImageID: src.ImageID, ImageRevision: src.ImageRevision, UpdatedAt: now, ID: dstID}); err != nil {
+				return err
+			}
+		}
+		if cloneTeamID != "" {
+			if err := q.SetAgentTeam(ctx, db.SetAgentTeamParams{TeamID: cloneTeamID, UpdatedAt: now, ID: dstID}); err != nil {
 				return err
 			}
 		}

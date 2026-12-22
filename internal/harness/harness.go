@@ -78,6 +78,10 @@ type Adapter struct {
 	// when the harness asks for authentication (methods backed by
 	// environment variables, such as API keys provided as secrets).
 	AutoAuthenticate []string
+	// PersonalAuthMethods lists AutoAuthenticate methods that use a personal
+	// subscription (e.g. Antigravity's oauth-personal). Never used for team
+	// agents.
+	PersonalAuthMethods []string
 	// AuthenticateEagerly calls AutoAuthenticate before opening a session when
 	// the corresponding auth method is advertised (Antigravity picks its
 	// credential source from authenticate).

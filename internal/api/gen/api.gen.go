@@ -54,11 +54,30 @@ func (e AgentInputPermissionPolicy) Valid() bool {
 	}
 }
 
+// Defines values for AgentKind.
+const (
+	AgentKindPersonal AgentKind = "personal"
+	AgentKindTeam     AgentKind = "team"
+)
+
+// Valid indicates whether the value is a known member of the AgentKind enum.
+func (e AgentKind) Valid() bool {
+	switch e {
+	case AgentKindPersonal:
+		return true
+	case AgentKindTeam:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AgentLoginSource.
 const (
 	AgentLoginSourceAccount     AgentLoginSource = "account"
 	AgentLoginSourceOrg         AgentLoginSource = "org"
 	AgentLoginSourceSandbox     AgentLoginSource = "sandbox"
+	AgentLoginSourceTeam        AgentLoginSource = "team"
 	AgentLoginSourceUnsupported AgentLoginSource = "unsupported"
 )
 
@@ -70,6 +89,8 @@ func (e AgentLoginSource) Valid() bool {
 	case AgentLoginSourceOrg:
 		return true
 	case AgentLoginSourceSandbox:
+		return true
+	case AgentLoginSourceTeam:
 		return true
 	case AgentLoginSourceUnsupported:
 		return true
@@ -1479,6 +1500,42 @@ func (e TeamAccess) Valid() bool {
 	}
 }
 
+// Defines values for TeamProviderLoginKind.
+const (
+	TeamProviderLoginKindApiKey  TeamProviderLoginKind = "api_key"
+	TeamProviderLoginKindGateway TeamProviderLoginKind = "gateway"
+)
+
+// Valid indicates whether the value is a known member of the TeamProviderLoginKind enum.
+func (e TeamProviderLoginKind) Valid() bool {
+	switch e {
+	case TeamProviderLoginKindApiKey:
+		return true
+	case TeamProviderLoginKindGateway:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TeamProviderLoginInputKind.
+const (
+	TeamProviderLoginInputKindApiKey  TeamProviderLoginInputKind = "api_key"
+	TeamProviderLoginInputKindGateway TeamProviderLoginInputKind = "gateway"
+)
+
+// Valid indicates whether the value is a known member of the TeamProviderLoginInputKind enum.
+func (e TeamProviderLoginInputKind) Valid() bool {
+	switch e {
+	case TeamProviderLoginInputKindApiKey:
+		return true
+	case TeamProviderLoginInputKindGateway:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ToolProvidedSkillToolScope.
 const (
 	ToolProvidedSkillToolScopeOrg      ToolProvidedSkillToolScope = "org"
@@ -1933,6 +1990,9 @@ type Agent struct {
 	// IsTemplate The machine is a template. It cannot be started, chatted with or scheduled; clone it for a new machine.
 	IsTemplate bool `json:"isTemplate"`
 
+	// Kind personal: belongs to one user and may use personal subscriptions or API keys. team: belongs to a team and uses API credentials (team or organization API key / gateway) only — never personal subscriptions.
+	Kind AgentKind `json:"kind"`
+
 	// LastActivityAt Last activity while running (prompts, terminals, files, CPU use in the sandbox).
 	LastActivityAt *time.Time `json:"lastActivityAt,omitempty"`
 
@@ -2011,7 +2071,10 @@ type AgentInput struct {
 
 	// Instructions Markdown instructions (AGENTS.md) applied across the agent’s threads.
 	Instructions *string `json:"instructions,omitempty"`
-	MemoryMb     *int64  `json:"memoryMb,omitempty"`
+
+	// Kind personal: belongs to one user and may use personal subscriptions or API keys. team: belongs to a team and uses API credentials (team or organization API key / gateway) only — never personal subscriptions.
+	Kind     *AgentKind `json:"kind,omitempty"`
+	MemoryMb *int64     `json:"memoryMb,omitempty"`
 
 	// MemorySourceAgentId Copy all saved agent memories from an agent you own or that is shared with you.
 	MemorySourceAgentId *string `json:"memorySourceAgentId,omitempty"`
@@ -2022,36 +2085,48 @@ type AgentInput struct {
 	NodeId           *string                     `json:"nodeId,omitempty"`
 	PermissionPolicy *AgentInputPermissionPolicy `json:"permissionPolicy,omitempty"`
 
-	// TeamId A team you are in (`GET /teams`); its members can use the agent, its maintainers control it.
+	// TeamId A team you are in (`GET /teams`); required when kind is team and forbidden when kind is personal. Its members can use the agent, its maintainers control it.
 	TeamId *string `json:"teamId,omitempty"`
 }
 
 // AgentInputPermissionPolicy defines model for AgentInput.PermissionPolicy.
 type AgentInputPermissionPolicy string
 
+// AgentKind personal: belongs to one user and may use personal subscriptions or API keys. team: belongs to a team and uses API credentials (team or organization API key / gateway) only — never personal subscriptions.
+type AgentKind string
+
 // AgentLogin Which login the agent's harness uses.
 type AgentLogin struct {
-	// Connected That user has connected a login for the agent's harness.
+	// Connected A usable credential is connected for the agent's harness.
 	Connected bool `json:"connected"`
 
 	// Kind How that login was connected.
 	Kind *string `json:"kind,omitempty"`
 
+	// Label Non-secret label of the active credential
+	Label *string `json:"label,omitempty"`
+
 	// Mine You are that user.
 	Mine bool `json:"mine"`
 
-	// Reason Why the account login is not used although a user is set.
+	// Reason Why no credential is active.
 	Reason *string `json:"reason,omitempty"`
 
-	// Source account: the account login of `user`. org: an organization-wide shared provider login fallback.
-	// sandbox: whatever is signed in inside the sandbox. unsupported: the harness has no account logins.
+	// Source account: the personal account login of `user` (personal agents only).
+	// team: the team's configured API credential (team agents only; API key or gateway).
+	// org: an organization-wide shared provider login fallback (team agents only use API key or gateway).
+	// sandbox: whatever is signed in inside the sandbox (personal agents only).
+	// unsupported: the harness has no managed provider logins.
 	Source AgentLoginSource  `json:"source"`
 	Status *AgentLoginStatus `json:"status,omitempty"`
 	User   *User             `json:"user,omitempty"`
 }
 
-// AgentLoginSource account: the account login of `user`. org: an organization-wide shared provider login fallback.
-// sandbox: whatever is signed in inside the sandbox. unsupported: the harness has no account logins.
+// AgentLoginSource account: the personal account login of `user` (personal agents only).
+// team: the team's configured API credential (team agents only; API key or gateway).
+// org: an organization-wide shared provider login fallback (team agents only use API key or gateway).
+// sandbox: whatever is signed in inside the sandbox (personal agents only).
+// unsupported: the harness has no managed provider logins.
 type AgentLoginSource string
 
 // AgentLoginStatus defines model for AgentLogin.Status.
@@ -2113,8 +2188,11 @@ type AgentPatch struct {
 	// IsTemplate Convert the machine to a template or back to a normal machine. It is stopped first (409 while it
 	// works on a prompt). Converting to a template disables its schedules and webhooks; they stay
 	// disabled when it is converted back, and cannot be enabled while it is a template.
-	IsTemplate *bool  `json:"isTemplate,omitempty"`
-	MemoryMb   *int64 `json:"memoryMb,omitempty"`
+	IsTemplate *bool `json:"isTemplate,omitempty"`
+
+	// Kind personal: belongs to one user and may use personal subscriptions or API keys. team: belongs to a team and uses API credentials (team or organization API key / gateway) only — never personal subscriptions.
+	Kind     *AgentKind `json:"kind,omitempty"`
+	MemoryMb *int64     `json:"memoryMb,omitempty"`
 
 	// Model The default model. Changing the harness without a model resets it.
 	Model *string `json:"model,omitempty"`
@@ -2124,7 +2202,7 @@ type AgentPatch struct {
 	Name             *string                     `json:"name,omitempty"`
 	PermissionPolicy *AgentPatchPermissionPolicy `json:"permissionPolicy,omitempty"`
 
-	// TeamId Move the agent to a team you are in, or "" to make it the owner's only. Needs control of the agent.
+	// TeamId Move the agent to a team you are in (making it a team agent), or "" to make it a personal agent. Needs control of the agent.
 	TeamId *string `json:"teamId,omitempty"`
 }
 
@@ -2593,9 +2671,15 @@ type CloneInput struct {
 	// Instructions Override the cloned agent’s AGENTS.md. Omit to inherit, or pass an empty string to clear it.
 	Instructions *string `json:"instructions,omitempty"`
 
+	// Kind personal: belongs to one user and may use personal subscriptions or API keys. team: belongs to a team and uses API credentials (team or organization API key / gateway) only — never personal subscriptions.
+	Kind *AgentKind `json:"kind,omitempty"`
+
 	// MemorySourceAgentId Copy all saved agent memories from an additional agent you own or that is shared with you.
 	MemorySourceAgentId *string `json:"memorySourceAgentId,omitempty"`
 	Name                string  `json:"name"`
+
+	// TeamId Target team for a team clone (required when kind is team; refused if the source has credentials inside its sandbox).
+	TeamId *string `json:"teamId,omitempty"`
 }
 
 // CreateNodeJoinToken defines model for CreateNodeJoinToken.
@@ -3760,6 +3844,9 @@ type ProviderLoginInput struct {
 
 // ProviderLoginKind defines model for ProviderLoginKind.
 type ProviderLoginKind struct {
+	// ApiKey True for pay-per-use API keys; false for personal subscriptions.
+	ApiKey *bool `json:"apiKey,omitempty"`
+
 	// Command What to run on your own computer to get the credential.
 	Command     *string `json:"command,omitempty"`
 	Description string  `json:"description"`
@@ -4466,6 +4553,41 @@ type TeamMembership struct {
 	Id          string     `json:"id"`
 	Name        string     `json:"name"`
 }
+
+// TeamProviderLogin defines model for TeamProviderLogin.
+type TeamProviderLogin struct {
+	Configured bool                   `json:"configured"`
+	Enabled    bool                   `json:"enabled"`
+	Kind       *TeamProviderLoginKind `json:"kind,omitempty"`
+	Label      *string                `json:"label,omitempty"`
+	Provider   string                 `json:"provider"`
+	UpdatedAt  *time.Time             `json:"updatedAt,omitempty"`
+	UpdatedBy  *string                `json:"updatedBy,omitempty"`
+}
+
+// TeamProviderLoginKind defines model for TeamProviderLogin.Kind.
+type TeamProviderLoginKind string
+
+// TeamProviderLoginInput defines model for TeamProviderLoginInput.
+type TeamProviderLoginInput struct {
+	// BaseUrl Gateway base URL when kind is gateway.
+	BaseUrl *string `json:"baseUrl,omitempty"`
+
+	// Credential API key or gateway key (write-only; required on initial setup).
+	Credential *string `json:"credential,omitempty"`
+	Enabled    *bool   `json:"enabled,omitempty"`
+
+	// Header Optional custom auth header for gateway kind.
+	Header *string   `json:"header,omitempty"`
+	Hosts  *[]string `json:"hosts,omitempty"`
+
+	// Kind API credentials only (api_key or gateway). Personal subscriptions and OAuth tokens are not allowed for teams.
+	Kind  TeamProviderLoginInputKind `json:"kind"`
+	Label *string                    `json:"label,omitempty"`
+}
+
+// TeamProviderLoginInputKind API credentials only (api_key or gateway). Personal subscriptions and OAuth tokens are not allowed for teams.
+type TeamProviderLoginInputKind string
 
 // TeamRef defines model for TeamRef.
 type TeamRef struct {
@@ -5494,6 +5616,9 @@ type InstallSkillJSONRequestBody = SkillInstallInput
 // UpdateSkillJSONRequestBody defines body for UpdateSkill for application/json ContentType.
 type UpdateSkillJSONRequestBody = SkillInput
 
+// UpsertTeamProviderJSONRequestBody defines body for UpsertTeamProvider for application/json ContentType.
+type UpsertTeamProviderJSONRequestBody = TeamProviderLoginInput
+
 // UpdateWebhookJSONRequestBody defines body for UpdateWebhook for application/json ContentType.
 type UpdateWebhookJSONRequestBody = WebhookInput
 
@@ -6225,6 +6350,15 @@ type ServerInterface interface {
 
 	// (GET /teams)
 	ListMyTeams(w http.ResponseWriter, r *http.Request)
+
+	// (GET /teams/{teamId}/providers)
+	ListTeamProviders(w http.ResponseWriter, r *http.Request, teamId string)
+
+	// (DELETE /teams/{teamId}/providers/{provider})
+	DeleteTeamProvider(w http.ResponseWriter, r *http.Request, teamId string, provider string)
+
+	// (PUT /teams/{teamId}/providers/{provider})
+	UpsertTeamProvider(w http.ResponseWriter, r *http.Request, teamId string, provider string)
 
 	// (GET /version)
 	GetVersion(w http.ResponseWriter, r *http.Request)
@@ -7447,6 +7581,21 @@ func (_ Unimplemented) RefreshSkill(w http.ResponseWriter, r *http.Request, skil
 
 // (GET /teams)
 func (_ Unimplemented) ListMyTeams(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /teams/{teamId}/providers)
+func (_ Unimplemented) ListTeamProviders(w http.ResponseWriter, r *http.Request, teamId string) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (DELETE /teams/{teamId}/providers/{provider})
+func (_ Unimplemented) DeleteTeamProvider(w http.ResponseWriter, r *http.Request, teamId string, provider string) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (PUT /teams/{teamId}/providers/{provider})
+func (_ Unimplemented) UpsertTeamProvider(w http.ResponseWriter, r *http.Request, teamId string, provider string) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -14189,6 +14338,102 @@ func (siw *ServerInterfaceWrapper) ListMyTeams(w http.ResponseWriter, r *http.Re
 	handler.ServeHTTP(w, r)
 }
 
+// ListTeamProviders operation middleware
+func (siw *ServerInterfaceWrapper) ListTeamProviders(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "teamId" -------------
+	var teamId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "teamId", chi.URLParam(r, "teamId"), &teamId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "teamId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListTeamProviders(w, r, teamId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteTeamProvider operation middleware
+func (siw *ServerInterfaceWrapper) DeleteTeamProvider(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "teamId" -------------
+	var teamId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "teamId", chi.URLParam(r, "teamId"), &teamId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "teamId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "provider" -------------
+	var provider string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "provider", chi.URLParam(r, "provider"), &provider, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "provider", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteTeamProvider(w, r, teamId, provider)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpsertTeamProvider operation middleware
+func (siw *ServerInterfaceWrapper) UpsertTeamProvider(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "teamId" -------------
+	var teamId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "teamId", chi.URLParam(r, "teamId"), &teamId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "teamId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "provider" -------------
+	var provider string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "provider", chi.URLParam(r, "provider"), &provider, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "provider", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpsertTeamProvider(w, r, teamId, provider)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetVersion operation middleware
 func (siw *ServerInterfaceWrapper) GetVersion(w http.ResponseWriter, r *http.Request) {
 
@@ -14412,6 +14657,15 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/teams", wrapper.ListMyTeams)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/teams/{teamId}/providers", wrapper.ListTeamProviders)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/teams/{teamId}/providers/{provider}", wrapper.DeleteTeamProvider)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/teams/{teamId}/providers/{provider}", wrapper.UpsertTeamProvider)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/nodes", wrapper.ListNodes)
@@ -29045,6 +29299,167 @@ func (response ListMyTeams401JSONResponse) VisitListMyTeamsResponse(w http.Respo
 	return err
 }
 
+type ListTeamProvidersRequestObject struct {
+	TeamId string `json:"teamId"`
+}
+
+type ListTeamProvidersResponseObject interface {
+	VisitListTeamProvidersResponse(w http.ResponseWriter) error
+}
+
+type ListTeamProviders200JSONResponse []TeamProviderLogin
+
+func (response ListTeamProviders200JSONResponse) VisitListTeamProvidersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListTeamProviders403JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListTeamProviders403JSONResponse) VisitListTeamProvidersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListTeamProviders404JSONResponse Error
+
+func (response ListTeamProviders404JSONResponse) VisitListTeamProvidersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteTeamProviderRequestObject struct {
+	TeamId   string `json:"teamId"`
+	Provider string `json:"provider"`
+}
+
+type DeleteTeamProviderResponseObject interface {
+	VisitDeleteTeamProviderResponse(w http.ResponseWriter) error
+}
+
+type DeleteTeamProvider204Response struct {
+}
+
+func (response DeleteTeamProvider204Response) VisitDeleteTeamProviderResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteTeamProvider403JSONResponse struct{ ErrorJSONResponse }
+
+func (response DeleteTeamProvider403JSONResponse) VisitDeleteTeamProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteTeamProvider404JSONResponse Error
+
+func (response DeleteTeamProvider404JSONResponse) VisitDeleteTeamProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpsertTeamProviderRequestObject struct {
+	TeamId   string `json:"teamId"`
+	Provider string `json:"provider"`
+	Body     *UpsertTeamProviderJSONRequestBody
+}
+
+type UpsertTeamProviderResponseObject interface {
+	VisitUpsertTeamProviderResponse(w http.ResponseWriter) error
+}
+
+type UpsertTeamProvider200JSONResponse TeamProviderLogin
+
+func (response UpsertTeamProvider200JSONResponse) VisitUpsertTeamProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpsertTeamProvider400JSONResponse struct{ ErrorJSONResponse }
+
+func (response UpsertTeamProvider400JSONResponse) VisitUpsertTeamProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpsertTeamProvider403JSONResponse Error
+
+func (response UpsertTeamProvider403JSONResponse) VisitUpsertTeamProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpsertTeamProvider404JSONResponse Error
+
+func (response UpsertTeamProvider404JSONResponse) VisitUpsertTeamProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetVersionRequestObject struct {
 }
 
@@ -29903,6 +30318,15 @@ type StrictServerInterface interface {
 
 	// (GET /teams)
 	ListMyTeams(ctx context.Context, request ListMyTeamsRequestObject) (ListMyTeamsResponseObject, error)
+
+	// (GET /teams/{teamId}/providers)
+	ListTeamProviders(ctx context.Context, request ListTeamProvidersRequestObject) (ListTeamProvidersResponseObject, error)
+
+	// (DELETE /teams/{teamId}/providers/{provider})
+	DeleteTeamProvider(ctx context.Context, request DeleteTeamProviderRequestObject) (DeleteTeamProviderResponseObject, error)
+
+	// (PUT /teams/{teamId}/providers/{provider})
+	UpsertTeamProvider(ctx context.Context, request UpsertTeamProviderRequestObject) (UpsertTeamProviderResponseObject, error)
 
 	// (GET /version)
 	GetVersion(ctx context.Context, request GetVersionRequestObject) (GetVersionResponseObject, error)
@@ -36902,6 +37326,93 @@ func (sh *strictHandler) ListMyTeams(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListMyTeamsResponseObject); ok {
 		if err := validResponse.VisitListMyTeamsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListTeamProviders operation middleware
+func (sh *strictHandler) ListTeamProviders(w http.ResponseWriter, r *http.Request, teamId string) {
+	var request ListTeamProvidersRequestObject
+
+	request.TeamId = teamId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListTeamProviders(ctx, request.(ListTeamProvidersRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListTeamProviders")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListTeamProvidersResponseObject); ok {
+		if err := validResponse.VisitListTeamProvidersResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteTeamProvider operation middleware
+func (sh *strictHandler) DeleteTeamProvider(w http.ResponseWriter, r *http.Request, teamId string, provider string) {
+	var request DeleteTeamProviderRequestObject
+
+	request.TeamId = teamId
+	request.Provider = provider
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DeleteTeamProvider(ctx, request.(DeleteTeamProviderRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteTeamProvider")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteTeamProviderResponseObject); ok {
+		if err := validResponse.VisitDeleteTeamProviderResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpsertTeamProvider operation middleware
+func (sh *strictHandler) UpsertTeamProvider(w http.ResponseWriter, r *http.Request, teamId string, provider string) {
+	var request UpsertTeamProviderRequestObject
+
+	request.TeamId = teamId
+	request.Provider = provider
+
+	var body UpsertTeamProviderJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.UpsertTeamProvider(ctx, request.(UpsertTeamProviderRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpsertTeamProvider")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpsertTeamProviderResponseObject); ok {
+		if err := validResponse.VisitUpsertTeamProviderResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

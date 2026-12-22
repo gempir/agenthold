@@ -86,6 +86,8 @@ const (
 
 	OrgProviderPut     = "org.provider.put"
 	OrgProviderDelete  = "org.provider.delete"
+	TeamProviderPut    = "team.provider.put"
+	TeamProviderDelete = "team.provider.delete"
 	SessionShareAdd    = "session.share.add"
 	SessionShareRemove = "session.share.remove"
 	SessionHandoff     = "session.handoff"

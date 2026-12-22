@@ -345,6 +345,64 @@ paths:
                 items: { $ref: "#/components/schemas/TeamMembership" }
         "401": { $ref: "#/components/responses/Error" }
 
+  /teams/{teamId}/providers:
+    parameters:
+      - name: teamId
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      operationId: listTeamProviders
+      tags: [agents]
+      description: List a team's configured API credentials (never returns secrets). Team members, maintainers and admins.
+      responses:
+        "200":
+          description: Team API provider credentials.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/TeamProviderLogin" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /teams/{teamId}/providers/{provider}:
+    parameters:
+      - name: teamId
+        in: path
+        required: true
+        schema: { type: string }
+      - name: provider
+        in: path
+        required: true
+        schema: { type: string }
+    put:
+      operationId: upsertTeamProvider
+      tags: [agents]
+      description: Configure or update an API credential (API key or gateway only; never personal subscriptions) for a team. Team maintainers and installation admins only.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TeamProviderLoginInput" }
+      responses:
+        "200":
+          description: Configured team API credential.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TeamProviderLogin" }
+        "400": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+    delete:
+      operationId: deleteTeamProvider
+      tags: [agents]
+      description: Remove a team's API credential for a provider. Team maintainers and installation admins only.
+      responses:
+        "204": { description: Deleted. }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+
   /nodes:
     get:
       operationId: listNodes
@@ -5305,12 +5363,20 @@ components:
         owner: full control (the owner, or a maintainer of the agent's team). shared: use the agent (threads,
         terminal, files), not configure it (shared with the user, or a member of the agent's team).
 
+    AgentKind:
+      type: string
+      enum: [personal, team]
+      description: >-
+        personal: belongs to one user and may use personal subscriptions or API keys.
+        team: belongs to a team and uses API credentials (team or organization API key / gateway) only — never personal subscriptions.
+
     Agent:
       type: object
-      required: [id, name, owner, harness, harnesses, model, modelOptions, permissionPolicy, credentialsInSandbox, login, cpus, memoryMb, idleMinutes, state, stateError, stateChangedAt, needsRebuild, isTemplate, role, createdAt, updatedAt]
+      required: [id, name, kind, owner, harness, harnesses, model, modelOptions, permissionPolicy, credentialsInSandbox, login, cpus, memoryMb, idleMinutes, state, stateError, stateChangedAt, needsRebuild, isTemplate, role, createdAt, updatedAt]
       properties:
         id: { type: string }
         name: { type: string }
+        kind: { $ref: "#/components/schemas/AgentKind" }
         instructions: { type: string, maxLength: 16000, description: "The agent’s Markdown instructions (AGENTS.md). Shown to its owner." }
         owner: { $ref: "#/components/schemas/User" }
         team: { $ref: "#/components/schemas/TeamRef" }
@@ -5394,9 +5460,13 @@ components:
           description: >-
             Custom image ID to build the machine from, "base" for the built-in base image,
             or omit to use the installation's default image.
+        kind:
+          $ref: "#/components/schemas/AgentKind"
+          description: >-
+            personal (default when teamId is omitted) or team (requires teamId). Team agents use API credentials only and never bind personal logins or subscriptions.
         teamId:
           type: string
-          description: A team you are in (`GET /teams`); its members can use the agent, its maintainers control it.
+          description: A team you are in (`GET /teams`); required when kind is team and forbidden when kind is personal. Its members can use the agent, its maintainers control it.
         nodeId:
           type: string
           description: >-
@@ -5447,6 +5517,8 @@ components:
         instructions: { type: string, maxLength: 16000, description: "Override the cloned agent’s AGENTS.md. Omit to inherit, or pass an empty string to clear it." }
         asTemplate: { type: boolean, description: Create the clone as a template instead of a machine. }
         memorySourceAgentId: { type: string, description: Copy all saved agent memories from an additional agent you own or that is shared with you. }
+        kind: { $ref: "#/components/schemas/AgentKind" }
+        teamId: { type: string, description: "Target team for a team clone (required when kind is team; refused if the source has credentials inside its sandbox)." }
 
     AgentPatch:
       type: object
@@ -5457,10 +5529,14 @@ components:
             Convert the machine to a template or back to a normal machine. It is stopped first (409 while it
             works on a prompt). Converting to a template disables its schedules and webhooks; they stay
             disabled when it is converted back, and cannot be enabled while it is a template.
+        kind:
+          $ref: "#/components/schemas/AgentKind"
+          description: >-
+            Convert between personal and team. Converting to team requires teamId, clears personal login bindings, and is refused if credentials exist inside the sandbox.
         teamId:
           type: string
           description: >-
-            Move the agent to a team you are in, or "" to make it the owner's only. Needs control of the agent.
+            Move the agent to a team you are in (making it a team agent), or "" to make it a personal agent. Needs control of the agent.
         name: { type: string, minLength: 1, maxLength: 100 }
         instructions: { type: string, maxLength: 16000, description: "Replace the agent’s AGENTS.md. An empty string clears it." }
         cpus: { type: number }
@@ -5803,18 +5879,22 @@ components:
       properties:
         source:
           type: string
-          enum: [account, org, sandbox, unsupported]
+          enum: [account, team, org, sandbox, unsupported]
           description: |
-            account: the account login of `user`. org: an organization-wide shared provider login fallback.
-            sandbox: whatever is signed in inside the sandbox. unsupported: the harness has no account logins.
+            account: the personal account login of `user` (personal agents only).
+            team: the team's configured API credential (team agents only; API key or gateway).
+            org: an organization-wide shared provider login fallback (team agents only use API key or gateway).
+            sandbox: whatever is signed in inside the sandbox (personal agents only).
+            unsupported: the harness has no managed provider logins.
         user:
           $ref: "#/components/schemas/User"
-          description: Whose account logins the agent uses.
+          description: Whose account logins the agent uses (personal agents only).
         mine: { type: boolean, description: You are that user. }
-        connected: { type: boolean, description: That user has connected a login for the agent's harness. }
+        connected: { type: boolean, description: A usable credential is connected for the agent's harness. }
         kind: { type: string, description: How that login was connected. }
+        label: { type: string, description: Non-secret label of the active credential, when available. }
         status: { type: string, enum: [ok, error] }
-        reason: { type: string, description: Why the account login is not used although a user is set. }
+        reason: { type: string, description: Why no credential is active. }
 
     ProviderLoginKind:
       type: object
@@ -5827,6 +5907,7 @@ components:
         inputLabel: { type: string }
         multiline: { type: boolean }
         signIn: { type: boolean, description: "Connected with the interactive sign-in (/me/provider-logins/{provider}/sign-in), not by pasting." }
+        apiKey: { type: boolean, description: "True for pay-per-use API keys; false for personal subscriptions." }
 
     ProviderLogin:
       type: object
@@ -6916,6 +6997,32 @@ components:
         kind: { type: string, enum: [api_key, oauth_token, gateway] }
         label: { type: string }
         credential: { type: string, description: "API key or OAuth token (write-only; required on initial setup)." }
+        baseUrl: { type: string, description: "Gateway base URL when kind is gateway." }
+        header: { type: string, description: "Optional custom auth header for gateway kind." }
+        hosts:
+          type: array
+          items: { type: string }
+        enabled: { type: boolean }
+
+    TeamProviderLogin:
+      type: object
+      required: [provider, configured, enabled]
+      properties:
+        provider: { type: string }
+        configured: { type: boolean }
+        kind: { type: string, enum: [api_key, gateway] }
+        label: { type: string }
+        enabled: { type: boolean }
+        updatedBy: { type: string }
+        updatedAt: { type: string, format: date-time }
+
+    TeamProviderLoginInput:
+      type: object
+      required: [kind]
+      properties:
+        kind: { type: string, enum: [api_key, gateway], description: "API credentials only (api_key or gateway). Personal subscriptions and OAuth tokens are not allowed for teams." }
+        label: { type: string }
+        credential: { type: string, description: "API key or gateway key (write-only; required on initial setup)." }
         baseUrl: { type: string, description: "Gateway base URL when kind is gateway." }
         header: { type: string, description: "Optional custom auth header for gateway kind." }
         hosts:

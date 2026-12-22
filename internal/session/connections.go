@@ -328,6 +328,7 @@ func (m *Manager) connectionFor(ctx context.Context, agentID, harnessID string, 
 	}
 
 	hc := newHarnessConn(m, agentID, ad, ts)
+	hc.teamAgent = agent.Kind == "team" || agent.TeamID != ""
 	hc.startModel = cfg.Model
 	hc.home = home
 	hc.version = version

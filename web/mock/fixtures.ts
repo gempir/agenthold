@@ -58,6 +58,7 @@ const agent = (
 ): S['Agent'] => ({
   id,
   name,
+  kind: 'personal',
   owner: user,
   nodeId: 'local',
   nodeName: 'main',
@@ -117,7 +118,19 @@ export const agents: S['Agent'][] = [
     instructions:
       '# Code review\n\nLead with findings and include file references.',
   }),
-  agent('a4', 'infra', { state: 'starting' }),
+  agent('a4', 'infra', {
+    kind: 'team',
+    team: { id: 'team_infra', name: 'Infra' },
+    login: {
+      source: 'team',
+      connected: true,
+      mine: false,
+      kind: 'api_key',
+      label: 'Team key …9999',
+      status: 'ok',
+    },
+    state: 'starting',
+  }),
   agent('a5', 'home-bot', { state: 'error', stateError: 'boot failed' }),
   agent('a6', 'lab-runner', {
     state: 'unreachable',
@@ -724,6 +737,22 @@ export const teams: S['Team'][] = [
     createdAt: ago(5_000),
   },
 ];
+
+export const teamProviders: Record<string, S['TeamProviderLogin'][]> = {
+  team_infra: [
+    {
+      provider: 'claude-code',
+      configured: true,
+      kind: 'api_key',
+      label: 'Team key …9999',
+      enabled: true,
+      updatedAt: ago(200),
+    },
+    { provider: 'codex', configured: false, enabled: false },
+    { provider: 'antigravity', configured: false, enabled: false },
+    { provider: 'opencode', configured: false, enabled: false },
+  ],
+};
 
 /* ---- The conversation of the open thread ---- */
 

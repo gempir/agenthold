@@ -115,6 +115,7 @@ type Querier interface {
 	DeleteSkill(ctx context.Context, id string) (int64, error)
 	DeleteStaleNodeJoinTokens(ctx context.Context, before int64) error
 	DeleteTeam(ctx context.Context, id string) (int64, error)
+	DeleteTeamProviderLogin(ctx context.Context, arg DeleteTeamProviderLoginParams) (int64, error)
 	DeleteUserCLICredential(ctx context.Context, arg DeleteUserCLICredentialParams) (int64, error)
 	DeleteUserPreviewSessions(ctx context.Context, userID string) error
 	DeleteUserSessions(ctx context.Context, userID string) error
@@ -173,6 +174,7 @@ type Querier interface {
 	GetSkill(ctx context.Context, id string) (Skill, error)
 	GetSkillBySlug(ctx context.Context, slug string) (Skill, error)
 	GetTeam(ctx context.Context, id string) (Team, error)
+	GetTeamProviderLogin(ctx context.Context, arg GetTeamProviderLoginParams) (TeamProviderLogin, error)
 	GetTokenUser(ctx context.Context, arg GetTokenUserParams) (GetTokenUserRow, error)
 	GetUser(ctx context.Context, id string) (User, error)
 	GetUserCLICredential(ctx context.Context, arg GetUserCLICredentialParams) (UserCliCredential, error)
@@ -199,6 +201,7 @@ type Querier interface {
 	ListAgentSkills(ctx context.Context, agentID string) ([]AgentSkill, error)
 	ListAgentWebhooks(ctx context.Context, agentID string) ([]Webhook, error)
 	ListAgentsByLoginUser(ctx context.Context, loginUserID string) ([]Agent, error)
+	ListAgentsByTeam(ctx context.Context, teamID string) ([]Agent, error)
 	ListAllImageBuilds(ctx context.Context) ([]ImageBuild, error)
 	// Every machine with its sandbox and owner (the admin overview).
 	ListAllMachines(ctx context.Context) ([]ListAllMachinesRow, error)
@@ -254,6 +257,7 @@ type Querier interface {
 	ListSettledWorkspaceSessions(ctx context.Context, cutoff int64) ([]AgentSession, error)
 	ListSharedProjectMemoriesByRepoKey(ctx context.Context, repoKey string) ([]Memory, error)
 	ListSkills(ctx context.Context) ([]Skill, error)
+	ListTeamProviderLogins(ctx context.Context, teamID string) ([]TeamProviderLogin, error)
 	ListTeamRoles(ctx context.Context) ([]TeamRole, error)
 	ListTeams(ctx context.Context) ([]Team, error)
 	// Sessions whose last prompt has no turn_end after it: their turn was cut off.
@@ -302,6 +306,8 @@ type Querier interface {
 	SetAgentInstructions(ctx context.Context, arg SetAgentInstructionsParams) error
 	SetAgentLoginUser(ctx context.Context, arg SetAgentLoginUserParams) error
 	SetAgentModel(ctx context.Context, arg SetAgentModelParams) error
+	// Keeps kind, team_id and login_user_id consistent: team agents never keep a
+	// personal login binding.
 	SetAgentTeam(ctx context.Context, arg SetAgentTeamParams) error
 	SetAgentTemplate(ctx context.Context, arg SetAgentTemplateParams) error
 	SetBootToken(ctx context.Context, arg SetBootTokenParams) error
@@ -361,7 +367,7 @@ type Querier interface {
 	// Moves a sandbox to a new state only if it is currently in one of the allowed states.
 	TransitionSandbox(ctx context.Context, arg TransitionSandboxParams) (int64, error)
 	TrimPreviewSessions(ctx context.Context, arg TrimPreviewSessionsParams) error
-	// A deleted team's agents stay with their owners.
+	// A deleted team's agents stay with their owners as personal agents.
 	UnassignTeamAgents(ctx context.Context, teamID string) error
 	UnpinSession(ctx context.Context, id string) (int64, error)
 	// Unsettles a settled session; no row when it is active already.
@@ -395,6 +401,7 @@ type Querier interface {
 	UpsertPushSubscription(ctx context.Context, arg UpsertPushSubscriptionParams) error
 	UpsertService(ctx context.Context, arg UpsertServiceParams) error
 	UpsertSessionShare(ctx context.Context, arg UpsertSessionShareParams) error
+	UpsertTeamProviderLogin(ctx context.Context, arg UpsertTeamProviderLoginParams) error
 	UpsertUserCLICredential(ctx context.Context, arg UpsertUserCLICredentialParams) error
 	UpsertUserCLIPreference(ctx context.Context, arg UpsertUserCLIPreferenceParams) error
 	UpsertUserGitConfig(ctx context.Context, arg UpsertUserGitConfigParams) error

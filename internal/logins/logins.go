@@ -44,13 +44,28 @@ const (
 	ActionUnbind        = "provider_login.unbind"
 )
 
+// Agent kinds.
+const (
+	AgentKindPersonal = "personal"
+	AgentKindTeam     = "team"
+)
+
+// IsTeamAgent reports whether ag is a team agent. Team agents can never use
+// personal subscriptions or personal account logins; they use API credentials
+// (team or organization API key / gateway) only.
+func IsTeamAgent(ag db.Agent) bool {
+	return ag.Kind == AgentKindTeam || ag.TeamID != ""
+}
+
 // Sources of an agent's harness login.
 const (
-	// SourceAccount: the account login of the agent's login user.
+	// SourceAccount: the account login of the agent's login user (personal agents only).
 	SourceAccount = "account"
+	// SourceTeam: a team's configured API credential (team agents only).
+	SourceTeam = "team"
 	// SourceOrg: an organization-wide shared provider login fallback.
 	SourceOrg = "org"
-	// SourceSandbox: whatever is signed in inside the sandbox.
+	// SourceSandbox: whatever is signed in inside the sandbox (personal agents only).
 	SourceSandbox = "sandbox"
 	// SourceUnsupported: the harness has no account logins.
 	SourceUnsupported = "unsupported"
@@ -58,9 +73,10 @@ const (
 
 // Errors.
 var (
-	ErrUnknownProvider = errors.New("this harness has no account logins")
-	ErrUnknownKind     = errors.New("unknown login kind")
-	ErrNotConnected    = errors.New("not connected")
+	ErrUnknownProvider     = errors.New("this harness has no account logins")
+	ErrUnknownKind         = errors.New("unknown login kind")
+	ErrNotConnected        = errors.New("not connected")
+	ErrTeamNoPersonalLogin = errors.New("team agents cannot use personal account logins; configure API credentials for the team or organization instead")
 )
 
 // Service manages account logins.
@@ -257,8 +273,11 @@ func (s *Service) Disconnect(ctx context.Context, userID, provider string) error
 }
 
 // Bind makes ag use userID's account logins. The caller checks that userID
-// is the acting user and administers the agent.
+// is the acting user and administers the agent. Team agents are always refused.
 func (s *Service) Bind(ctx context.Context, ag db.Agent, userID string) error {
+	if IsTeamAgent(ag) {
+		return ErrTeamNoPersonalLogin
+	}
 	if err := s.Store.SetAgentLoginUser(ctx, db.SetAgentLoginUserParams{LoginUserID: userID, ID: ag.ID}); err != nil {
 		return err
 	}
@@ -289,22 +308,33 @@ func (s *Service) agentChanged(agentID string) {
 // State is what an agent's login looks like, without the credential.
 type State struct {
 	Source string
-	// User is whose account logins the agent uses ("" for none).
+	// User is whose account logins the agent uses ("" for none; always "" for team agents).
 	User string
-	// Login is that user's login for the agent's harness, if connected.
+	// Login is that user's login for the agent's harness, if connected (personal agents only).
 	Login *db.ProviderLogin
+	// TeamLogin is the team's API credential for the agent's harness, if any (team agents only).
+	TeamLogin *db.TeamProviderLogin
 	// OrgLogin is the organization-wide shared login used as fallback, if any.
 	OrgLogin *db.OrgProviderLogin
-	// Reason explains SourceSandbox when a login user is set.
+	// Reason explains why no credential is active.
 	Reason string
 }
 
 // StateOf works out which login an agent's harness gets.
-// Resolution order:
+//
+// For team agents (API credentials only — never personal subscriptions):
+//  1. Enabled team API credential (api_key or gateway) for ag.TeamID + ag.Harness (SourceTeam).
+//  2. Enabled organization API credential (api_key or gateway only, never oauth_token) (SourceOrg).
+//  3. Unconnected SourceTeam (or SourceUnsupported for custom harnesses).
+//
+// For personal agents:
 //  1. Personal provider login of the agent's login user (SourceAccount).
 //  2. Enabled organization-wide provider login fallback (SourceOrg).
 //  3. Unconnected account / sandbox / unsupported.
 func (s *Service) StateOf(ctx context.Context, ag db.Agent) (State, error) {
+	if IsTeamAgent(ag) {
+		return s.teamStateOf(ctx, ag)
+	}
 	_, hasAdapter := Adapter(ag.Harness)
 
 	// (1) Personal provider login of the agent's login user (when bound and accessible).
@@ -351,38 +381,105 @@ func (s *Service) StateOf(ctx context.Context, ag db.Agent) (State, error) {
 	return st, nil
 }
 
+func (s *Service) teamStateOf(ctx context.Context, ag db.Agent) (State, error) {
+	// (1) Team-scoped API credential (api_key or gateway).
+	if ag.TeamID != "" {
+		if tl, err := s.Store.GetTeamProviderLogin(ctx, db.GetTeamProviderLoginParams{TeamID: ag.TeamID, Provider: ag.Harness}); err == nil && tl.Enabled != 0 {
+			if IsAPICredentialKind(tl.Kind) {
+				return State{Source: SourceTeam, TeamLogin: &tl}, nil
+			}
+		} else if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return State{Source: SourceTeam}, err
+		}
+	}
+
+	// (2) Organization-wide API credential fallback (api_key or gateway ONLY;
+	// never oauth_token / personal subscriptions).
+	orgNonAPI := false
+	if orgLogin, err := s.Store.GetOrgProviderLogin(ctx, ag.Harness); err == nil && orgLogin.Enabled != 0 {
+		if IsAPICredentialKind(orgLogin.Kind) {
+			return State{Source: SourceOrg, OrgLogin: &orgLogin}, nil
+		}
+		orgNonAPI = true
+	} else if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return State{Source: SourceTeam}, err
+	}
+
+	// (3) No API credentials configured.
+	if !ValidOrgProvider(ag.Harness, true) {
+		return State{Source: SourceUnsupported}, nil
+	}
+	if orgNonAPI {
+		return State{
+			Source: SourceTeam,
+			Reason: "team agents only use API credentials (API key or gateway), not OAuth tokens or personal subscriptions",
+		}, nil
+	}
+	return State{
+		Source: SourceTeam,
+		Reason: "no API credentials configured for this team or organization",
+	}, nil
+}
+
 // delivery resolves the credential an agent's harness gets, if any.
-// Returns (personalLogin, orgLogin, adapter, delivery, err).
-func (s *Service) delivery(ctx context.Context, ag db.Agent) (*db.ProviderLogin, *db.OrgProviderLogin, harness.AccountLoginer, harness.Delivery, error) {
+// Returns (personalLogin, teamLogin, orgLogin, adapter, delivery, err).
+func (s *Service) delivery(ctx context.Context, ag db.Agent) (*db.ProviderLogin, *db.TeamProviderLogin, *db.OrgProviderLogin, harness.AccountLoginer, harness.Delivery, error) {
 	st, err := s.StateOf(ctx, ag)
 	if err != nil {
-		return nil, nil, nil, harness.Delivery{}, err
+		return nil, nil, nil, nil, harness.Delivery{}, err
 	}
+	team := IsTeamAgent(ag)
 	switch {
 	case st.Source == SourceAccount && st.Login != nil:
+		if team {
+			return nil, nil, nil, nil, harness.Delivery{}, nil
+		}
 		al, _ := Adapter(ag.Harness)
 		cred, err := s.open(*st.Login)
 		if err != nil {
-			return nil, nil, nil, harness.Delivery{}, err
+			return nil, nil, nil, nil, harness.Delivery{}, err
 		}
 		d, err := al.Deliver(cred, st.Login.Seed)
 		if err != nil {
-			return nil, nil, nil, harness.Delivery{}, err
+			return nil, nil, nil, nil, harness.Delivery{}, err
 		}
-		return st.Login, nil, al, d, nil
+		return st.Login, nil, nil, al, d, nil
+	case st.Source == SourceTeam && st.TeamLogin != nil:
+		if !IsAPICredentialKind(st.TeamLogin.Kind) {
+			return nil, nil, nil, nil, harness.Delivery{}, nil
+		}
+		al, _ := Adapter(ag.Harness)
+		payload, err := s.openTeam(*st.TeamLogin)
+		if err != nil {
+			return nil, nil, nil, nil, harness.Delivery{}, err
+		}
+		d, err := deliverOrgProvider(st.TeamLogin.Provider, st.TeamLogin.Kind, payload)
+		if err != nil {
+			return nil, nil, nil, nil, harness.Delivery{}, err
+		}
+		if d.InSandbox {
+			return nil, nil, nil, nil, harness.Delivery{}, errors.New("team agents cannot receive credentials inside the sandbox")
+		}
+		return nil, st.TeamLogin, nil, al, d, nil
 	case st.Source == SourceOrg && st.OrgLogin != nil:
+		if team && !IsAPICredentialKind(st.OrgLogin.Kind) {
+			return nil, nil, nil, nil, harness.Delivery{}, nil
+		}
 		al, _ := Adapter(ag.Harness)
 		payload, err := s.openOrg(*st.OrgLogin)
 		if err != nil {
-			return nil, nil, nil, harness.Delivery{}, err
+			return nil, nil, nil, nil, harness.Delivery{}, err
 		}
 		d, err := deliverOrgProvider(st.OrgLogin.Provider, st.OrgLogin.Kind, payload)
 		if err != nil {
-			return nil, nil, nil, harness.Delivery{}, err
+			return nil, nil, nil, nil, harness.Delivery{}, err
 		}
-		return nil, st.OrgLogin, al, d, nil
+		if team && d.InSandbox {
+			return nil, nil, nil, nil, harness.Delivery{}, errors.New("team agents cannot receive credentials inside the sandbox")
+		}
+		return nil, nil, st.OrgLogin, al, d, nil
 	default:
-		return nil, nil, nil, harness.Delivery{}, nil
+		return nil, nil, nil, nil, harness.Delivery{}, nil
 	}
 }
 
@@ -398,10 +495,11 @@ const deliveredNote = "The file next to this one was written by agenthold from a
 // files into the sandbox (or removes ones left from an earlier login) and
 // returns the environment to add to the harness.
 func (s *Service) Prepare(ctx context.Context, ag db.Agent, ts *tunnel.Session) (map[string]string, error) {
-	l, orgLogin, al, d, err := s.delivery(ctx, ag)
+	l, teamLogin, orgLogin, al, d, err := s.delivery(ctx, ag)
 	if err != nil {
 		return nil, err
 	}
+	team := IsTeamAgent(ag)
 	managed := map[string]bool{}
 	if al == nil {
 		al, _ = Adapter(ag.Harness)
@@ -409,6 +507,16 @@ func (s *Service) Prepare(ctx context.Context, ag db.Agent, ts *tunnel.Session) 
 	if al != nil {
 		for _, p := range al.ManagedFiles() {
 			managed[p] = true
+		}
+	}
+	if team {
+		// Team agents can never fall back to subscription credentials sitting
+		// inside the sandbox: scrub all harness credential paths unless our
+		// API-key delivery explicitly writes a placeholder file there.
+		if ad, ok := harness.Get(ag.Harness); ok {
+			for _, p := range ad.CredentialPaths {
+				managed[p] = true
+			}
 		}
 	}
 	for p := range d.Files {
@@ -424,11 +532,14 @@ func (s *Service) Prepare(ctx context.Context, ag db.Agent, ts *tunnel.Session) 
 		content, deliver := d.Files[p]
 		switch {
 		case deliver:
-			if exists && !ours {
+			if exists && !ours && !team {
 				// A login made inside the sandbox: keep a copy rather than destroy it.
 				if err := ts.WriteFile(ctx, p+".agenthold-backup", 0o600, bytes.NewReader(cur.Bytes())); err != nil {
 					return nil, fmt.Errorf("back up %s: %w", p, err)
 				}
+			}
+			if team {
+				_ = ts.Remove(ctx, p+".agenthold-backup", false)
 			}
 			if err := ts.WriteFile(ctx, p, 0o600, bytes.NewReader(content)); err != nil {
 				return nil, fmt.Errorf("write %s: %w", p, err)
@@ -442,10 +553,13 @@ func (s *Service) Prepare(ctx context.Context, ag db.Agent, ts *tunnel.Session) 
 					return nil, fmt.Errorf("mark %s: %w", p, err)
 				}
 			}
-		case exists && ours:
+		case exists && (ours || team):
 			_ = ts.Remove(ctx, p, false)
 			if marked {
 				_ = ts.Remove(ctx, p+DeliveredSuffix, false)
+			}
+			if team {
+				_ = ts.Remove(ctx, p+".agenthold-backup", false)
 			}
 		case marked:
 			_ = ts.Remove(ctx, p+DeliveredSuffix, false)
@@ -456,13 +570,15 @@ func (s *Service) Prepare(ctx context.Context, ag db.Agent, ts *tunnel.Session) 
 			return nil, err
 		}
 	}
-	if l == nil && orgLogin == nil {
+	if l == nil && teamLogin == nil && orgLogin == nil {
 		return nil, nil
 	}
 	if l != nil {
 		now := s.now()
 		_ = s.Store.TouchProviderLogin(ctx, db.TouchProviderLoginParams{LastUsedAt: now.Unix(), ID: l.ID})
 		s.recordAgent(ctx, ag, l.UserID, ActionUse, l.Provider, map[string]any{"kind": l.Kind, "loginUser": l.UserID})
+	} else if teamLogin != nil {
+		s.recordAgent(ctx, ag, ag.OwnerID, ActionUse, teamLogin.Provider, map[string]any{"kind": teamLogin.Kind, "source": SourceTeam, "teamId": teamLogin.TeamID})
 	} else if orgLogin != nil {
 		s.recordAgent(ctx, ag, ag.OwnerID, ActionUse, orgLogin.Provider, map[string]any{"kind": orgLogin.Kind, "source": SourceOrg})
 	}
@@ -491,20 +607,23 @@ func (s *Service) Egress(ctx context.Context, ag db.Agent) ([]secrets.Injection,
 	for _, h := range harnesses {
 		cur := ag
 		cur.Harness = h
-		l, orgLogin, al, d, err := s.delivery(ctx, cur)
+		l, teamLogin, orgLogin, al, d, err := s.delivery(ctx, cur)
 		if err != nil {
 			if h == ag.Harness {
 				return nil, nil, err
 			}
 			continue
 		}
-		if l == nil && orgLogin == nil {
+		if l == nil && teamLogin == nil && orgLogin == nil {
 			continue
 		}
 		secretID := ""
-		if l != nil {
+		switch {
+		case l != nil:
 			secretID = "login:" + l.ID
-		} else {
+		case teamLogin != nil:
+			secretID = "team-login:" + teamLogin.TeamID + ":" + teamLogin.Provider
+		default:
 			secretID = "org-login:" + orgLogin.Provider
 		}
 		for _, in := range d.Injections {

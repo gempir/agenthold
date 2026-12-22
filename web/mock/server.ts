@@ -173,6 +173,17 @@ async function handle(req: Request): Promise<Response> {
   if (req.method === 'GET') {
     if (path === '/agents' && url.searchParams.has('template'))
       return json(fx.templates);
+    const tp = /^\/teams\/([^/]+)\/providers$/.exec(path);
+    if (tp) {
+      return json(
+        fx.teamProviders[tp[1]] ?? [
+          { provider: 'claude-code', configured: false, enabled: false },
+          { provider: 'codex', configured: false, enabled: false },
+          { provider: 'antigravity', configured: false, enabled: false },
+          { provider: 'opencode', configured: false, enabled: false },
+        ],
+      );
+    }
     if (path in fixed) return json(fixed[path]());
     const [, kind, id, sub] = path.split('/');
     if (kind === 'agents') {
@@ -923,6 +934,33 @@ function handleRbac(
       roles: (body.roles as S['TeamRoleGrant'][]) ?? [],
     });
     return json(fx.teams[i]);
+  }
+  m = /^\/teams\/([^/]+)\/providers\/([^/]+)$/.exec(path);
+  if (m) {
+    const [, teamId, provider] = m;
+    const list =
+      fx.teamProviders[teamId] ??
+      (fx.teamProviders[teamId] = [
+        { provider: 'claude-code', configured: false, enabled: false },
+        { provider: 'codex', configured: false, enabled: false },
+        { provider: 'antigravity', configured: false, enabled: false },
+        { provider: 'opencode', configured: false, enabled: false },
+      ]);
+    const i = list.findIndex((p) => p.provider === provider);
+    if (i < 0) return json({ error: 'not found' }, 404);
+    if (method === 'DELETE') {
+      list[i] = { provider, configured: false, enabled: false };
+      return new Response(null, { status: 204 });
+    }
+    list[i] = {
+      provider,
+      configured: true,
+      kind: (body.kind as S['TeamProviderLogin']['kind']) ?? 'api_key',
+      label: String(body.label ?? 'Team key'),
+      enabled: body.enabled !== false,
+      updatedAt: new Date().toISOString(),
+    };
+    return json(list[i]);
   }
   return undefined;
 }

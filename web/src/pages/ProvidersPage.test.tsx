@@ -2,7 +2,11 @@ import { stubGlobal } from '@/test-setup';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, it } from 'bun:test';
-import type { Agent, ProviderLoginInfo } from '@/api/queries';
+import type {
+  Agent,
+  ProviderLoginInfo,
+  TeamProviderLogin,
+} from '@/api/queries';
 import { mockApi, renderApp } from '@/test-utils';
 
 const me = {
@@ -72,9 +76,14 @@ it('connects a provider login without echoing it', async () => {
   expect(section).not.toHaveTextContent('sk-ant-oat01-x');
 });
 
-const agent = (login: Agent['login'], role: Agent['role']): Agent => ({
+const agent = (
+  login: Agent['login'],
+  role: Agent['role'],
+  over: Partial<Agent> = {},
+): Agent => ({
   id: 'a1',
   name: 'builder',
+  kind: 'personal',
   owner: me.user,
   harness: 'claude-code',
   harnesses: ['claude-code'],
@@ -94,6 +103,7 @@ const agent = (login: Agent['login'], role: Agent['role']): Agent => ({
   role,
   createdAt: '2030-01-01T00:00:00Z',
   updatedAt: '2030-01-01T00:00:00Z',
+  ...over,
 });
 
 it('agent harness settings link to settings when the login is missing, and offers your own', async () => {
@@ -488,4 +498,105 @@ it('connects a Google account to Antigravity with its browser sign-in', async ()
   await user.click(screen.getByRole('button', { name: 'Done' }));
   expect(await within(section).findByText('connected')).toBeInTheDocument();
   expect(section).toHaveTextContent('Google account a@gmail.com');
+});
+
+it('team agent harness settings allow only API credentials and hide personal sign-ins', async () => {
+  const teamAgent = agent(
+    {
+      source: 'team',
+      connected: false,
+      mine: false,
+      reason: 'no API credentials configured for this team or organization',
+    },
+    'owner',
+    {
+      kind: 'team',
+      team: { id: 'team_infra', name: 'Infra' },
+    },
+  );
+  let teamPools: TeamProviderLogin[] = [
+    { provider: 'claude-code', configured: false, enabled: false },
+    { provider: 'codex', configured: false, enabled: false },
+  ];
+  const { calls } = mockApi({
+    'GET /me': {
+      ...me,
+      teams: [
+        {
+          id: 'team_infra',
+          name: 'Infra',
+          description: '',
+          access: 'maintainer',
+        },
+      ],
+    },
+    'GET /agents/a1': teamAgent,
+    'GET /agents/a1/sessions': [],
+    'GET /harnesses': [
+      {
+        id: 'claude-code',
+        name: 'Claude Code',
+        default: true,
+        accountLogins: true,
+      },
+    ],
+    'GET /org/providers': [],
+    'GET /teams/team_infra/providers': () => ({ body: teamPools }),
+    'PUT /teams/team_infra/providers/claude-code': (r: { body: unknown }) => {
+      teamPools = [
+        {
+          provider: 'claude-code',
+          configured: true,
+          enabled: true,
+          kind: 'api_key',
+          label: 'Infra key',
+        },
+        teamPools[1],
+      ];
+      return { body: { ...teamPools[0], ...(r.body as object) } };
+    },
+  });
+  renderApp('/a/a1/settings?tab=harness');
+  expect(
+    await screen.findByText('Team · API credentials only'),
+  ).toBeInTheDocument();
+  expect(screen.getByTestId('agent-login')).toHaveTextContent(
+    /Team agents only use API credentials/,
+  );
+  // Personal login & sandbox sign-in options are never shown on team agents.
+  expect(screen.queryByRole('button', { name: 'Use my logins' })).toBeNull();
+  expect(screen.queryByText(/Sign in inside this sandbox instead/)).toBeNull();
+
+  const user = userEvent.setup();
+  const row = await screen.findByRole('listitem', {
+    name: 'Claude Code team API credentials',
+  });
+  await user.click(within(row).getByRole('button', { name: 'Configure' }));
+  const form = within(row).getByRole('form', {
+    name: 'Team Claude Code API credential',
+  });
+  // Only api_key and gateway options exist (no oauth_token).
+  const options = within(form)
+    .getAllByRole('option')
+    .map((o) => (o as HTMLOptionElement).value);
+  expect(options).toEqual(['api_key', 'gateway']);
+  await user.type(within(form).getByLabelText('Label (optional)'), 'Infra key');
+  await user.type(
+    within(form).getByLabelText('API key'),
+    'sk-ant-api03-infra-key',
+  );
+  await user.click(
+    within(form).getByRole('button', { name: 'Save API credential' }),
+  );
+  await waitFor(() =>
+    expect(
+      calls.find((c) => c.key === 'PUT /teams/team_infra/providers/claude-code')
+        ?.body,
+    ).toEqual({
+      kind: 'api_key',
+      enabled: true,
+      label: 'Infra key',
+      credential: 'sk-ant-api03-infra-key',
+    }),
+  );
 });

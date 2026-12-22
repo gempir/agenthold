@@ -44,7 +44,8 @@ func apiProviderLogin(l db.ProviderLogin) *gen.ProviderLogin {
 func (a *API) providerLoginInfo(ctx context.Context, userID string, ad *harness.Adapter, al harness.AccountLoginer, rows []db.ProviderLogin, agents []db.Agent) (gen.ProviderLoginInfo, error) {
 	info := gen.ProviderLoginInfo{Provider: ad.ID, Name: ad.Name, Kinds: []gen.ProviderLoginKind{}, Agents: []gen.LoginAgent{}}
 	for _, k := range al.LoginKinds() {
-		gk := gen.ProviderLoginKind{Id: k.ID, Name: k.Name, Description: k.Description, InputLabel: k.InputLabel, Multiline: k.Multiline, SignIn: k.SignIn}
+		apiKey := k.APIKey
+		gk := gen.ProviderLoginKind{Id: k.ID, Name: k.Name, Description: k.Description, InputLabel: k.InputLabel, Multiline: k.Multiline, SignIn: k.SignIn, ApiKey: &apiKey}
 		if k.Command != "" {
 			gk.Command = &k.Command
 		}
@@ -56,7 +57,7 @@ func (a *API) providerLoginInfo(ctx context.Context, userID string, ad *harness.
 		}
 	}
 	for _, ag := range agents {
-		if ag.Harness != ad.ID {
+		if ag.Harness != ad.ID || logins.IsTeamAgent(ag) {
 			continue
 		}
 		// Only agents the user can still see (others do not get the login).
@@ -161,8 +162,14 @@ func (a *API) UseMyLogins(ctx context.Context, req gen.UseMyLoginsRequestObject)
 	if !authz.CanBindLogin(u.ID, u.ID, acc.Role) {
 		return nil, errStatus(http.StatusForbidden, "only the agent's admins can make it use their logins")
 	}
+	if logins.IsTeamAgent(acc.Row.Agent) {
+		return nil, errStatus(http.StatusForbidden, logins.ErrTeamNoPersonalLogin.Error())
+	}
 	if acc.Row.Agent.LoginUserID != u.ID {
 		if err := a.Logins.Bind(ctx, acc.Row.Agent, u.ID); err != nil {
+			if errors.Is(err, logins.ErrTeamNoPersonalLogin) {
+				return nil, errStatus(http.StatusForbidden, err.Error())
+			}
 			return nil, err
 		}
 	}
@@ -222,12 +229,30 @@ func (a *API) agentLogin(ctx context.Context, ag db.Agent) (gen.AgentLogin, erro
 	if st.Login != nil {
 		out.Connected = true
 		out.Kind = &st.Login.Kind
+		if st.Login.Label != "" {
+			lbl := st.Login.Label
+			out.Label = &lbl
+		}
 		s := gen.AgentLoginStatus(st.Login.Status)
+		out.Status = &s
+	} else if st.TeamLogin != nil {
+		out.Connected = true
+		kind := st.TeamLogin.Kind
+		out.Kind = &kind
+		if st.TeamLogin.Label != "" {
+			lbl := st.TeamLogin.Label
+			out.Label = &lbl
+		}
+		s := gen.AgentLoginStatusOk
 		out.Status = &s
 	} else if st.OrgLogin != nil {
 		out.Connected = true
 		kind := st.OrgLogin.Kind
 		out.Kind = &kind
+		if st.OrgLogin.Label != "" {
+			lbl := st.OrgLogin.Label
+			out.Label = &lbl
+		}
 		s := gen.AgentLoginStatusOk
 		out.Status = &s
 	}

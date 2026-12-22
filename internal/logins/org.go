@@ -44,6 +44,18 @@ func ValidOrgLoginKind(kind string) bool {
 	return false
 }
 
+// IsAPICredentialKind reports whether kind is an API credential (API key or
+// gateway), as opposed to an OAuth / subscription token. Team agents may only
+// use API credentials.
+func IsAPICredentialKind(kind string) bool {
+	return kind == OrgKindAPIKey || kind == OrgKindGateway
+}
+
+// ValidTeamLoginKind reports whether kind is allowed for team API credentials.
+func ValidTeamLoginKind(kind string) bool {
+	return IsAPICredentialKind(kind)
+}
+
 // OrgProviderAAD returns the AEAD associated data for an org provider login row.
 func OrgProviderAAD(provider string) []byte {
 	return []byte("org-provider:" + provider)
@@ -249,13 +261,17 @@ func defaultOrgLabel(kind, cred, baseURL string) string {
 	}
 }
 
-// deliverOrgProvider turns a decrypted org provider login into placeholder env
-// vars and egress proxy injections (real credentials never enter the sandbox).
+// deliverOrgProvider turns a decrypted org or team provider login into
+// placeholder env vars and egress proxy injections (real credentials never
+// enter the sandbox).
 func deliverOrgProvider(provider, kind string, p OrgProviderPayload) (harness.Delivery, error) {
 	switch provider {
 	case "claude-code":
 		switch kind {
 		case OrgKindAPIKey:
+			if strings.HasPrefix(p.Credential, "sk-ant-oat") {
+				return harness.Delivery{}, errors.New("Claude subscription OAuth tokens (sk-ant-oat…) are not API keys; use an Anthropic API key instead")
+			}
 			ph := harness.Placeholder("sk-ant-api03-", p.Seed)
 			return harness.Delivery{
 				Env: map[string]string{"ANTHROPIC_API_KEY": ph},
@@ -299,9 +315,14 @@ func deliverOrgProvider(provider, kind string, p OrgProviderPayload) (harness.De
 	case "codex":
 		switch kind {
 		case OrgKindAPIKey:
+			if strings.HasPrefix(p.Credential, "at-") || strings.HasPrefix(p.Credential, "{") {
+				return harness.Delivery{}, errors.New("ChatGPT subscription tokens are not API keys; use an OpenAI API key instead")
+			}
 			ph := harness.Placeholder("sk-", p.Seed)
+			file, _ := json.Marshal(map[string]any{"OPENAI_API_KEY": ph})
 			return harness.Delivery{
-				Env: map[string]string{"OPENAI_API_KEY": ph},
+				Env:   map[string]string{"OPENAI_API_KEY": ph},
+				Files: map[string][]byte{".codex/auth.json": file},
 				Injections: []harness.Injection{{
 					Hosts: []string{"api.openai.com"}, Header: "Authorization", Placeholder: ph, Value: p.Credential,
 				}},
@@ -333,7 +354,19 @@ func deliverOrgProvider(provider, kind string, p OrgProviderPayload) (harness.De
 	case "antigravity":
 		switch kind {
 		case OrgKindAPIKey:
+			if strings.HasPrefix(p.Credential, "{") {
+				return harness.Delivery{}, errors.New("Google account OAuth tokens are not API keys; use a Gemini or Vertex AI API key instead")
+			}
 			ph := harness.Placeholder("AIza", p.Seed)
+			if strings.HasPrefix(p.Credential, "AQ.") {
+				return harness.Delivery{
+					Env: map[string]string{"GOOGLE_API_KEY": ph},
+					Injections: []harness.Injection{{
+						Hosts:  []string{"aiplatform.googleapis.com", "*.aiplatform.googleapis.com", "generativelanguage.googleapis.com"},
+						Header: "X-Goog-Api-Key", Placeholder: ph, Value: p.Credential,
+					}},
+				}, nil
+			}
 			return harness.Delivery{
 				Env: map[string]string{"GEMINI_API_KEY": ph},
 				Injections: []harness.Injection{{
@@ -388,6 +421,9 @@ func deliverOrgProvider(provider, kind string, p OrgProviderPayload) (harness.De
 					Hosts: p.Hosts, Header: hdr, Placeholder: ph, Value: p.Credential,
 				}},
 			}, nil
+		}
+		if strings.HasPrefix(p.Credential, "sk-ant-oat") || strings.HasPrefix(p.Credential, "at-") || strings.HasPrefix(p.Credential, "{") {
+			return harness.Delivery{}, errors.New("personal subscription tokens are not API keys; use an API key instead")
 		}
 		switch {
 		case strings.HasPrefix(p.Credential, "sk-ant-"):

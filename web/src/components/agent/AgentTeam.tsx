@@ -3,12 +3,13 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, unwrap } from '@/api/client';
 import { agentsQuery, meQuery, type Agent } from '@/api/queries';
 import { ErrorText } from '@/components/Spinner';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Select } from '@/components/ui/select';
 
 /**
- * Which team the agent belongs to: its members use it, its maintainers
- * control it. Only teams the user is in can be picked.
+ * Whether the agent is personal or belongs to a team.
+ * Team agents use API credentials only (never personal subscriptions).
  */
 export function AgentTeam({
   agent,
@@ -21,12 +22,14 @@ export function AgentTeam({
   const teams = useQuery(meQuery).data?.teams ?? [];
   const current = agent.team?.id ?? '';
   const [pick, setPick] = useState(current);
+  const convertingToTeam = agent.kind !== 'team' && pick !== '';
+  const blockedBySandboxCreds = convertingToTeam && agent.credentialsInSandbox;
   const save = useMutation({
     mutationFn: () =>
       unwrap(
         api.PATCH('/agents/{agentId}', {
           params: { path: { agentId: agent.id } },
-          body: { teamId: pick },
+          body: { kind: pick ? 'team' : 'personal', teamId: pick },
         }),
       ),
     onSuccess: async (a) => {
@@ -34,7 +37,7 @@ export function AgentTeam({
       await qc.invalidateQueries({ queryKey: agentsQuery.queryKey });
     },
   });
-  // Nothing to choose: no teams and the agent is in none.
+  // Nothing to choose: no teams and the agent is personal.
   if (teams.length === 0 && !agent.team) return null;
   const options = [...teams];
   if (agent.team && !teams.some((t) => t.id === agent.team?.id))
@@ -44,12 +47,18 @@ export function AgentTeam({
       aria-labelledby="agent-team-heading"
       className="grid gap-2 rounded-xl border p-4"
     >
-      <h2 id="agent-team-heading" className="text-sm font-semibold">
-        Team
-      </h2>
+      <div className="flex flex-wrap items-center gap-2">
+        <h2 id="agent-team-heading" className="text-sm font-semibold">
+          Agent kind &amp; team
+        </h2>
+        <Badge variant="outline">
+          {agent.kind === 'team' ? 'Team agent' : 'Personal agent'}
+        </Badge>
+      </div>
       <p className="text-sm text-muted-foreground">
-        A team&apos;s members can use this agent; its maintainers control it
-        like you. {agent.owner.name} stays its owner.
+        {agent.kind === 'team'
+          ? `Team agents are shared with their team's members (and controlled by maintainers) and only use team or organization API credentials — never personal subscriptions. ${agent.owner.name} stays its owner.`
+          : `Personal agents can use your personal provider logins (subscriptions or API keys). Assigning a team converts this into a team agent that only uses API credentials.`}
       </p>
       <form
         className="flex flex-wrap items-center gap-2"
@@ -64,10 +73,10 @@ export function AgentTeam({
           value={pick}
           onChange={(e) => setPick(e.target.value)}
         >
-          <option value="">No team (the owner&apos;s only)</option>
+          <option value="">Personal (no team)</option>
           {options.map((t) => (
             <option key={t.id} value={t.id}>
-              {t.name}
+              Team: {t.name}
             </option>
           ))}
         </Select>
@@ -75,11 +84,23 @@ export function AgentTeam({
           type="submit"
           size="sm"
           variant="outline"
-          disabled={pick === current || save.isPending}
+          disabled={pick === current || blockedBySandboxCreds || save.isPending}
         >
           Save
         </Button>
       </form>
+      {blockedBySandboxCreds && (
+        <p role="alert" className="text-xs text-destructive">
+          This personal agent has credentials stored inside its sandbox and
+          cannot be converted to a team agent. Create a new team agent instead.
+        </p>
+      )}
+      {convertingToTeam && !blockedBySandboxCreds && (
+        <p className="text-xs text-muted-foreground">
+          Converting to a team agent disconnects any personal login binding so
+          only team or organization API credentials are used.
+        </p>
+      )}
       <ErrorText error={save.error} />
     </section>
   );

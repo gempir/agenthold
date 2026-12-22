@@ -65,6 +65,7 @@ func (logins) LoginKinds() []harness.LoginKind {
 			ID: KindAPIKey, Name: "OpenAI API key",
 			Description: "An API key from the OpenAI platform, billed per use.",
 			InputLabel:  "API key (sk-…)",
+			APIKey:      true,
 		},
 	}
 }

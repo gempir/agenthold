@@ -136,17 +136,29 @@ change, a role's new permissions) applies to the user's existing sessions and AP
 connections (terminal, thread and log streams, WebSockets to previews) re-check it every 2 seconds and are closed
 when the user is disabled.
 
-### Teams
+### Personal vs. team agents
 
-A **team** is a group of users defined by roles. Under **Settings → Access → Teams**, an admin creates a team
-and assigns each role **member** or **maintainer** access. Users join and leave teams as they gain and lose those roles, so a
-team can follow a Keycloak client role with no manual membership.
+Every agent has one of two kinds:
 
-An agent belongs to its **owner** (the user who created it) and, optionally, to **one team** (`teamId` when
-creating it, or later in its settings, by whoever controls it and is in the target team). The team's members
-use the agent like a user it is shared with (threads, terminal, files, start and stop); its maintainers control
-it like the owner (settings, secrets, sharing, rebuild, delete). Team agents still count toward their owner's
-`auth.user_max_agents`. Deleting a team leaves its agents with their owners.
+- **Personal** (`kind: "personal"`): belongs to one user and may use their personal provider logins (personal
+  subscriptions like Claude Pro/Max, ChatGPT, or Google AI, or personal API keys) or organization fallbacks.
+- **Team** (`kind: "team"`): belongs to a **team** (`teamId`). A team is a group of users defined by roles under
+  **Settings → Access → Teams**, where an admin assigns each role **member** or **maintainer** access. Users join
+  and leave teams as they gain and lose those roles, so a team can follow a Keycloak client role with no manual
+  membership.
+
+A team's members use its agents (threads, terminal, files, start and stop); its maintainers control them like the
+owner (settings, harnesses, rebuild, delete) and can configure the team's **API credentials**. Team agents still
+count toward their creator's `auth.user_max_agents`. Deleting a team leaves its agents with their owners as
+personal agents.
+
+**Team agents never use personal subscriptions.** They do not bind personal account logins, cannot sign in inside
+the sandbox, and ignore organization OAuth tokens. Team agents exclusively use **API credentials** (`api_key` or
+`gateway`), resolved in order:
+
+1. The team's own API credentials (`PUT /api/v1/teams/{teamId}/providers/{provider}`, configurable by team
+   maintainers and installation admins).
+2. Organization-wide API credentials (`PUT /api/v1/org/providers/{provider}` with `kind: "api_key"` or `"gateway"`).
 
 ```yaml
 auth:

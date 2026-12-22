@@ -28,6 +28,7 @@ const agent = (over: Partial<Agent> = {}): Agent => ({
   model: '',
   modelOptions: {},
   permissionPolicy: 'ask',
+  kind: 'personal',
   credentialsInSandbox: false,
   login: { source: 'sandbox', connected: false, mine: false },
   cpus: 2,

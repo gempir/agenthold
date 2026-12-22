@@ -213,6 +213,12 @@ export function AgentDetails({
             })
           : 'Never'}
       </dd>
+      <dt className="text-muted-foreground">Kind</dt>
+      <dd>
+        {a.kind === 'team'
+          ? `Team${a.team ? ` (${a.team.name})` : ''} · API credentials only`
+          : 'Personal'}
+      </dd>
       <dt className="text-muted-foreground">Owner</dt>
       <dd>{a.owner.name}</dd>
       <dt className="text-muted-foreground">Created</dt>

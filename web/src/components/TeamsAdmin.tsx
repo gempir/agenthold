@@ -11,6 +11,7 @@ import {
   type TeamAccess,
 } from '@/api/queries';
 import { ErrorText, Loading } from '@/components/Spinner';
+import { TeamProvidersSection } from '@/components/TeamProvidersSection';
 import { SettingsHeader } from '@/components/layout/SettingsLayout';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -106,10 +107,17 @@ function TeamForm({
       ),
     onSuccess: refresh,
   });
+  const me = useQuery(meQuery).data;
+  const canEditProviders =
+    !!me?.admin ||
+    (!!team &&
+      (me?.teams ?? []).some(
+        (t) => t.id === team.id && t.access === 'maintainer',
+      ));
   const addable = roles.filter((r) => !grants.some((g) => g.role === r));
   const label = team ? `Team ${team.name}` : 'New team';
   return (
-    <Card className="p-4">
+    <Card className="grid gap-4 p-4">
       <form
         aria-label={label}
         className="grid gap-3"
@@ -245,6 +253,20 @@ function TeamForm({
           )}
         </div>
       </form>
+      {team && (
+        <details className="border-t pt-3">
+          <summary className="cursor-pointer text-sm font-medium">
+            API credentials
+          </summary>
+          <div className="mt-3">
+            <TeamProvidersSection
+              teamId={team.id}
+              teamName={team.name}
+              canEdit={canEditProviders}
+            />
+          </div>
+        </details>
+      )}
     </Card>
   );
 }

@@ -37,6 +37,10 @@ type LoginKind struct {
 	// own interactive sign-in (POST /me/provider-logins/{provider}/sign-in)
 	// and keeps what it stored.
 	SignIn bool
+	// APIKey is true for pay-per-use API keys and false for personal
+	// subscriptions (Claude Pro/Max, ChatGPT, Google AI). Team agents never
+	// use personal subscriptions.
+	APIKey bool
 }
 
 // Credential is a stored account login. Secret is encrypted at rest and

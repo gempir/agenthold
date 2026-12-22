@@ -35,7 +35,7 @@ export function ProvidersPage() {
     <>
       <SettingsHeader
         title="Providers & Harnesses"
-        description="Sign in to Claude Code, Codex, and Antigravity once, or install additional agents from the ACP Store. Every agent that uses your logins gets them when it starts, and switching an agent between harnesses continues conversations automatically with context handoff. Agents only see placeholders: the egress proxy adds the real credential to their requests."
+        description="Sign in to Claude Code, Codex, and Antigravity once, or install additional agents from the ACP Store. Personal logins are used by your personal agents only — team agents use team or organization API credentials (API key or gateway) and never personal subscriptions. Agents only see placeholders: the egress proxy adds the real credential to their requests."
       />
       <div className="grid gap-4">
         <OrgProviderPools
@@ -368,8 +368,8 @@ function OrgProviderPools({
         <h2 className="text-sm font-semibold">Organization provider pools</h2>
         <p className="mt-0.5 text-xs text-muted-foreground">
           {admin
-            ? 'Shared logins every user gets without setting up their own. A personal login always wins over the organization one.'
-            : 'These work for you right away, no personal keys needed. Your own login below overrides them.'}
+            ? 'Shared logins every user gets without setting up their own. API keys and gateways also serve as the fallback for team agents (OAuth tokens apply to personal agents only). A personal login always wins over the organization one on personal agents.'
+            : 'These work for you right away, no personal keys needed. Your own login below overrides them on personal agents.'}
         </p>
       </div>
       <ErrorText error={error} />
@@ -522,10 +522,18 @@ function OrgPoolForm({
           }
         >
           <option value="api_key">API key</option>
-          <option value="oauth_token">OAuth token</option>
+          <option value="oauth_token">
+            OAuth token (personal agents only)
+          </option>
           <option value="gateway">Gateway</option>
         </Select>
       </label>
+      {kind === 'oauth_token' && (
+        <p className="text-xs text-muted-foreground">
+          Team agents cannot use OAuth tokens or personal subscriptions. Use an
+          API key or gateway for team agents.
+        </p>
+      )}
       <label className="grid gap-1" htmlFor={`${id}-label`}>
         Label (optional)
         <Input

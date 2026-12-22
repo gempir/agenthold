@@ -45,6 +45,7 @@ func (logins) LoginKinds() []harness.LoginKind {
 			ID: KindAPIKey, Name: "Anthropic API key",
 			Description: "An API key from the Claude Console, billed per use.",
 			InputLabel:  "API key (sk-ant-…)",
+			APIKey:      true,
 		},
 	}
 }

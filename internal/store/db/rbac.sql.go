@@ -263,6 +263,57 @@ func (q *Queries) GetTeam(ctx context.Context, id string) (Team, error) {
 	return i, err
 }
 
+const listAgentsByTeam = `-- name: ListAgentsByTeam :many
+SELECT id, owner_id, name, image, harness, model, cpus, memory_mb, idle_minutes, permission_policy, credentials_in_sandbox, login_user_id, created_at, updated_at, is_template, cloned_from, model_options, image_id, image_revision, disk_gb, instructions, team_id, kind FROM agents WHERE team_id = ? ORDER BY name, id
+`
+
+func (q *Queries) ListAgentsByTeam(ctx context.Context, teamID string) ([]Agent, error) {
+	rows, err := q.db.QueryContext(ctx, listAgentsByTeam, teamID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Agent{}
+	for rows.Next() {
+		var i Agent
+		if err := rows.Scan(
+			&i.ID,
+			&i.OwnerID,
+			&i.Name,
+			&i.Image,
+			&i.Harness,
+			&i.Model,
+			&i.Cpus,
+			&i.MemoryMb,
+			&i.IdleMinutes,
+			&i.PermissionPolicy,
+			&i.CredentialsInSandbox,
+			&i.LoginUserID,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.IsTemplate,
+			&i.ClonedFrom,
+			&i.ModelOptions,
+			&i.ImageID,
+			&i.ImageRevision,
+			&i.DiskGb,
+			&i.Instructions,
+			&i.TeamID,
+			&i.Kind,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listAllUserRoles = `-- name: ListAllUserRoles :many
 SELECT user_id, source, role FROM user_roles ORDER BY user_id, source, role
 `
@@ -438,7 +489,12 @@ func (q *Queries) ListUserRoles(ctx context.Context, userID string) ([]UserRole,
 }
 
 const setAgentTeam = `-- name: SetAgentTeam :exec
-UPDATE agents SET team_id = ?, updated_at = ? WHERE id = ?
+UPDATE agents
+SET kind = CASE WHEN ?1 != '' THEN 'team' ELSE 'personal' END,
+    team_id = ?1,
+    login_user_id = CASE WHEN ?1 != '' THEN '' ELSE login_user_id END,
+    updated_at = ?2
+WHERE id = ?3
 `
 
 type SetAgentTeamParams struct {
@@ -447,6 +503,8 @@ type SetAgentTeamParams struct {
 	ID        string
 }
 
+// Keeps kind, team_id and login_user_id consistent: team agents never keep a
+// personal login binding.
 func (q *Queries) SetAgentTeam(ctx context.Context, arg SetAgentTeamParams) error {
 	_, err := q.db.ExecContext(ctx, setAgentTeam, arg.TeamID, arg.UpdatedAt, arg.ID)
 	return err
@@ -468,10 +526,10 @@ func (q *Queries) SetUserDisabled(ctx context.Context, arg SetUserDisabledParams
 }
 
 const unassignTeamAgents = `-- name: UnassignTeamAgents :exec
-UPDATE agents SET team_id = '' WHERE team_id = ?
+UPDATE agents SET kind = 'personal', team_id = '' WHERE team_id = ?
 `
 
-// A deleted team's agents stay with their owners.
+// A deleted team's agents stay with their owners as personal agents.
 func (q *Queries) UnassignTeamAgents(ctx context.Context, teamID string) error {
 	_, err := q.db.ExecContext(ctx, unassignTeamAgents, teamID)
 	return err

@@ -30,12 +30,13 @@ const (
 // harnessConn is one running harness and the ACP connection to it. It
 // implements acp.Client: the harness calls back into it.
 type harnessConn struct {
-	m       *Manager
-	agentID string
-	adapter *harness.Adapter
-	name    string // the adapter's name, for messages
-	proc    *tunnel.Process
-	ts      *tunnel.Session
+	m         *Manager
+	agentID   string
+	teamAgent bool
+	adapter   *harness.Adapter
+	name      string // the adapter's name, for messages
+	proc      *tunnel.Process
+	ts        *tunnel.Session
 	// home is the agent account's home in the sandbox.
 	home string
 	// version is the harness version the process runs ("" when unknown).

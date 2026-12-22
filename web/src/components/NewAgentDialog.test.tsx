@@ -345,7 +345,7 @@ it('pre-fills a cute lowercase name, lets you reroll it, and still allows custom
   expect(posts[posts.length - 1].body).toMatchObject({ name: 'custom-agent' });
 });
 
-it('creates the agent in a team the user picks', async () => {
+it('creates a personal agent by default and a team agent when Team kind is picked', async () => {
   const { calls } = mockApi({
     'GET /sandbox/limits': limits,
     'GET /harnesses': [],
@@ -359,13 +359,42 @@ it('creates the agent in a team the user picks', async () => {
     'POST /agents': { status: 500, body: { error: 'stop' } },
   });
   renderDialog();
+  await screen.findByDisplayValue('4096');
+  await userEvent.click(screen.getByRole('button', { name: 'Create' }));
+  expect(calls.find((c) => c.key === 'POST /agents')?.body).toMatchObject({
+    kind: 'personal',
+  });
+
+  await userEvent.click(screen.getByRole('radio', { name: /Team/ }));
   await userEvent.selectOptions(
-    await screen.findByLabelText('Belongs to'),
+    await screen.findByLabelText('Team'),
     'team_infra',
   );
   await userEvent.click(screen.getByRole('button', { name: 'Create' }));
-  const post = calls.find((c) => c.key === 'POST /agents');
-  expect(post?.body).toMatchObject({ teamId: 'team_infra' });
+  const posts = calls.filter((c) => c.key === 'POST /agents');
+  expect(posts[posts.length - 1]?.body).toMatchObject({
+    kind: 'team',
+    teamId: 'team_infra',
+  });
+});
+
+it('blocks creating a team agent when the user is not in any team', async () => {
+  mockApi({
+    'GET /sandbox/limits': limits,
+    'GET /harnesses': [],
+    'GET /me': {
+      ...admin,
+      admin: false,
+      teams: [],
+    },
+  });
+  renderDialog();
+  await screen.findByDisplayValue('4096');
+  await userEvent.click(screen.getByRole('radio', { name: /Team/ }));
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    /not in any team yet/,
+  );
+  expect(screen.getByRole('button', { name: 'Create' })).toBeDisabled();
 });
 
 it('explains that creating agents needs the agents.create permission', async () => {

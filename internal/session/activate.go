@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 
 	acp "github.com/coder/acp-go-sdk"
 
@@ -271,6 +272,9 @@ func (m *Manager) autoAuthenticate(ctx context.Context, t *turn, conn *harnessCo
 	}
 	for _, id := range conn.adapter.AutoAuthenticate {
 		if !advertised[id] {
+			continue
+		}
+		if conn.teamAgent && slices.Contains(conn.adapter.PersonalAuthMethods, id) {
 			continue
 		}
 		err := m.step(ctx, conn, "authenticate", func(ctx context.Context) error {

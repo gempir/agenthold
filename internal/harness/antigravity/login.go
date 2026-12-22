@@ -61,11 +61,13 @@ func (logins) LoginKinds() []harness.LoginKind {
 			ID: KindAPIKey, Name: "Gemini API key",
 			Description: "An API key from Google AI Studio (Gemini Developer API), billed to its project.",
 			InputLabel:  "API key (AIza…)",
+			APIKey:      true,
 		},
 		{
 			ID: KindAgentPlatformAPIKey, Name: "Agent Platform / Vertex AI API key",
 			Description: "A Google Cloud / Vertex AI API key for Gemini Enterprise Agent Platform.",
 			InputLabel:  "API key (AIza… or AQ.…)",
+			APIKey:      true,
 		},
 	}
 }

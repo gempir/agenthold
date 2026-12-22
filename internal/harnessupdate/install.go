@@ -2,6 +2,7 @@ package harnessupdate
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"path"
 	"strings"
@@ -47,12 +48,49 @@ if [ -n "$c" ] && x="$(cmd_of "$c")"; then printf 'fallback %s %s' "$c" "$x"; ex
 printf none
 `
 
+// layerInfoScript prints the harnesses layer's package.json, a line "---" and
+// the names of the pinned native harness builds the layer carries.
+const layerInfoScript = `cat /opt/agenthold/tools/package.json 2>/dev/null; printf '\n---\n'; ls /opt/agenthold/antigravity-cli 2>/dev/null`
+
+// guestImageVersion is the version of ad that the sandbox's harnesses layer
+// really carries. The layer is attached when the sandbox boots and can be older
+// than the one this server was built with (a sandbox that kept running, a node
+// that has not updated), so the server's own pin cannot stand in for it: with
+// it, a stale layer would look current and never get the selected version.
+// It falls back to the server's pin when the sandbox cannot tell.
+func (s *Service) guestImageVersion(ctx context.Context, ad *harness.Adapter, g Guest) string {
+	pin := s.ImageVersion(ad)
+	if g == nil {
+		return pin
+	}
+	res, err := g.Exec(ctx, []string{"bash", "-c", layerInfoScript}, "", nil, 15, 16*1024)
+	if err != nil || res.ExitCode != 0 {
+		return pin
+	}
+	pkgJSON, native, _ := strings.Cut(res.Output, "\n---\n")
+	switch {
+	case ad.Package != "":
+		var pkg struct {
+			Dependencies map[string]string `json:"dependencies"`
+		}
+		if json.Unmarshal([]byte(pkgJSON), &pkg) == nil && pkg.Dependencies[ad.Package] != "" {
+			return pkg.Dependencies[ad.Package]
+		}
+	case ad.Binary == agyBinary:
+		// One directory per version: the layer ships exactly one.
+		if f := strings.Fields(native); len(f) == 1 {
+			return f[0]
+		}
+	}
+	return pin
+}
+
 // Resolve picks the command a new process of ad runs in the sandbox: the
 // selected version when it is installed there, else the newest one installed
 // before, else the image's.
 func (s *Service) Resolve(ctx context.Context, ad *harness.Adapter, g Guest, home string) Resolved {
-	image := Resolved{Command: ad.Command, Version: s.ImageVersion(ad)}
-	target, err := s.target(ctx, ad)
+	image := Resolved{Command: ad.Command, Version: s.guestImageVersion(ctx, ad, g)}
+	target, err := s.target(ctx, ad, image.Version)
 	if err != nil {
 		s.log().Warn("harness versions: cannot read the selected version", "harness", ad.ID, "err", err)
 		return image
@@ -84,12 +122,13 @@ func (s *Service) Resolve(ctx context.Context, ad *harness.Adapter, g Guest, hom
 // it is the image's or already installed) and returns that version. Calls
 // with the same key (the agent) and version share one installation.
 func (s *Service) Install(ctx context.Context, key string, ad *harness.Adapter, g Guest, home string) (string, error) {
-	target, err := s.target(ctx, ad)
+	imageVersion := s.guestImageVersion(ctx, ad, g)
+	target, err := s.target(ctx, ad, imageVersion)
 	if err != nil {
 		return "", err
 	}
 	if target == nil {
-		return s.ImageVersion(ad), nil
+		return imageVersion, nil
 	}
 	flight := key + "\x00" + ad.ID + "\x00" + target.Version
 	for {

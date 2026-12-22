@@ -1157,6 +1157,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/agents/{agentId}/harness/update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The agent ID. */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Bring the agent's harness to the selected version now (see /admin/harness-versions): install it in the
+         *     sandbox and restart the harness on it, waking the agent if needed. A harness that a turn uses restarts
+         *     once the turn ends (`restarted` false). Owner only.
+         */
+        post: operations["updateAgentHarness"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/agents/{agentId}/models": {
         parameters: {
             query?: never;
@@ -4830,6 +4854,11 @@ export interface components {
         HarnessState: {
             harness: string;
             connected: boolean;
+            /**
+             * @description The running harness is older than the selected version and restarts on it once no turn uses it
+             *     (or on `POST /agents/{agentId}/harness/update`).
+             */
+            updatePending: boolean;
             agentName: string;
             agentVersion: string;
             loadSession: boolean;
@@ -8266,6 +8295,35 @@ export interface operations {
                     "application/json": components["schemas"]["HarnessState"];
                 };
             };
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    updateAgentHarness: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The agent ID. */
+                agentId: components["parameters"]["AgentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The harness after the update. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        restarted: boolean;
+                        harness: components["schemas"]["HarnessState"];
+                    };
+                };
+            };
+            403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
         };

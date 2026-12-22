@@ -1,10 +1,19 @@
+import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { CircleAlert, Copy, HardDrive, Loader2, Moon } from 'lucide-react';
-import { isTransient, type Agent } from '@/api/queries';
+import {
+  CircleAlert,
+  Copy,
+  HardDrive,
+  Loader2,
+  Moon,
+  RefreshCw,
+} from 'lucide-react';
+import { harnessStateQuery, isTransient, type Agent } from '@/api/queries';
 import { ErrorText } from '@/components/Spinner';
 import { Button } from '@/components/ui/button';
 import { Notice } from '@/components/ui/notice';
 import { useAgentActions } from '@/hooks/useAgentActions';
+import { useUpdateHarness } from '@/hooks/useUpdateHarness';
 import { bytes } from '@/lib/overview';
 
 /** One slim line above the composer when the agent is not simply running. */
@@ -16,6 +25,10 @@ export function AgentNotice({
   canUse: boolean;
 }) {
   const { action, busy } = useAgentActions(a);
+  const updatable =
+    a.role === 'owner' && a.state === 'running' && !a.isTemplate;
+  const harness = useQuery({ ...harnessStateQuery(a.id), enabled: updatable });
+  const update = useUpdateHarness(a.id);
   if (a.isTemplate)
     return (
       <Notice
@@ -139,6 +152,31 @@ export function AgentNotice({
       </Notice>
     );
   }
+  if (updatable && harness.data?.updatePending)
+    return (
+      <Notice
+        role="status"
+        tone="info"
+        className="mb-2"
+        icon={<RefreshCw className="size-4 text-info" aria-hidden />}
+        action={
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={update.isPending}
+            onClick={() => update.mutate()}
+          >
+            {update.isPending ? 'Updating…' : 'Update now'}
+          </Button>
+        }
+      >
+        <p>
+          A harness update is installed. It applies when the agent is idle, or
+          now.
+        </p>
+        <ErrorText error={update.error} />
+      </Notice>
+    );
   if (isTransient(a.state))
     return (
       <Notice

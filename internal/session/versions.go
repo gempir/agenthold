@@ -80,3 +80,35 @@ func (m *Manager) HarnessVersionChanged(harnessID string) {
 		go m.installHarness(c.agentID, c.adapter, c.ts, c.home)
 	}
 }
+
+// UpdateHarness brings the agent's primary harness to the selected version
+// now: it installs the version in the sandbox (waiting for it) and restarts
+// the process on it. A process that a turn uses restarts once the turn
+// ends; restarted tells whether it restarted already. Nothing runs when the
+// harness is not started.
+func (m *Manager) UpdateHarness(ctx context.Context, agentID string) (restarted bool, err error) {
+	ag, err := m.store.GetAgent(ctx, agentID)
+	if err != nil {
+		return false, err
+	}
+	conn, err := m.connectionFor(ctx, agentID, ag.Harness, nil)
+	if err != nil {
+		return false, err
+	}
+	if m.versions == nil || conn.ts == nil || (conn.adapter.Package == "" && conn.adapter.Binary == "") {
+		return false, nil
+	}
+	version, err := m.versions.Install(ctx, agentID, conn.adapter, conn.ts, conn.home)
+	if err != nil {
+		return false, err
+	}
+	if version == "" || version == conn.version {
+		return true, nil // already on the selected version
+	}
+	m.retireOutdated(agentID, conn.adapter.ID, version)
+	c, err := m.connectionFor(ctx, agentID, ag.Harness, nil)
+	if err != nil {
+		return false, err
+	}
+	return c != conn, nil
+}

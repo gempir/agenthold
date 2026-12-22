@@ -87,6 +87,9 @@ type HarnessInfo struct {
 	AgentVer    string
 	LoadSession bool
 	AuthMethods []acp.AuthMethod
+	// UpdatePending: the process runs an older version than the selected one
+	// and restarts on it once no turn uses it.
+	UpdatePending bool
 }
 
 // Harness returns the agent's primary harness state, connecting if connect is set.
@@ -106,7 +109,10 @@ func (m *Manager) Harness(ctx context.Context, agentID string, connect bool) (Ha
 	if c == nil {
 		return HarnessInfo{}, nil
 	}
-	info := HarnessInfo{Connected: true, LoadSession: c.init.AgentCapabilities.LoadSession, AuthMethods: c.init.AuthMethods}
+	m.mu.Lock()
+	pending := c.stale
+	m.mu.Unlock()
+	info := HarnessInfo{Connected: true, UpdatePending: pending, LoadSession: c.init.AgentCapabilities.LoadSession, AuthMethods: c.init.AuthMethods}
 	if c.init.AgentInfo != nil {
 		info.AgentName, info.AgentVer = c.init.AgentInfo.Name, c.init.AgentInfo.Version
 	}

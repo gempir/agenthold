@@ -503,10 +503,31 @@ func (m *Manager) RefreshModels(ctx context.Context, agentID, harnessID string) 
 	if err != nil {
 		return err
 	}
+	conn = m.updateForRefresh(ctx, conn)
 	if conn.adapter.EffectiveProtocol() == harness.ProtocolCodex && conn.ts != nil {
 		_ = conn.ts.Remove(ctx, ".codex/models_cache.json", false)
 	}
 	return m.refreshConnModels(ctx, conn, true)
+}
+
+// updateForRefresh brings the harness to the selected version before its
+// models are listed: a running process keeps the version it started with (an
+// update only marks it stale), so asking it would list the old models. It
+// installs the selected version and, unless a turn uses the process,
+// restarts it. On any failure the running process is used as it is.
+func (m *Manager) updateForRefresh(ctx context.Context, conn *harnessConn) *harnessConn {
+	if m.versions == nil || conn.ts == nil || (conn.adapter.Package == "" && conn.adapter.Binary == "") {
+		return conn
+	}
+	version, err := m.versions.Install(ctx, conn.agentID, conn.adapter, conn.ts, conn.home)
+	if err != nil || version == "" || conn.version == "" || version == conn.version {
+		return conn
+	}
+	m.retireOutdated(conn.agentID, conn.adapter.ID, version)
+	if c, err := m.connectionFor(ctx, conn.agentID, conn.adapter.ID, nil); err == nil {
+		return c
+	}
+	return conn
 }
 
 func (m *Manager) refreshConnModels(ctx context.Context, conn *harnessConn, force bool) error {

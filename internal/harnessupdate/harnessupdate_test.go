@@ -5,6 +5,7 @@ import (
 	"crypto/sha512"
 	"database/sql"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -198,7 +199,7 @@ func TestCheckAutoUpdates(t *testing.T) {
 	if st := state(t, s, "antigravity"); st.Version != "1.5.25" {
 		t.Errorf("antigravity: %+v", st)
 	}
-	rel, err := s.target(context.Background(), mustAdapter(t, "antigravity"))
+	rel, err := s.target(context.Background(), mustAdapter(t, "antigravity"), "1.5.21")
 	if err != nil || rel == nil || rel.Artifacts["arm64"].URL == "" || rel.Artifacts["amd64"].SHA512 == "" {
 		t.Errorf("antigravity target %+v, %v", rel, err)
 	}
@@ -332,7 +333,7 @@ func TestResolveAndInstallBinary(t *testing.T) {
 	g := &hostGuest{}
 
 	// The image's version: nothing to install, nothing run in the guest.
-	if r := s.Resolve(ctx, ad, g, home); r.Pending || r.Version != "1.5.21" || r.Command[0] != "agy" || g.calls != 0 {
+	if r := s.Resolve(ctx, ad, g, home); r.Pending || r.Version != "1.5.21" || r.Command[0] != "agy" {
 		t.Fatalf("before an update: %+v (%d calls)", r, g.calls)
 	}
 	if err := s.Check(ctx, "antigravity"); err != nil {
@@ -414,5 +415,39 @@ func TestResolveAndInstallBinary(t *testing.T) {
 	}
 	if r := s.Resolve(ctx, ad, g, home); r.Pending || r.Command[0] != "agy" {
 		t.Fatalf("image again: %+v", r)
+	}
+}
+
+// layerGuest answers the layer probe like a sandbox whose harnesses layer pins
+// the given npm versions, and refuses everything else.
+type layerGuest struct{ deps map[string]string }
+
+func (g layerGuest) Exec(_ context.Context, argv []string, _ string, _ map[string]string, _ int, _ int64) (tunnel.ExecReply, error) {
+	if len(argv) == 3 && argv[2] == layerInfoScript {
+		raw, _ := json.Marshal(map[string]any{"dependencies": g.deps})
+		return tunnel.ExecReply{Output: string(raw) + "\n---\n"}, nil
+	}
+	return tunnel.ExecReply{Output: "none", ExitCode: 0}, nil
+}
+
+// A sandbox whose layer is older than the server's own pin (it kept running
+// across an upgrade, or its node is behind) must still get the selected version.
+func TestStaleLayerGetsTheSelectedVersion(t *testing.T) {
+	ch := &channels{npm: map[string]string{"@anthropic-ai/claude-code": "2.1.355"}}
+	s, _ := newService(t, ch)
+	s.Pins["claude-code"] = "2.1.355" // this server was built with the new pin
+	ctx := context.Background()
+	if err := s.Check(ctx, "claude-code"); err != nil {
+		t.Fatal(err)
+	}
+	ad := mustAdapter(t, "claude-code")
+
+	stale := layerGuest{deps: map[string]string{"@anthropic-ai/claude-code": "2.1.330"}}
+	if r := s.Resolve(ctx, ad, stale, t.TempDir()); !r.Pending || r.Version != "2.1.330" {
+		t.Errorf("stale layer: %+v, want pending on 2.1.330", r)
+	}
+	current := layerGuest{deps: map[string]string{"@anthropic-ai/claude-code": "2.1.355"}}
+	if r := s.Resolve(ctx, ad, current, t.TempDir()); r.Pending || r.Version != "2.1.355" {
+		t.Errorf("current layer: %+v, want 2.1.355 and nothing pending", r)
 	}
 }

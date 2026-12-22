@@ -233,8 +233,13 @@ func (s *Service) Get(ctx context.Context, harnessID string) (State, error) {
 	return s.state(ad, r), nil
 }
 
-// target is the release new processes of ad run, or nil for the image's.
-func (s *Service) target(ctx context.Context, ad *harness.Adapter) (*Release, error) {
+// target is the release new processes of ad run, or nil for the image's
+// (imageVersion: the version the sandbox's layer carries). It is the selected
+// version, but never older than this server's own pin of the image: a
+// sandbox whose layer is behind the pin (it kept running across an upgrade, or
+// its node is) gets the pinned version from the registry, which keeps the
+// layer's version from being the version the server ships with.
+func (s *Service) target(ctx context.Context, ad *harness.Adapter, imageVersion string) (*Release, error) {
 	if !updatable(ad) {
 		return nil, nil
 	}
@@ -242,11 +247,18 @@ func (s *Service) target(ctx context.Context, ad *harness.Adapter) (*Release, er
 	if err != nil {
 		return nil, err
 	}
-	if r.Version == "" || Compare(r.Version, s.ImageVersion(ad)) <= 0 {
+	rel := &Release{Version: r.Version}
+	if r.Version != "" {
+		_ = json.Unmarshal([]byte(r.ArtifactsJson), &rel.Artifacts)
+	}
+	// Only npm harnesses can be fetched by version alone (a native binary
+	// needs the download of its release channel).
+	if pin := s.ImageVersion(ad); ad.Package != "" && pin != "" && (rel.Version == "" || Compare(pin, rel.Version) > 0) {
+		rel = &Release{Version: pin}
+	}
+	if rel.Version == "" || Compare(rel.Version, imageVersion) <= 0 {
 		return nil, nil
 	}
-	rel := &Release{Version: r.Version}
-	_ = json.Unmarshal([]byte(r.ArtifactsJson), &rel.Artifacts)
 	return rel, nil
 }
 

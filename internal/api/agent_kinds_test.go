@@ -229,7 +229,7 @@ func TestConvertAndClonePersonalVsTeamGuards(t *testing.T) {
 	expect(t, "alice fake", alice.connect("fake", "token", "fake-alice-personal-9999"), 200)
 
 	// Clean personal agent can be converted to team; doing so clears login_user_id immediately.
-	clean := e.fakeAgent(alice, "clean")
+	clean := e.fakeAgent(alice, "")
 	if clean.Kind != gen.AgentKindPersonal || !clean.Login.Connected || clean.Login.Source != gen.AgentLoginSourceAccount {
 		t.Fatalf("clean = %+v", clean)
 	}
@@ -245,7 +245,7 @@ func TestConvertAndClonePersonalVsTeamGuards(t *testing.T) {
 	}
 
 	// Personal agent with credentials inside sandbox CANNOT be converted or cloned as a team agent.
-	dirty := e.fakeAgent(alice, "dirty")
+	dirty := e.fakeAgent(alice, "")
 	if err := e.store.MarkCredentialsInSandbox(t.Context(), dirty.Id); err != nil {
 		t.Fatal(err)
 	}
@@ -257,7 +257,7 @@ func TestConvertAndClonePersonalVsTeamGuards(t *testing.T) {
 	}, nil), http.StatusConflict)
 
 	// Clean agent cloned as a team agent starts as team with no personal login binding.
-	clean2 := e.fakeAgent(alice, "clean2")
+	clean2 := e.fakeAgent(alice, "")
 	var teamClone gen.Agent
 	expect(t, "clone clean as team", alice.do("POST", "/agents/"+clean2.Id+"/clone", gen.CloneInput{
 		Name: "team-clone", Kind: ptr(gen.AgentKindTeam), TeamId: &team.Id,

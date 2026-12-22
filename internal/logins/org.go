@@ -270,7 +270,7 @@ func deliverOrgProvider(provider, kind string, p OrgProviderPayload) (harness.De
 		switch kind {
 		case OrgKindAPIKey:
 			if strings.HasPrefix(p.Credential, "sk-ant-oat") {
-				return harness.Delivery{}, errors.New("Claude subscription OAuth tokens (sk-ant-oat…) are not API keys; use an Anthropic API key instead")
+				return harness.Delivery{}, errors.New("subscription OAuth tokens (sk-ant-oat…) are not API keys; use an Anthropic API key instead")
 			}
 			ph := harness.Placeholder("sk-ant-api03-", p.Seed)
 			return harness.Delivery{
@@ -316,7 +316,7 @@ func deliverOrgProvider(provider, kind string, p OrgProviderPayload) (harness.De
 		switch kind {
 		case OrgKindAPIKey:
 			if strings.HasPrefix(p.Credential, "at-") || strings.HasPrefix(p.Credential, "{") {
-				return harness.Delivery{}, errors.New("ChatGPT subscription tokens are not API keys; use an OpenAI API key instead")
+				return harness.Delivery{}, errors.New("subscription tokens are not API keys; use an OpenAI API key instead")
 			}
 			ph := harness.Placeholder("sk-", p.Seed)
 			file, _ := json.Marshal(map[string]any{"OPENAI_API_KEY": ph})
@@ -355,7 +355,7 @@ func deliverOrgProvider(provider, kind string, p OrgProviderPayload) (harness.De
 		switch kind {
 		case OrgKindAPIKey:
 			if strings.HasPrefix(p.Credential, "{") {
-				return harness.Delivery{}, errors.New("Google account OAuth tokens are not API keys; use a Gemini or Vertex AI API key instead")
+				return harness.Delivery{}, errors.New("account OAuth tokens are not API keys; use a Gemini or Vertex AI API key instead")
 			}
 			ph := harness.Placeholder("AIza", p.Seed)
 			if strings.HasPrefix(p.Credential, "AQ.") {

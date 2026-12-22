@@ -226,7 +226,8 @@ func (a *API) agentLogin(ctx context.Context, ag db.Agent) (gen.AgentLogin, erro
 	if st.Reason != "" {
 		out.Reason = &st.Reason
 	}
-	if st.Login != nil {
+	switch {
+	case st.Login != nil:
 		out.Connected = true
 		out.Kind = &st.Login.Kind
 		if st.Login.Label != "" {
@@ -235,7 +236,7 @@ func (a *API) agentLogin(ctx context.Context, ag db.Agent) (gen.AgentLogin, erro
 		}
 		s := gen.AgentLoginStatus(st.Login.Status)
 		out.Status = &s
-	} else if st.TeamLogin != nil {
+	case st.TeamLogin != nil:
 		out.Connected = true
 		kind := st.TeamLogin.Kind
 		out.Kind = &kind
@@ -245,7 +246,7 @@ func (a *API) agentLogin(ctx context.Context, ag db.Agent) (gen.AgentLogin, erro
 		}
 		s := gen.AgentLoginStatusOk
 		out.Status = &s
-	} else if st.OrgLogin != nil {
+	case st.OrgLogin != nil:
 		out.Connected = true
 		kind := st.OrgLogin.Kind
 		out.Kind = &kind

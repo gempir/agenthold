@@ -573,13 +573,14 @@ func (s *Service) Prepare(ctx context.Context, ag db.Agent, ts *tunnel.Session) 
 	if l == nil && teamLogin == nil && orgLogin == nil {
 		return nil, nil
 	}
-	if l != nil {
+	switch {
+	case l != nil:
 		now := s.now()
 		_ = s.Store.TouchProviderLogin(ctx, db.TouchProviderLoginParams{LastUsedAt: now.Unix(), ID: l.ID})
 		s.recordAgent(ctx, ag, l.UserID, ActionUse, l.Provider, map[string]any{"kind": l.Kind, "loginUser": l.UserID})
-	} else if teamLogin != nil {
+	case teamLogin != nil:
 		s.recordAgent(ctx, ag, ag.OwnerID, ActionUse, teamLogin.Provider, map[string]any{"kind": teamLogin.Kind, "source": SourceTeam, "teamId": teamLogin.TeamID})
-	} else if orgLogin != nil {
+	case orgLogin != nil:
 		s.recordAgent(ctx, ag, ag.OwnerID, ActionUse, orgLogin.Provider, map[string]any{"kind": orgLogin.Kind, "source": SourceOrg})
 	}
 	if s.Invalidate != nil {

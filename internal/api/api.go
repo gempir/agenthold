@@ -186,7 +186,7 @@ func (a *API) Mount(r chi.Router) {
 
 func (a *API) mountAuthenticated(r chi.Router) {
 	{
-		r.Use(a.Auth.Middleware, a.blockDisabled, limitBodies)
+		r.Use(a.Auth.Middleware, a.blockDisabled, limitBodies, revalidateLists)
 		r.Get("/auth/login/{provider}", a.login)
 		r.Get("/auth/callback/{provider}", a.callback)
 		r.Get("/me/clis/oauth/callback", a.cliOAuthCallback)

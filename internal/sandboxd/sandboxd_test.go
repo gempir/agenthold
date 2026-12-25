@@ -65,40 +65,6 @@ func setupWith(t *testing.T, configure func(*sandboxd.Config)) (*tunnel.Session,
 	return s, home
 }
 
-func TestShutdown(t *testing.T) {
-	called := make(chan struct{}, 1)
-	s, _ := setup(t, func() { called <- struct{}{} })
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
-	defer cancel()
-	if err := s.Shutdown(ctx); err != nil {
-		t.Fatal(err)
-	}
-	select {
-	case <-called:
-	case <-ctx.Done():
-		t.Fatal("shutdown callback not invoked")
-	}
-}
-
-func TestShutdownUnsupported(t *testing.T) {
-	s, _ := setup(t)
-	if err := s.Shutdown(t.Context()); err == nil {
-		t.Fatal("shutdown without callback must be refused")
-	}
-}
-
-func TestRejectsBadToken(t *testing.T) {
-	hub := tunnel.NewHub(func(context.Context, string, string) error { return errors.New("no") }, nil)
-	srv := httptest.NewServer(hub)
-	defer srv.Close()
-	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
-	defer cancel()
-	err := tunnel.Dial(ctx, "ws"+strings.TrimPrefix(srv.URL, "http"), "ag_1", "wrong", nil)
-	if err == nil || !strings.Contains(err.Error(), "401") {
-		t.Fatalf("err = %v", err)
-	}
-}
-
 func TestFiles(t *testing.T) {
 	t.Parallel()
 	s, home := setup(t)

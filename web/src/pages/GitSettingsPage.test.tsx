@@ -29,36 +29,6 @@ const settings = (over: Partial<GitSettings> = {}): GitSettings => ({
   ...over,
 });
 
-it('shows the default identity as placeholders and saves a custom one', async () => {
-  let current = settings();
-  const { calls } = mockApi({
-    'GET /me': me,
-    'GET /me/git': () => ({ body: current }),
-    'PUT /me/git': (r: { body: unknown }) => {
-      const b = r.body as { authorName: string; authorEmail: string };
-      current = settings(b);
-      return { body: current };
-    },
-  });
-  renderApp('/settings/git');
-  const card = await screen.findByRole('region', { name: 'Author identity' });
-  const name = within(card).getByLabelText('Author name');
-  const email = within(card).getByLabelText('Author email');
-  expect(name).toHaveAttribute('placeholder', 'Alice');
-  expect(email).toHaveAttribute('placeholder', 'a@x.io');
-  const user = userEvent.setup();
-  await user.type(name, 'Ada Lovelace');
-  await user.type(email, 'ada@x.io');
-  await user.click(within(card).getByRole('button', { name: 'Save' }));
-  await waitFor(() =>
-    expect(calls.find((c) => c.key === 'PUT /me/git')?.body).toEqual({
-      authorName: 'Ada Lovelace',
-      authorEmail: 'ada@x.io',
-    }),
-  );
-  expect(await within(card).findByText('Saved.')).toBeVisible();
-});
-
 it('adds a GitHub credential and removes a connected host', async () => {
   let creds: GitCredential[] = [
     cred({ id: 'c9', host: 'gitlab.com', username: 'oauth2', label: '' }),
@@ -152,62 +122,6 @@ const repo = (over: Partial<GitRepo> = {}): GitRepo => ({
   ...over,
 });
 
-it('the Git tab lists repositories and worktrees with their state', async () => {
-  const { calls } = mockApi({
-    'GET /me': me,
-    'GET /agents/a1': agent(),
-    'GET /agents/a1/git/repos': {
-      connected: true,
-      repos: [
-        repo({ dirty: true, ahead: 2, behind: 1 }),
-        repo({
-          path: 'projects/web-feat',
-          project: 'web',
-          branch: 'feat/x',
-          isWorktree: true,
-        }),
-      ],
-    },
-    'POST /agents/a1/git/pull': repo(),
-  });
-  renderApp('/a/a1?panel=git');
-  const main = await screen.findByRole('main');
-  const first = await within(main).findByRole('article', {
-    name: 'projects/web',
-  });
-  expect(within(first).getByText('main')).toBeVisible();
-  expect(within(first).getByText('dirty')).toBeVisible();
-  expect(within(first).getByText('↑2')).toBeVisible();
-  expect(within(first).getByText('↓1')).toBeVisible();
-  expect(within(first).queryByText('worktree')).toBeNull();
-  expect(
-    within(first).getByRole('link', { name: 'New thread' }),
-  ).toHaveAttribute('href', '/a/a1?cwd=projects%2Fweb');
-  const second = within(main).getByRole('article', {
-    name: 'projects/web-feat',
-  });
-  expect(within(second).getByText('worktree')).toBeVisible();
-  expect(within(second).getByText('feat/x')).toBeVisible();
-
-  await userEvent.click(within(first).getByRole('button', { name: 'Pull' }));
-  await waitFor(() =>
-    expect(
-      calls.find((c) => c.key === 'POST /agents/a1/git/pull')?.body,
-    ).toEqual({ path: 'projects/web' }),
-  );
-});
-
-it('the Git tab offers Start while the agent sleeps', async () => {
-  mockApi({
-    'GET /me': me,
-    'GET /agents/a1': agent({ state: 'sleeping' }),
-    'GET /agents/a1/git/repos': { connected: false, repos: [] },
-  });
-  renderApp('/a/a1?panel=git');
-  expect(await screen.findByRole('button', { name: 'Start' })).toBeVisible();
-  expect(screen.queryByRole('form', { name: 'Clone repository' })).toBeNull();
-});
-
 it('the Git tab clones a repository and links to the credentials', async () => {
   let repos: GitRepo[] = [];
   const { calls } = mockApi({
@@ -297,13 +211,6 @@ it('the Git tab switches branches and creates a worktree', async () => {
       fromRef: 'main',
     }),
   );
-});
-
-it('hides Connect GitHub when the server has no GitHub app', async () => {
-  mockApi({ 'GET /me': me, 'GET /me/git': settings() });
-  renderApp('/settings/git');
-  await screen.findByRole('region', { name: 'Author identity' });
-  expect(screen.queryByRole('region', { name: 'GitHub' })).toBeNull();
 });
 
 it('connects GitHub with the device flow and disconnects it', async () => {

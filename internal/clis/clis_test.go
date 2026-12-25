@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"os/exec"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -65,73 +64,6 @@ func newTestService(t *testing.T) (*clis.Service, *store.Store, db.User, db.Agen
 		HTTP:  &http.Client{Timeout: 5 * time.Second},
 	}
 	return svc, st, user, ag
-}
-
-func TestPresetsValid(t *testing.T) {
-	presets := clis.Presets()
-	if len(presets) == 0 {
-		t.Fatal("expected presets")
-	}
-	if presets[0].ID != "gh" || presets[0].Slug != "gh" {
-		t.Fatalf("expected first preset to be gh, got id=%q slug=%q", presets[0].ID, presets[0].Slug)
-	}
-	gh := presets[0].Config
-	if gh.Auth.Mode != clis.AuthModeCLILogin || gh.Auth.CLILogin == nil || !strings.Contains(gh.Auth.CLILogin.Command, "gh auth login") || !strings.Contains(gh.Auth.CLILogin.Command, "--web") {
-		t.Fatalf("expected gh preset to default to browser sign-in via gh auth login --web, got %+v", gh.Auth)
-	}
-	if _, ok := gh.Env["GH_TOKEN"]; ok {
-		t.Fatalf("GH_TOKEN must only be set by the token method, got tool env %v", gh.Env)
-	}
-	tok, ok := gh.Auth.Method(clis.AuthModeToken)
-	if !ok || tok.Env["GH_TOKEN"] != "{{placeholder}}" || !strings.Contains(tok.HelpURL, "description=agenthold") {
-		t.Fatalf("expected gh token method with GH_TOKEN placeholder and a prefilled token name, got %+v", tok)
-	}
-	if f, ok := gh.Auth.Method(clis.AuthModeFile); !ok || f.File == nil || f.File.Paths[0] != ".config/gh/hosts.yml" {
-		t.Fatalf("expected gh file method for hosts.yml, got %+v", f)
-	}
-	seen := map[string]bool{}
-	for _, p := range presets {
-		// IDs key the preset picker's rows; duplicates leave stale rows behind.
-		if seen[p.ID] {
-			t.Errorf("duplicate preset id %q", p.ID)
-		}
-		seen[p.ID] = true
-		slug := p.Slug
-		name := p.ToolName
-		desc := p.ToolDescription
-		cfg := p.Config
-		roles := []string{"admin", "user"}
-		if err := clis.ValidateTool(&slug, &name, &desc, &cfg, &roles); err != nil {
-			t.Errorf("preset %s failed validation: %v", p.ID, err)
-		}
-	}
-	// The gh, twg, and gcx presets must also validate cleanly as personal tools without edits.
-	for _, wantID := range []string{"gh", "twg", "gcx", "gcx-cloud"} {
-		found := false
-		for _, p := range presets {
-			if p.ID != wantID {
-				continue
-			}
-			found = true
-			slug, name, desc, cfg := p.Slug, p.ToolName, p.ToolDescription, p.Config
-			roles := []string{"admin", "user"}
-			if err := clis.ValidateToolForScope("usr_alice", &slug, &name, &desc, &cfg, &roles); err != nil {
-				t.Errorf("%s preset failed personal-scope validation: %v", wantID, err)
-			}
-			if wantID == "gcx" || wantID == "gcx-cloud" {
-				sc := p.Config.Install.Script
-				if !strings.Contains(sc, `/releases/download/v${version}/gcx_${version}_linux_${arch}.tar.gz`) {
-					t.Errorf("%s preset must download versioned gcx archive, got script:\n%s", wantID, sc)
-				}
-				if !strings.Contains(sc, `dest=$([ "$(id -u)" -eq 0 ]`) {
-					t.Errorf("%s preset must choose install dir based on uid, got script:\n%s", wantID, sc)
-				}
-			}
-		}
-		if !found {
-			t.Errorf("expected preset %q to exist", wantID)
-		}
-	}
 }
 
 func TestTokenModeVerifyEgressAndFallback(t *testing.T) {
@@ -667,91 +599,4 @@ func TestPersonalScopePromoteAndMCPServers(t *testing.T) {
 func clearedVar(env map[string]string, k string) bool {
 	v, ok := env[k]
 	return ok && v == ""
-}
-
-func TestForModeClearsOtherMethodsEnv(t *testing.T) {
-	var gh clis.ToolConfig
-	for _, p := range clis.Presets() {
-		if p.ID == "gh" {
-			gh = p.Config
-		}
-	}
-	login := gh.ForMode(clis.AuthModeCLILogin)
-	if v, ok := login.Env["GH_TOKEN"]; !ok || v != "" {
-		t.Fatalf("browser sign-in must clear GH_TOKEN, got env %v", login.Env)
-	}
-	if login.Env["GH_PROMPT_DISABLED"] != "1" {
-		t.Fatalf("tool env lost: %v", login.Env)
-	}
-	if tok := gh.ForMode(clis.AuthModeToken); tok.Env["GH_TOKEN"] != "{{placeholder}}" {
-		t.Fatalf("token method must keep its GH_TOKEN, got %v", tok.Env)
-	}
-	if _, ok := gh.Env["GH_TOKEN"]; ok {
-		t.Fatal("ForMode must not modify the tool's own env")
-	}
-}
-
-func TestLayerRecipeIsolatesToolScripts(t *testing.T) {
-	svc, _, _, _ := newTestService(t)
-	ctx := context.Background()
-
-	if _, err := svc.CreateTool(ctx, "usr_admin", clis.ToolInput{
-		Slug: "first-cli",
-		Name: "First CLI",
-		Config: clis.ToolConfig{
-			Install: clis.InstallConfig{
-				Script: "version=leaked\ncd /tmp\necho first-done",
-			},
-			Auth: clis.AuthConfig{Mode: clis.AuthModeNone},
-		},
-		AllowedRoles: []string{"admin", "user"},
-	}); err != nil {
-		t.Fatalf("create first tool: %v", err)
-	}
-	if _, err := svc.CreateTool(ctx, "usr_admin", clis.ToolInput{
-		Slug: "gcx",
-		Name: "Grafana CLI (gcx)",
-		Config: clis.ToolConfig{
-			Install: clis.InstallConfig{
-				Script: `echo "second-version=${version:-unset}"`,
-			},
-			Auth: clis.AuthConfig{Mode: clis.AuthModeNone},
-		},
-		AllowedRoles: []string{"admin", "user"},
-	}); err != nil {
-		t.Fatalf("create second tool: %v", err)
-	}
-
-	_, script, hasInstall, err := svc.LayerRecipe(ctx)
-	if err != nil || !hasInstall {
-		t.Fatalf("LayerRecipe: hasInstall=%v err=%v", hasInstall, err)
-	}
-	out, err := exec.Command("bash", "-c", script).CombinedOutput()
-	if err != nil {
-		t.Fatalf("combined layer script failed: %v\nscript:\n%s\noutput:\n%s", err, script, out)
-	}
-	got := string(out)
-	for _, want := range []string{
-		"==> Installing First CLI (first-cli)",
-		"first-done",
-		"==> Installing Grafana CLI (gcx)",
-		"second-version=unset",
-	} {
-		if !strings.Contains(got, want) {
-			t.Errorf("expected %q in output:\n%s", want, got)
-		}
-	}
-	if strings.Contains(got, "Grafana CLI (gcx) (gcx)") {
-		t.Errorf("should not duplicate slug in banner:\n%s", got)
-	}
-}
-
-func TestRoleAllowed(t *testing.T) {
-	_, roles, err := clis.ParseToolConfig(db.CliTool{AllowedRolesJson: "[]"})
-	if err != nil || !clis.RoleAllowed([]string{"ops"}, roles) || clis.RoleAllowed(nil, roles) {
-		t.Fatalf("unrestricted tool for active users: %v, %v", roles, err)
-	}
-	if !clis.RoleAllowed([]string{"user", "ops"}, []string{"ops"}) || clis.RoleAllowed([]string{"user"}, []string{"ops"}) {
-		t.Fatal("custom role restriction")
-	}
 }

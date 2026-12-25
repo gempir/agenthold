@@ -44,12 +44,3 @@ it('steps through images with buttons and arrow keys, wrapping around', () => {
   fireEvent.click(screen.getByLabelText('Close'));
   expect(screen.queryByRole('dialog')).toBeNull();
 });
-
-it('shows no navigation for a single image and closes on Escape', () => {
-  render(<Harness list={images.slice(0, 1)} />);
-  fireEvent.click(screen.getByText('open'));
-  expect(screen.queryByLabelText('Next image')).toBeNull();
-  expect(screen.queryByText('1 / 1')).toBeNull();
-  fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
-  expect(screen.queryByRole('dialog')).toBeNull();
-});

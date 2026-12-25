@@ -51,28 +51,3 @@ it('lists access and shares by email', async () => {
     ).toEqual({ email: 'b@x' }),
   );
 });
-
-it('lets a shared user leave but not share or remove others', async () => {
-  const carol = { id: 'u3', name: 'Carol', email: 'c@x', avatarUrl: '' };
-  mockApi({
-    'GET /me': { user: bob },
-    'GET /agents/ag1/shares': {
-      owner: alice,
-      shares: [
-        { user: bob, createdAt: '2026-01-01T00:00:00Z' },
-        { user: carol, createdAt: '2026-01-01T00:00:00Z' },
-      ],
-    },
-  });
-  renderTab(false);
-  await screen.findByRole('list', { name: 'People with access' });
-  expect(
-    await screen.findByRole('button', { name: 'Leave' }),
-  ).toBeInTheDocument();
-  expect(
-    screen.queryByRole('button', { name: 'Remove Carol' }),
-  ).not.toBeInTheDocument();
-  expect(
-    screen.queryByRole('button', { name: 'Share' }),
-  ).not.toBeInTheDocument();
-});

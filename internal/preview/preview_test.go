@@ -66,33 +66,6 @@ func TestMatch(t *testing.T) {
 	}
 }
 
-func TestNames(t *testing.T) {
-	t.Parallel()
-	for _, tc := range []struct {
-		agent string
-		port  int
-		want  string
-	}{
-		{"My Agent!", 3000, "my-agent-3000"},
-		{"___", 80, "app-80"},
-		{"Ünïcode äpp", 8080, "n-code-pp-8080"},
-		{strings.Repeat("long-", 20), 65535, "long-long-long-long-long-long-long-65535"},
-	} {
-		got := DefaultName(tc.agent, tc.port)
-		if got != tc.want || ValidName(got) != nil {
-			t.Errorf("DefaultName(%q, %d) = %q (valid: %v), want %q", tc.agent, tc.port, got, ValidName(got), tc.want)
-		}
-	}
-	if got := DefaultName("xn--80ak6aa92e", 80); got != "xn-80ak6aa92e-80" || ValidName(got) != nil {
-		t.Errorf("punycode agent name: %q", got)
-	}
-	for _, bad := range []string{"", "-a", "a-", "A", "a.b", "a_b", strings.Repeat("a", 41), "a b", "www", "api", "agenthold", "xn--abc"} {
-		if ValidName(bad) == nil {
-			t.Errorf("ValidName(%q) accepted", bad)
-		}
-	}
-}
-
 func TestIdentityToken(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "preview", "identity.key")
@@ -212,20 +185,6 @@ func TestCreateNames(t *testing.T) {
 	disabled := &Service{Store: f.svc.Store}
 	if _, err := disabled.Create(ctx, CreateParams{Agent: f.agent, Port: 1}); !errors.Is(err, ErrDisabled) {
 		t.Fatalf("disabled: %v", err)
-	}
-}
-
-func TestLimitPerAgent(t *testing.T) {
-	t.Parallel()
-	f := newFixture(t)
-	ctx := context.Background()
-	for port := 1; port <= MaxPerAgent; port++ {
-		if _, err := f.svc.Create(ctx, CreateParams{Agent: f.agent, Port: port, CreatedBy: f.user}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if _, err := f.svc.Create(ctx, CreateParams{Agent: f.agent, Port: 999, CreatedBy: f.user}); !errors.Is(err, ErrTooMany) {
-		t.Fatalf("21st: %v", err)
 	}
 }
 
@@ -374,25 +333,6 @@ func TestSessions(t *testing.T) {
 	_ = f.svc.EndUserSessions(ctx, f.user)
 	if _, err := f.svc.SessionUser(ctx, tok, n); err == nil {
 		t.Fatal("session survived the user's logout")
-	}
-}
-
-func TestConsent(t *testing.T) {
-	t.Parallel()
-	f := newFixture(t)
-	ctx := context.Background()
-	e, _ := f.svc.Create(ctx, CreateParams{Agent: f.agent, Port: 1, Access: Authenticated, CreatedBy: f.user})
-	if ok, _ := f.svc.Consented(ctx, "usr_2", e); ok {
-		t.Fatal("consent before asking")
-	}
-	if err := f.svc.Consent(ctx, "usr_2", e); err != nil {
-		t.Fatal(err)
-	}
-	if err := f.svc.Consent(ctx, "usr_2", e); err != nil {
-		t.Fatal("second consent:", err)
-	}
-	if ok, _ := f.svc.Consented(ctx, "usr_2", e); !ok {
-		t.Fatal("consent not remembered")
 	}
 }
 

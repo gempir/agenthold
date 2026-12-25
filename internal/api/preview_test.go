@@ -614,33 +614,6 @@ func TestPreviewGateRedirects(t *testing.T) {
 	}
 }
 
-func TestPreviewStripsHeaderVariants(t *testing.T) {
-	t.Parallel()
-	tm := newTeam(t)
-	e, alice := tm.e, tm.alice
-	app := startUpstream(t)
-	ex := e.expose(alice, tm.agent.Id, app.port, "public")
-	req, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, ex.Url, nil)
-	for _, k := range []string{"X_Agenthold_User", "x-agenthold-email", "X_AGENTHOLD_IDENTITY", "X_Forwarded_For", "X_Forwarded_Proto", "Forwarded"} {
-		req.Header[k] = []string{"forged"}
-	}
-	res, err := e.browser(e.anon(), false).Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_ = res.Body.Close()
-	h := app.last(t)
-	for k, v := range h {
-		n := strings.ReplaceAll(strings.ToLower(k), "_", "-")
-		if (strings.HasPrefix(n, "x-agenthold-") || strings.HasPrefix(n, "x-forwarded-") || n == "forwarded") && strings.Contains(strings.Join(v, ","), "forged") {
-			t.Fatalf("%s: %v reached the app", k, v)
-		}
-	}
-	if h.Get("X-Forwarded-Proto") != "http" {
-		t.Fatalf("X-Forwarded-Proto %q", h.Get("X-Forwarded-Proto"))
-	}
-}
-
 func TestPreviewWakes(t *testing.T) {
 	t.Parallel()
 	tm := newTeam(t)

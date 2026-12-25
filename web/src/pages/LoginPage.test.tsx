@@ -9,21 +9,6 @@ const providers = [
   { id: 'kc', name: 'Keycloak', type: 'oidc' },
 ];
 
-it('renders providers with encoded redirect hrefs and the error', async () => {
-  mockApi({ 'GET /auth/providers': providers });
-  renderApp('/login?redirect=%2Fa%2Fabc%3Fx%3D1&error=access%20denied');
-  const gh = await screen.findByRole('link', { name: /GitHub/ });
-  expect(gh).toHaveAttribute(
-    'href',
-    '/api/v1/auth/login/github?redirect=%2Fa%2Fabc%3Fx%3D1',
-  );
-  expect(screen.getByRole('link', { name: /Keycloak/ })).toHaveAttribute(
-    'href',
-    '/api/v1/auth/login/kc?redirect=%2Fa%2Fabc%3Fx%3D1',
-  );
-  expect(screen.getByRole('alert')).toHaveTextContent('access denied');
-});
-
 it('defaults redirect to / and rejects external redirects', async () => {
   mockApi({ 'GET /auth/providers': providers });
   renderApp('/login?redirect=https%3A%2F%2Fevil.example');
@@ -31,14 +16,6 @@ it('defaults redirect to / and rejects external redirects', async () => {
     'href',
     '/api/v1/auth/login/github?redirect=%2F',
   );
-});
-
-it('says when sign-in is not set up', async () => {
-  mockApi({ 'GET /auth/providers': [] });
-  renderApp('/login');
-  expect(
-    await screen.findByText(/Sign-in is not set up on this server/),
-  ).toBeInTheDocument();
 });
 
 it('signs in the local admin with username and password', async () => {

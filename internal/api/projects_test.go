@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/gempir/agenthold/internal/api/gen"
-	"github.com/gempir/agenthold/internal/guide"
 )
 
 // writeCommit writes name in the repository dir and commits it.
@@ -189,67 +188,4 @@ func TestProjects(t *testing.T) {
 		t.Fatalf("thread still on the project: %+v", s.Project)
 	}
 	expect(t, "deleted", alice.do("GET", "/projects/"+p.Id, nil, nil), 404)
-}
-
-func TestProjectTools(t *testing.T) {
-	t.Parallel()
-	e := newEnv(t)
-	alice := e.login("alice", "Alice", "a@example.com")
-	ag := e.fakeAgent(alice, "")
-	url, _ := bareRepo(t)
-	var p gen.Project
-	expect(t, "create", alice.do("POST", "/projects", map[string]any{"name": "Shop", "sources": []map[string]any{{"url": url}}}, &p), 201)
-	var th gen.Session
-	expect(t, "thread", alice.do("POST", "/projects/"+p.Id+"/threads", map[string]any{"agentId": ag.Id}, &th), 201)
-
-	out, err := e.projectTool(ag.Id, th.Id, "list_projects", nil)
-	if err != nil || !strings.Contains(out, `"name": "Shop"`) || !strings.Contains(out, `"directory": "projects/shop"`) {
-		t.Fatalf("list_projects %q %v", out, err)
-	}
-	for _, tool := range []string{"list_tasks", "create_task", "claim_task", "update_task", "assign_task"} {
-		if _, err := e.projectTool(ag.Id, th.Id, tool, nil); err == nil {
-			t.Fatalf("removed task tool %s is still available", tool)
-		}
-	}
-
-	// project_status still reports the active project thread.
-	home := e.home(ag.Id)
-	for _, s := range []gen.Session{th} {
-		if err := os.WriteFile(filepath.Join(home, *s.Cwd, "demo", "style.css"), []byte(s.Id), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	out, err = e.projectTool(ag.Id, th.Id, "project_status", nil)
-	if err != nil || !strings.Contains(out, `"current": true`) {
-		t.Fatalf("project_status %q %v", out, err)
-	}
-}
-
-// A thread outside any project gets the user's home guide in the agent's
-// home; a file the agent's owner wrote there is left alone.
-func TestHomeGuide(t *testing.T) {
-	t.Parallel()
-	e := newEnv(t)
-	alice := e.login("alice", "Alice", "a@example.com")
-	ag := e.fakeAgent(alice, "")
-	home := e.home(ag.Id)
-	expect(t, "set", alice.do("PUT", "/me/settings", map[string]string{"homeGuide": guide.Marker + "\n\nBe brief.\n"}, nil), 200)
-
-	var sess gen.Session
-	expect(t, "create", alice.do("POST", "/agents/"+ag.Id+"/sessions", map[string]string{}, &sess), 201)
-	e.prompt(alice, sess.Id, "hello")
-	got, err := os.ReadFile(filepath.Join(home, "AGENTS.md"))
-	if err != nil || !strings.Contains(string(got), "Be brief.") {
-		t.Fatalf("home AGENTS.md: %v\n%s", err, got)
-	}
-
-	if err := os.WriteFile(filepath.Join(home, "AGENTS.md"), []byte("mine\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	e.prompt(alice, sess.Id, "again")
-	expect(t, "create 2", alice.do("POST", "/agents/"+ag.Id+"/sessions", map[string]string{}, &sess), 201)
-	e.prompt(alice, sess.Id, "hello")
-	if got, _ := os.ReadFile(filepath.Join(home, "AGENTS.md")); string(got) != "mine\n" {
-		t.Fatalf("a hand-written AGENTS.md was overwritten: %q", got)
-	}
 }

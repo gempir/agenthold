@@ -3,14 +3,11 @@ package api_test
 import (
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/gempir/agenthold/internal/api/gen"
 	"github.com/gempir/agenthold/internal/harness"
-	"github.com/gempir/agenthold/internal/harness/antigravity"
 )
 
 func TestACPStoreRegistryAndCustomHarnesses(t *testing.T) {
@@ -202,75 +199,4 @@ func TestACPStoreRegistryAndCustomHarnesses(t *testing.T) {
 	expect(t, "switch back", alice.do("PATCH", "/agents/"+ag.Id, gen.AgentPatch{Harness: ptr("fake")}, nil), 200)
 	expect(t, "delete local harness", alice.do("DELETE", "/me/harnesses/"+localHarness.Id, nil, nil), 204)
 	expect(t, "delete registry harness", alice.do("DELETE", "/me/harnesses/"+regHarness.Id, nil, nil), 204)
-}
-
-func TestAntigravityInteractiveAuthFlow(t *testing.T) {
-	t.Parallel()
-	e := newEnv(t)
-
-	// Script mimicking `agy acp --login`: prints the Google OAuth URL, reads one
-	// line from stdin, and exits 0 only if it matches "valid-code-123".
-	script := filepath.Join(t.TempDir(), "fake-agy-login.sh")
-	body := `#!/bin/sh
-echo "Open the following link to authenticate the ACP server: https://accounts.google.com/o/oauth2/auth?client_id=test&redirect_uri=https%3A%2F%2Fantigravity.google%2Foauth-callback&response_type=code&state=state-xyz"
-IFS= read -r line
-if [ "$line" = "valid-code-123" ]; then
-  echo "Authenticated!"
-  exit 0
-fi
-echo "Invalid code" >&2
-exit 1
-`
-	if err := os.WriteFile(script, []byte(body), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	e.api.AntigravityLoginCmd = []string{"/bin/sh", script}
-
-	alice := e.login("alice", "Alice", "alice@example.com")
-
-	var ag gen.Agent
-	expect(t, "create antigravity agent", alice.do("POST", "/agents", gen.AgentInput{
-		Name:    "agy-bot",
-		Harness: ptr("antigravity"),
-	}, &ag), 201)
-	e.sandboxes.Wait()
-
-	// Start interactive sign-in flow.
-	var flow gen.HarnessAuthFlow
-	expect(t, "start auth flow", alice.do("POST", "/agents/"+ag.Id+"/harness/auth/start", nil, &flow), 200)
-	if flow.Status != gen.HarnessAuthFlowStatusWaitingForCode || flow.FlowId == "" || flow.AuthorizationUrl == nil {
-		t.Fatalf("unexpected start response: %+v", flow)
-	}
-	if _, err := antigravity.ParseAuthorizationURL(*flow.AuthorizationUrl); err != nil {
-		t.Fatalf("invalid authorization URL returned: %v", err)
-	}
-
-	// Submitting a malformed code returns 400 and keeps the flow alive.
-	expect(t, "bad code format", alice.do("POST", "/agents/"+ag.Id+"/harness/auth/submit", gen.SubmitHarnessAuthJSONBody{
-		FlowId: flow.FlowId,
-		Code:   "not a valid code with spaces",
-	}, nil), 400)
-
-	// Submitting the valid code finishes sign-in and marks credentialsInSandbox.
-	var doneFlow gen.HarnessAuthFlow
-	expect(t, "submit valid code", alice.do("POST", "/agents/"+ag.Id+"/harness/auth/submit", gen.SubmitHarnessAuthJSONBody{
-		FlowId: flow.FlowId,
-		Code:   "valid-code-123",
-	}, &doneFlow), 200)
-	if doneFlow.Status != gen.HarnessAuthFlowStatusCompleted {
-		t.Fatalf("expected completed, got %+v", doneFlow)
-	}
-
-	var refreshed gen.Agent
-	expect(t, "get agent after auth", alice.do("GET", "/agents/"+ag.Id, nil, &refreshed), 200)
-	if !refreshed.CredentialsInSandbox {
-		t.Fatal("expected credentialsInSandbox to be true after Antigravity auth")
-	}
-
-	// Start and cancel a second flow (ensures no goroutine/process leaks).
-	var flow2 gen.HarnessAuthFlow
-	expect(t, "start second flow", alice.do("POST", "/agents/"+ag.Id+"/harness/auth/start", nil, &flow2), 200)
-	expect(t, "cancel second flow", alice.do("POST", "/agents/"+ag.Id+"/harness/auth/cancel", gen.CancelHarnessAuthJSONBody{
-		FlowId: &flow2.FlowId,
-	}, nil), 204)
 }

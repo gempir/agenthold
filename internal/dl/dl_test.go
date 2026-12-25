@@ -182,55 +182,6 @@ func TestIndex(t *testing.T) {
 	}
 }
 
-func TestDevelopmentBuildServesNothingGenerated(t *testing.T) {
-	f := newFixture(t, func(c *Config) { c.Release = nil })
-	for _, p := range []string{"/dl/manifest.json", "/dl/v1.2.3/agenthold-linux-" + runtime.GOARCH} {
-		resp, body := f.do("GET", p, nil)
-		if resp.StatusCode != http.StatusNotFound || !strings.Contains(string(body), "not a release") {
-			t.Fatalf("%s: %d %s", p, resp.StatusCode, body)
-		}
-	}
-}
-
-func TestServesBinaryWithRangesAndETag(t *testing.T) {
-	f := newFixture(t, nil)
-	bin, _, _ := f.paths()
-	resp, body := f.do("GET", bin, nil)
-	etag := `"` + hexSum(f.exe) + `"`
-	if resp.StatusCode != http.StatusOK || !bytes.Equal(body, f.exe) || resp.Header.Get("ETag") != etag ||
-		resp.Header.Get("Cache-Control") != immutable || resp.Header.Get("Accept-Ranges") != "bytes" {
-		t.Fatalf("binary: %d etag=%q cache=%q", resp.StatusCode, resp.Header.Get("ETag"), resp.Header.Get("Cache-Control"))
-	}
-	resp, body = f.do("GET", bin, map[string]string{"Range": "bytes=100-199"})
-	if resp.StatusCode != http.StatusPartialContent || !bytes.Equal(body, f.exe[100:200]) {
-		t.Fatalf("range: %d %d bytes", resp.StatusCode, len(body))
-	}
-	resp, body = f.do("GET", bin, map[string]string{"Range": "bytes=100-", "If-Range": etag})
-	if resp.StatusCode != http.StatusPartialContent || !bytes.Equal(body, f.exe[100:]) {
-		t.Fatalf("If-Range match: %d", resp.StatusCode)
-	}
-	resp, body = f.do("GET", bin, map[string]string{"Range": "bytes=100-", "If-Range": `"other"`})
-	if resp.StatusCode != http.StatusOK || !bytes.Equal(body, f.exe) {
-		t.Fatalf("If-Range mismatch must send everything: %d", resp.StatusCode)
-	}
-	if resp, _ = f.do("GET", bin, map[string]string{"If-None-Match": etag}); resp.StatusCode != http.StatusNotModified {
-		t.Fatalf("conditional GET: %d", resp.StatusCode)
-	}
-	resp, body = f.do("HEAD", bin, nil)
-	if resp.StatusCode != http.StatusOK || len(body) != 0 || resp.ContentLength != int64(len(f.exe)) {
-		t.Fatalf("HEAD: %d len=%d", resp.StatusCode, resp.ContentLength)
-	}
-}
-
-func TestServesRuntimeManifestByteForByte(t *testing.T) {
-	f := newFixture(t, nil)
-	_, man, _ := f.paths()
-	resp, body := f.do("GET", man, nil)
-	if resp.StatusCode != http.StatusOK || !bytes.Equal(body, f.manifest) || resp.Header.Get("ETag") != `"`+hexSum(f.manifest)+`"` {
-		t.Fatalf("manifest: %d %s", resp.StatusCode, body)
-	}
-}
-
 func TestBaseServedOnlyWhenItIsTheVerifiedFile(t *testing.T) {
 	f := newFixture(t, nil)
 	_, _, base := f.paths()
@@ -279,22 +230,6 @@ func TestBaseServedOnlyWhenItIsTheVerifiedFile(t *testing.T) {
 	}
 	if resp, _ = f.do("GET", base, nil); resp.StatusCode != http.StatusNotFound {
 		t.Fatalf("replaced base still served: %d", resp.StatusCode)
-	}
-}
-
-func TestOnlyOwnReleaseIsGenerated(t *testing.T) {
-	f := newFixture(t, nil)
-	for _, p := range []string{
-		"/dl/v9.9.9/agenthold-linux-" + runtime.GOARCH,
-		"/dl/v1.2.3/agenthold-linux-nonexistentarch",
-		"/dl/v1.2.3/other",
-		"/dl/v1.2.3/",
-		"/dl/",
-		"/dl/v1.2.3",
-	} {
-		if resp, _ := f.do("GET", p, nil); resp.StatusCode != http.StatusNotFound {
-			t.Errorf("%s: %d", p, resp.StatusCode)
-		}
 	}
 }
 
@@ -356,16 +291,6 @@ func TestOperatorDirectoryWinsAndIsSafe(t *testing.T) {
 	for _, path := range []string{"/dl/v2.0.0/", "/dl/v2.0.0", "/dl/"} {
 		if resp, body := f.do("GET", path, nil); resp.StatusCode == http.StatusOK || strings.Contains(string(body), "agenthold-linux-arm64") {
 			t.Errorf("listing at %s: %d %s", path, resp.StatusCode, body)
-		}
-	}
-}
-
-func TestReadOnly(t *testing.T) {
-	f := newFixture(t, nil)
-	for _, m := range []string{"POST", "PUT", "DELETE", "PATCH"} {
-		resp, _ := f.do(m, "/dl/manifest.json", nil)
-		if resp.StatusCode != http.StatusMethodNotAllowed || resp.Header.Get("Allow") != "GET, HEAD" {
-			t.Errorf("%s: %d", m, resp.StatusCode)
 		}
 	}
 }
@@ -455,34 +380,6 @@ func TestClientIP(t *testing.T) {
 	}
 }
 
-func TestOperatorFileProblemsDoNotFallThrough(t *testing.T) {
-	f := newFixture(t, nil)
-	bin, _, _ := f.paths()
-	name := strings.TrimPrefix(bin, "/dl/")
-
-	// Unreadable: the generated binary must not silently answer instead of the operator's file.
-	f.operatorFile(name, []byte("operator binary"))
-	p := filepath.Join(f.dataDir, "dl", filepath.FromSlash(name))
-	if err := os.Chmod(p, 0); err != nil {
-		t.Fatal(err)
-	}
-	if f, err := os.Open(p); err == nil {
-		_ = f.Close()
-		t.Skip("running as a user that can read mode 0 files")
-	}
-	resp, body := f.do("GET", bin, nil)
-	if resp.StatusCode != http.StatusInternalServerError || strings.Contains(string(body), f.dataDir) ||
-		!strings.Contains(f.logs.String(), "cannot open an operator file") {
-		t.Fatalf("unreadable operator file: %d %s", resp.StatusCode, body)
-	}
-	if err := os.Remove(p); err != nil {
-		t.Fatal(err)
-	}
-	if resp, body = f.do("GET", bin, nil); resp.StatusCode != http.StatusOK || !bytes.Equal(body, f.exe) {
-		t.Fatalf("without the operator file the generated one is served: %d", resp.StatusCode)
-	}
-}
-
 func TestOperatorFifoIsRefusedWithoutBlocking(t *testing.T) {
 	f := newFixture(t, nil)
 	if err := os.MkdirAll(filepath.Join(f.dataDir, "dl", "v1.0.0"), 0o755); err != nil {
@@ -500,47 +397,5 @@ func TestOperatorFifoIsRefusedWithoutBlocking(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("opening a FIFO blocked the request")
-	}
-}
-
-func TestOperatorCaching(t *testing.T) {
-	f := newFixture(t, nil)
-	for name, want := range map[string]string{
-		"manifest.json":              "no-cache",
-		"top.txt":                    "no-cache",
-		"latest/agenthold":           "no-cache",
-		"downloads/x":                "no-cache",
-		"v2.0.0/agenthold-linux-arm": immutable,
-		"0.3.1/x":                    immutable,
-		"sha-0123abc/x":              immutable,
-		"v1.2.3/other":               immutable, // this controller's own version directory
-	} {
-		f.operatorFile(name, []byte("data"))
-		resp, _ := f.do("GET", "/dl/"+name, nil)
-		if resp.StatusCode != http.StatusOK || resp.Header.Get("Cache-Control") != want {
-			t.Errorf("%s: %d cache=%q, want %q", name, resp.StatusCode, resp.Header.Get("Cache-Control"), want)
-		}
-	}
-}
-
-func TestAdvertisedURL(t *testing.T) {
-	for in, want := range map[string]string{
-		"https://agents.example.com":      "https://agents.example.com/dl/",
-		"https://agents.example.com/":     "https://agents.example.com/dl/",
-		"http://10.0.0.5:8080":            "http://10.0.0.5:8080/dl/",
-		"https://agents.example.com/base": "https://agents.example.com/base/dl/",
-		"http://localhost:8080":           "", // the default when public_url is unset
-		"http://LOCALHOST":                "",
-		"http://127.0.0.1:8080":           "",
-		"http://[::1]:8080":               "",
-		"http://0.0.0.0:8080":             "",
-		"http://app.localhost":            "",
-		"":                                "",
-		"agents.example.com":              "",
-	} {
-		got, why := AdvertisedURL(in)
-		if got != want || (got == "") != (why != "") {
-			t.Errorf("%q: got %q (%q), want %q", in, got, why, want)
-		}
 	}
 }

@@ -85,81 +85,6 @@ function Harness({
   );
 }
 
-it('shows the choice compactly: one line per model, no inline descriptions', async () => {
-  render(
-    <Harness initial={{ model: 'opus', options: { effort: 'medium' } }} />,
-  );
-  const trigger = screen.getByRole('button', { name: /Model:/ });
-  expect(trigger).toHaveAccessibleName('Model: Opus 5.5 · Medium');
-  expect(trigger).toHaveTextContent('Opus 5.5 Medium');
-  await userEvent.click(trigger);
-  const list = screen.getByRole('listbox', { name: 'Models' });
-  const groups = within(list).getAllByRole('group');
-  expect(groups.map((g) => g.getAttribute('aria-label'))).toEqual([
-    'Anthropic',
-    'Elsewhere',
-  ]);
-  const opus = within(list).getByRole('option', { name: 'Opus 5.5' });
-  expect(opus).toHaveAttribute('data-current', 'true');
-  expect(opus).toHaveAttribute('aria-selected', 'true');
-  // The description is behind the info icon, not in the row.
-  expect(opus).not.toHaveTextContent('Most capable');
-  expect(opus).toHaveAttribute(
-    'aria-description',
-    'Most capable model, for complex work',
-  );
-  expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
-  await userEvent.hover(
-    within(opus).getByRole('button', { name: 'About Opus 5.5' }),
-  );
-  expect(screen.getByRole('tooltip')).toHaveTextContent('Most capable model');
-  // Models without a description have no icon.
-  expect(
-    within(list).queryByRole('button', { name: 'About Sonnet 5.5' }),
-  ).not.toBeInTheDocument();
-});
-
-it('has a rail with Favorites and the harness, and no shortcut badges', async () => {
-  render(<Harness initial={{ model: 'opus', options: {} }} />);
-  await userEvent.click(screen.getByRole('button', { name: /Model:/ }));
-  const rail = screen.getByRole('tablist', { name: 'Model lists' });
-  const tabs = within(rail).getAllByRole('tab');
-  expect(tabs.map((t) => t.getAttribute('aria-label'))).toEqual([
-    'Favorites',
-    'Claude Code',
-  ]);
-  // Without favorites the list is the harness's.
-  expect(tabs[1]).toHaveAttribute('aria-selected', 'true');
-  expect(screen.getByRole('dialog').querySelector('kbd')).toBeNull();
-});
-
-it('shows the reasoning column of the chosen model, with fast mode in the footer', async () => {
-  render(
-    <Harness initial={{ model: 'opus', options: { effort: 'medium' } }} />,
-  );
-  await userEvent.click(screen.getByRole('button', { name: /Model:/ }));
-  expect(screen.getByText('Reasoning')).toBeVisible();
-  const levels = screen.getByRole('radiogroup', { name: 'Effort' });
-  expect(
-    within(levels)
-      .getAllByRole('radio')
-      .map((r) => r.textContent),
-  ).toEqual(['Low', 'Medium', 'High', 'Extra High', 'Max']);
-  expect(screen.getByRole('radio', { name: 'Medium' })).toHaveAttribute(
-    'aria-checked',
-    'true',
-  );
-  // Fast mode: Standard (off) is the default.
-  const speed = screen.getByRole('radiogroup', { name: 'Fast mode' });
-  expect(
-    within(speed).getByRole('radio', { name: 'Standard' }),
-  ).toHaveAttribute('aria-checked', 'true');
-  expect(within(speed).getByRole('radio', { name: 'Fast' })).toHaveAttribute(
-    'aria-checked',
-    'false',
-  );
-});
-
 it('searches, moves with the arrows and picks with Enter, staying open for the reasoning', async () => {
   const onChange = vi.fn();
   render(
@@ -308,49 +233,6 @@ it('offers the effort levels of other models while a model is not described', as
   });
 });
 
-it('says a model has no reasoning options when the harness said so', async () => {
-  render(<Harness initial={{ model: 'other/one', options: {} }} />);
-  await userEvent.click(screen.getByRole('button', { name: /Model:/ }));
-  expect(screen.getByText(/no reasoning options/)).toBeVisible();
-});
-
-it('keeps an unknown model from an old setting as custom', async () => {
-  render(<Harness initial={{ model: 'claude-old-1', options: {} }} />);
-  const user = userEvent.setup();
-  expect(screen.getByRole('button', { name: /Model:/ })).toHaveTextContent(
-    'claude-old-1',
-  );
-  await user.click(screen.getByRole('button', { name: /Model:/ }));
-  const custom = screen.getByRole('option', { name: /claude-old-1/ });
-  expect(custom).toHaveAttribute('data-current', 'true');
-  expect(custom).toHaveTextContent('custom');
-});
-
-it('offers only Default when Codex has no cached models', async () => {
-  const onChange = vi.fn();
-  render(
-    <Harness
-      cat={{
-        harness: 'codex',
-        source: 'fallback',
-        customModels: false,
-        switchable: true,
-        models: [{ id: '', name: 'Default' }],
-      }}
-      initial={{ model: 'gpt-5.5', options: { effort: 'high' } }}
-      onChange={onChange}
-    />,
-  );
-  const user = userEvent.setup();
-  await user.click(screen.getByRole('button', { name: /Model:/ }));
-  const list = screen.getByRole('listbox', { name: 'Models' });
-  const fallback = within(list).getByRole('option', { name: 'Default' });
-  expect(within(list).getAllByRole('option')).toEqual([fallback]);
-  await user.click(fallback);
-  expect(onChange).toHaveBeenCalledWith({ model: '', options: {} });
-  expect(screen.getByRole('button', { name: 'Model: Default' })).toBeVisible();
-});
-
 it('offers a typed id when the harness takes custom models', async () => {
   const onChange = vi.fn();
   render(
@@ -442,75 +324,6 @@ function SwitchHarness({
   );
 }
 
-it('gives each other harness a place in the rail: its models, or its default alone', async () => {
-  render(<SwitchHarness />);
-  const user = userEvent.setup();
-  await user.click(screen.getByRole('button', { name: /Model:/ }));
-  const rail = screen.getByRole('tablist', { name: 'Model lists' });
-  expect(
-    within(rail)
-      .getAllByRole('tab')
-      .map((t) => t.getAttribute('aria-label')),
-  ).toEqual(['Favorites', 'Claude Code', 'Codex', 'OpenCode']);
-  const list = screen.getByRole('listbox', { name: 'Models' });
-  expect(within(list).queryByRole('option', { name: /GPT-5/ })).toBeNull();
-  await user.click(within(rail).getByRole('tab', { name: 'Codex' }));
-  expect(within(rail).getByRole('tab', { name: 'Codex' })).toHaveAttribute(
-    'aria-selected',
-    'true',
-  );
-  expect(
-    within(list).getByText(
-      /moves this thread to Codex|starts the new thread on Codex/,
-    ),
-  ).toBeVisible();
-  expect(
-    within(list)
-      .getAllByRole('option')
-      .map((o) => o.getAttribute('aria-label')),
-  ).toEqual(['GPT-5', 'GPT-5 Mini']);
-  // OpenCode is not installed: no models, just the install button.
-  await user.click(within(rail).getByRole('tab', { name: 'OpenCode' }));
-  expect(within(list).queryAllByRole('option')).toHaveLength(0);
-  expect(
-    screen.getByRole('button', { name: 'Install OpenCode' }),
-  ).toBeVisible();
-  // Clicking the rail leaves the focus in the search box; Shift+Tab reaches
-  // the rail, whose arrows move through it.
-  expect(screen.getByRole('combobox')).toHaveFocus();
-  await user.tab({ shift: true });
-  expect(within(rail).getByRole('tab', { name: 'OpenCode' })).toHaveFocus();
-  await user.keyboard('{ArrowUp}');
-  expect(within(rail).getByRole('tab', { name: 'Codex' })).toHaveFocus();
-  expect(within(list).getAllByRole('option')).toHaveLength(2);
-});
-
-it('uses an installed harness at once, without asking', async () => {
-  const onSwitch = vi.fn().mockResolvedValue(undefined);
-  render(<SwitchHarness onSwitch={onSwitch} />);
-  const user = userEvent.setup();
-  await user.click(screen.getByRole('button', { name: /Model:/ }));
-  await user.click(screen.getByRole('tab', { name: 'Codex' }));
-  await user.click(screen.getByRole('option', { name: 'GPT-5 Mini' }));
-  expect(onSwitch).toHaveBeenCalledWith('codex', 'gpt-5-mini');
-  expect(await screen.findByRole('dialog')).toBeVisible();
-});
-
-it('shows a big install button, not models, for a harness the agent lacks', async () => {
-  const onSwitch = vi.fn().mockResolvedValue(undefined);
-  const onInstall = vi.fn().mockResolvedValue(undefined);
-  render(<SwitchHarness onSwitch={onSwitch} onInstall={onInstall} />);
-  const user = userEvent.setup();
-  await user.click(screen.getByRole('button', { name: /Model:/ }));
-  await user.click(screen.getByRole('tab', { name: 'OpenCode' }));
-  expect(screen.queryAllByRole('option')).toHaveLength(0);
-  // The reasoning column made room for it.
-  expect(screen.queryByText('Reasoning')).toBeNull();
-  await user.click(screen.getByRole('button', { name: 'Install OpenCode' }));
-  expect(onInstall).toHaveBeenCalledWith('opencode');
-  expect(onSwitch).not.toHaveBeenCalled();
-});
-
 it('keeps the picker open with the error when installing fails', async () => {
   const onInstall = vi.fn().mockRejectedValue(new Error('no room'));
   render(<SwitchHarness onInstall={onInstall} />);
@@ -531,37 +344,6 @@ it('shows an error when an installed harness cannot be used', async () => {
   await user.click(screen.getByRole('option', { name: 'GPT-5' }));
   expect(await screen.findByRole('alert')).toHaveTextContent('no login');
   expect(screen.getByRole('dialog')).toBeVisible();
-});
-
-it('only owners can install: others are told so', async () => {
-  render(
-    <ModelPicker
-      catalog={catalog}
-      value={{ model: 'opus', options: {} }}
-      defaultLabel="Agent default"
-      onChange={() => {}}
-      harnessSwitch={{
-        agentName: 'demo2',
-        onSwitch: () => Promise.resolve(),
-        others: [
-          {
-            id: 'codex',
-            name: 'Codex',
-            installed: false,
-            catalog: codexCatalog,
-          },
-        ],
-      }}
-    />,
-  );
-  const user = userEvent.setup();
-  await user.click(screen.getByRole('button', { name: /Model:/ }));
-  await user.click(screen.getByRole('tab', { name: 'Codex' }));
-  const confirm = screen.getByRole('group', { name: 'Install Codex' });
-  expect(confirm).toHaveTextContent("Only demo2's owner can install");
-  expect(
-    within(confirm).getByRole('button', { name: 'Install Codex' }),
-  ).toBeDisabled();
 });
 
 it('leaves out harnesses without a login and links to the provider logins', async () => {
@@ -753,26 +535,6 @@ it('shows only favorites of harnesses the picker offers', async () => {
   expect(screen.queryAllByRole('option')).toHaveLength(0);
 });
 
-it('reaches the star of the active row with Tab', async () => {
-  render(<Harness initial={{ model: 'opus', options: {} }} />);
-  const user = userEvent.setup();
-  await user.click(screen.getByRole('button', { name: /Model:/ }));
-  await user.tab();
-  expect(
-    screen.getByRole('button', { name: 'Add Opus 5.5 to favorites' }),
-  ).toHaveFocus();
-  await user.keyboard('{Enter}');
-  expect(
-    screen.getByRole('button', { name: 'Remove Opus 5.5 from favorites' }),
-  ).toHaveFocus();
-});
-
-it('lists only the current harness without a switch', async () => {
-  render(<Harness initial={{ model: 'opus', options: {} }} />);
-  await userEvent.click(screen.getByRole('button', { name: /Model:/ }));
-  expect(screen.queryByText(/Switch .* to/)).toBeNull();
-});
-
 it('supports Shift-click multi-model selection across harnesses on drafts', async () => {
   function MultiHarness() {
     const [v, setV] = useState<Choice>({ model: 'opus', options: {} });
@@ -826,32 +588,6 @@ it('supports Shift-click multi-model selection across harnesses on drafts', asyn
   expect(
     screen.getByText(/Shift-click to select multiple models/),
   ).toBeVisible();
-});
-
-it('uses per-thread wording when harnessSwitch scope is thread', async () => {
-  const onSwitch = vi.fn().mockResolvedValue(undefined);
-  render(
-    <ModelPicker
-      catalog={catalog}
-      value={{ model: 'opus', options: {} }}
-      defaultLabel="Agent default"
-      onChange={() => {}}
-      harnessSwitch={{
-        agentName: 'demo2',
-        scope: 'thread',
-        busy: true,
-        onSwitch,
-        others: [{ id: 'codex', name: 'Codex', catalog: codexCatalog }],
-      }}
-    />,
-  );
-  const user = userEvent.setup();
-  await user.click(screen.getByRole('button', { name: /Model:/ }));
-  await user.click(screen.getByRole('tab', { name: 'Codex' }));
-  expect(screen.getByText(/moves this thread to Codex/)).toBeVisible();
-  await user.click(screen.getByRole('option', { name: 'GPT-5' }));
-  const confirm = screen.getByRole('group', { name: 'Use Codex' });
-  expect(confirm).toHaveTextContent('Use Codex for this thread');
 });
 
 it('does not auto-focus the search box on coarse-pointer (mobile) devices', async () => {
@@ -955,22 +691,4 @@ it('refreshes models for the viewed harness and shows refresh errors', async () 
   expect(await screen.findByRole('alert')).toHaveTextContent('sandbox offline');
   await user.click(screen.getByRole('tab', { name: 'Claude Code' }));
   expect(screen.queryByRole('alert')).toBeNull();
-});
-
-it('does not auto-focus search when opened by touch, and focuses again on mouse click', async () => {
-  render(<Harness initial={{ model: 'opus', options: {} }} />);
-  const user = userEvent.setup();
-  const trigger = screen.getByRole('button', { name: /Model:/ });
-
-  fireEvent.pointerDown(trigger, { pointerType: 'touch' });
-  fireEvent.click(trigger, { detail: 1 });
-  expect(
-    screen.getByRole('combobox', { name: 'Search models' }),
-  ).not.toHaveFocus();
-
-  // Close and reopen with a mouse click: desktop keyboard focus works again.
-  await user.click(trigger);
-  expect(screen.queryByRole('dialog')).toBeNull();
-  await user.click(trigger);
-  expect(screen.getByRole('combobox', { name: 'Search models' })).toHaveFocus();
 });

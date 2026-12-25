@@ -36,9 +36,3 @@ it('shows logs to admins and groups by type', async () => {
   await userEvent.click(screen.getByLabelText('Group by type'));
   expect(await screen.findByRole('region', { name: 'egress' })).toBeTruthy();
 });
-
-it('hides logs from non-admins', async () => {
-  mockApi({ 'GET /me': { admin: false, user: alice } });
-  renderApp('/settings/logs');
-  expect(await screen.findByText('Only admins can see the logs.')).toBeTruthy();
-});

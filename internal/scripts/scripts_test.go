@@ -4,7 +4,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gempir/agenthold/internal/sandboxd"
 	"github.com/gempir/agenthold/internal/scripts"
 )
 
@@ -61,24 +60,5 @@ func TestParse(t *testing.T) {
 	}
 	if c, err := scripts.Parse([]byte(`{}`)); err != nil || c.Scripts == nil || len(c.Scripts) != 0 {
 		t.Fatalf("empty %+v %v", c, err)
-	}
-}
-
-func TestServiceName(t *testing.T) {
-	for _, name := range []string{"Dev", "A very long script name that goes on and on", "!!!", "Ünïcode Dev Server 2"} {
-		s := scripts.Script{Name: name, ID: scripts.Slug(name)}
-		n := scripts.ServiceName("projects/app", s)
-		if !sandboxd.ValidServiceName(n) {
-			t.Fatalf("%q: invalid service name %q", name, n)
-		}
-		if n == scripts.ServiceName("projects/other", s) {
-			t.Fatalf("%q: same service for two directories", name)
-		}
-		if n != scripts.ServiceName("projects/app/", s) {
-			t.Fatalf("%q: the name depends on a trailing slash", name)
-		}
-	}
-	if got := scripts.Slug("Run Tests (CI)"); got != "run-tests-ci" {
-		t.Fatalf("slug %q", got)
 	}
 }

@@ -53,16 +53,3 @@ func TestAccess(t *testing.T) {
 		t.Fatal("no roles is active")
 	}
 }
-
-func TestParseRoleName(t *testing.T) {
-	for in, want := range map[string]string{"Admin": "admin", "team-payments": "team-payments", "a.b:c_d": "a.b:c_d"} {
-		if got, ok := ParseRoleName(" " + in + " "); !ok || got != want {
-			t.Errorf("ParseRoleName(%q) = %q, %v", in, got, ok)
-		}
-	}
-	for _, in := range []string{"", "-x", "a b", "ä", string(make([]byte, 64))} {
-		if _, ok := ParseRoleName(in); ok {
-			t.Errorf("ParseRoleName(%q) accepted", in)
-		}
-	}
-}

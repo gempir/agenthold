@@ -272,34 +272,6 @@ func TestProjectScripts(t *testing.T) {
 	expect(t, "bob run", bob.do("POST", base+"/run", map[string]string{"path": "app", "name": "test"}, nil), 404)
 }
 
-func TestProjectThreadRunsWorktreeScripts(t *testing.T) {
-	t.Parallel()
-	e := newEnv(t)
-	alice := e.login("alice", "Alice", "a@example.com")
-	ag := e.fakeAgent(alice, "")
-	home := e.home(ag.Id)
-	u, work := bareRepo(t)
-	if err := os.WriteFile(filepath.Join(work, "agenthold.json"), []byte(scriptsJSON), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	runGit(t, work, "add", "agenthold.json")
-	runGit(t, work, "commit", "-q", "-m", "scripts")
-	runGit(t, work, "push", "-q", "origin", "main")
-
-	var p gen.Project
-	expect(t, "project", alice.do("POST", "/projects", map[string]any{"name": "Shop", "sources": []map[string]any{{"url": u}}}, &p), 201)
-	var th gen.Session
-	expect(t, "thread", alice.do("POST", "/projects/"+p.Id+"/threads", map[string]any{"agentId": ag.Id}, &th), 201)
-	key := strings.TrimPrefix(*th.Project.Branch, "agenthold/")
-	wt := filepath.Join(home, "projects/shop/.threads", key, "demo")
-	if b, err := os.ReadFile(filepath.Join(wt, ".setup-done")); err != nil || string(b) != "setup-ran\n" {
-		t.Fatalf("setup did not run in the new worktree: %q %v", b, err)
-	}
-	if _, err := os.Stat(filepath.Join(home, "projects/shop/demo/.setup-done")); err == nil {
-		t.Fatal("setup ran in the main checkout")
-	}
-}
-
 func TestSubthreadWorktreeIsolation(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)

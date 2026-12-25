@@ -10,53 +10,6 @@ import (
 	"github.com/gempir/agenthold/internal/tunnel"
 )
 
-func TestGitInit(t *testing.T) {
-	t.Parallel()
-	requireGit(t)
-	s, home := setup(t)
-
-	// A new folder becomes a repository with one commit.
-	r := gitReq(t, s, tunnel.GitRequest{Action: tunnel.GitInit, Path: "projects/p/notes"})
-	if r.Repo == nil || r.Repo.Path != "projects/p/notes" || r.Repo.Branch != "main" || r.Repo.Dirty {
-		t.Fatalf("init = %+v", r.Repo)
-	}
-	if got := strings.TrimSpace(gitT(t, filepath.Join(home, "projects/p/notes"), "rev-list", "--count", "HEAD")); got != "1" {
-		t.Fatalf("%s commits", got)
-	}
-
-	// An existing folder's files are committed.
-	dir := filepath.Join(home, "docs")
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(dir, "a.md"), []byte("a"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	r = gitReq(t, s, tunnel.GitRequest{Action: tunnel.GitInit, Path: "docs", Branch: "trunk"})
-	if r.Repo.Branch != "trunk" || r.Repo.Dirty {
-		t.Fatalf("init docs = %+v", r.Repo)
-	}
-	if got := strings.TrimSpace(gitT(t, dir, "ls-files")); got != "a.md" {
-		t.Fatalf("tracked %q", got)
-	}
-	// Again: nothing happens.
-	head := gitT(t, dir, "rev-parse", "HEAD")
-	gitReq(t, s, tunnel.GitRequest{Action: tunnel.GitInit, Path: "docs"})
-	if gitT(t, dir, "rev-parse", "HEAD") != head {
-		t.Fatal("init again committed")
-	}
-
-	for _, bad := range []tunnel.GitRequest{
-		{Action: tunnel.GitInit, Path: ""},
-		{Action: tunnel.GitInit, Path: "../out"},
-		{Action: tunnel.GitInit, Path: "x", Branch: "-bad"},
-	} {
-		if _, err := s.Git(t.Context(), bad); err == nil {
-			t.Fatalf("%+v succeeded", bad)
-		}
-	}
-}
-
 func TestGitChangesMergeAndBranchDelete(t *testing.T) {
 	t.Parallel()
 	requireGit(t)

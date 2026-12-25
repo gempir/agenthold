@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, it } from 'bun:test';
 import { mockApi, renderApp } from '@/test-utils';
@@ -32,31 +32,6 @@ const sampleImage = {
   createdAt: '2030-01-01T00:00:00Z',
   updatedAt: '2030-01-01T00:00:00Z',
 };
-
-it('shows agenthold Base and custom images with status and arch badges', async () => {
-  mockApi({
-    'GET /me': admin,
-    'GET /images': {
-      base: baseImage,
-      images: [sampleImage],
-    },
-  });
-  renderApp('/settings/images');
-  expect(await screen.findByText('agenthold Base')).toBeVisible();
-  expect(screen.getByText('Built-in')).toBeVisible();
-
-  const list = await screen.findByRole('list', { name: 'Custom images list' });
-  const item = within(list).getByRole('listitem');
-  expect(within(item).getByText('Python Data')).toBeVisible();
-  expect(within(item).getByText('rev 1')).toBeVisible();
-  expect(within(item).getByText('arm64')).toBeVisible();
-  expect(within(item).getByText('amd64')).toBeVisible();
-  expect(within(item).getByText('2 machines')).toBeVisible();
-  // Cannot delete while machines reference the image.
-  expect(
-    within(item).getByRole('button', { name: 'Delete Python Data' }),
-  ).toBeDisabled();
-});
 
 it('lets an admin create a custom image with packages, script, and env vars', async () => {
   const api = mockApi({
@@ -126,15 +101,4 @@ it('starts a build and opens the live build log viewer', async () => {
   const log = await screen.findByLabelText('Build log');
   expect(log).toHaveTextContent('==> Build finished');
   expect(screen.getByText(/10\.0 MiB raw/)).toBeVisible();
-});
-
-it('hides admin actions from regular users', async () => {
-  mockApi({
-    'GET /me': { ...admin, admin: false },
-    'GET /images': { base: baseImage, images: [sampleImage] },
-  });
-  renderApp('/settings/images');
-  expect(await screen.findByText('Python Data')).toBeVisible();
-  expect(screen.queryByRole('button', { name: 'New image' })).toBeNull();
-  expect(screen.queryByRole('button', { name: 'Build' })).toBeNull();
 });

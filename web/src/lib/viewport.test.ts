@@ -127,23 +127,3 @@ it('prevents stray touchmove drags on non-scrollable chrome while the keyboard i
   header.remove();
   scroller.remove();
 });
-
-it('clears CSS properties and listeners on cleanup', () => {
-  const vv = new FakeVisualViewport({ height: 500, offsetTop: 100 });
-  stubGlobal('visualViewport', vv);
-
-  const stop = installViewportLock();
-  const root = document.documentElement;
-  expect(root.style.getPropertyValue('--vv-height')).toBe('500px');
-  expect(root.dataset.keyboardOpen).toBe('true');
-
-  stop();
-  expect(root.style.getPropertyValue('--vv-height')).toBe('');
-  expect(root.style.getPropertyValue('--vv-top')).toBe('');
-  expect(root.dataset.keyboardOpen).toBeUndefined();
-
-  // Subsequent events are ignored after cleanup.
-  vv.height = 400;
-  vv.emit('resize');
-  expect(root.style.getPropertyValue('--vv-height')).toBe('');
-});

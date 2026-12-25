@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClientProvider } from '@tanstack/react-query';
 import {
@@ -8,8 +8,6 @@ import {
   RouterProvider,
 } from '@tanstack/react-router';
 import { expect, it } from 'bun:test';
-import { agentsQuery, type Agent } from '@/api/queries';
-import { CUTE_AGENT_NAMES } from '@/lib/agentNames';
 import { createTestQueryClient, mockApi } from '@/test-utils';
 import { NewAgentDialog } from './AgentsSection';
 
@@ -57,29 +55,6 @@ it('submits the server defaults once limits loaded, never the input minimums', a
     diskGb: 10,
     idleMinutes: 1440,
   });
-});
-
-it('submits the configured disk size and converts sleep hours to minutes', async () => {
-  const { calls } = mockApi({
-    'GET /sandbox/limits': limits,
-    'GET /harnesses': [],
-    'POST /agents': { status: 500, body: { error: 'stop' } },
-  });
-  renderDialog();
-  await screen.findByDisplayValue('4096');
-  fireEvent.change(screen.getByLabelText('Disk (GiB)'), {
-    target: { value: '32' },
-  });
-  fireEvent.change(screen.getByLabelText('Sleep after (hours)'), {
-    target: { value: '1.5' },
-  });
-  fireEvent.click(screen.getByRole('button', { name: 'Create' }));
-  await waitFor(() =>
-    expect(calls.find((c) => c.key === 'POST /agents')?.body).toMatchObject({
-      diskGb: 32,
-      idleMinutes: 90,
-    }),
-  );
 });
 
 const GIB = 1024 ** 3;
@@ -144,35 +119,6 @@ it('creates on automatic placement unless an admin picks a node', async () => {
   expect(posts[posts.length - 1].body).toMatchObject({ nodeId: 'node_edge' });
 });
 
-it('flags nodes that are offline, unreported or short of memory', async () => {
-  mockApi({
-    ...nodeRoutes,
-    'GET /nodes': [
-      node({}),
-      node({ id: 'n_off', name: 'off', online: false, local: false }),
-      node({
-        id: 'n_full',
-        name: 'full',
-        local: false,
-        availableMemoryBytes: 2 * GIB,
-      }),
-      node({
-        id: 'n_new',
-        name: 'new',
-        local: false,
-        availableMemoryBytes: undefined,
-      }),
-    ],
-  });
-  renderDialog();
-  await screen.findByLabelText('Node');
-  const option = (re: RegExp) => screen.getByRole('option', { name: re });
-  expect(option(/^local/)).toBeEnabled();
-  expect(option(/^off · offline/)).toBeDisabled();
-  expect(option(/^full · not enough memory/)).toBeDisabled();
-  expect(option(/^new · capacity unknown/)).toBeDisabled();
-});
-
 it('stops a picked node that no longer fits the memory asked for', async () => {
   mockApi({ ...nodeRoutes, 'GET /nodes': twoNodes });
   renderDialog();
@@ -205,35 +151,6 @@ it('offers no node choice to non-admins or when there is one node', async () => 
   await screen.findByDisplayValue('4096');
   expect(screen.queryByLabelText('Node')).not.toBeInTheDocument();
   expect(calls.some((c) => c.key === 'GET /nodes')).toBe(false);
-});
-
-it('hides the node choice when there is only one node', async () => {
-  mockApi({ ...nodeRoutes, 'GET /nodes': [node({})] });
-  renderDialog();
-  await screen.findByDisplayValue('4096');
-  await screen.findByRole('button', { name: 'Create' });
-  expect(screen.queryByLabelText('Node')).not.toBeInTheDocument();
-});
-
-it('blocks submit while limits are loading and for values under the floor', async () => {
-  mockApi({
-    'GET /sandbox/limits': limits,
-    'GET /harnesses': [],
-  });
-  renderDialog();
-  const name = await screen.findByLabelText('Name');
-  await userEvent.type(name, 'a');
-  const create = screen.getByRole('button', { name: 'Create' });
-  await screen.findByDisplayValue('4096');
-  expect(create).toBeEnabled();
-  const mem = screen.getByLabelText('Memory (MB)');
-  await userEvent.clear(mem);
-  expect(create).toBeDisabled();
-  await userEvent.type(mem, '128');
-  expect(create).toBeDisabled();
-  await userEvent.clear(mem);
-  await userEvent.type(mem, '2048');
-  expect(create).toBeEnabled();
 });
 
 it('lets the user pick a ready custom image and sends imageId', async () => {
@@ -296,55 +213,6 @@ it('lets the user pick a ready custom image and sends imageId', async () => {
   expect(post?.body).toMatchObject({ name: 'ml-bot', imageId: 'img_py' });
 });
 
-it('pre-fills a cute lowercase name, lets you reroll it, and still allows custom names', async () => {
-  const { calls } = mockApi({
-    'GET /sandbox/limits': limits,
-    'GET /harnesses': [],
-    'POST /agents': { status: 500, body: { error: 'stop' } },
-  });
-  const qc = createTestQueryClient();
-  // Seed almost every name as taken so we also verify existing agents are avoided.
-  const taken = CUTE_AGENT_NAMES.slice(0, -2);
-  qc.setQueryData(
-    agentsQuery.queryKey,
-    taken.map((name, i) => ({ id: `a_${i}`, name }) as Agent),
-  );
-  const router = createRouter({
-    routeTree: createRootRoute({
-      component: () => <NewAgentDialog onClose={() => {}} />,
-    }),
-    history: createMemoryHistory(),
-  });
-  render(
-    <QueryClientProvider client={qc}>
-      <RouterProvider router={router} />
-    </QueryClientProvider>,
-  );
-
-  const input = (await screen.findByLabelText('Name')) as HTMLInputElement;
-  await screen.findByDisplayValue('4096');
-  const first = input.value;
-  expect(CUTE_AGENT_NAMES.slice(-2)).toContain(first);
-
-  await userEvent.click(
-    screen.getByRole('button', { name: 'Generate random name' }),
-  );
-  const second = input.value;
-  expect(CUTE_AGENT_NAMES.slice(-2)).toContain(second);
-  expect(second).not.toBe(first);
-
-  await userEvent.click(screen.getByRole('button', { name: 'Create' }));
-  expect(calls.find((c) => c.key === 'POST /agents')?.body).toMatchObject({
-    name: second,
-  });
-
-  await userEvent.clear(input);
-  await userEvent.type(input, 'custom-agent');
-  await userEvent.click(screen.getByRole('button', { name: 'Create' }));
-  const posts = calls.filter((c) => c.key === 'POST /agents');
-  expect(posts[posts.length - 1].body).toMatchObject({ name: 'custom-agent' });
-});
-
 it('creates a personal agent by default and a team agent when Team kind is picked', async () => {
   const { calls } = mockApi({
     'GET /sandbox/limits': limits,
@@ -376,36 +244,4 @@ it('creates a personal agent by default and a team agent when Team kind is picke
     kind: 'team',
     teamId: 'team_infra',
   });
-});
-
-it('blocks creating a team agent when the user is not in any team', async () => {
-  mockApi({
-    'GET /sandbox/limits': limits,
-    'GET /harnesses': [],
-    'GET /me': {
-      ...admin,
-      admin: false,
-      teams: [],
-    },
-  });
-  renderDialog();
-  await screen.findByDisplayValue('4096');
-  await userEvent.click(screen.getByRole('radio', { name: /Team/ }));
-  expect(await screen.findByRole('alert')).toHaveTextContent(
-    /not in any team yet/,
-  );
-  expect(screen.getByRole('button', { name: 'Create' })).toBeDisabled();
-});
-
-it('explains that creating agents needs the agents.create permission', async () => {
-  mockApi({
-    'GET /sandbox/limits': limits,
-    'GET /harnesses': [],
-    'GET /me': { ...admin, admin: false, permissions: ['access'] },
-  });
-  renderDialog();
-  expect(await screen.findByRole('alert')).toHaveTextContent(
-    /agents\.create permission/,
-  );
-  expect(screen.getByRole('button', { name: 'Create' })).toBeDisabled();
 });

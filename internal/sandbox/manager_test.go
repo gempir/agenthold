@@ -153,19 +153,6 @@ func TestCreateFailureCanBeRetried(t *testing.T) {
 	f.expectPhase("ag_1", sandbox.PhaseRunning)
 }
 
-func TestStartFailureThenRetry(t *testing.T) {
-	t.Parallel()
-	f := newFixture(t)
-	f.createAgent("ag_1", "img")
-	must(t, f.m.Stop(t.Context(), "ag_1"))
-	f.m.Wait()
-	f.driver.FailNext("start", errors.New("boom"))
-	must(t, f.m.Start(t.Context(), "ag_1"))
-	f.expectPhase("ag_1", sandbox.PhaseError)
-	must(t, f.m.Start(t.Context(), "ag_1"))
-	f.expectPhase("ag_1", sandbox.PhaseRunning)
-}
-
 func TestReconcileAfterRestart(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)

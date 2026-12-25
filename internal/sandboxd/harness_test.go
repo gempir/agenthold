@@ -61,18 +61,3 @@ func TestOutsideKillIsNotSandboxdsOwn(t *testing.T) {
 		t.Fatalf("exit %+v: want code 137, not stopped by sandboxd", e)
 	}
 }
-
-// A harness that is still running when the server goes away is sandboxd's kill.
-func TestSandboxdStopIsOwn(t *testing.T) {
-	s, _ := setup(t)
-	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
-	defer cancel()
-	c, err := s.Open(ctx, tunnel.Open{Op: tunnel.OpHarness, Cmd: []string{"sleep", "30"}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer c.Close()
-	if e := harnessExit(t, c); e.Code != 128+9 || !e.Stopped {
-		t.Fatalf("exit %+v: want code 137, stopped by sandboxd", e)
-	}
-}

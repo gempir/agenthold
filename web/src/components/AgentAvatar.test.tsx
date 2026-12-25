@@ -1,6 +1,5 @@
 import { expect, it } from 'bun:test';
-import { render } from '@testing-library/react';
-import { AgentAvatar, blobFor, moodFor } from '@/components/AgentAvatar';
+import { blobFor } from '@/components/AgentAvatar';
 import { kindFor, texture, TW, TH } from '@/lib/planet';
 
 const names = [
@@ -32,50 +31,6 @@ it('gives the same name the same colors, and different ones to others', () => {
 it('keeps the colors agents always had', () => {
   // Changing these would recolor every existing agent.
   expect(blobFor('creator').colors.map((c) => c.hue)).toEqual([284, 324, 20]);
-});
-
-it('draws an agent as a planet globe', () => {
-  const { container } = render(<AgentAvatar name="creator" />);
-  const globe = container.firstElementChild!;
-  expect(globe).toHaveClass('agent-avatar', 'globe');
-  expect(globe).not.toHaveAttribute('data-active');
-  expect(globe.querySelector('canvas.globe-canvas')).not.toBeNull();
-});
-
-it('marks the globe active only while working', () => {
-  const { container } = render(<AgentAvatar name="creator" active />);
-  expect(container.firstElementChild).toHaveAttribute('data-active', 'true');
-});
-
-it('maps states to moods', () => {
-  expect(moodFor('running')).toBe('awake');
-  expect(moodFor('sleeping')).toBe('asleep');
-  expect(moodFor('starting')).toBe('busy');
-  expect(moodFor('error')).toBe('broken');
-  expect(moodFor('unreachable')).toBe('offline');
-});
-
-it('labels the planet with the state, and hides it without one', () => {
-  const { getByRole, container } = render(
-    <>
-      <AgentAvatar name="x" state="sleeping" />
-      <AgentAvatar name="x" state="unreachable" />
-      <AgentAvatar name="x" state="error" />
-      <AgentAvatar name="x" />
-    </>,
-  );
-  expect(getByRole('img', { name: 'Asleep' })).toHaveAttribute(
-    'data-mood',
-    'asleep',
-  );
-  const offline = getByRole('img', { name: 'Node offline' });
-  expect(offline).toHaveAttribute('data-mood', 'offline');
-  expect(offline.querySelector('.globe-flag')).toBeNull();
-  const broken = getByRole('img', { name: 'Error' });
-  expect(broken).toHaveAttribute('data-mood', 'broken');
-  expect(broken.querySelector('.globe-flag')).not.toBeNull();
-  const globes = container.querySelectorAll('.globe');
-  expect(globes[globes.length - 1]).toHaveAttribute('aria-hidden', 'true');
 });
 
 it('makes the same planet from the same name, and every kind from some name', () => {

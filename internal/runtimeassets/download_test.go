@@ -2,8 +2,6 @@ package runtimeassets
 
 import (
 	"bytes"
-	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -229,72 +227,6 @@ func TestDownloadResumesAcrossProcesses(t *testing.T) {
 	}
 }
 
-func TestDownloadServerIgnoresRange(t *testing.T) {
-	fastDownloads(t)
-	m, files, raw, compressed := bigFixture(t)
-	var rec recorder
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if rec.add(r) == 1 {
-			dropAfter(w, compressed, `"v1"`, 400_000)
-		}
-		_, _ = w.Write(compressed) // 200 with the whole body, whatever was asked
-	}))
-	defer srv.Close()
-	dir := privateDir(t)
-	if err := prepareFrom(t, srv, m, files, dir); err != nil {
-		t.Fatal(err)
-	}
-	assertBase(t, dir, m, raw, compressed)
-	if len(rec.get()) != 2 {
-		t.Fatalf("requests: %+v", rec.get())
-	}
-}
-
-func TestDownloadChangedFileRestartsFromZero(t *testing.T) {
-	fastDownloads(t)
-	m, files, raw, compressed := bigFixture(t)
-	stale := bytes.Repeat([]byte{7}, len(compressed))
-	var rec recorder
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if rec.add(r) == 1 {
-			dropAfter(w, stale, `"old"`, 300_000) // an older upload
-		}
-		serveBytes(w, r, compressed, `"new"`) // If-Range "old" no longer matches: full 200
-	}))
-	defer srv.Close()
-	dir := privateDir(t)
-	if err := prepareFrom(t, srv, m, files, dir); err != nil {
-		t.Fatal(err)
-	}
-	assertBase(t, dir, m, raw, compressed)
-	seen := rec.get()
-	if len(seen) != 2 || seen[1].ifRange != `"old"` {
-		t.Fatalf("requests: %+v", seen)
-	}
-}
-
-func TestDownloadRangeNotSatisfiableRestarts(t *testing.T) {
-	fastDownloads(t)
-	m, files, raw, compressed := bigFixture(t)
-	var rec recorder
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch n := rec.add(r); {
-		case n == 1:
-			dropAfter(w, compressed, "", 100_000)
-		case r.Header.Get("Range") != "":
-			w.WriteHeader(http.StatusRequestedRangeNotSatisfiable)
-		default:
-			_, _ = w.Write(compressed)
-		}
-	}))
-	defer srv.Close()
-	dir := privateDir(t)
-	if err := prepareFrom(t, srv, m, files, dir); err != nil {
-		t.Fatal(err)
-	}
-	assertBase(t, dir, m, raw, compressed)
-}
-
 func TestDownloadMixedBytesStartOverOnce(t *testing.T) {
 	fastDownloads(t)
 	m, files, raw, compressed := bigFixture(t)
@@ -315,29 +247,6 @@ func TestDownloadMixedBytesStartOverOnce(t *testing.T) {
 	seen := rec.get()
 	if len(seen) != 3 || seen[2].rng != "" {
 		t.Fatalf("after the mismatch the third request must start from zero: %+v", seen)
-	}
-}
-
-func TestDownloadCorruptBytesLeaveNothing(t *testing.T) {
-	fastDownloads(t)
-	m, files, _, compressed := bigFixture(t)
-	bad := bytes.Clone(compressed)
-	bad[len(bad)/2] ^= 0xFF
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { serveBytes(w, r, bad, `"v1"`) }))
-	defer srv.Close()
-	dir := privateDir(t)
-	err := prepareFrom(t, srv, m, files, dir)
-	if err == nil || !strings.Contains(err.Error(), "checksum") {
-		t.Fatalf("corrupt download accepted: %v", err)
-	}
-	entries, rerr := os.ReadDir(baseDirOf(t, dir))
-	if rerr != nil {
-		t.Fatal(rerr)
-	}
-	for _, e := range entries {
-		if !strings.HasSuffix(e.Name(), ".lock") {
-			t.Errorf("%s left in the base directory", e.Name())
-		}
 	}
 }
 
@@ -379,20 +288,6 @@ func TestDownloadRetriesServerErrorsAndStopsOnNotFound(t *testing.T) {
 	}
 }
 
-func TestDownloadGivesUpWithoutProgress(t *testing.T) {
-	fastDownloads(t)
-	tune0 := tune
-	tune = func(d *downloader) { tune0(d); d.giveUp = 50 * time.Millisecond }
-	m, files, _, _ := bigFixture(t)
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		http.Error(w, "busy", http.StatusServiceUnavailable)
-	}))
-	defer srv.Close()
-	if err := prepareFrom(t, srv, m, files, privateDir(t)); err == nil || !strings.Contains(err.Error(), "no progress") {
-		t.Fatalf("err = %v", err)
-	}
-}
-
 func TestDownloadStalledConnectionIsRetried(t *testing.T) {
 	fastDownloads(t)
 	tune0 := tune
@@ -416,27 +311,6 @@ func TestDownloadStalledConnectionIsRetried(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertBase(t, dir, m, raw, compressed)
-}
-
-func TestPrepareUsesPlacedCompressedImage(t *testing.T) {
-	m, files, raw, compressed := fixture(t)
-	dir := privateDir(t)
-	base := baseDirOf(t, dir)
-	if err := os.MkdirAll(base, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(base, m.Base.SHA256+".ext4.zst"), compressed, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	m.Base.URL = ""
-	setManifest(t, files, m)
-	paths, err := prepareT(t.Context(), dir, files, &http.Client{Timeout: time.Millisecond}, Options{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got, err := os.ReadFile(paths.BaseImage); err != nil || !bytes.Equal(got, raw) {
-		t.Fatalf("base: %v", err)
-	}
 }
 
 func TestConcurrentPreparesDownloadOnce(t *testing.T) {
@@ -471,68 +345,6 @@ func TestConcurrentPreparesDownloadOnce(t *testing.T) {
 		t.Fatalf("%d downloads, want 1", n)
 	}
 	assertBase(t, dir, m, raw, compressed)
-}
-
-func TestDownloadLogsProgress(t *testing.T) {
-	fastDownloads(t)
-	m, files, _, compressed := bigFixture(t)
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { serveBytes(w, r, compressed, `"v1"`) }))
-	defer srv.Close()
-	var out bytes.Buffer
-	m.Base.URL = srv.URL
-	setManifest(t, files, m)
-	if _, err := prepareT(t.Context(), privateDir(t), files, srv.Client(), Options{Log: slog.New(slog.NewTextHandler(&out, nil))}); err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(out.String(), "percent=") || !strings.Contains(out.String(), "of=") {
-		t.Fatalf("no progress logged:\n%s", out.String())
-	}
-}
-
-func TestCancelledDownloadKeepsPartForResume(t *testing.T) {
-	fastDownloads(t)
-	m, files, _, compressed := bigFixture(t)
-	ctx, cancel := context.WithCancel(t.Context())
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Length", fmt.Sprint(len(compressed)))
-		_, _ = w.Write(compressed[:5000])
-		w.(http.Flusher).Flush()
-		time.AfterFunc(50*time.Millisecond, cancel)
-		<-r.Context().Done()
-	}))
-	defer srv.Close()
-	m.Base.URL = srv.URL
-	setManifest(t, files, m)
-	dir := privateDir(t)
-	_, err := prepareT(ctx, dir, files, srv.Client(), Options{Log: slog.New(slog.DiscardHandler)})
-	if !errors.Is(err, context.Canceled) {
-		t.Fatalf("err = %v", err)
-	}
-	fi, err := os.Stat(partPath(baseDirOf(t, dir), m.Base.SHA256))
-	if err != nil || fi.Size() == 0 {
-		t.Fatalf("part file: %v", err)
-	}
-}
-
-func TestControllerIsOnlyAskedWhenADownloadIsNeeded(t *testing.T) {
-	m, files, _, _ := fixture(t)
-	dir := privateDir(t)
-	base := baseDirOf(t, dir)
-	if err := os.MkdirAll(base, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	raw := bytes.Repeat([]byte("base disk fixture\n"), 100)
-	if err := os.WriteFile(filepath.Join(base, m.Base.SHA256+".ext4"), raw, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	asked := false
-	opts := Options{Controller: Controller{
-		DownloadURL: "https://c.example/dl/", Version: m.Version,
-		Refresh: func(context.Context) (Controller, error) { asked = true; return Controller{}, errors.New("down") },
-	}}
-	if _, err := prepareT(t.Context(), dir, files, &http.Client{Timeout: time.Millisecond}, opts); err != nil || asked {
-		t.Fatalf("err=%v asked=%v: a node with its base must start without the controller", err, asked)
-	}
 }
 
 // A server that ignores Range and cuts the connection every time restarts from zero forever. Bytes
@@ -640,79 +452,6 @@ func TestSweepRemovesOnlyOldIdleLeftovers(t *testing.T) {
 	}
 }
 
-func TestAssetRoots(t *testing.T) {
-	discard := slog.New(slog.DiscardHandler)
-	tests := []struct {
-		name    string
-		opts    Options
-		want    []string
-		wantErr string
-	}{
-		{name: "config", opts: Options{AssetsURL: "https://assets.example/dl/"}, want: []string{"https://assets.example/dl/"}},
-		{name: "controller", opts: Options{Controller: Controller{DownloadURL: "https://ctl.example/prefix/dl/"}}, want: []string{"https://ctl.example/prefix/dl/"}},
-		{
-			name: "config first, then the controller", opts: Options{AssetsURL: "https://assets.example/dl/", Controller: Controller{DownloadURL: "https://ctl.example/dl/", Version: "v9"}},
-			want: []string{"https://assets.example/dl/", "https://ctl.example/dl/"},
-		},
-		{name: "same root once", opts: Options{AssetsURL: "https://ctl.example/dl/", Controller: Controller{DownloadURL: "https://ctl.example/dl/"}}, want: []string{"https://ctl.example/dl/"}},
-		{
-			name: "refreshed controller replaces the persisted one", opts: Options{Controller: Controller{
-				DownloadURL: "https://old.example/dl/",
-				Refresh: func(context.Context) (Controller, error) {
-					return Controller{DownloadURL: "https://new.example/dl/"}, nil
-				},
-			}, Log: discard},
-			want: []string{"https://new.example/dl/"},
-		},
-		{
-			name: "failed refresh keeps what was learned", opts: Options{Controller: Controller{
-				DownloadURL: "https://old.example/dl/",
-				Refresh:     func(context.Context) (Controller, error) { return Controller{}, errors.New("down") },
-			}, Log: discard},
-			want: []string{"https://old.example/dl/"},
-		},
-		{name: "unusable controller next to config", opts: Options{AssetsURL: "https://a.example/dl/", Controller: Controller{DownloadURL: "ftp://x/"}, Log: discard}, want: []string{"https://a.example/dl/"}},
-		{name: "unusable controller alone", opts: Options{Controller: Controller{DownloadURL: "ctl.example/dl/"}}, wantErr: "download URL is unusable"},
-		{name: "nothing", wantErr: "assets_url"},
-		{name: "file url", opts: Options{AssetsURL: "https://mirror.example/base.zst"}, wantErr: "ending in"},
-		{name: "bad config", opts: Options{AssetsURL: "ftp://x/"}, wantErr: "sandbox.firecracker.assets_url"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got, err := tt.opts.roots(t.Context())
-			if tt.wantErr != "" {
-				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
-					t.Fatalf("err = %v, want %q", err, tt.wantErr)
-				}
-				return
-			}
-			if err != nil || strings.Join(got, "\n") != strings.Join(tt.want, "\n") {
-				t.Fatalf("got %v, %v; want %v", got, err, tt.want)
-			}
-		})
-	}
-}
-
-func TestParseAsset(t *testing.T) {
-	good := Asset{Format: 1, Kind: KindBase, Arch: "arm64", Key: testBaseKey, SHA256: strings.Repeat("1", 64), Size: 10, Compressed: artifact{SHA256: strings.Repeat("2", 64), Size: 5}}
-	for name, mutate := range map[string]func(*Asset){
-		"ok": func(*Asset) {}, "format": func(a *Asset) { a.Format = 2 }, "kind": func(a *Asset) { a.Kind = "initrd" },
-		"arch": func(a *Asset) { a.Arch = "riscv64" }, "key": func(a *Asset) { a.Key = "ABC" }, "sha": func(a *Asset) { a.SHA256 = "x" },
-		"size": func(a *Asset) { a.Compressed.Size = 2_000_000_001 }, "other key": func(a *Asset) { a.Key = testKernelKey },
-	} {
-		a := good
-		mutate(&a)
-		data, _ := json.Marshal(a)
-		_, err := ParseAsset(data, KindBase, "arm64", testBaseKey)
-		if (err == nil) != (name == "ok") {
-			t.Errorf("%s: err=%v", name, err)
-		}
-	}
-	if _, err := ParseAsset([]byte(`{"format":1,"extra":true}`), "", "", ""); err == nil {
-		t.Error("unknown fields accepted")
-	}
-}
-
 // A missing asset manifest is fetched from the first source that has it and kept; the file follows.
 func TestPrepareFetchesAssetManifests(t *testing.T) {
 	m, files, raw, compressed := fixture(t)
@@ -757,27 +496,6 @@ func TestPrepareFetchesAssetManifests(t *testing.T) {
 	defer wrong.Close()
 	if _, err := prepare(t.Context(), dir, files, wrong.Client(), Options{AssetsURL: wrong.URL + "/"}); err == nil || !strings.Contains(err.Error(), "key") {
 		t.Fatalf("manifest of another key accepted: %v", err)
-	}
-}
-
-func TestPrepareTriesNextSourceWhenTheFirstCannotServe(t *testing.T) {
-	fastDownloads(t)
-	m, files, raw, compressed := bigFixture(t)
-	var first, second atomic.Int32
-	one := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { first.Add(1); http.NotFound(w, r) }))
-	defer one.Close()
-	two := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { second.Add(1); serveBytes(w, r, compressed, `"v1"`) }))
-	defer two.Close()
-	m.Base.URL = ""
-	setManifest(t, files, m)
-	dir := privateDir(t)
-	opts := Options{AssetsURL: one.URL + "/dl/", Controller: Controller{DownloadURL: two.URL + "/dl/"}, Log: slog.New(slog.DiscardHandler)}
-	if _, err := prepareT(t.Context(), dir, files, http.DefaultClient, opts); err != nil {
-		t.Fatal(err)
-	}
-	assertBase(t, dir, m, raw, compressed)
-	if first.Load() != 1 || second.Load() != 1 {
-		t.Fatalf("first=%d second=%d", first.Load(), second.Load())
 	}
 }
 

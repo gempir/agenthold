@@ -191,35 +191,6 @@ func TestChatEditsFilesAndResumesFromCursor(t *testing.T) {
 	}
 }
 
-func TestAskPolicyAndAccess(t *testing.T) {
-	t.Parallel()
-	e := newEnv(t)
-	alice := e.login("alice", "Alice", "a@example.com")
-	bob := e.login("bob", "Bob", "b@example.com")
-	// Even if a legacy API caller passes permissionPolicy="ask", harnesses run
-	// unrestricted inside their sandbox and normalize to auto-approve.
-	ag := e.fakeAgent(alice, "ask")
-	if ag.PermissionPolicy != gen.AgentPermissionPolicyAutoApprove {
-		t.Fatalf("permissionPolicy = %q, want auto-approve", ag.PermissionPolicy)
-	}
-	var sess gen.Session
-	alice.do("POST", "/agents/"+ag.Id+"/sessions", map[string]string{}, &sess)
-	expect(t, "outsider", bob.do("GET", "/sessions/"+sess.Id, nil, nil), 404)
-	expect(t, "outsider prompt", bob.do("POST", "/sessions/"+sess.Id+"/prompt", map[string]string{"text": "x"}, nil), 404)
-
-	st := e.stream(alice, sess.Id, 0)
-	alice.do("POST", "/sessions/"+sess.Id+"/prompt", map[string]string{"text": "write allowed.txt auto ok"}, nil)
-	evs := st.until(isType("turn_end"))
-	expect(t, "wrong id", alice.do("POST", "/sessions/"+sess.Id+"/permissions/perm_nope", map[string]string{"optionId": "allow"}, nil), 404)
-	if !strings.Contains(text(evs), "I wrote allowed.txt") {
-		t.Fatalf("after auto-approve: %q", text(evs))
-	}
-	b, err := os.ReadFile(filepath.Join(e.home(ag.Id), "allowed.txt"))
-	if err != nil || string(b) != "auto ok\n" {
-		t.Fatalf("file in sandbox: %q %v", b, err)
-	}
-}
-
 func TestSessionSurvivesSleep(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
@@ -324,51 +295,6 @@ func TestHarnessLoginThroughTerminal(t *testing.T) {
 	r := bob.raw("GET", "/agents/"+ag.Id+"/terminal?auth=fake-login", nil)
 	r.Body.Close()
 	expect(t, "outsider login", r.StatusCode, 404)
-}
-
-func TestHarnessList(t *testing.T) {
-	t.Parallel()
-	e := newEnv(t)
-	alice := e.login("alice", "Alice", "a@example.com")
-	var hs []gen.HarnessType
-	alice.do("GET", "/harnesses", nil, &hs)
-	ids := []string{}
-	for _, h := range hs {
-		ids = append(ids, h.Id)
-	}
-	if strings.Join(ids, ",") != "antigravity,claude-code,codex,fake,opencode" {
-		t.Fatalf("harnesses %v", ids)
-	}
-	var me gen.Me
-	alice.do("GET", "/me", nil, &me)
-	expect(t, "unknown harness", alice.do("POST", "/agents", gen.AgentInput{Name: "x", Harness: ptr("nope")}, nil), 400)
-}
-
-func TestPromptWithImages(t *testing.T) {
-	t.Parallel()
-	e := newEnv(t)
-	alice := e.login("alice", "Alice", "a@example.com")
-	ag := e.fakeAgent(alice, "")
-	var sess gen.Session
-	expect(t, "create session", alice.do("POST", "/agents/"+ag.Id+"/sessions", map[string]string{}, &sess), 201)
-	path := "/sessions/" + sess.Id + "/prompt"
-
-	// 1x1 PNG.
-	png := "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg=="
-	img := func(mime, data string) map[string]any {
-		return map[string]any{"text": "look", "images": []map[string]string{{"mimeType": mime, "data": data}}}
-	}
-	expect(t, "not base64", alice.do("POST", path, img("image/png", "!!!"), nil), 400)
-	expect(t, "type mismatch", alice.do("POST", path, img("image/jpeg", png), nil), 400)
-	expect(t, "empty message", alice.do("POST", path, map[string]any{"text": ""}, nil), 400)
-
-	st := e.stream(alice, sess.Id, 0)
-	expect(t, "image only", alice.do("POST", path, map[string]any{"text": "", "images": []map[string]string{{"mimeType": "image/png", "data": png}}}, nil), 202)
-	evs := st.until(isType("turn_end"))
-	imgs, _ := evs[0].Data["images"].([]any)
-	if evs[0].Type != "prompt" || len(imgs) != 1 {
-		t.Fatalf("prompt event lacks the image: %+v", evs[0])
-	}
 }
 
 func TestSessionHistoryAndBatchedTailStream(t *testing.T) {

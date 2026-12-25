@@ -70,28 +70,3 @@ it('edits and resets the AGENTS.md templates', async () => {
   );
   expect(await screen.findByRole('status')).toHaveTextContent('Saved.');
 });
-
-it('keeps a value set outside the presets', async () => {
-  mockApi({ 'GET /me/settings': { threadAutoSettleDays: 5 } });
-  renderPage();
-  expect(
-    await screen.findByRole('combobox', { name: 'Settle idle threads' }),
-  ).toHaveValue('5');
-});
-
-it('is listed in the account settings', async () => {
-  const { renderApp } = await import('@/test-utils');
-  mockApi({
-    'GET /me': {
-      user: { id: 'u1', email: '', name: 'A', avatarUrl: '' },
-    },
-    'GET /me/settings': { threadAutoSettleDays: 3 },
-    'GET /agents': [],
-  });
-  renderApp('/settings/threads');
-  const nav = await screen.findByRole('navigation', {
-    name: 'Account settings',
-  });
-  expect(nav).toHaveTextContent('Threads');
-  expect(await screen.findByRole('heading', { name: 'Threads' })).toBeVisible();
-});

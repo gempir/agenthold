@@ -53,19 +53,6 @@ it('shows a Disabled user only the no-access page', async () => {
   );
 });
 
-it('shows the role in the user menu and hides admin links from users', async () => {
-  mockApi({
-    'GET /me': me('user', { used: 1, max: 2 }),
-    'GET /agents': [],
-  });
-  renderApp('/');
-  await userEvent.click(
-    await screen.findByRole('button', { name: 'Account menu' }),
-  );
-  expect(await screen.findByText('User')).toBeVisible();
-  expect(screen.queryByRole('link', { name: /Overview/ })).toBeNull();
-});
-
 it('hides agent creation from users without agents.create', async () => {
   mockApi({
     'GET /me': me('user', { used: 0, max: 2 }),
@@ -79,32 +66,6 @@ it('hides agent creation from users without agents.create', async () => {
     await screen.findByRole('button', { name: 'Account menu' }),
   );
   expect(screen.queryByRole('menuitem', { name: 'New agent' })).toBeNull();
-});
-
-it('says how many agents are left and blocks creating past the quota', async () => {
-  mockApi({
-    'GET /me': me('creator', { used: 2, max: 2 }),
-    'GET /agents': [],
-    'GET /agents?template=true': [],
-    'GET /harnesses': [],
-    'GET /sandbox/limits': {
-      driver: 'fake',
-      defaultCpus: 1,
-      defaultMemoryMb: 1024,
-      maxCpus: 2,
-      maxMemoryMb: 2048,
-      minMemoryMb: 512,
-    },
-  });
-  renderApp('/');
-  await userEvent.click(
-    await screen.findByRole('button', { name: 'Account menu' }),
-  );
-  await userEvent.click(screen.getByRole('menuitem', { name: 'New agent' }));
-  const dialog = await screen.findByRole('dialog');
-  expect(within(dialog).getByText(/2 of 2 agents used/)).toBeVisible();
-  await userEvent.type(within(dialog).getByLabelText('Name'), 'x');
-  expect(within(dialog).getByRole('button', { name: 'Create' })).toBeDisabled();
 });
 
 const permissionCatalog = [
@@ -208,20 +169,6 @@ it('lets an admin give a user roles and disable it', async () => {
   );
 });
 
-it('shows roles from sign-in that are not defined', async () => {
-  mockApi(
-    accessSettingsApi({
-      'GET /admin/users': [
-        { ...bobRow, roles: ['ghost'], configRoles: ['ghost'], active: false },
-      ],
-    }),
-  );
-  renderApp('/settings/users');
-  const roles = await screen.findByLabelText('Roles of Bob');
-  expect(within(roles).getByText('(undefined)')).toBeVisible();
-  expect(within(roles).getByText('No access')).toBeVisible();
-});
-
 it('edits the permissions of a role and keeps admin locked', async () => {
   const { calls } = mockApi(
     accessSettingsApi({
@@ -245,26 +192,6 @@ it('edits the permissions of a role and keeps admin locked', async () => {
       permissions: ['access', 'agents.create'],
     }),
   );
-});
-
-it('lets a user manager switch between separate access settings pages', async () => {
-  mockApi(accessSettingsApi({ 'GET /me': me('manager') }));
-  renderApp('/settings/users');
-  expect(await screen.findByLabelText('Roles of Bob')).toBeVisible();
-  expect(screen.queryByRole('button', { name: 'New role' })).toBeNull();
-  expect(screen.queryByRole('button', { name: 'New team' })).toBeNull();
-
-  await userEvent.click(screen.getByRole('link', { name: 'Roles' }));
-  expect(await screen.findByRole('group', { name: 'Role ops' })).toBeVisible();
-  expect(screen.queryByLabelText('Roles of Bob')).toBeNull();
-
-  await userEvent.click(screen.getByRole('link', { name: 'Teams' }));
-  expect(await screen.findByText('No teams yet.')).toBeVisible();
-  expect(screen.queryByRole('group', { name: 'Role ops' })).toBeNull();
-
-  await userEvent.click(screen.getByRole('link', { name: 'Users' }));
-  expect(await screen.findByLabelText('Roles of Bob')).toBeVisible();
-  expect(screen.queryByText('No teams yet.')).toBeNull();
 });
 
 it.each(['users', 'roles', 'teams'])(

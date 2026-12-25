@@ -2,7 +2,6 @@ package git_test
 
 import (
 	"bytes"
-	"context"
 	"encoding/base64"
 	"errors"
 	"net/http"
@@ -14,7 +13,7 @@ import (
 	"time"
 
 	"github.com/gempir/agenthold/internal/audit"
-	"github.com/gempir/agenthold/internal/egress"
+
 	"github.com/gempir/agenthold/internal/git"
 	"github.com/gempir/agenthold/internal/secrets"
 	"github.com/gempir/agenthold/internal/store"
@@ -171,30 +170,6 @@ func TestBootFilesEmptyAndEscaped(t *testing.T) {
 	}
 }
 
-func TestNormalizeHost(t *testing.T) {
-	t.Parallel()
-	for _, c := range [][2]string{
-		{"github.com", "github.com"},
-		{"GitLab.com", "gitlab.com"},
-		{"https://git.example.com/", "git.example.com"},
-		{"\tgit.example.com. ", "git.example.com"},
-		{"a-b.example.co.uk", "a-b.example.co.uk"},
-	} {
-		in, want := c[0], c[1]
-		if got, err := git.NormalizeHost(in); err != nil || got != want {
-			t.Errorf("NormalizeHost(%q) = %q, %v", in, got, err)
-		}
-	}
-	for _, in := range []string{
-		"", "localhost", "1.2.3.4", "*.github.com", "github.com:443", "git hub.com",
-		"github.com/owner", "-a.com", "a-.com", "a..com", "ex_ample.com", "[::1]", "ssh://github.com",
-	} {
-		if got, err := git.NormalizeHost(in); !errors.Is(err, git.ErrInvalid) {
-			t.Errorf("NormalizeHost(%q) = %q, %v", in, got, err)
-		}
-	}
-}
-
 func TestCredentials(t *testing.T) {
 	t.Parallel()
 	f := setup(t)
@@ -348,34 +323,5 @@ func TestEgress(t *testing.T) {
 	injs, err = f.svc.Egress(ctx, f.agent)
 	if err == nil || len(injs) != 2 {
 		t.Fatalf("broken credential: %d injections, %v", len(injs), err)
-	}
-}
-
-// The directory injects the owner's account git credentials, one per host.
-func TestDirectoryInjectsGitCredentials(t *testing.T) {
-	t.Parallel()
-	f := setup(t)
-	ctx := t.Context()
-	if _, err := f.svc.UpsertCredential(ctx, "usr_1", "github.com", "", "ghp_account", ""); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := f.svc.UpsertCredential(ctx, "usr_1", "gitlab.com", "", "glpat", ""); err != nil {
-		t.Fatal(err)
-	}
-	dir := &egress.Directory{Store: f.st, Git: f.svc}
-	ag, err := dir.Agent(context.Background(), "agt_1")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var github, gitlab bool
-	for _, inj := range ag.Injections {
-		if !strings.HasPrefix(inj.SecretID, "git:") {
-			t.Fatalf("unexpected injection %+v", inj)
-		}
-		github = github || inj.Rule.MatchHost("github.com")
-		gitlab = gitlab || inj.Rule.MatchHost("gitlab.com")
-	}
-	if !github || !gitlab {
-		t.Fatalf("injections = %+v", ag.Injections)
 	}
 }

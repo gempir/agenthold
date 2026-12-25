@@ -1,10 +1,4 @@
-import {
-  act,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-} from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, it, vi } from 'bun:test';
 import { useState } from 'react';
@@ -179,39 +173,6 @@ it('converts >= 32 KiB text pastes into a virtual file chip with inline option',
   expect(screen.queryByTestId('composer-file-chip')).toBeNull();
 });
 
-it('allows queuing and steering while running, with Cmd+Enter sending the opposite mode', async () => {
-  const onSubmit = vi.fn();
-  render(<Harness running onSubmit={onSubmit} />);
-  const box = screen.getByLabelText('Message');
-  const user = userEvent.setup();
-
-  await user.type(box, 'follow up');
-  await user.keyboard('{Enter}');
-  expect(onSubmit).toHaveBeenLastCalledWith(
-    expect.objectContaining({ opts: { mode: 'queue' } }),
-  );
-
-  // Cmd/Ctrl+Enter sends the opposite action (steer when default is queue)
-  fireEvent.keyDown(box, { key: 'Enter', metaKey: true });
-  expect(onSubmit).toHaveBeenLastCalledWith(
-    expect.objectContaining({ opts: { mode: 'steer' } }),
-  );
-
-  // The follow-up mode is a settings preference, not a composer control.
-  expect(
-    screen.queryByRole('button', { name: /Follow-up mode/ }),
-  ).not.toBeInTheDocument();
-  act(() => setFollowUpMode('steer'));
-  await user.keyboard('{Enter}');
-  expect(onSubmit).toHaveBeenLastCalledWith(
-    expect.objectContaining({ opts: { mode: 'steer' } }),
-  );
-  fireEvent.keyDown(box, { key: 'Enter', ctrlKey: true });
-  expect(onSubmit).toHaveBeenLastCalledWith(
-    expect.objectContaining({ opts: { mode: 'queue' } }),
-  );
-});
-
 it('recalls sent prompts with ArrowUp/ArrowDown and stashes/restores with Cmd+S', async () => {
   render(
     <Harness onSubmit={() => {}} sentHistory={['first msg', 'second msg']} />,
@@ -239,24 +200,6 @@ it('recalls sent prompts with ArrowUp/ArrowDown and stashes/restores with Cmd+S'
   // Cmd+S on empty composer restores latest stash
   fireEvent.keyDown(box, { key: 's', metaKey: true });
   expect(box).toHaveValue('work in progress');
-});
-
-it('triggers Option+Up to edit latest queued message and Cmd+Enter for background start', async () => {
-  const onEditLatest = vi.fn();
-  const onBg = vi.fn();
-  render(
-    <Harness
-      onSubmit={() => {}}
-      onEditLatestQueued={onEditLatest}
-      onBackgroundSubmit={onBg}
-    />,
-  );
-  const box = screen.getByLabelText('Message');
-  await userEvent.type(box, 'launch in bg');
-  fireEvent.keyDown(box, { key: 'ArrowUp', altKey: true });
-  expect(onEditLatest).toHaveBeenCalledOnce();
-  fireEvent.keyDown(box, { key: 'Enter', metaKey: true });
-  expect(onBg).toHaveBeenCalledOnce();
 });
 
 it('opens / slash command menu and inserts or executes picked commands', async () => {

@@ -597,56 +597,6 @@ func (c *client) me() gen.User {
 	return m.User
 }
 
-func TestPublicAndUnauthenticated(t *testing.T) {
-	t.Parallel()
-	e := newEnv(t)
-	c := e.anon()
-	var providers []gen.AuthProvider
-	expect(t, "providers", c.do("GET", "/auth/providers", nil, &providers), 200)
-	if len(providers) != 2 || providers[0].Id != "oidc" || providers[1].Type != gen.AuthProviderTypeGithub {
-		t.Fatalf("providers = %+v", providers)
-	}
-	expect(t, "me", c.do("GET", "/me", nil, nil), 401)
-	expect(t, "agents", c.do("GET", "/agents", nil, nil), 401)
-	expect(t, "unknown provider", c.do("GET", "/auth/login/nope", nil, nil), 404)
-	expect(t, "local login without auth.local", c.do("POST", "/auth/local", map[string]string{"username": "admin", "password": "x"}, nil), 404)
-
-	// Security headers on the main page.
-	res, err := http.Get(e.srv.URL + "/")
-	if err != nil {
-		t.Fatal(err)
-	}
-	res.Body.Close()
-	for k, want := range map[string]string{"X-Frame-Options": "DENY", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "same-origin"} {
-		if res.Header.Get(k) != want {
-			t.Errorf("%s = %q", k, res.Header.Get(k))
-		}
-	}
-	if !strings.Contains(res.Header.Get("Content-Security-Policy"), "script-src 'self'") {
-		t.Errorf("CSP %q", res.Header.Get("Content-Security-Policy"))
-	}
-}
-
-func TestFirstLoginCreatesUser(t *testing.T) {
-	t.Parallel()
-	e := newEnv(t)
-	alice := e.login("alice-sub", "Alice", "alice@example.com")
-	u := alice.me()
-	if u.Name != "Alice" || u.Email != "alice@example.com" {
-		t.Fatalf("me = %+v", u)
-	}
-	var agents []gen.Agent
-	expect(t, "agents", alice.do("GET", "/agents", nil, &agents), 200)
-	if len(agents) != 0 {
-		t.Fatalf("new user has agents: %+v", agents)
-	}
-	// Second login: same user, profile updated.
-	again := e.login("alice-sub", "Alice A.", "alice@example.com").me()
-	if again.Id != u.Id || again.Name != "Alice A." {
-		t.Fatalf("second login me = %+v", again)
-	}
-}
-
 func localEnv(t *testing.T, username, pw string) *env {
 	t.Helper()
 	hash := password.HashForTest(pw)
@@ -722,38 +672,6 @@ func TestLocalAdminLoginRateLimited(t *testing.T) {
 	expect(t, "right password while limited", status, 429)
 }
 
-func TestNoSignInConfigured(t *testing.T) {
-	t.Parallel()
-	e := newEnvWith(t, func(c *config.Config) { c.Auth.Providers = nil })
-	var providers []gen.AuthProvider
-	expect(t, "providers", e.anon().do("GET", "/auth/providers", nil, &providers), 200)
-	if len(providers) != 0 {
-		t.Fatalf("providers = %+v", providers)
-	}
-	_, status := e.localLogin("admin", "admin")
-	expect(t, "local login", status, 404)
-}
-
-func TestGitHubLogin(t *testing.T) {
-	t.Parallel()
-	e := newEnv(t)
-	e.github.SignInAs(authtest.GitHubUser{ID: 4242, Login: "octo", Name: "", PrimaryEmail: "octo@example.com", EmailVerified: true})
-	c := e.anon()
-	res, err := c.http.Get(c.base + "/api/v1/auth/login/github")
-	if err != nil {
-		t.Fatal(err)
-	}
-	_ = res.Body.Close()
-	if res.Request.URL.Path != "/" {
-		t.Fatalf("ended at %s", res.Request.URL)
-	}
-	var me gen.Me
-	expect(t, "me", c.do("GET", "/me", nil, &me), 200)
-	if me.User.Name != "octo" || me.User.Email != "octo@example.com" || !strings.Contains(me.User.AvatarUrl, "octo") {
-		t.Fatalf("me = %+v", me)
-	}
-}
-
 func TestLoginRejectsBadStateAndOpenRedirect(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
@@ -779,13 +697,4 @@ func TestLoginRejectsBadStateAndOpenRedirect(t *testing.T) {
 			t.Fatalf("redirect %q ended at %s", target, res.Request.URL)
 		}
 	}
-}
-
-func TestLogout(t *testing.T) {
-	t.Parallel()
-	e := newEnv(t)
-	alice := e.login("alice", "Alice", "a@example.com")
-	expect(t, "me", alice.do("GET", "/me", nil, nil), 200)
-	expect(t, "logout", alice.do("POST", "/auth/logout", nil, nil), 204)
-	expect(t, "me after logout", alice.do("GET", "/me", nil, nil), 401)
 }

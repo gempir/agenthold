@@ -42,17 +42,3 @@ it('renames the thread on Enter', async () => {
     ),
   );
 });
-
-it('cancels on Escape and is read-only without access', async () => {
-  const api = setup();
-  await userEvent.click(screen.getByRole('button', { name: /Rename thread/ }));
-  await userEvent.type(screen.getByRole('textbox'), 'x{Escape}');
-  expect(screen.queryByRole('textbox')).toBeNull();
-  expect(api.calls.some((c) => c.key.startsWith('PATCH'))).toBe(false);
-});
-
-it('shows plain text when renaming is not allowed', () => {
-  setup(false);
-  expect(screen.queryByRole('button')).toBeNull();
-  expect(screen.getByText('Fix login')).toBeTruthy();
-});

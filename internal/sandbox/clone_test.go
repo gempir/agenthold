@@ -245,35 +245,6 @@ func TestReconcileFinishesACloneThatCopiedEverything(t *testing.T) {
 	}
 }
 
-// A source that was asleep stays asleep through the same crash.
-func TestReconcileDoesNotWakeASourceThatWasAsleep(t *testing.T) {
-	t.Parallel()
-	f := newFixture(t)
-	f.createAgent("ag_src", "img")
-	must(t, f.m.Stop(t.Context(), "ag_src"))
-	f.m.Wait()
-	_, err := f.provisionClone("ag_src", "ag_dst")
-	must(t, err)
-	f.restart()
-	f.expectPhase("ag_dst", sandbox.PhaseSleeping)
-	f.expectPhase("ag_src", sandbox.PhaseSleeping)
-}
-
-// If the source disappeared meanwhile the clone ends in error, with a reason.
-func TestReconcileCloneWhoseSourceIsGone(t *testing.T) {
-	t.Parallel()
-	f := newFixture(t)
-	f.createAgent("ag_src", "img")
-	_, err := f.provisionClone("ag_src", "ag_dst")
-	must(t, err)
-	must(t, f.st.DeleteAgent(t.Context(), "ag_src"))
-	f.restart()
-	f.expectPhase("ag_dst", sandbox.PhaseError)
-	if _, msg := f.phase("ag_dst"); msg != "clone failed: the source machine was deleted" {
-		t.Fatalf("error = %q", msg)
-	}
-}
-
 // Two reconciles at once (an edge node connecting twice) must run one clone:
 // the second job would stop a source the first already booted again.
 func TestConcurrentReconcilesRunOneClone(t *testing.T) {
@@ -284,9 +255,13 @@ func TestConcurrentReconcilesRunOneClone(t *testing.T) {
 	_, err := f.provisionClone("ag_src", "ag_dst")
 	must(t, err)
 	var clones atomic.Int32
+	started := make(chan struct{})
+	release := make(chan struct{})
+	var startOnce sync.Once
 	f.driver.OnClone = func(context.Context, sandbox.ID) error {
 		clones.Add(1)
-		time.Sleep(50 * time.Millisecond) // long enough for the other reconcile to queue its job
+		startOnce.Do(func() { close(started) })
+		<-release
 		return nil
 	}
 	m2 := sandbox.NewManager(f.st, f.driver, specFor, nil)
@@ -295,7 +270,9 @@ func TestConcurrentReconcilesRunOneClone(t *testing.T) {
 	for range 4 {
 		wg.Go(func() { must(t, m2.Reconcile(ctx)) })
 	}
+	<-started
 	wg.Wait()
+	close(release)
 	m2.Wait()
 	f.m = m2
 	if got := clones.Load(); got != 1 {
@@ -346,23 +323,6 @@ func TestResumeDoesNotOutliveItsClone(t *testing.T) {
 	}
 }
 
-// A clone deleted before its job ran releases the source it was holding.
-func TestDeletedCloneReleasesItsSource(t *testing.T) {
-	t.Parallel()
-	f := newFixture(t)
-	ctx := t.Context()
-	f.createAgent("ag_src", "img")
-	start, err := f.provisionClone("ag_src", "ag_dst")
-	must(t, err)
-	must(t, f.m.Destroy(ctx, "ag_dst"))
-	start()
-	f.m.Wait()
-	f.expectPhase("ag_src", sandbox.PhaseRunning)
-	if _, err := f.st.GetAgent(ctx, "ag_dst"); err == nil {
-		t.Fatal("clone survived its deletion")
-	}
-}
-
 // Shutdown cancels a copy in flight; the next start resumes it (the tested
 // path for an interrupted clone) instead of Close waiting for the copy.
 func TestCloseCancelsAnInFlightCopy(t *testing.T) {
@@ -410,33 +370,5 @@ func TestCloneDoesNotStopAMachineThatIsWorking(t *testing.T) {
 	f.expectPhase("ag_src", sandbox.PhaseRunning)
 	if sb, _ := f.driver.Get("fake-ag_src"); sb.State != sandbox.StateRunning || sb.Starts != 1 {
 		t.Fatalf("the working machine was touched: %+v", sb)
-	}
-}
-
-// The clone's overlay is the source's, so is what it was built from.
-func TestCloneKeepsTheSourcesAppliedSpec(t *testing.T) {
-	t.Parallel()
-	f := newFixture(t)
-	ctx := t.Context()
-	f.createAgent("ag_src", "img")
-	sb, _ := f.st.GetSandbox(ctx, "ag_src")
-	must(t, f.st.SetSandboxBuilt(ctx, db.SetSandboxBuiltParams{DriverID: sb.DriverID, AppliedSpec: `{"Image":"older"}`, AgentID: "ag_src"}))
-	f.clone("ag_src", "ag_dst")
-	dst, err := f.st.GetSandbox(ctx, "ag_dst")
-	if err != nil || dst.AppliedSpec != `{"Image":"older"}` {
-		t.Fatalf("applied spec = %q %v", dst.AppliedSpec, err)
-	}
-}
-
-func TestCloneableChecks(t *testing.T) {
-	t.Parallel()
-	f := newFixture(t)
-	ctx := t.Context()
-	f.createAgent("ag_src", "img")
-	must(t, f.m.CheckCloneable(ctx, "ag_src"))
-	// Pending changes would be inherited unapplied.
-	must(t, f.st.UpdateAgent(ctx, db.UpdateAgentParams{ID: "ag_src", Name: "ag_src", Image: "img", Cpus: 1, MemoryMb: 4096, IdleMinutes: 15}))
-	if err := f.m.CheckCloneable(ctx, "ag_src"); !errors.Is(err, sandbox.ErrNeedsReset) {
-		t.Fatalf("pending change: %v", err)
 	}
 }

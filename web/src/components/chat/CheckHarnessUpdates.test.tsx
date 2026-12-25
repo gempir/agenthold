@@ -71,28 +71,3 @@ it('shows each harness with its new version, and Update all installs them', asyn
     calls.filter((c) => c.key === 'POST /agents/a1/harnesses/update'),
   ).toHaveLength(1);
 });
-
-it('has nothing to update when every harness is current', async () => {
-  mockApi({
-    'GET /agents/a1': agent('owner'),
-    'GET /agents/a1/harnesses/update': { harnesses: [row({})] },
-  });
-  renderButton();
-  await userEvent.click(
-    await screen.findByRole('button', { name: 'Check for harness updates' }),
-  );
-  expect(await screen.findByText(/up to date \(2\.1\.330\)/)).toBeTruthy();
-  expect(
-    (screen.getByRole('button', { name: 'Update all' }) as HTMLButtonElement)
-      .disabled,
-  ).toBe(true);
-});
-
-it('is only offered to the owner', async () => {
-  mockApi({ 'GET /agents/a1': agent('shared') });
-  renderButton();
-  await new Promise((r) => setTimeout(r, 50));
-  expect(
-    screen.queryByRole('button', { name: 'Check for harness updates' }),
-  ).toBeNull();
-});

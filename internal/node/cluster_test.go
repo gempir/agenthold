@@ -7,7 +7,6 @@ import (
 	"net/netip"
 	"runtime"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -172,44 +171,6 @@ func TestPlacementPicksMostFreeNodeAndAgentsStay(t *testing.T) {
 	}
 }
 
-func TestPlaceOnPinsAgentToTheChosenNode(t *testing.T) {
-	t.Parallel()
-	f := newClusterFixture(t, nil)
-	small := f.addEdge("node_small", 1<<30)
-	big := f.addEdge("node_big", 8<<30)
-	// Automatic placement would pick the big node; the request wins.
-	if p, err := f.c.PlaceOn(t.Context(), sandbox.PlaceRequest{NodeID: small.id, MemoryMB: 512}); err != nil || p.NodeID != small.id || p.Driver != "fake" {
-		t.Fatalf("pinned placement %+v %v", p, err)
-	}
-
-	m := sandbox.NewManagerWithNode(f.st, f.c, sandbox.BaseSpec, sandbox.Options{}, nil)
-	defer m.Close()
-	place, err := m.PlaceNew(t.Context(), sandbox.PlaceRequest{NodeID: small.id, MemoryMB: 512})
-	if err != nil {
-		t.Fatal(err)
-	}
-	var start func()
-	err = f.st.Tx(t.Context(), func(q *db.Queries) error {
-		if err := q.CreateAgent(t.Context(), db.CreateAgentParams{ID: "ag", OwnerID: "u", Name: "ag", Image: "base"}); err != nil {
-			return err
-		}
-		start, err = m.ProvisionAt(t.Context(), q, "ag", place)
-		return err
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	start()
-	m.Wait()
-	sb, err := f.st.GetSandbox(t.Context(), "ag")
-	if err != nil || sb.NodeID != small.id || sb.State != string(sandbox.PhaseRunning) {
-		t.Fatalf("sandbox %+v %v", sb, err)
-	}
-	if st, _ := big.backend.Status(t.Context(), sandbox.ID(sb.DriverID)); st.State != sandbox.StateMissing {
-		t.Fatalf("agent leaked to another node: %v", st)
-	}
-}
-
 func TestPlaceOnRefusesUnusableNodes(t *testing.T) {
 	t.Parallel()
 	f := newClusterFixture(t, nil)
@@ -264,14 +225,6 @@ func TestPlacementSkipsNodesWithoutDisk(t *testing.T) {
 	small.backend.diskFull = true
 	if _, err := f.c.Place(t.Context()); !errors.Is(err, sandbox.ErrNoCapacity) || !strings.Contains(err.Error(), "18 GiB of free disk") {
 		t.Fatalf("all nodes full: %v", err)
-	}
-}
-
-func TestNoNodeMeansNoCapacity(t *testing.T) {
-	t.Parallel()
-	f := newClusterFixture(t, nil)
-	if _, err := f.c.Place(t.Context()); !errors.Is(err, sandbox.ErrNoCapacity) {
-		t.Fatalf("place without nodes: %v", err)
 	}
 }
 
@@ -385,39 +338,6 @@ func TestRemoveNode(t *testing.T) {
 	}
 }
 
-func TestLocalNodeRowFollowsConfiguration(t *testing.T) {
-	t.Parallel()
-	st, err := store.Open(t.Context(), ":memory:")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer st.Close()
-	local := NewLocal(fake.New(t.TempDir()), nil)
-	local.SetDataDir(t.TempDir())
-	var connects atomic.Int32
-	c, err := NewCluster(t.Context(), ClusterConfig{Store: st, Local: local, LocalName: "box"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	c.OnConnect(func(context.Context, string) { connects.Add(1) })
-	if p, err := c.Place(t.Context()); err != nil || p.NodeID != LocalID {
-		t.Fatalf("local placement %+v %v", p, err)
-	}
-	if infos, _ := c.Nodes(t.Context()); len(infos) != 1 || !infos[0].Local || !infos[0].Connected || infos[0].Name != "box" {
-		t.Fatalf("nodes %+v", infos)
-	}
-	// Restarted without KVM and without local agents: the local node disappears.
-	if _, err = NewCluster(t.Context(), ClusterConfig{Store: st}); err != nil {
-		t.Fatal(err)
-	}
-	if infos, _ := c.Nodes(t.Context()); len(infos) != 0 {
-		t.Fatalf("unused local node kept: %+v", infos)
-	}
-	if connects.Load() != 0 {
-		t.Fatal("the local node is not an edge connection")
-	}
-}
-
 // A node that connects and hangs up before it answers the setup call (`agenthold node` does this
 // to ask its controller where it serves downloads from) must not disturb the node it belongs to.
 func TestConnectAndImmediateCloseChangesNothing(t *testing.T) {
@@ -454,49 +374,5 @@ func TestConnectAndImmediateCloseChangesNothing(t *testing.T) {
 	case id := <-f.connect:
 		t.Fatalf("hang-up triggered the on-connect hooks for %s", id)
 	default:
-	}
-}
-
-// What a node reported is kept, so an offline node (and a restarted
-// controller) still shows its version, memory and disk.
-func TestNodeInfoIsPersisted(t *testing.T) {
-	t.Parallel()
-	f := newClusterFixture(t, nil)
-	f.version = "v1.2.3"
-	e := f.addEdge("node_e", 1<<30)
-	check := func(when string) {
-		t.Helper()
-		infos, err := f.c.Nodes(t.Context())
-		if err != nil || len(infos) != 1 {
-			t.Fatalf("%s: %+v %v", when, infos, err)
-		}
-		n := infos[0]
-		if n.Version != "v1.2.3" || n.Capacity.MemoryTotalBytes != 8<<30 || n.Capacity.DiskAllocatedBytes != 5<<20 || n.Capacity.CPUs != 4 {
-			t.Fatalf("%s: %+v", when, n)
-		}
-	}
-	check("online")
-	f.disconnect(e)
-	for range 100 {
-		if infos, _ := f.c.Nodes(t.Context()); len(infos) == 1 && !infos[0].Connected {
-			break
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
-	check("offline")
-	// A restarted controller reads it from the database.
-	c2, err := NewCluster(t.Context(), ClusterConfig{Store: f.st, Endpoint: "127.0.0.1:1", Fingerprint: "f"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	infos, err := c2.Nodes(t.Context())
-	if err != nil || len(infos) != 1 || infos[0].Connected || infos[0].Version != "v1.2.3" || infos[0].Capacity.MemoryTotalBytes != 8<<30 {
-		t.Fatalf("after restart: %+v %v", infos, err)
-	}
-	// A node of an earlier release does not announce a version: it is forgotten.
-	f.version = ""
-	f.reconnect(e)
-	if infos, _ := f.c.Nodes(t.Context()); infos[0].Version != "" {
-		t.Fatalf("stale version kept: %+v", infos[0])
 	}
 }

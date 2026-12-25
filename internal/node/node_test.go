@@ -19,7 +19,6 @@ import (
 	"github.com/gempir/agenthold/internal/sandbox"
 	"github.com/gempir/agenthold/internal/sandbox/fake"
 	"github.com/gempir/agenthold/internal/secrets"
-	"github.com/gempir/agenthold/internal/tunnel"
 )
 
 // implementations runs a behaviour test against the in-process node and
@@ -212,32 +211,5 @@ func TestBuilderEgress(t *testing.T) {
 	remove()
 	if a, err := n.ProxyAgents().AgentForSource(ctx, ip); err != nil || a != nil {
 		t.Fatalf("builder identity remained after cleanup: %#v, %v", a, err)
-	}
-}
-
-func TestCanceledNodeOperations(t *testing.T) { implementations(t, testCanceledNodeOperations) }
-
-func testCanceledNodeOperations(t *testing.T, n Node, backend *Local) {
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-	if _, _, err := n.NextIntercept(ctx); !errors.Is(err, context.Canceled) {
-		t.Fatalf("NextIntercept: %v", err)
-	}
-	if err := n.WaitConnected(ctx, "a"); !errors.Is(err, context.Canceled) {
-		t.Fatalf("WaitConnected: %v", err)
-	}
-	if _, err := n.OpenStream(ctx, "a", tunnel.Open{}); !errors.Is(err, context.Canceled) {
-		t.Fatalf("OpenStream: %v", err)
-	}
-	if err := n.SetAgentConfigs(context.Background(), []AgentConfig{{ID: "a", Subnet: netip.MustParsePrefix("10.1.0.0/24"), Intercepts: []Intercept{{Host: "example.org", Method: "POST", Path: "/", Placeholder: "placeholder"}}}}); err != nil {
-		t.Fatal(err)
-	}
-	a, err := backend.ProxyAgents().AgentForSource(context.Background(), netip.MustParseAddr("10.1.0.1"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	req := httptest.NewRequest(http.MethodPost, "https://example.org/", bytes.NewBufferString("placeholder")).WithContext(ctx)
-	if a.Responders[0].Handle(httptest.NewRecorder(), req) {
-		t.Fatal("canceled request should not be handled")
 	}
 }

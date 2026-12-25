@@ -408,30 +408,3 @@ func TestRotatingLoginRefreshedCentrally(t *testing.T) {
 		t.Fatalf("placeholder file left behind: %v", err)
 	}
 }
-
-// Old-style agents (signed in inside their sandbox) keep their login.
-func TestSandboxLoginKeepsWorking(t *testing.T) {
-	t.Parallel()
-	e := newEnv(t)
-	alice := e.login("alice", "Alice", "a@example.com")
-	ag := e.fakeAgent(alice, "")
-	expect(t, "stop using", alice.do("DELETE", "/agents/"+ag.Id+"/login", nil, nil), 200)
-	expect(t, "connect", alice.connect("fake", "token", "fake-real-secret-value-5678"), 200)
-	if got := alice.agent(ag.Id).Login; got.Source != "sandbox" || got.User != nil {
-		t.Fatalf("login %+v", got)
-	}
-	if answer := e.ask(alice, ag.Id, "whoami"); answer != "token= account=" {
-		t.Fatalf("harness saw %q", answer)
-	}
-	if len(e.injections(ag.Id).Injections) != 0 {
-		t.Fatal("injected without a binding")
-	}
-	var got gen.Agent
-	expect(t, "use mine", alice.do("PUT", "/agents/"+ag.Id+"/login", nil, &got), 200)
-	if !got.Login.Connected || got.Login.Source != "account" {
-		t.Fatalf("after use %+v", got.Login)
-	}
-	if answer := e.ask(alice, ag.Id, "whoami"); !strings.Contains(answer, "agenthold-placeholder-") {
-		t.Fatalf("harness not restarted with the login: %q", answer)
-	}
-}

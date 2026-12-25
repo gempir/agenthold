@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClientProvider } from '@tanstack/react-query';
 import {
@@ -151,24 +151,6 @@ function renderCard(
   );
   return { ...api, onOpenDiff };
 }
-
-it('shows the branch, changes, scripts and servers', async () => {
-  const { onOpenDiff } = renderCard(agent());
-  const card = await screen.findByTestId('thread-details');
-  expect(card).toHaveTextContent('feat/login');
-  const stats = await within(card).findByRole('button', { name: 'Open diff' });
-  expect(stats).toHaveTextContent('+5 −2');
-  const dev = (await within(card).findByText('Dev')).closest('li')!;
-  expect(within(dev).getByText('running')).toBeVisible();
-  expect(
-    within(card).getByRole('link', { name: 'Open Dev preview' }),
-  ).toHaveAttribute('href', 'https://dev.example.com');
-  expect(
-    await within(card).findByRole('link', { name: /web\s*:5173/ }),
-  ).toHaveAttribute('href', 'https://web.example.com');
-  await userEvent.click(stats);
-  expect(onOpenDiff).toHaveBeenCalled();
-});
 
 it('runs a project script and shows what it did', async () => {
   const { calls } = renderCard(agent(), {

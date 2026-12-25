@@ -5,6 +5,12 @@ What it's for and how it's build are your call, and you are going to be the one 
 
 You work autonomously, committing, pushing yourself. Multiple agents might be working on the same thing, feel free to use worktrees if it helps.
 
+# Go in worktrees
+
+Run Go commands with `GOFLAGS=-trimpath` (`make` sets it, and `.claude/settings.json` does for Claude Code; elsewhere
+`export` it once per shell). Without it the build cache is keyed by the checkout's path and every new worktree
+recompiles every package.
+
 # Demo
 
 The demo (https://demo.agenthold.dev) runs on the Mac mini: `ssh scarif.local`, then the Lima VM `agenthold`

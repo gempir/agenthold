@@ -4231,6 +4231,11 @@ type SessionEvent struct {
 	Data map[string]interface{} `json:"data"`
 	Seq  int64                  `json:"seq"`
 
+	// Truncated Only in slim pages: the fields of `data` that were shortened (tool
+	// fields) or left out (the data of prompt images). Get the event by
+	// its seq for the whole content.
+	Truncated *[]string `json:"truncated,omitempty"`
+
 	// Type prompt: {text, user{id,name}}; update: an ACP SessionUpdate
 	// (discriminated by "sessionUpdate"); permission: {requestId,
 	// toolCall, options[{optionId,name,kind}], policy};
@@ -5260,6 +5265,13 @@ type ListSessionEventsParams struct {
 	Limit *int   `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
+// GetSessionEventImageParams defines parameters for GetSessionEventImage.
+type GetSessionEventImageParams struct {
+	// At The event's time in Unix milliseconds. When given, an event with
+	// another time is not found and the image may be cached privately.
+	At *int64 `form:"at,omitempty" json:"at,omitempty"`
+}
+
 // UpdateSessionGitJSONBody defines parameters for UpdateSessionGit.
 type UpdateSessionGitJSONBody struct {
 	// Cwd Working directory relative to home (empty clears).
@@ -5280,6 +5292,10 @@ type SetSessionHarnessJSONBody struct {
 type GetSessionHistoryParams struct {
 	Before *int64 `form:"before,omitempty" json:"before,omitempty"`
 	Limit  *int   `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Slim Cut long tool inputs and outputs to a preview and leave out the
+	// data of prompt images. Each event says what was cut in `truncated`.
+	Slim *bool `form:"slim,omitempty" json:"slim,omitempty"`
 }
 
 // AnswerPermissionJSONBody defines parameters for AnswerPermission.
@@ -6259,6 +6275,12 @@ type ServerInterface interface {
 
 	// (GET /sessions/{sessionId}/events)
 	ListSessionEvents(w http.ResponseWriter, r *http.Request, sessionId SessionId, params ListSessionEventsParams)
+
+	// (GET /sessions/{sessionId}/events/{eventSeq})
+	GetSessionEvent(w http.ResponseWriter, r *http.Request, sessionId SessionId, eventSeq int64)
+
+	// (GET /sessions/{sessionId}/events/{eventSeq}/images/{index})
+	GetSessionEventImage(w http.ResponseWriter, r *http.Request, sessionId SessionId, eventSeq int64, index int, params GetSessionEventImageParams)
 
 	// (PATCH /sessions/{sessionId}/git)
 	UpdateSessionGit(w http.ResponseWriter, r *http.Request, sessionId SessionId)
@@ -7412,6 +7434,16 @@ func (_ Unimplemented) CancelSession(w http.ResponseWriter, r *http.Request, ses
 
 // (GET /sessions/{sessionId}/events)
 func (_ Unimplemented) ListSessionEvents(w http.ResponseWriter, r *http.Request, sessionId SessionId, params ListSessionEventsParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /sessions/{sessionId}/events/{eventSeq})
+func (_ Unimplemented) GetSessionEvent(w http.ResponseWriter, r *http.Request, sessionId SessionId, eventSeq int64) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /sessions/{sessionId}/events/{eventSeq}/images/{index})
+func (_ Unimplemented) GetSessionEventImage(w http.ResponseWriter, r *http.Request, sessionId SessionId, eventSeq int64, index int, params GetSessionEventImageParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -13194,6 +13226,101 @@ func (siw *ServerInterfaceWrapper) ListSessionEvents(w http.ResponseWriter, r *h
 	handler.ServeHTTP(w, r)
 }
 
+// GetSessionEvent operation middleware
+func (siw *ServerInterfaceWrapper) GetSessionEvent(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "sessionId" -------------
+	var sessionId SessionId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "sessionId", chi.URLParam(r, "sessionId"), &sessionId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "sessionId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "eventSeq" -------------
+	var eventSeq int64
+
+	err = runtime.BindStyledParameterWithOptions("simple", "eventSeq", chi.URLParam(r, "eventSeq"), &eventSeq, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "eventSeq", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetSessionEvent(w, r, sessionId, eventSeq)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetSessionEventImage operation middleware
+func (siw *ServerInterfaceWrapper) GetSessionEventImage(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "sessionId" -------------
+	var sessionId SessionId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "sessionId", chi.URLParam(r, "sessionId"), &sessionId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "sessionId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "eventSeq" -------------
+	var eventSeq int64
+
+	err = runtime.BindStyledParameterWithOptions("simple", "eventSeq", chi.URLParam(r, "eventSeq"), &eventSeq, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "eventSeq", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "index" -------------
+	var index int
+
+	err = runtime.BindStyledParameterWithOptions("simple", "index", chi.URLParam(r, "index"), &index, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "index", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetSessionEventImageParams
+
+	// ------------- Optional query parameter "at" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "at", r.URL.Query(), &params.At, runtime.BindQueryParameterOptions{Type: "integer", Format: "int64"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "at"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "at", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetSessionEventImage(w, r, sessionId, eventSeq, index, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // UpdateSessionGit operation middleware
 func (siw *ServerInterfaceWrapper) UpdateSessionGit(w http.ResponseWriter, r *http.Request) {
 
@@ -13312,6 +13439,19 @@ func (siw *ServerInterfaceWrapper) GetSessionHistory(w http.ResponseWriter, r *h
 			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
 		} else {
 			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "slim" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "slim", r.URL.Query(), &params.Slim, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "slim"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "slim", Err: err})
 		}
 		return
 	}
@@ -15039,6 +15179,12 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/sessions/{sessionId}/history", wrapper.GetSessionHistory)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/sessions/{sessionId}/events/{eventSeq}", wrapper.GetSessionEvent)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/sessions/{sessionId}/events/{eventSeq}/images/{index}", wrapper.GetSessionEventImage)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/agents/{agentId}/shares", wrapper.ListShares)
@@ -26817,6 +26963,89 @@ func (response ListSessionEvents404JSONResponse) VisitListSessionEventsResponse(
 	return err
 }
 
+type GetSessionEventRequestObject struct {
+	SessionId SessionId `json:"sessionId"`
+	EventSeq  int64     `json:"eventSeq"`
+}
+
+type GetSessionEventResponseObject interface {
+	VisitGetSessionEventResponse(w http.ResponseWriter) error
+}
+
+type GetSessionEvent200JSONResponse SessionEvent
+
+func (response GetSessionEvent200JSONResponse) VisitGetSessionEventResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSessionEvent404JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetSessionEvent404JSONResponse) VisitGetSessionEventResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSessionEventImageRequestObject struct {
+	SessionId SessionId `json:"sessionId"`
+	EventSeq  int64     `json:"eventSeq"`
+	Index     int       `json:"index"`
+	Params    GetSessionEventImageParams
+}
+
+type GetSessionEventImageResponseObject interface {
+	VisitGetSessionEventImageResponse(w http.ResponseWriter) error
+}
+
+type GetSessionEventImage200ImageResponse struct {
+	Body          io.Reader
+	ContentType   string
+	ContentLength int64
+}
+
+func (response GetSessionEventImage200ImageResponse) VisitGetSessionEventImageResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", response.ContentType)
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type GetSessionEventImage404JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetSessionEventImage404JSONResponse) VisitGetSessionEventImageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type UpdateSessionGitRequestObject struct {
 	SessionId SessionId `json:"sessionId"`
 	Body      *UpdateSessionGitJSONRequestBody
@@ -30409,6 +30638,12 @@ type StrictServerInterface interface {
 
 	// (GET /sessions/{sessionId}/events)
 	ListSessionEvents(ctx context.Context, request ListSessionEventsRequestObject) (ListSessionEventsResponseObject, error)
+
+	// (GET /sessions/{sessionId}/events/{eventSeq})
+	GetSessionEvent(ctx context.Context, request GetSessionEventRequestObject) (GetSessionEventResponseObject, error)
+
+	// (GET /sessions/{sessionId}/events/{eventSeq}/images/{index})
+	GetSessionEventImage(ctx context.Context, request GetSessionEventImageRequestObject) (GetSessionEventImageResponseObject, error)
 
 	// (PATCH /sessions/{sessionId}/git)
 	UpdateSessionGit(ctx context.Context, request UpdateSessionGitRequestObject) (UpdateSessionGitResponseObject, error)
@@ -36305,6 +36540,62 @@ func (sh *strictHandler) ListSessionEvents(w http.ResponseWriter, r *http.Reques
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListSessionEventsResponseObject); ok {
 		if err := validResponse.VisitListSessionEventsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetSessionEvent operation middleware
+func (sh *strictHandler) GetSessionEvent(w http.ResponseWriter, r *http.Request, sessionId SessionId, eventSeq int64) {
+	var request GetSessionEventRequestObject
+
+	request.SessionId = sessionId
+	request.EventSeq = eventSeq
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetSessionEvent(ctx, request.(GetSessionEventRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetSessionEvent")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetSessionEventResponseObject); ok {
+		if err := validResponse.VisitGetSessionEventResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetSessionEventImage operation middleware
+func (sh *strictHandler) GetSessionEventImage(w http.ResponseWriter, r *http.Request, sessionId SessionId, eventSeq int64, index int, params GetSessionEventImageParams) {
+	var request GetSessionEventImageRequestObject
+
+	request.SessionId = sessionId
+	request.EventSeq = eventSeq
+	request.Index = index
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetSessionEventImage(ctx, request.(GetSessionEventImageRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetSessionEventImage")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetSessionEventImageResponseObject); ok {
+		if err := validResponse.VisitGetSessionEventImageResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

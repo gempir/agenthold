@@ -494,7 +494,9 @@ it('cites selected assistant text into the composer and rewinds from a user mess
   // Prompt restored to composer and stream reconnected from after=0
   expect(screen.getByLabelText('Message')).toHaveValue('Initial prompt');
   expect(FakeSocket.all.length).toBeGreaterThanOrEqual(2);
-  expect(FakeSocket.all[FakeSocket.all.length - 1].url).toMatch(/after=0$/);
+  expect(FakeSocket.all[FakeSocket.all.length - 1].url).toMatch(
+    /after=0&slim=1$/,
+  );
 });
 
 it('uploads non-image file attachments to the agent workspace before sending', async () => {
@@ -693,7 +695,7 @@ it('renders cached thread text synchronously on switch and resumes from lastSeq'
   renderChat(true);
   expect(screen.getByText('Cached instant reply')).toBeInTheDocument();
   expect(FakeSocket.all[1].url).toMatch(
-    /\/api\/v1\/sessions\/s1\/stream\?batch=1&after=2$/,
+    /\/api\/v1\/sessions\/s1\/stream\?batch=1&after=2&slim=1$/,
   );
 });
 
@@ -704,7 +706,7 @@ it('resumes from a prefetch that completes during the initial stream handshake',
       content: { type: 'text', text },
     });
   mockApi({
-    'GET /sessions/s1/history?limit=80': {
+    'GET /sessions/s1/history?limit=80&slim=true': {
       events: [update(11, 'Prefetched answer')],
       oldestSeq: 11,
       lastSeq: 11,
@@ -725,7 +727,7 @@ it('resumes from a prefetch that completes during the initial stream handshake',
       hasMore: true,
     });
   });
-  expect(FakeSocket.all[1].url).toMatch(/batch=1&after=11$/);
+  expect(FakeSocket.all[1].url).toMatch(/batch=1&after=11&slim=1$/);
   act(() => {
     FakeSocket.all[1].emit({
       type: 'backlog',
@@ -767,7 +769,7 @@ it('keeps a reopened thread at the bottom when a resize precedes its scroll even
 
 it('windows long history to the tail and loads earlier local and server messages on demand', async () => {
   mockApi({
-    'GET /sessions/s1/history?before=100&limit=80': {
+    'GET /sessions/s1/history?before=100&limit=80&slim=true': {
       events: [
         ev(1, 'prompt', { text: 'Very first server prompt' }),
         ev(2, 'update', {

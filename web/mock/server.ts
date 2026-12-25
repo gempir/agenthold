@@ -14,6 +14,7 @@ type SessionSocketData = {
   after: number;
   tail: number;
   batch: boolean;
+  slim: boolean;
 };
 
 type CLILoginSocketData = {
@@ -53,21 +54,56 @@ function logOf(sessionId: string) {
             ? fx.longConversation
             : sessionId === 's-retry'
               ? fx.retryConversation
-              : s
-                ? fx.conversation.slice(0, 6)
-                : [];
+              : sessionId === 's-slim'
+                ? fx.slimConversation
+                : s
+                  ? fx.conversation.slice(0, 6)
+                  : [];
     for (const e of events) append(sessionId, e);
   }
   return log;
 }
 
-function historyPageOf(sessionId: string, before: number, limit: number) {
+/** Like session.SlimEvents on the server, for the shapes the fixtures use. */
+function slimEvent<T extends fx.Event>(ev: T): T & { truncated?: string[] } {
+  const data = { ...(ev.data as Record<string, unknown>) };
+  const truncated: string[] = [];
+  const clip = (v: unknown): unknown =>
+    typeof v === 'string'
+      ? v.slice(0, 256)
+      : Array.isArray(v)
+        ? v.map(clip)
+        : v && typeof v === 'object'
+          ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, clip(x)]))
+          : v;
+  const long = (v: unknown) => (JSON.stringify(v)?.length ?? 0) > 1024;
+  if (ev.type === 'prompt' && long(data.images)) {
+    data.images = (data.images as { mimeType: string }[]).map((im) => ({
+      mimeType: im.mimeType,
+    }));
+    truncated.push('images');
+  }
+  if (String(data.sessionUpdate).startsWith('tool_call'))
+    for (const f of ['content', 'rawOutput'])
+      if (long(data[f])) {
+        data[f] = clip(data[f]);
+        truncated.push(f);
+      }
+  return truncated.length ? { ...ev, data, truncated } : ev;
+}
+
+function historyPageOf(
+  sessionId: string,
+  before: number,
+  limit: number,
+  slim: boolean,
+) {
   const log = logOf(sessionId);
   const running = !!fx.sessions.find((s) => s.id === sessionId)?.running;
   const filtered = before > 0 ? log.filter((e) => e.seq < before) : log;
   const clamped = Math.min(Math.max(limit || 80, 1), 500);
   const start = Math.max(0, filtered.length - clamped);
-  const slice = filtered.slice(start);
+  const slice = filtered.slice(start).map((e) => (slim ? slimEvent(e) : e));
   return {
     events: slice,
     oldestSeq: slice[0]?.seq ?? 0,
@@ -244,7 +280,25 @@ async function handle(req: Request): Promise<Response> {
     if (kind === 'sessions' && sub === 'history') {
       const before = Number(url.searchParams.get('before') ?? 0) || 0;
       const limit = Number(url.searchParams.get('limit') ?? 80) || 80;
-      return json(historyPageOf(id, before, limit));
+      const slim = url.searchParams.get('slim') === 'true';
+      return json(historyPageOf(id, before, limit, slim));
+    }
+    if (kind === 'sessions' && sub === 'events') {
+      const [, , , , seq, , index] = path.split('/');
+      const ev = logOf(id).find((e) => e.seq === Number(seq));
+      if (!ev) return json({ error: 'not found' }, 404);
+      const text = JSON.stringify(ev.data);
+      if (text.includes(fx.STALLS)) await new Promise(() => {});
+      if (text.includes(fx.NEVER_LOADS))
+        return json({ error: 'The server is restarting.' }, 503);
+      if (index === undefined) return json(ev);
+      const { images } = ev.data as {
+        images: { mimeType: string; data: string }[];
+      };
+      const im = images[Number(index)];
+      return new Response(Buffer.from(im.data, 'base64'), {
+        headers: { 'Content-Type': im.mimeType },
+      });
     }
     if (kind === 'projects') {
       const project = fx.projects.find((p) => p.id === id);
@@ -716,6 +770,7 @@ export function serveMock(port: number) {
             batch:
               url.searchParams.get('batch') === '1' ||
               url.searchParams.get('batch') === 'true',
+            slim: url.searchParams.get('slim') === '1',
           },
         })
       )
@@ -753,11 +808,11 @@ export function serveMock(port: number) {
           ws.send(JSON.stringify({ type: 'url', url: authUrl }));
           return;
         }
-        const { sessionId, after, tail, batch } = ws.data;
+        const { sessionId, after, tail, batch, slim } = ws.data;
         const running = !!fx.sessions.find((s) => s.id === sessionId)?.running;
         ws.send(JSON.stringify({ type: 'status', running }));
         if (after === 0 && tail > 0) {
-          const page = historyPageOf(sessionId, 0, tail);
+          const page = historyPageOf(sessionId, 0, tail, slim);
           ws.send(
             JSON.stringify({
               type: 'backlog',
@@ -768,7 +823,9 @@ export function serveMock(port: number) {
             }),
           );
         } else {
-          const backlog = logOf(sessionId).filter((e) => e.seq > after);
+          const backlog = logOf(sessionId)
+            .filter((e) => e.seq > after)
+            .map((e) => (slim ? slimEvent(e) : e));
           if (batch) {
             ws.send(
               JSON.stringify({

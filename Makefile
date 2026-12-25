@@ -22,10 +22,12 @@ web: web-deps
 	cd web && $(BUN) run build
 
 test: test-go test-web
+# -trimpath keeps the checkout's path out of Go's cache keys, so every worktree (and the demo's
+# per-commit build checkout) reuses compiled packages and test results of unchanged code.
 test-go:
-	$(GO) test -vet=off ./...
+	$(GO) test -trimpath -vet=off ./...
 test-go-race:
-	CGO_ENABLED=1 $(GO) test -vet=off -race ./...
+	CGO_ENABLED=1 $(GO) test -trimpath -vet=off -race ./...
 test-web: web-deps
 	cd web && $(BUN) run test
 

@@ -110,6 +110,10 @@ describe('HtmlRenderCard', () => {
     const origRevoke = URL.revokeObjectURL;
     URL.createObjectURL = createUrl;
     URL.revokeObjectURL = revokeUrl;
+    // The DOM is shared with other test files: don't let the download link
+    // navigate it to the blob: URL.
+    const stay = (e: Event) => e.preventDefault();
+    document.addEventListener('click', stay);
     try {
       render(<HtmlRenderCard item={sampleItem} />);
 
@@ -140,6 +144,7 @@ describe('HtmlRenderCard', () => {
       fireEvent.keyDown(dialog, { key: 'Escape' });
       expect(screen.queryByRole('dialog')).toBeNull();
     } finally {
+      document.removeEventListener('click', stay);
       URL.createObjectURL = origCreate;
       URL.revokeObjectURL = origRevoke;
     }

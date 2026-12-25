@@ -206,6 +206,11 @@ it('hides the cursor and exit button when idle in full screen and reveals on poi
     fireEvent.click(screen.getByRole('button', { name: 'Exit full screen' }));
     expect(document.querySelector('.fullscreen-idle')).toBeNull();
   } finally {
+    // Work React scheduled on the fake timers would otherwise never run, and
+    // block rendering in the test files that follow in this process.
+    act(() => {
+      vi.runOnlyPendingTimers();
+    });
     vi.useRealTimers();
   }
 });

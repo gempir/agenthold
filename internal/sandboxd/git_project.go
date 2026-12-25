@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/gempir/agenthold/internal/tunnel"
 )
@@ -81,12 +82,40 @@ func (d *Daemon) gitChanges(ctx context.Context, req tunnel.GitRequest) (tunnel.
 	}
 	base := strings.TrimSpace(out)
 	ch := &tunnel.GitChangeSet{Base: base}
-	if out, err := d.runGit(ctx, gitShortTimeout, top, "rev-list", "--count", base+"..HEAD"); err == nil {
-		ch.Commits, _ = strconv.Atoi(strings.TrimSpace(out))
+	// Independent reads of the same work tree, run at once.
+	var (
+		wg                            sync.WaitGroup
+		diff, untracked               string
+		diffErr, untrackedErr, repErr error
+		reply                         tunnel.GitReply
+	)
+	wg.Go(func() {
+		if out, err := d.runGit(ctx, gitShortTimeout, top, "rev-list", "--count", base+"..HEAD"); err == nil {
+			ch.Commits, _ = strconv.Atoi(strings.TrimSpace(out))
+		}
+	})
+	wg.Go(func() {
+		if n, ok := d.uniqueCommits(ctx, top); ok {
+			ch.Unique = &n
+		}
+	})
+	// The work tree against the fork point: committed and uncommitted
+	// changes of tracked files.
+	wg.Go(func() {
+		diff, diffErr = d.runGit(ctx, gitShortTimeout, top, "-c", "core.quotePath=false", "diff", "--name-status", "--no-renames", base)
+	})
+	wg.Go(func() {
+		untracked, untrackedErr = d.runGit(ctx, gitShortTimeout, top, "-c", "core.quotePath=false", "ls-files", "--others", "--exclude-standard")
+	})
+	wg.Go(func() { reply, repErr = d.repoReply(ctx, top, "") })
+	wg.Wait()
+	if diffErr != nil {
+		return tunnel.GitReply{}, diffErr
 	}
-	if n, ok := d.uniqueCommits(ctx, top); ok {
-		ch.Unique = &n
+	if repErr != nil {
+		return tunnel.GitReply{}, repErr
 	}
+	ch.Dirty = reply.Repo.Dirty
 	seen := map[string]bool{}
 	add := func(path, status string) {
 		if path == "" || seen[path] {
@@ -99,28 +128,15 @@ func (d *Daemon) gitChanges(ctx context.Context, req tunnel.GitRequest) (tunnel.
 		seen[path] = true
 		ch.Files = append(ch.Files, tunnel.GitFileChange{Path: path, Status: status})
 	}
-	// The work tree against the fork point: committed and uncommitted
-	// changes of tracked files.
-	out, err = d.runGit(ctx, gitShortTimeout, top, "-c", "core.quotePath=false", "diff", "--name-status", "--no-renames", base)
-	if err != nil {
-		return tunnel.GitReply{}, err
-	}
-	for _, l := range strings.Split(out, "\n") {
+	for _, l := range strings.Split(diff, "\n") {
 		if status, path, ok := strings.Cut(l, "\t"); ok {
 			add(path, status[:1])
 		}
 	}
-	if out, err := d.runGit(ctx, gitShortTimeout, top, "-c", "core.quotePath=false", "ls-files", "--others", "--exclude-standard"); err == nil {
-		for _, l := range strings.Split(out, "\n") {
+	if untrackedErr == nil {
+		for _, l := range strings.Split(untracked, "\n") {
 			add(strings.TrimSpace(l), "?")
 		}
-	}
-	if out, err := d.runGit(ctx, gitShortTimeout, top, "status", "--porcelain", "--untracked-files=normal"); err == nil {
-		ch.Dirty = strings.TrimSpace(out) != ""
-	}
-	reply, err := d.repoReply(ctx, top, "")
-	if err != nil {
-		return tunnel.GitReply{}, err
 	}
 	reply.Changes = ch
 	return reply, nil

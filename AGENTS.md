@@ -80,3 +80,15 @@ there too). Spend compute where it finds something:
 - A test that waits for a real-time limit fails on a busy host, and a failed build is repeated up to 3 times. Step a
   fake clock, or make the limit much longer than the work it covers.
 - Remove your worktree when its branch is merged (`git worktree remove <path>`): each takes up to 1.4 GB.
+
+# Waiting
+
+Waiting in the foreground was 42% of all command time in past agent sessions, mostly `sleep` loops that held a
+turn until the 10 minute limit. So:
+
+- Run anything over a minute (stress loops, `-count=30`, image builds) with your harness's background mode and do
+  other work, or end the turn; it wakes you when the command exits. Do not poll its log with `sleep`.
+- CI takes about a minute: `gh pr checks <n> --watch --fail-fast --interval 5`.
+- After a merge, `scripts/wait-deploy.sh [commit]` returns within seconds of the demo running the commit, or of its
+  build failing for good. Do not poll the VM's journal.
+- If you must wait for something else, poll every 1-3 seconds, and also stop on failure, not only on success.

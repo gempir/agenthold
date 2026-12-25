@@ -8,10 +8,11 @@
  *        → a canvas: orthographic projection onto a sphere lit from the upper
  *          left, turned by shifting the map's longitude
  *
- * One shared loop draws every mounted planet, each only as often as its
- * turning moves a pixel, and only while it is on screen. Textures are built
- * one per idle slot and cached per name and theme.
+ * The ambient clock (lib/ambient.ts) turns every mounted planet, each only as
+ * often as its turning moves a pixel, and only while it is on screen. Textures
+ * are built one per idle slot and cached per name and theme.
  */
+import { ambientChanged, ambientNow, onAmbient } from './ambient';
 
 // ------------------------------------------------------------- identity
 
@@ -532,9 +533,13 @@ type Mounted = {
   pix: Float32Array | null;
   img: ImageData | null;
   visible: boolean;
-  /** When it was last drawn, and at what turn. */
-  drawnAt: number;
+  /** Needs drawing once, whether or not it turns. */
   dirty: boolean;
+  /** Turns gained by working, on top of the slow drift all planets share. */
+  gained: number;
+  /** Ambient time of the last step, and how to stop stepping. */
+  at: number;
+  stop: (() => void) | null;
 };
 
 const mounted = new Set<Mounted>();
@@ -646,7 +651,7 @@ const detail = (() => {
   return Float32Array.from({ length: TW * TH }, () => rand() - 0.5);
 })();
 
-function draw(m: Mounted, now: number) {
+function draw(m: Mounted) {
   const t = m.t!;
   if (!m.pix) project(m);
   const pix = m.pix!;
@@ -654,7 +659,8 @@ function draw(m: Mounted, now: number) {
   const d = img.data;
   d.fill(0);
   const moving = !m.opts.still && !reducedMotion();
-  const off = t.phase + (moving ? now / 1000 / periodOf(m) : 0);
+  const off =
+    t.phase + (moving ? ambientNow() / 1000 / t.period + m.gained : 0);
   const coff = off * 1.25 + 0.3;
   const detailStrength = smooth(100, 240, m.size) * 0.17;
   const repeat = t.slopes ? 5 : 2;
@@ -733,7 +739,6 @@ function draw(m: Mounted, now: number) {
     d[o + 3] = 255 * cov;
   }
   m.ctx.putImageData(img, 0, 0);
-  m.drawnAt = now;
   m.dirty = false;
 }
 
@@ -744,11 +749,33 @@ function interval(m: Mounted) {
   return Math.max(33, 500 / pxPerSec);
 }
 
-function frame(now: number) {
+/** Keeps a planet turning on the ambient clock while it is on screen. */
+function turn(m: Mounted) {
+  if (!m.t || !m.visible || m.opts.still || !mounted.has(m)) {
+    m.stop?.();
+    m.stop = null;
+  } else if (m.stop) ambientChanged();
+  else {
+    m.at = ambientNow();
+    m.stop = onAmbient({
+      every: () => interval(m),
+      always: () => !!m.opts.active,
+      run(ms) {
+        const now = ambientNow();
+        if (m.opts.active)
+          m.gained +=
+            ms / 1000 / ACTIVE_PERIOD - (now - m.at) / 1000 / m.t!.period;
+        m.at = now;
+        draw(m);
+      },
+    });
+  }
+}
+
+/** Draws what changed; runs once per change, also while motion rests. */
+function frame() {
   raf = 0;
   const theme = themeNow();
-  const moving = !reducedMotion();
-  let animating = false;
   for (const m of mounted) {
     if (m.theme !== theme && m.t) {
       // Rebuild for the other theme in the idle queue; keep the old look till then.
@@ -756,12 +783,8 @@ function frame(now: number) {
       queue(m);
       continue;
     }
-    if (!m.t || !m.visible) continue;
-    const turns = moving && !m.opts.still;
-    if (m.dirty || (turns && now - m.drawnAt >= interval(m))) draw(m, now);
-    if (turns) animating = true;
+    if (m.dirty && m.t && m.visible) draw(m);
   }
-  if (animating) raf = requestAnimationFrame(frame);
 }
 
 function wake() {
@@ -791,6 +814,7 @@ function queue(m: Mounted) {
         m.pix = null;
         m.dirty = true;
         m.canvas.dataset.ready = '';
+        turn(m);
       } while (pending.length && budget() > 10);
       wake();
       if (pending.length) idle = whenIdle(build);
@@ -822,6 +846,7 @@ function watch() {
         if (!m) continue;
         m.visible = e.isIntersecting;
         if (m.visible) m.dirty = true;
+        turn(m);
       }
       wake();
     });
@@ -853,8 +878,10 @@ export function mountPlanet(canvas: HTMLCanvasElement, opts: PlanetOptions) {
     pix: null,
     img: null,
     visible: !io,
-    drawnAt: 0,
     dirty: true,
+    gained: 0,
+    at: 0,
+    stop: null,
   };
   measure(m);
   mounted.add(m);
@@ -866,6 +893,7 @@ export function mountPlanet(canvas: HTMLCanvasElement, opts: PlanetOptions) {
     m.theme = theme;
     m.t = texture(opts.name, theme);
     canvas.dataset.ready = '';
+    turn(m);
     wake();
   } else queue(m);
   return {
@@ -878,10 +906,12 @@ export function mountPlanet(canvas: HTMLCanvasElement, opts: PlanetOptions) {
         delete canvas.dataset.ready;
         queue(m);
       }
+      turn(m);
       wake();
     },
     unmount() {
       mounted.delete(m);
+      turn(m);
       io?.unobserve(canvas);
       ro?.unobserve(canvas);
     },

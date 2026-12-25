@@ -336,12 +336,17 @@ func TestAgentInstructionsOnActiveThread(t *testing.T) {
 	}
 }
 
+// hangIdle is the setup idle limit of tests with a harness that hangs. It must outlast starting the
+// scripted agent on a busy machine: a healthy step that runs into it uses up a retry, and the test
+// then sees another outcome than the one it scripted.
+const hangIdle = time.Second
+
 func TestInitializeHangs(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
-	e.m.setupIdle = 150 * time.Millisecond
+	e.m.setupIdle = hangIdle
 	e.script("initialize hang", "initialize hang", "initialize hang", "initialize hang")
-	e.failed("hello", "did not answer initialize and showed no activity for 150ms", "send the message again")
+	e.failed("hello", "did not answer initialize and showed no activity for 1s", "send the message again")
 	pids := e.pids()
 	if len(pids) != 5 {
 		t.Fatalf("expected 4 hung + 1 live harness processes, got %v", pids)
@@ -359,7 +364,7 @@ func TestInitializeError(t *testing.T) {
 func TestSessionLoadHangsFallsBack(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
-	e.m.setupIdle = 150 * time.Millisecond
+	e.m.setupIdle = hangIdle
 	e.ok("remember me")
 	e.m.Disconnect(agentID) // like a sleep: the next turn starts a new process
 	e.script("session/load hang")
@@ -374,12 +379,12 @@ func TestSessionLoadHangsFallsBack(t *testing.T) {
 func TestSlowButAliveSetup(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
-	e.m.setupIdle = 150 * time.Millisecond
-	// Each step takes longer than the idle limit, writing stderr all along.
-	e.script("initialize slow 0.3", "session/new slow 0.3")
+	e.m.setupIdle = hangIdle
+	// Each step takes twice the idle limit, writing stderr all along.
+	e.script("initialize slow 2", "session/new slow 2")
 	e.ok("remember me")
 	e.m.Disconnect(agentID)
-	e.script("session/load slow 0.3")
+	e.script("session/load slow 2")
 	if r := e.ok("hello"); len(r.notices) != 0 {
 		t.Fatalf("a slow load was not waited for: notices %q", r.notices)
 	}

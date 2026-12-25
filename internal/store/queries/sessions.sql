@@ -34,10 +34,16 @@ UPDATE agent_sessions SET status = 'idle' WHERE status = 'running';
 
 -- name: ListUnfinishedSessions :many
 -- Sessions whose last prompt has no turn_end after it: their turn was cut off.
-SELECT p.session_id FROM agent_session_events p
-WHERE p.type = 'prompt'
-  AND p.seq = (SELECT MAX(l.seq) FROM agent_session_events l WHERE l.session_id = p.session_id AND l.type = 'prompt')
-  AND NOT EXISTS (SELECT 1 FROM agent_session_events e WHERE e.session_id = p.session_id AND e.type = 'turn_end' AND e.seq > p.seq);
+-- Oldest prompt first. This runs before the server listens, so it must not read
+-- the event log: the type condition has to match the partial index
+-- agent_session_events_turns, which then answers the whole query.
+SELECT s.id FROM agent_sessions s
+WHERE (SELECT e.type FROM agent_session_events e
+       WHERE e.session_id = s.id AND e.type IN ('prompt', 'turn_end')
+       ORDER BY e.seq DESC LIMIT 1) = 'prompt'
+ORDER BY (SELECT e.rowid FROM agent_session_events e
+          WHERE e.session_id = s.id AND e.type IN ('prompt', 'turn_end')
+          ORDER BY e.seq DESC LIMIT 1);
 
 -- name: InsertSessionEvent :exec
 INSERT INTO agent_session_events (session_id, seq, at, type, user_id, data) VALUES (?, ?, ?, ?, ?, ?);

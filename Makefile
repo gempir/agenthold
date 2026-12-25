@@ -7,6 +7,9 @@ GO ?= go
 BUN ?= bun
 
 export CGO_ENABLED := 0
+# Without -trimpath the checkout's path is part of every build cache key, so each new git worktree
+# recompiles every package.
+export GOFLAGS ?= -trimpath
 
 .PHONY: all build build-go web web-deps test test-go test-go-race test-web test-guest lint lint-go lint-web fmt dev dev-vm dev-vm-shell dev-vm-delete guest-kernel guest-base guest-harnesses runtime clean generate gen-sql gen-go-api gen-api
 
@@ -22,10 +25,12 @@ web: web-deps
 	cd web && $(BUN) run build
 
 test: test-go test-web
+# -trimpath keeps the checkout's path out of Go's cache keys, so every worktree (and the demo's
+# per-commit build checkout) reuses compiled packages and test results of unchanged code.
 test-go:
-	$(GO) test -vet=off ./...
+	$(GO) test -trimpath -vet=off ./...
 test-go-race:
-	CGO_ENABLED=1 $(GO) test -vet=off -race ./...
+	CGO_ENABLED=1 $(GO) test -trimpath -vet=off -race ./...
 test-web: web-deps
 	cd web && $(BUN) run test
 

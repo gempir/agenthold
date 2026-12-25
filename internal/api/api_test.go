@@ -60,6 +60,7 @@ import (
 	"github.com/gempir/agenthold/internal/skills"
 	"github.com/gempir/agenthold/internal/store"
 	"github.com/gempir/agenthold/internal/store/db"
+	"github.com/gempir/agenthold/internal/testgit"
 	"github.com/gempir/agenthold/internal/tools"
 	"github.com/gempir/agenthold/internal/trigger"
 	"github.com/gempir/agenthold/internal/tunnel"
@@ -136,6 +137,7 @@ var (
 )
 
 func TestMain(m *testing.M) {
+	testgit.SkipXcrun()
 	// The scripted ACP agent runs as each fake sandbox's harness.
 	dir, err := os.MkdirTemp("", "fakeagent")
 	if err != nil {

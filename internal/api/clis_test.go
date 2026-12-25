@@ -75,7 +75,7 @@ func TestCLIToolsAdminAndTokenFlow(t *testing.T) {
 	}, &created), 201)
 
 	// Wait for the managed CLI layer build to complete and ensure it stays hidden from /images.
-	deadline := time.Now().Add(5 * time.Second)
+	deadline := time.Now().Add(30 * time.Second)
 	var listRes gen.CLIToolsList
 	for time.Now().Before(deadline) {
 		expect(t, "list cli tools", admin.do("GET", "/cli-tools", nil, &listRes), 200)

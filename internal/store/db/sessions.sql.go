@@ -969,10 +969,11 @@ func (q *Queries) ListSettledWorkspaceSessions(ctx context.Context, cutoff int64
 const listThreadsToIndex = `-- name: ListThreadsToIndex :many
 SELECT thread_search.session_id FROM thread_search
 JOIN agent_sessions ON agent_sessions.id = thread_search.session_id
-WHERE thread_search.pending_from IS NOT NULL
+WHERE thread_search.pending_from IS NOT NULL AND agent_sessions.agent_id NOT GLOB 'deleted_*'
 ORDER BY agent_sessions.updated_at DESC
 `
 
+// Not those that are being deleted: they wait under an agent 'deleted_...'.
 func (q *Queries) ListThreadsToIndex(ctx context.Context) ([]string, error) {
 	rows, err := q.db.QueryContext(ctx, listThreadsToIndex)
 	if err != nil {
@@ -1097,6 +1098,16 @@ type RenameSessionParams struct {
 
 func (q *Queries) RenameSession(ctx context.Context, arg RenameSessionParams) error {
 	_, err := q.db.ExecContext(ctx, renameSession, arg.Title, arg.UpdatedAt, arg.ID)
+	return err
+}
+
+const reportThreadSearchBroken = `-- name: ReportThreadSearchBroken :exec
+INSERT INTO thread_search_deleted (num) VALUES (0) ON CONFLICT DO NOTHING
+`
+
+// 0 is no thread's number: it asks the indexer to start over.
+func (q *Queries) ReportThreadSearchBroken(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, reportThreadSearchBroken)
 	return err
 }
 

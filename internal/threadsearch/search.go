@@ -9,23 +9,29 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"math"
 	"slices"
 	"strings"
 	"unicode/utf8"
+
+	"modernc.org/sqlite"
+	sqlite3 "modernc.org/sqlite/lib"
 
 	"github.com/gempir/agenthold/internal/session"
 	"github.com/gempir/agenthold/internal/store"
 	"github.com/gempir/agenthold/internal/store/db"
 )
 
+// The limits are variables so that tests reach them with little data.
+
 // maxCandidates is how many events the text index may name before Search stops
 // asking it: a term this common is found sooner by reading the newest threads.
-const maxCandidates = 5000
+var maxCandidates = 5000
 
 // maxLogReads is how many threads' logs Search reads one by one. With more to
 // read, right after an upgrade, one pass over the whole log is faster.
-const maxLogReads = 20
+var maxLogReads = 20
 
 // seqBits is how many bits of an index row's id hold the event's seq; the
 // thread's number is above them.
@@ -129,7 +135,15 @@ func Search(ctx context.Context, st *store.Store, userID, needle string, skip ma
 		return nil, err
 	}
 	newest, all, err := candidates(ctx, tx, needle)
-	if err != nil {
+	if broken(err) {
+		// The log and the text are still there: read those, and have the
+		// indexer build a new index.
+		all = true
+		defer func() {
+			_ = tx.Rollback()
+			_ = st.ReportThreadSearchBroken(ctx)
+		}()
+	} else if err != nil {
 		return nil, err
 	}
 
@@ -197,6 +211,22 @@ func Search(ctx context.Context, st *store.Store, userID, needle string, skip ma
 		out = append(out, Match{Session: s, AgentName: h.thread.AgentName, Seq: h.seq, Text: h.text})
 	}
 	return out, nil
+}
+
+var errReported = errors.New("a search could not read the index")
+
+// broken reports an error that says the text index is damaged or missing, not
+// one that may go away, like a busy database.
+func broken(err error) bool {
+	if errors.Is(err, errReported) {
+		return true
+	}
+	var e *sqlite.Error
+	if !errors.As(err, &e) {
+		return false
+	}
+	code := e.Code() & 0xff
+	return code == sqlite3.SQLITE_CORRUPT || code == sqlite3.SQLITE_ERROR
 }
 
 // hasTrigram reports whether the text index can look the needle up.

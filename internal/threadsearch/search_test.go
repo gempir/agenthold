@@ -6,16 +6,23 @@ import (
 	"fmt"
 	"log/slog"
 	"math/rand/v2"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/gempir/agenthold/internal/store"
 	"github.com/gempir/agenthold/internal/store/db"
 )
+
+// Small limits, so that little data reaches all of them.
+func TestMain(m *testing.M) {
+	maxCandidates, maxLogReads = 200, 4
+	batchEvents, batchText, batchDelete = 40, 1<<10, 15
+	os.Exit(m.Run())
+}
 
 // reference is thread search by definition: every event of the log is looked
 // at. It is what the server did before there was an index.
@@ -252,7 +259,7 @@ func TestSearchCases(t *testing.T) {
 	st := open(t, ":memory:")
 	addUser(t, st, "u")
 	addAgent(t, st, "a", "u")
-	big := strings.Repeat("filler words ", 9000)
+	big := strings.Repeat("filler words ", 200)
 	events := []struct{ typ, data string }{
 		{"prompt", prompt("Fix the Zebra-Parser, please")},
 		{"prompt", prompt(`say "hello" to C:\temp <div> a && b`)},
@@ -267,7 +274,7 @@ func TestSearchCases(t *testing.T) {
 		{"prompt", prompt("")},
 		{"prompt", `{"text":["not-a-string"]}`},
 		{"prompt", `not json but findme`},
-		{"prompt", js(map[string]any{"text": "look at this picture", "images": []string{strings.Repeat("QUJDzebra", 5000)}})},
+		{"prompt", js(map[string]any{"text": "look at this picture", "images": []string{strings.Repeat("QUJDzebra", 500)}})},
 		{"prompt", prompt(big + "needle-at-the-end")},
 		{"error", js(map[string]any{"message": "model overloaded"})},
 		{"update", chunk("this phrase spans ")},
@@ -419,7 +426,7 @@ func randomEvent(r *rand.Rand) (typ, data string) {
 	case 0:
 		return "prompt", js(map[string]any{"text": text, "user": map[string]string{"name": randomText(r)}})
 	case 1:
-		return "prompt", js(map[string]any{"text": text, "images": []string{strings.Repeat(randomText(r), 200)}})
+		return "prompt", js(map[string]any{"text": text, "images": []string{strings.Repeat(randomText(r), 60)}})
 	case 2:
 		return "error", js(map[string]any{"message": text})
 	case 3:
@@ -445,7 +452,7 @@ func randomNeedle(r *rand.Rand) string {
 // got, search returns what reading the whole log returns.
 func TestSearchMatchesReference(t *testing.T) {
 	t.Parallel()
-	for seed := range uint64(12) {
+	for seed := range uint64(4) {
 		t.Run(fmt.Sprint(seed), func(t *testing.T) {
 			t.Parallel()
 			r := rand.New(rand.NewPCG(seed, 51))
@@ -463,7 +470,7 @@ func TestSearchMatchesReference(t *testing.T) {
 			var threads []string
 			created, searches, hits := 0, 0, 0
 			thread := func() string {
-				if len(threads) < 4 || len(threads) < int(seed)*6 && r.IntN(8) == 0 {
+				if len(threads) < 4 || len(threads) < int(seed)*4 && r.IntN(8) == 0 {
 					id := fmt.Sprintf("s%d", created)
 					created++
 					addThread(t, st, id, agents[r.IntN(len(agents))], int64(r.IntN(20)))
@@ -471,7 +478,7 @@ func TestSearchMatchesReference(t *testing.T) {
 				}
 				return threads[r.IntN(len(threads))]
 			}
-			for range 1200 {
+			for range 320 {
 				id := thread()
 				switch op := r.IntN(100); {
 				case op < 60:
@@ -526,12 +533,12 @@ func TestSearchMatchesReference(t *testing.T) {
 			checkIndex(t, st)
 			pass(t, st)
 			checkIndex(t, st)
-			for range 100 {
+			for range 25 {
 				if needle := randomNeedle(r); needle != "" {
 					compare(t, st, users[r.IntN(4)], needle, nil, 100)
 				}
 			}
-			if hits < 50 {
+			if hits < 15 {
 				t.Fatalf("%d searches found only %d threads", searches, hits)
 			}
 			// Deleting agents cascades to everything.
@@ -573,7 +580,7 @@ func TestIndexWhileWriting(t *testing.T) {
 		writers.Go(func() {
 			r := rand.New(rand.NewPCG(uint64(w), 1))
 			seq := int64(1)
-			for end := time.Now().Add(1500 * time.Millisecond); time.Now().Before(end); {
+			for range 250 {
 				if r.IntN(12) == 0 && seq > 2 {
 					from := 2 + r.Int64N(seq-1)
 					if _, err := st.DeleteSessionEventsFrom(ctx, db.DeleteSessionEventsFromParams{SessionID: id, Seq: from}); err != nil {
@@ -611,7 +618,7 @@ func TestIndexWhileWriting(t *testing.T) {
 	pass(t, st)
 	checkIndex(t, st)
 	r := rand.New(rand.NewPCG(9, 9))
-	for range 200 {
+	for range 25 {
 		if needle := randomNeedle(r); needle != "" {
 			compare(t, st, "u", needle, nil, 10)
 		}
@@ -723,7 +730,7 @@ func TestIndexSurvivesRestartAndSnapshot(t *testing.T) {
 	check := func(st *store.Store) {
 		t.Helper()
 		checkIndex(t, st)
-		for _, needle := range []string{"word1", "word499", "word500", "word501", "word1000", "word1001", "d7"} {
+		for _, needle := range []string{"word1", "word39", "word40", "word41", "word80", "word81", "d7"} {
 			compare(t, st, "u", needle, nil, 10)
 		}
 	}
@@ -752,11 +759,116 @@ func TestIndexSurvivesRestartAndSnapshot(t *testing.T) {
 	}
 	full := snapshot("full")
 	check(full)
-	addEvent(t, full, "s", 1001, "update", chunk("word1001"))
+	addEvent(t, full, "s", 81, "update", chunk("word81"))
 	check(full)
 	pass(t, full)
 	check(full)
-	if n := ids(t, full, `SELECT COUNT(*) FROM thread_search_events`); n[0] != 1001 {
-		t.Fatalf("%d events indexed, want 1001", n[0])
+	if n := ids(t, full, `SELECT COUNT(*) FROM thread_search_events`); n[0] != 81 {
+		t.Fatalf("%d events indexed, want 81", n[0])
+	}
+}
+
+// A damaged or missing text index costs speed, not results, writes or deletes,
+// and is replaced.
+func TestBrokenIndex(t *testing.T) {
+	t.Parallel()
+	for name, damage := range map[string]string{
+		"garbage":   `UPDATE thread_search_text_data SET block = x'ffffffffffffffffffffffff'`,
+		"no config": `DROP TABLE thread_search_text_config`,
+		"missing":   `DROP TABLE thread_search_text`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			path := filepath.Join(t.TempDir(), "db")
+			st := open(t, path)
+			addUser(t, st, "u")
+			addAgent(t, st, "a", "u")
+			for i := range int64(8) {
+				id := fmt.Sprintf("s%d", i)
+				addThread(t, st, id, "a", i)
+				for seq := range int64(20) {
+					addEvent(t, st, id, seq+1, "update", chunk(fmt.Sprintf("findme word%d in %s", seq, id)))
+				}
+			}
+			pass(t, st)
+			exec(t, st, damage)
+			if err := st.Close(); err != nil { // forget what is cached
+				t.Fatal(err)
+			}
+			st = open(t, path)
+			check := func(threads int) {
+				t.Helper()
+				for _, needle := range []string{"word7", "in s3", "nowhere", "in"} {
+					compare(t, st, "u", needle, nil, 20)
+				}
+				if got := compare(t, st, "u", "findme", nil, 20); len(got) != threads {
+					t.Fatalf("found %d of %d threads", len(got), threads)
+				}
+			}
+			check(8)
+			addEvent(t, st, "s1", 21, "prompt", prompt("written meanwhile"))
+			if _, err := st.DeleteSessionEventsFrom(t.Context(), db.DeleteSessionEventsFromParams{SessionID: "s2", Seq: 5}); err != nil {
+				t.Fatal(err)
+			}
+			if err := st.DeleteAgentSession(t.Context(), "s3"); err != nil {
+				t.Fatal(err)
+			}
+			check(7)
+			x := indexer(st)
+			for range 2 {
+				err := x.passOrRebuild(t.Context())
+				// Without its settings SQLite cannot even drop the index.
+				if (err != nil) != (name == "no config") {
+					t.Fatal(err)
+				}
+				check(7)
+			}
+			if name == "no config" {
+				return
+			}
+			checkIndex(t, st)
+			if n := ids(t, st, `SELECT COUNT(*) FROM thread_search WHERE pending_from IS NOT NULL`); !x.rebuilt || n[0] != 0 {
+				t.Fatalf("rebuilt = %v, %d threads not indexed", x.rebuilt, n[0])
+			}
+		})
+	}
+}
+
+// Threads being deleted wait under a placeholder agent of nobody's: they are
+// not found and not indexed, and do not hold up others.
+func TestThreadsBeingDeleted(t *testing.T) {
+	t.Parallel()
+	st := open(t, ":memory:")
+	addUser(t, st, "u")
+	addUser(t, st, "deleted")
+	addAgent(t, st, "a", "u")
+	addAgent(t, st, "deleted_x", "deleted")
+	for _, id := range []string{"indexed", "new", "kept"} {
+		addThread(t, st, id, "a", 1)
+		addEvent(t, st, id, 1, "prompt", prompt("a secret of "+id))
+		if id == "indexed" {
+			pass(t, st)
+		}
+	}
+	exec(t, st, `UPDATE agent_sessions SET agent_id = 'deleted_x' WHERE id <> 'kept'`)
+	check := func() {
+		t.Helper()
+		for _, needle := range []string{"secret", "se"} {
+			if got := compare(t, st, "u", needle, nil, 10); len(got) != 1 || got[0].Session != "kept" {
+				t.Fatalf("found %+v", got)
+			}
+		}
+	}
+	check()
+	pass(t, st)
+	check()
+	if n := ids(t, st, `SELECT pending_from IS NULL FROM thread_search ORDER BY session_id`); !slices.Equal(n, []int64{1, 1, 0}) {
+		t.Fatalf("indexed (indexed, kept, new): %v", n)
+	}
+	exec(t, st, `DELETE FROM agents WHERE id = 'deleted_x'`)
+	pass(t, st)
+	checkIndex(t, st)
+	if n := ids(t, st, `SELECT COUNT(*) FROM thread_search_text_docsize`); n[0] != 1 {
+		t.Fatalf("%d events indexed, want 1", n[0])
 	}
 }

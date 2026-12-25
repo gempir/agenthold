@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log/slog"
 	"math"
+	"slices"
 	"strings"
 	"time"
 
@@ -13,8 +14,9 @@ import (
 	"github.com/gempir/agenthold/internal/store/db"
 )
 
-const (
-	indexInterval = 10 * time.Second
+const indexInterval = 10 * time.Second
+
+var (
 	// A batch ends at whichever comes first. The text decides how long other
 	// writes wait, the events how much is read at once.
 	batchText   = 8 << 10
@@ -30,6 +32,8 @@ const (
 type Indexer struct {
 	Store *store.Store
 	Log   *slog.Logger
+
+	rebuilt bool // at most once per start, should that not help
 }
 
 // Run indexes until ctx ends.
@@ -42,10 +46,20 @@ func (x *Indexer) Run(ctx context.Context) {
 			return
 		case <-t.C:
 		}
-		if err := x.Pass(ctx); err != nil && ctx.Err() == nil {
+		if err := x.passOrRebuild(ctx); err != nil && ctx.Err() == nil {
 			x.Log.Warn("indexing threads for search", "err", err)
 		}
 	}
+}
+
+func (x *Indexer) passOrRebuild(ctx context.Context) error {
+	err := x.Pass(ctx)
+	if !broken(err) || x.rebuilt {
+		return err
+	}
+	x.rebuilt = true
+	x.Log.Warn("the thread search index is broken; building a new one", "err", err)
+	return x.rebuild(ctx)
 }
 
 // Pass removes deleted threads from the index and indexes every thread that has
@@ -55,6 +69,9 @@ func (x *Indexer) Pass(ctx context.Context) error {
 	deleted, err := x.Store.ListDeletedThreadsToUnindex(ctx)
 	if err != nil {
 		return err
+	}
+	if slices.Contains(deleted, 0) && !x.rebuilt { // ReportThreadSearchBroken
+		return errReported
 	}
 	var errs error
 	for _, num := range deleted {
@@ -74,6 +91,31 @@ func (x *Indexer) Pass(ctx context.Context) error {
 		}))
 	}
 	return errs
+}
+
+// rebuild starts over with an empty index. Search reads the log until the
+// following passes have filled it.
+func (x *Indexer) rebuild(ctx context.Context) error {
+	tx, err := x.Store.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	for _, stmt := range []string{
+		`DROP TABLE IF EXISTS thread_search_text`,
+		`CREATE VIRTUAL TABLE thread_search_text USING fts5(
+			body, tokenize='trigram', content='', contentless_delete=1
+		)`, // as in migration 00051
+		`INSERT INTO thread_search_text (thread_search_text, rank) VALUES ('automerge', 0)`,
+		`DELETE FROM thread_search_events`,
+		`DELETE FROM thread_search_deleted`,
+		`UPDATE thread_search SET pending_from = 0, edits = edits + 1`,
+	} {
+		if _, err := tx.ExecContext(ctx, stmt); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }
 
 // repeat runs batches until there are no more, and leaves the database to
@@ -147,7 +189,7 @@ func unindexFrom(ctx context.Context, tx *sql.Tx, first int64) (more bool, err e
 		return false, err
 	}
 	n, err := res.RowsAffected()
-	return n == batchDelete, err
+	return n == int64(batchDelete), err
 }
 
 type indexRow struct {

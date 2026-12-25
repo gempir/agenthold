@@ -267,6 +267,7 @@ type Querier interface {
 	ListTeamProviderLogins(ctx context.Context, teamID string) ([]TeamProviderLogin, error)
 	ListTeamRoles(ctx context.Context) ([]TeamRole, error)
 	ListTeams(ctx context.Context) ([]Team, error)
+	// Not those that are being deleted: they wait under an agent 'deleted_...'.
 	ListThreadsToIndex(ctx context.Context) ([]string, error)
 	// Sessions whose last prompt has no turn_end after it: their turn was cut off.
 	// Oldest prompt first. This runs before the server listens, so it must not read
@@ -304,6 +305,8 @@ type Querier interface {
 	RenameSession(ctx context.Context, arg RenameSessionParams) error
 	// Reconnect: new credential, same id and seed.
 	ReplaceProviderLogin(ctx context.Context, arg ReplaceProviderLoginParams) error
+	// 0 is no thread's number: it asks the indexer to start over.
+	ReportThreadSearchBroken(ctx context.Context) error
 	// After a restart no turn is running anymore.
 	ResetRunningSessions(ctx context.Context) error
 	// A new harness knows nothing of the models chosen on the old one.

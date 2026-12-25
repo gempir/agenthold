@@ -39,6 +39,8 @@ type downloader struct {
 	backoffMin, backoffMax time.Duration
 	// progress is how often progress is logged.
 	progress time.Duration
+	// now is the clock of the give-up limits (time.Now; tests step their own).
+	now func() time.Time
 }
 
 // tune lets tests shorten the timings.
@@ -50,6 +52,7 @@ func newDownloader(client *http.Client, l *slog.Logger) *downloader {
 		stall: 90 * time.Second, giveUp: 30 * time.Minute,
 		unreachable: 90 * time.Second, unreachableOnly: 5 * time.Minute,
 		backoffMin: time.Second, backoffMax: 30 * time.Second, progress: 5 * time.Second,
+		now: time.Now,
 	}
 	if tune != nil {
 		tune(d)
@@ -128,7 +131,7 @@ func decompress(ctx context.Context, zst, path string, want artifact) error {
 func (d *downloader) fetch(ctx context.Context, url, dest string, b baseArtifact, more bool) error {
 	want := b.Compressed
 	part := partPath(filepath.Dir(dest), b.SHA256)
-	now := time.Now()
+	now := d.now()
 	t := &transfer{d: d, url: url, part: part, want: want, startedAt: now, lastProgress: now, lastLog: now}
 	backoff := d.backoffMin
 	hashRestarts := 0
@@ -169,11 +172,11 @@ func (d *downloader) fetch(ctx context.Context, url, dest string, b baseArtifact
 			if more {
 				limit = d.unreachable
 			}
-			if since := time.Since(t.startedAt); since > limit {
+			if since := d.now().Sub(t.startedAt); since > limit {
 				return fmt.Errorf("%s delivered no data in %s, giving up on it: %w", url, since.Round(time.Second), err)
 			}
 		}
-		if idle := time.Since(t.lastProgress); idle > d.giveUp {
+		if idle := d.now().Sub(t.lastProgress); idle > d.giveUp {
 			return fmt.Errorf("no progress for %s, giving up (the bytes so far are kept for the next start): %w", idle.Round(time.Second), err)
 		}
 		wait := backoff
@@ -334,7 +337,7 @@ func (t *transfer) attempt(ctx context.Context) (progressed bool, err error) {
 				// Bytes below the high-water mark were fetched before: a source that restarts
 				// from zero every time is not making progress.
 				t.high, progressed = t.have, true
-				t.lastProgress = time.Now()
+				t.lastProgress = t.d.now()
 			}
 			t.logProgress()
 		}
@@ -355,10 +358,10 @@ func (t *transfer) attempt(ctx context.Context) (progressed bool, err error) {
 }
 
 func (t *transfer) logProgress() {
-	if time.Since(t.lastLog) < t.d.progress {
+	if t.d.now().Sub(t.lastLog) < t.d.progress {
 		return
 	}
-	t.lastLog = time.Now()
+	t.lastLog = t.d.now()
 	t.d.log.Info("downloading base image", "bytes", t.have, "of", t.want.Size, "percent", int(100*t.have/t.want.Size))
 }
 

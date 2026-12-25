@@ -94,6 +94,7 @@ func TestCandidateCollapseChunks(t *testing.T) {
 		t.Fatalf("chunks = %+v, want only chunk 1", chunks)
 	}
 }
+
 func TestMaxGuestMemory(t *testing.T) {
 	fakeHost(t, map[string]string{"proc/meminfo": "MemTotal:        8111104 kB\nMemFree:          123 kB\n"})
 	total, err := hostMemoryMB()

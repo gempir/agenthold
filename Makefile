@@ -7,6 +7,9 @@ GO ?= go
 BUN ?= bun
 
 export CGO_ENABLED := 0
+# Without -trimpath the checkout's path is part of every build cache key, so each new git worktree
+# recompiles every package.
+export GOFLAGS ?= -trimpath
 
 .PHONY: all build build-go web web-deps test test-go test-go-race test-web test-guest lint lint-go lint-web fmt dev dev-vm dev-vm-shell dev-vm-delete guest-kernel guest-base guest-harnesses runtime clean generate gen-sql gen-go-api gen-api
 

@@ -140,6 +140,7 @@ export function useSessionStream(
         sessionStreamUrl(globalThis.location, sessionId, requestedAfter, {
           batch: true,
           tail: SESSION_HISTORY_PAGE_SIZE,
+          slim: true,
         }),
       );
       ws = sock;

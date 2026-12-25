@@ -79,7 +79,7 @@ describe('sessionCache', () => {
   it('prefetches history once and does not overwrite newer live state', async () => {
     clearSessionCache();
     const { calls } = mockApi({
-      'GET /sessions/s2/history?limit=80': {
+      'GET /sessions/s2/history?limit=80&slim=true': {
         events: [ev(5, 'prompt', { text: 'from prefetch' })],
         oldestSeq: 5,
         lastSeq: 5,
@@ -118,7 +118,7 @@ describe('sessionCache', () => {
     });
 
     mockApi({
-      'GET /sessions/s3/history?before=10&limit=80': () => {
+      'GET /sessions/s3/history?before=10&limit=80&slim=true': () => {
         // Simulate a live event arriving while the HTTP page is in flight!
         recordSessionEvent('s3', chunk(12, ' (live)'));
         return {

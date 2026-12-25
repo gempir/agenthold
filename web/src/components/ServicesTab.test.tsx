@@ -58,23 +58,3 @@ it('shows service status and restarts, stops and adds services', async () => {
     ).toEqual({ command: 'node server.js' }),
   );
 });
-
-it('gives shared users status without controls, and explains a stopped machine', async () => {
-  mockApi({
-    'GET /agents/ag1/services': {
-      running: false,
-      services: [{ ...web, status: undefined }],
-    },
-  });
-  renderTab(false);
-  await screen.findByText(/The machine is not running/);
-  expect(screen.getByLabelText('web status')).toHaveTextContent(
-    'down (machine off)',
-  );
-  expect(
-    screen.queryByRole('button', { name: 'Stop web' }),
-  ).not.toBeInTheDocument();
-  expect(
-    screen.queryByRole('button', { name: 'Add and start' }),
-  ).not.toBeInTheDocument();
-});

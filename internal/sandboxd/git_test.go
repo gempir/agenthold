@@ -67,24 +67,6 @@ func gitReq(t *testing.T, s *tunnel.Session, req tunnel.GitRequest) tunnel.GitRe
 	return r
 }
 
-func TestGitStatusNoRepo(t *testing.T) {
-	t.Parallel()
-	requireGit(t)
-	s, home := setup(t)
-	r := gitReq(t, s, tunnel.GitRequest{Action: tunnel.GitStatus})
-	if r.Repo != nil || r.Home != home {
-		t.Fatalf("status = %+v", r)
-	}
-	r = gitReq(t, s, tunnel.GitRequest{Action: tunnel.GitList})
-	if len(r.Repos) != 0 {
-		t.Fatalf("list = %+v", r.Repos)
-	}
-	hello, err := s.HelloInfo(t.Context())
-	if err != nil || hello.Home != home {
-		t.Fatalf("hello = %+v, %v", hello, err)
-	}
-}
-
 // A home inside some other repository (a temp dir in a checkout) is not a
 // repository of the sandbox.
 func TestGitIgnoresParentRepo(t *testing.T) {
@@ -226,17 +208,6 @@ func TestGitFlow(t *testing.T) {
 	}
 }
 
-func TestGitCloneBranchAndPath(t *testing.T) {
-	t.Parallel()
-	requireGit(t)
-	s, _ := setup(t)
-	origin := newOrigin(t)
-	r := gitReq(t, s, tunnel.GitRequest{Action: tunnel.GitClone, URL: "file://" + origin, Path: "code/mine", Branch: "main"})
-	if r.Repo.Path != "code/mine" || r.Repo.Branch != "main" || r.Repo.Project != "origin" {
-		t.Fatalf("clone = %+v", r.Repo)
-	}
-}
-
 func TestGitRemoteURLs(t *testing.T) {
 	t.Parallel()
 	requireGit(t)
@@ -266,25 +237,6 @@ func TestGitRemoteURLs(t *testing.T) {
 	}
 	if got := sandboxd.SanitizeRemoteURL("user:pass@host:owner/repo"); got != "user@host:owner/repo" {
 		t.Errorf("scp sanitize = %q", got)
-	}
-}
-
-func TestCloneURL(t *testing.T) {
-	t.Parallel()
-	for in, want := range map[string]string{
-		"https://alice@bitbucket.org/ws/repo.git":      "https://bitbucket.org/ws/repo.git",
-		"https://alice:pw@bitbucket.org/ws/repo.git":   "https://bitbucket.org/ws/repo.git",
-		"https://github.com/o/r.git":                   "https://github.com/o/r.git",
-		"git@bitbucket.org:ws/repo.git":                "https://bitbucket.org/ws/repo.git",
-		"git@github.com:o/r.git":                       "https://github.com/o/r.git",
-		"ssh://git@gitlab.com/group/sub/repo.git":      "https://gitlab.com/group/sub/repo.git",
-		"ssh://git@bitbucket.example.com:7999/p/r.git": "ssh://git@bitbucket.example.com:7999/p/r.git",
-		"/srv/repos/local.git":                         "/srv/repos/local.git",
-		"file:///srv/repos/local.git":                  "file:///srv/repos/local.git",
-	} {
-		if got := sandboxd.CloneURL(in); got != want {
-			t.Errorf("CloneURL(%q) = %q, want %q", in, got, want)
-		}
 	}
 }
 

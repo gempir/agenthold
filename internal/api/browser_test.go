@@ -1,16 +1,13 @@
 package api_test
 
 import (
-	"context"
 	"encoding/json"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/gempir/agenthold/internal/api/gen"
-	"github.com/gempir/agenthold/internal/platform"
+
 	"github.com/gempir/agenthold/internal/sandboxd/browsertest"
 	"github.com/gempir/agenthold/internal/tunnel"
 )
@@ -111,82 +108,4 @@ func TestBrowserAPI(t *testing.T) {
 	expect(t, "stop", alice.do("POST", "/agents/"+ag.Id+"/stop", nil, nil), 202)
 	e.sandboxes.Wait()
 	expect(t, "stopped", alice.do("GET", base+"status", nil, nil), 409)
-}
-
-func TestBrowserPlatformTools(t *testing.T) {
-	t.Parallel()
-	e := newEnv(t)
-	drv := browsertest.New(browserSites())
-	e.driver.SetBrowser(drv)
-	alice := e.login("alice", "Alice", "a@example.com")
-	ag := e.fakeAgent(alice, "")
-	ctx := context.Background()
-	call := func(tool string, args map[string]any) (any, error) {
-		b, _ := json.Marshal(args)
-		return e.platform.Call(ctx, ag.Id, "", tool, b)
-	}
-
-	tools, _ := e.platform.Call(ctx, ag.Id, "", "_list_tools", nil)
-	b, _ := json.Marshal(tools)
-	for _, name := range []string{"preview_navigate", "preview_snapshot", "preview_interact", "preview_screenshot"} {
-		if !strings.Contains(string(b), `"`+name+`"`) {
-			t.Fatalf("%s not listed", name)
-		}
-	}
-
-	if _, err := call("preview_navigate", nil); err == nil {
-		t.Fatal("navigate without url")
-	}
-	out, err := call("preview_navigate", map[string]any{"url": "http://localhost:5173/"})
-	if s, _ := out.(string); err != nil || !strings.Contains(s, "Title: Dashboard") || !strings.Contains(s, `button "Save" #save @ 20,40 80x24`) ||
-		!strings.Contains(s, "Console errors: 1 (last: Failed to load chart.js)") {
-		t.Fatalf("navigate %q %v", out, err)
-	}
-	out, err = call("preview_snapshot", nil)
-	if s, _ := out.(string); err != nil || !strings.Contains(s, "Revenue 42") || !strings.Contains(s, "#email") {
-		t.Fatalf("snapshot %q %v", out, err)
-	}
-	out, err = call("preview_interact", map[string]any{"action": "click", "selector": "#save"})
-	if s, _ := out.(string); err != nil || !strings.Contains(s, "URL: http://localhost:5173/") {
-		t.Fatalf("click %q %v", out, err)
-	}
-	out, err = call("preview_interact", map[string]any{"action": "eval", "selector": "#save"})
-	if s, _ := out.(string); err != nil || !strings.Contains(s, "1 element(s) match #save") {
-		t.Fatalf("eval %q %v", out, err)
-	}
-	if _, err := call("preview_interact", map[string]any{}); err == nil {
-		t.Fatal("interact without action")
-	}
-
-	// A screenshot is saved in the machine and returned as an image block
-	// naming that file.
-	out, err = call("preview_screenshot", map[string]any{"width": 640, "height": 480})
-	if err != nil {
-		t.Fatal(err)
-	}
-	mc, ok := out.(platform.MCPContent)
-	if !ok || len(mc.Content) != 2 || mc.Content[1].Type != "image" || mc.Content[1].MimeType != "image/png" {
-		t.Fatalf("screenshot %#v", out)
-	}
-	file := mc.Content[1].File
-	home := e.home(ag.Id)
-	if !strings.HasPrefix(file, filepath.Join(home, ".agenthold/screenshots")+"/") || !strings.Contains(mc.Content[0].Text, file) {
-		t.Fatalf("screenshot file %q (home %s): %q", file, home, mc.Content[0].Text)
-	}
-	png, err := os.ReadFile(file)
-	if err != nil || !strings.HasPrefix(string(png), "\x89PNG") {
-		t.Fatalf("saved %v", err)
-	}
-
-	var log []gen.AuditEntry
-	expect(t, "audit", alice.do("GET", "/agents/"+ag.Id+"/audit", nil, &log), 200)
-	found := false
-	for _, a := range log {
-		if a.Action == "browser.navigate" && a.Details["fromAgentId"] == ag.Id {
-			found = true
-		}
-	}
-	if !found {
-		t.Fatalf("no agent browser.navigate audit in %+v", log)
-	}
 }

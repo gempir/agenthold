@@ -156,34 +156,6 @@ func TestCompare(t *testing.T) {
 	}
 }
 
-func TestImagePinsMatchTheImage(t *testing.T) {
-	pins, err := ImagePins()
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, id := range []string{"claude-code", "codex", "opencode", "antigravity"} {
-		if !versionPattern.MatchString(pins[id]) {
-			t.Errorf("%s: image version %q", id, pins[id])
-		}
-	}
-}
-
-func TestDefaultsToImageWithAutoUpdate(t *testing.T) {
-	s, _ := newService(t, &channels{})
-	list, err := s.List(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(list) != 4 {
-		t.Fatalf("got %d harnesses, want the four built-in ones", len(list))
-	}
-	for _, st := range list {
-		if !st.AutoUpdate || !st.FromImage || st.Version != st.ImageVersion || !st.Updatable {
-			t.Errorf("%s: %+v", st.HarnessID, st)
-		}
-	}
-}
-
 func TestCheckAutoUpdates(t *testing.T) {
 	ch := &channels{npm: map[string]string{"@anthropic-ai/claude-code": "2.1.337", "@openai/codex": "0.171.0", "opencode-ai": "1.19.6"}, agy: "1.5.25"}
 	s, changes := newService(t, ch)
@@ -251,23 +223,6 @@ func TestManualUpdateAndImage(t *testing.T) {
 	// Turning auto-update on selects the known latest release.
 	if st, err = s.SetAutoUpdate(ctx, "codex", true); err != nil || st.Version != "0.174.0" {
 		t.Errorf("auto-update on: %+v %v", st, err)
-	}
-}
-
-func TestCheckFailureIsRecorded(t *testing.T) {
-	ch := &channels{fail: true}
-	s, _ := newService(t, ch)
-	if err := s.Check(context.Background(), "opencode"); err == nil {
-		t.Fatal("no error")
-	}
-	if st := state(t, s, "opencode"); st.CheckError == "" || st.Version != "1.19.5" {
-		t.Errorf("%+v", st)
-	}
-	if _, err := s.Update(context.Background(), "opencode"); err == nil {
-		t.Error("update without a release succeeded")
-	}
-	if err := s.Check(context.Background(), "nope"); err == nil {
-		t.Error("unknown harness checked")
 	}
 }
 

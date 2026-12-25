@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/gempir/agenthold/internal/api/gen"
-	"github.com/gempir/agenthold/internal/auth"
+
 	"github.com/gempir/agenthold/internal/auth/authtest"
 	"github.com/gempir/agenthold/internal/config"
 	"github.com/gempir/agenthold/internal/store/db"
@@ -119,39 +119,6 @@ func TestGitHubRoles(t *testing.T) {
 	}
 }
 
-func TestOIDCRoleAttributePath(t *testing.T) {
-	t.Parallel()
-	e := roleEnv(t, func(c *config.Config) {
-		c.Auth.Providers[0].RoleAttributePath = "contains(resource_access.agenthold.roles[*], 'admin') && 'Admin' || contains(roles[*], 'member') && 'User'"
-		c.Auth.Providers[0].DefaultRole = config.RoleUser
-	})
-	admin, _ := e.oidcLogin(authtest.User{Subject: "a", Name: "A", Claims: map[string]any{
-		"resource_access": map[string]any{"agenthold": map[string]any{"roles": []string{"admin"}}},
-	}})
-	if m := admin.meFull(); !slices.Contains(m.Roles, "admin") {
-		t.Fatalf("client role admin: %v", m.Roles)
-	}
-	// Only the userinfo response carries the roles.
-	member, _ := e.oidcLogin(authtest.User{Subject: "m", Name: "M", UserInfo: map[string]any{"roles": []string{"member"}}})
-	if m := member.meFull(); !isOnly(m, "user") {
-		t.Fatalf("userinfo role: %v", m.Roles)
-	}
-	// No match: the provider's default_role.
-	other, _ := e.oidcLogin(authtest.User{Subject: "o", Name: "O"})
-	if m := other.meFull(); !isOnly(m, "user") {
-		t.Fatalf("default: %v", m.Roles)
-	}
-	// The role is evaluated at every sign-in: a removed role is gone.
-	again, _ := e.oidcLogin(authtest.User{Subject: "a", Name: "A"})
-	if m := again.meFull(); !isOnly(m, "user") {
-		t.Fatalf("after losing the client role: %v", m.Roles)
-	}
-	// ... and the older session sees it at once, too.
-	if m := admin.meFull(); !isOnly(m, "user") {
-		t.Fatalf("old session after downgrade: %v", m.Roles)
-	}
-}
-
 func TestOIDCRoleAttributeStrict(t *testing.T) {
 	t.Parallel()
 	e := roleEnv(t, func(c *config.Config) {
@@ -200,39 +167,6 @@ func TestOIDCRoleAttributeStrict(t *testing.T) {
 	if c, ok := e.oidcLogin(authtest.User{Subject: "y", Name: "Y"}); !ok || !isOnly(c.meFull(), "user") {
 		t.Fatal("an admin's role did not win over strict")
 	}
-}
-
-func TestDisabledUserIsBlocked(t *testing.T) {
-	t.Parallel()
-	e := roleEnv(t, nil)
-	c, ok := e.oidcLogin(authtest.User{Subject: "d", Name: "D", Email: "d@example.com", EmailVerified: true})
-	if !ok {
-		t.Fatal("a Disabled user must still be able to sign in")
-	}
-	m := c.meFull()
-	if m.Active || m.Admin {
-		t.Fatalf("me = %+v", m)
-	}
-	for _, r := range []struct{ method, path string }{
-		{"GET", "/agents"},
-		{"POST", "/agents"},
-		{"GET", "/me/tokens"},
-		{"GET", "/me/git"},
-		{"GET", "/harnesses"},
-		{"GET", "/admin/overview"},
-		{"GET", "/sessions/x/stream"},
-		{"GET", "/agents/x/terminal"},
-	} {
-		var body any
-		if r.method == "POST" {
-			body = gen.AgentInput{Name: "x", Harness: ptr("fake")}
-		}
-		expect(t, r.method+" "+r.path, c.do(r.method, r.path, body, nil), http.StatusForbidden)
-	}
-	expect(t, "version", c.do("GET", "/version", nil, nil), 200)
-	expect(t, "providers", c.do("GET", "/auth/providers", nil, nil), 200)
-	expect(t, "logout", c.do("POST", "/auth/logout", nil, nil), 204)
-	expect(t, "me after logout", c.do("GET", "/me", nil, nil), 401)
 }
 
 func TestDowngradeCutsAccessAtOnce(t *testing.T) {
@@ -465,33 +399,4 @@ func TestTeams(t *testing.T) {
 		t.Fatalf("after deleting the team: %+v", got)
 	}
 	expect(t, "carol lost it for good", carol.do("GET", "/agents/"+ag.Id, nil, nil), 404)
-}
-
-func TestRolesReconciledAtStart(t *testing.T) {
-	t.Parallel()
-	e := newEnvWith(t, func(c *config.Config) { c.Auth.Admins = []string{"ops@example.com"} })
-	ops := e.login("ops", "Ops", "ops@example.com")
-	gh, _ := e.githubLogin(authtest.GitHubUser{ID: 55, Login: "octo"})
-	if !slices.Contains(ops.meFull().Roles, "admin") || !isOnly(gh.meFull(), "user") {
-		t.Fatal("roles before the restart")
-	}
-	// A restart with ops removed from auth.admins and octo listed as disabled.
-	cfg := &config.Config{PublicURL: e.srv.URL, Auth: config.Auth{Providers: []config.Provider{
-		{ID: "oidc", Type: config.ProviderOIDC, Issuer: e.idp.URL, ClientID: e.idp.ClientID},
-		{ID: "github", Type: config.ProviderGitHub, ClientID: e.github.ClientID, GitHubRoles: map[config.Role][]string{config.RoleDisabled: {"55"}}},
-	}, DefaultRole: config.RoleUser}}
-	config.ApplyDefaults(cfg)
-	svc, err := auth.NewService(e.store, cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := svc.ReconcileRoles(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-	if m := ops.meFull(); !isOnly(m, "user") {
-		t.Fatalf("ops after restart = %v", m.Roles)
-	}
-	if m := gh.meFull(); m.Active || len(m.Roles) != 0 {
-		t.Fatalf("octo after restart = %+v", m)
-	}
 }

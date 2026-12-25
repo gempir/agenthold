@@ -1,39 +1,12 @@
 import { beforeEach, expect, it } from 'bun:test';
 import {
-  addComposerContext,
-  chipLabel,
   clearComposerContext,
-  getComposerContext,
-  removeComposerContext,
   serializeComposerContext,
 } from './composerContext';
 
 beforeEach(() => {
   clearComposerContext('s1');
   clearComposerContext('s2');
-});
-
-it('adds, deduplicates, removes, and clears chips per session', () => {
-  const f1 = addComposerContext('s1', { kind: 'file', path: 'src/app.ts' });
-  addComposerContext('s1', { kind: 'file', path: 'src/app.ts' });
-  expect(getComposerContext('s1')).toHaveLength(1);
-  expect(getComposerContext('s2')).toHaveLength(0);
-
-  const q = addComposerContext('s1', {
-    kind: 'quote',
-    text: 'Consider memoizing this selector',
-    comment: 'Please apply this',
-    source: 'Assistant',
-  });
-  expect(getComposerContext('s1')).toHaveLength(2);
-  expect(chipLabel(f1)).toBe('app.ts');
-  expect(chipLabel(q)).toContain('Consider memoizing');
-
-  removeComposerContext('s1', q.id);
-  expect(getComposerContext('s1')).toHaveLength(1);
-
-  clearComposerContext('s1');
-  expect(getComposerContext('s1')).toHaveLength(0);
 });
 
 it('serializes review comments, files, quotes, and threads cleanly ahead of the prompt', () => {

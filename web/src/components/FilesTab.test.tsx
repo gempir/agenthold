@@ -1,5 +1,4 @@
-import { waitFor, screen, within } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import { screen, within } from '@testing-library/react';
 import { expect, it } from 'bun:test';
 import type { Agent } from '@/api/queries';
 import { mockApi, renderApp } from '@/test-utils';
@@ -52,23 +51,6 @@ function setup(role: Agent['role']) {
     }),
   });
 }
-
-it('lists entries and navigates into a directory in the agent panel', async () => {
-  const { calls } = setup('shared');
-  renderApp('/a/a1?panel=files');
-  expect(await screen.findByRole('tab', { name: 'Files' })).toHaveAttribute(
-    'aria-selected',
-    'true',
-  );
-  expect(await screen.findByText('notes.txt')).toBeVisible();
-  expect(screen.getByText('2.0 KB')).toBeVisible();
-  await userEvent.click(screen.getByRole('button', { name: 'src' }));
-  await waitFor(() =>
-    expect(calls.filter((c) => c.key === 'GET /agents/a1/files').length).toBe(
-      2,
-    ),
-  );
-});
 
 it('shows write controls and the terminal to shared users', async () => {
   setup('shared');

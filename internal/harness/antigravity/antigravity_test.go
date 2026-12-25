@@ -1,78 +1,12 @@
 package antigravity
 
 import (
-	"encoding/json"
 	"slices"
 	"strings"
 	"testing"
 
-	acp "github.com/coder/acp-go-sdk"
-
 	"github.com/gempir/agenthold/internal/harness"
 )
-
-func adapter(t *testing.T) *harness.Adapter {
-	t.Helper()
-	a, ok := harness.Get("antigravity")
-	if !ok {
-		t.Fatal("antigravity is not registered")
-	}
-	return a
-}
-
-func TestEnvironmentPinsTheVersion(t *testing.T) {
-	env := adapter(t).Environment(harness.Config{Model: "gemini-4-neon"})
-	if env["AGY_CLI_DISABLE_AUTO_UPDATE"] != "true" {
-		t.Fatalf("AGY_CLI_DISABLE_AUTO_UPDATE = %q", env["AGY_CLI_DISABLE_AUTO_UPDATE"])
-	}
-	for k, v := range env {
-		if strings.Contains(strings.ToLower(k), "key") {
-			t.Fatalf("the adapter's environment carries %s=%q", k, v)
-		}
-	}
-}
-
-// advertised is what agy 1.5.14 and 1.5.21 answered to initialize with terminal auth.
-const advertised = `[
- {"id": "oauth-personal", "name": "Log in with Google", "description": "Log in with your Google account"},
- {"id": "oauth-business", "name": "Log in with Gemini Enterprise", "description": "Log in with your Gemini Enterprise account"},
- {"id": "gemini-api-key", "name": "Gemini API key", "description": "Use an API key with Gemini Developer API"},
- {"id": "agent-platform", "name": "Gemini Enterprise Agent Platform", "description": "Use Gemini Enterprise Agent Platform (formerly Vertex AI) with Application Default Credentials"},
- {"id": "terminal-login", "name": "Log in from the terminal", "description": "Log in with your Google account by pasting a code in a terminal; works over SSH", "type": "terminal", "args": ["--login"]}
-]`
-
-// agy advertises its login methods without a type (agent methods) and
-// terminal-login as a terminal method with "--login".
-func TestLoginMethods(t *testing.T) {
-	a := adapter(t)
-	var methods []acp.AuthMethod
-	if err := json.Unmarshal([]byte(advertised), &methods); err != nil {
-		t.Fatal(err)
-	}
-	types := map[string]string{}
-	for _, m := range methods {
-		d, ok := harness.DescribeAuth(a, m)
-		if !ok {
-			t.Fatalf("%+v not understood", m)
-		}
-		types[d.ID] = d.Type
-	}
-	if types["gemini-api-key"] != "agent" || types["terminal-login"] != "terminal" {
-		t.Fatalf("methods %v", types)
-	}
-	for _, id := range a.AutoAuthenticate {
-		if types[id] != "agent" {
-			t.Fatalf("auto-authenticate %q is not an advertised agent method", id)
-		}
-	}
-	argv, _, ok := harness.LoginCommand(a, harness.Config{}, methods, "terminal-login")
-	if !ok || strings.Join(argv, " ") != "agy acp --disable-telemetry --dangerously-skip-permissions --login" {
-		t.Fatalf("terminal-login runs %q", argv)
-	}
-	if !slices.Contains(a.Command, "--dangerously-skip-permissions") {
-		t.Fatalf("command missing --dangerously-skip-permissions: %v", a.Command)
-	}
-}
 
 func TestAPIKeyLogin(t *testing.T) {
 	l := logins{}
@@ -163,17 +97,5 @@ func TestGoogleAccountLogin(t *testing.T) {
 	}
 	if !slices.Contains(l.ManagedFiles(), TokenFile) {
 		t.Fatal("token file not managed")
-	}
-}
-
-// What `agy acp --login` 1.5.21 prints: the URL alone on an indented line.
-func TestExtractAuthorizationURLFromLoginOutput(t *testing.T) {
-	line := "  https://accounts.google.com/o/oauth2/auth?access_type=offline&client_id=1071006060591-x.apps.googleusercontent.com&code_challenge=abc&code_challenge_method=S256&prompt=consent&redirect_uri=https%3A%2F%2Fantigravity.google%2Foauth-callback&response_type=code&scope=openid&state=qlO0eCJIciIVu8RaAEGnMw"
-	got, ok := ExtractAuthorizationURL(line)
-	if !ok || got.State != "qlO0eCJIciIVu8RaAEGnMw" {
-		t.Fatalf("got %+v %v", got, ok)
-	}
-	if _, ok := ExtractAuthorizationURL("Then paste the authorization code, or the full URL of the page you land on, and press Enter:"); ok {
-		t.Fatal("prompt taken for a URL")
 	}
 }

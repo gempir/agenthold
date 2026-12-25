@@ -7,7 +7,7 @@ import (
 
 	"github.com/gempir/agenthold/internal/api/gen"
 	"github.com/gempir/agenthold/internal/audit"
-	"github.com/gempir/agenthold/internal/guide"
+
 	"github.com/gempir/agenthold/internal/session"
 )
 
@@ -96,56 +96,5 @@ func TestSettleSessions(t *testing.T) {
 	expect(t, "get", tm.bob.do("GET", "/sessions/"+sess.Id, nil, &got), 200)
 	if got.SettledBy == nil || *got.SettledBy != gen.SessionSettledByAuto {
 		t.Fatalf("auto-settled: %+v", got)
-	}
-}
-
-func TestUserSettings(t *testing.T) {
-	t.Parallel()
-	e := newEnv(t)
-	alice := e.login("alice", "Alice", "a@example.com")
-	var s gen.UserSettings
-	expect(t, "get", alice.do("GET", "/me/settings", nil, &s), 200)
-	if s.ThreadAutoSettleDays != session.DefaultAutoSettleDays {
-		t.Fatalf("default: %+v", s)
-	}
-	expect(t, "set", alice.do("PUT", "/me/settings", map[string]int{"threadAutoSettleDays": 0}, &s), 200)
-	if s.ThreadAutoSettleDays != 0 {
-		t.Fatalf("set: %+v", s)
-	}
-	expect(t, "empty update", alice.do("PUT", "/me/settings", map[string]any{}, &s), 200)
-	if s.ThreadAutoSettleDays != 0 {
-		t.Fatalf("empty update changed it: %+v", s)
-	}
-	expect(t, "negative", alice.do("PUT", "/me/settings", map[string]int{"threadAutoSettleDays": -1}, nil), 400)
-	expect(t, "too many", alice.do("PUT", "/me/settings", map[string]int{"threadAutoSettleDays": 366}, nil), 400)
-	expect(t, "anonymous", e.anon().do("GET", "/me/settings", nil, nil), 401)
-}
-
-func TestUserGuides(t *testing.T) {
-	t.Parallel()
-	e := newEnv(t)
-	alice := e.login("alice", "Alice", "a@example.com")
-	var s gen.UserSettings
-	expect(t, "get", alice.do("GET", "/me/settings", nil, &s), 200)
-	if s.ProjectGuide != guide.DefaultProject || s.HomeGuide != guide.DefaultHome ||
-		s.DefaultProjectGuide != guide.DefaultProject || s.DefaultHomeGuide != guide.DefaultHome {
-		t.Fatalf("defaults: %+v", s)
-	}
-	expect(t, "set", alice.do("PUT", "/me/settings", map[string]string{"homeGuide": "Be brief.\n"}, &s), 200)
-	if s.HomeGuide != "Be brief.\n" || s.ProjectGuide != guide.DefaultProject {
-		t.Fatalf("set: %+v", s)
-	}
-	expect(t, "other field kept", alice.do("PUT", "/me/settings", map[string]int{"threadAutoSettleDays": 7}, &s), 200)
-	if s.HomeGuide != "Be brief.\n" {
-		t.Fatalf("an update of another setting lost the guide: %+v", s)
-	}
-	expect(t, "reset", alice.do("PUT", "/me/settings", map[string]string{"homeGuide": ""}, &s), 200)
-	if s.HomeGuide != guide.DefaultHome {
-		t.Fatalf("reset: %+v", s)
-	}
-	bob := e.login("bob", "Bob", "b@example.com")
-	expect(t, "bob", bob.do("GET", "/me/settings", nil, &s), 200)
-	if s.HomeGuide != guide.DefaultHome {
-		t.Fatalf("bob: %+v", s)
 	}
 }

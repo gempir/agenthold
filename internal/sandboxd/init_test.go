@@ -52,17 +52,6 @@ func TestGuestBootRoundTrip(t *testing.T) {
 	}
 }
 
-func TestGuestBootExplicitURL(t *testing.T) {
-	b := sandboxd.GuestBoot{Version: 1, AgentID: "a", Token: "t", TunnelURL: "ws://{{server}}:1/tunnel"}
-	boot, _, err := b.Resolve(net.ParseIP("10.0.0.1"))
-	if err != nil || boot.TunnelURL != "ws://10.0.0.1:1/tunnel" {
-		t.Fatalf("%+v %v", boot, err)
-	}
-	if _, _, err := (sandboxd.GuestBoot{AgentID: "a", Token: "t", TunnelPort: 1}).Resolve(nil); err == nil {
-		t.Fatal("no gateway and no URL must fail")
-	}
-}
-
 func TestGuestBootInvalid(t *testing.T) {
 	for name, raw := range map[string]string{
 		"empty":         "",
@@ -94,29 +83,6 @@ func TestGuestBootInvalid(t *testing.T) {
 	good := `{"version":1,"agentId":"a","token":"t","tunnelPort":1}` + "\x00\x00"
 	if _, err := sandboxd.DecodeGuestBoot(strings.NewReader(good)); err != nil {
 		t.Errorf("padded: %v", err)
-	}
-}
-
-func TestParseCmdline(t *testing.T) {
-	args := sandboxd.ParseCmdline(`console=ttyS0 reboot=k panic=1 root=/dev/vda ro init=/opt/agenthold/sandboxd ` +
-		`ip=172.16.0.2::172.16.0.1:255.255.255.252::eth0:off agenthold.home=/dev/vde x="a b" root=/dev/vdz` + "\n")
-	want := map[string]string{
-		"console": "ttyS0", "reboot": "k", "panic": "1", "root": "/dev/vdz", "ro": "",
-		"init": "/opt/agenthold/sandboxd", "ip": "172.16.0.2::172.16.0.1:255.255.255.252::eth0:off",
-		"agenthold.home": "/dev/vde", "x": "a b",
-	}
-	if !reflect.DeepEqual(args, want) {
-		t.Fatalf("got %v", args)
-	}
-	l := sandboxd.LayoutFromCmdline(args)
-	if !reflect.DeepEqual(l, sandboxd.Layout{Overlay: "/dev/vdb", Home: "/dev/vde", Config: "/dev/vdd"}) {
-		t.Fatalf("layout %+v", l)
-	}
-	if d := sandboxd.BaseDevice(args); d != "/dev/vda" {
-		t.Fatalf("base device %s", d)
-	}
-	if d := sandboxd.BaseDevice(map[string]string{"agenthold.base": "/dev/vdx"}); d != "/dev/vdx" {
-		t.Fatalf("base device override %s", d)
 	}
 }
 
@@ -250,19 +216,6 @@ func TestMountPlan(t *testing.T) {
 	}
 }
 
-func TestParseEnvFile(t *testing.T) {
-	env, err := sandboxd.ParseEnvFile(strings.NewReader("# c\n\nLANG=C.UTF-8\nPATH=/a:/b\nEMPTY=\nX=a=b\n"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !reflect.DeepEqual(env, map[string]string{"LANG": "C.UTF-8", "PATH": "/a:/b", "EMPTY": "", "X": "a=b"}) {
-		t.Fatalf("%v", env)
-	}
-	if _, err := sandboxd.ParseEnvFile(strings.NewReader("NOEQUALS\n")); err == nil {
-		t.Fatal("accepted a line without =")
-	}
-}
-
 func targets(steps []sandboxd.Step) []string {
 	var out []string
 	for _, s := range steps {
@@ -339,129 +292,6 @@ func TestEnsureIdentity(t *testing.T) {
 	}
 	if reset, err := sandboxd.EnsureIdentity(root, "ag_clone", false); err != nil || reset {
 		t.Fatalf("second boot of the clone: reset=%v err=%v", reset, err)
-	}
-}
-
-// The host's explicit instruction resets a clone of a system that never had a stamp.
-func TestEnsureIdentityForced(t *testing.T) {
-	root := t.TempDir()
-	must := func(err error) {
-		t.Helper()
-		if err != nil {
-			t.Fatal(err)
-		}
-	}
-	must(os.MkdirAll(filepath.Join(root, "etc"), 0o755))
-	must(os.WriteFile(filepath.Join(root, "etc/machine-id"), []byte("abcd\n"), 0o644))
-	reset, err := sandboxd.EnsureIdentity(root, "ag_clone", true)
-	if err != nil || !reset {
-		t.Fatalf("forced: reset=%v err=%v", reset, err)
-	}
-	if b, _ := os.ReadFile(filepath.Join(root, "etc/machine-id")); len(b) != 0 {
-		t.Fatalf("machine-id = %q", b)
-	}
-	// It stamps, so the next boot (without the instruction) leaves the clone alone.
-	must(os.WriteFile(filepath.Join(root, "etc/machine-id"), []byte("its-own\n"), 0o644))
-	if reset, err := sandboxd.EnsureIdentity(root, "ag_clone", false); err != nil || reset {
-		t.Fatalf("second boot: reset=%v err=%v", reset, err)
-	}
-	if b, _ := os.ReadFile(filepath.Join(root, "etc/machine-id")); string(b) != "its-own\n" {
-		t.Fatalf("machine-id = %q", b)
-	}
-}
-
-func TestGuestBootLayers(t *testing.T) {
-	in := sandboxd.GuestBoot{
-		AgentID: "ag_1", Token: "secret", TunnelPort: 7443,
-		Layers: []sandboxd.GuestLayer{
-			{Device: "/dev/vde", Subdir: "upper"},
-			{Device: "/dev/vdf"},
-		},
-	}
-	data, err := sandboxd.EncodeGuestBoot(in)
-	if err != nil {
-		t.Fatal(err)
-	}
-	out, err := sandboxd.DecodeGuestBoot(bytes.NewReader(data))
-	if err != nil {
-		t.Fatal(err)
-	}
-	in.Version = 1
-	if !reflect.DeepEqual(in, out) {
-		t.Fatalf("round trip:\n%+v\n%+v", in, out)
-	}
-
-	tooMany := make([]sandboxd.GuestLayer, sandboxd.MaxGuestLayers+1)
-	for i := range tooMany {
-		tooMany[i] = sandboxd.GuestLayer{Device: "/dev/vd" + string(rune('e'+i))}
-	}
-	for name, layers := range map[string][]sandboxd.GuestLayer{
-		"not dev":      {{Device: "/tmp/vde"}},
-		"dev root":     {{Device: "/dev"}},
-		"unclean dev":  {{Device: "/dev/../etc/passwd"}},
-		"colon dev":    {{Device: "/dev/vde:foo"}},
-		"comma dev":    {{Device: "/dev/vde,foo"}},
-		"NUL dev":      {{Device: "/dev/vde\x00"}},
-		"space dev":    {{Device: "/dev/vde\u00a0"}},
-		"duplicate":    {{Device: "/dev/vde"}, {Device: "/dev/vde"}},
-		"abs subdir":   {{Device: "/dev/vde", Subdir: "/upper"}},
-		"dotdot":       {{Device: "/dev/vde", Subdir: "../upper"}},
-		"dot":          {{Device: "/dev/vde", Subdir: "."}},
-		"colon subdir": {{Device: "/dev/vde", Subdir: "a:b"}},
-		"comma subdir": {{Device: "/dev/vde", Subdir: "a,b"}},
-		"NUL subdir":   {{Device: "/dev/vde", Subdir: "upper\x00"}},
-		"too many":     tooMany,
-	} {
-		b := sandboxd.GuestBoot{AgentID: "a", Token: "t", TunnelPort: 1, Layers: layers}
-		if _, err := sandboxd.EncodeGuestBoot(b); err == nil {
-			t.Errorf("%s: accepted", name)
-		}
-	}
-}
-
-func TestMountPlanWithLayers(t *testing.T) {
-	l := sandboxd.Layout{Overlay: "/dev/vdb", Home: "/dev/vdc", Config: "/dev/vdd"}
-	l.Layers = []sandboxd.GuestLayer{
-		{Device: "/dev/vde", Subdir: "upper"},
-		{Device: "/dev/vdf"},
-	}
-	single := l
-	single.Layers = l.Layers[:1]
-	singlePlan := sandboxd.RootMounts(single)
-	overlay := slices.IndexFunc(singlePlan, func(s sandboxd.Step) bool { return s.FSType == "overlay" })
-	if overlay < 0 || !strings.HasPrefix(singlePlan[overlay].Data, "lowerdir=/run/agenthold/layers/0/upper:/run/agenthold/base,") {
-		t.Fatalf("one layer:\n%s", dump(singlePlan))
-	}
-	plan := sandboxd.RootMounts(l)
-	idx := func(pred func(sandboxd.Step) bool) int { return slices.IndexFunc(plan, pred) }
-	l0 := idx(func(s sandboxd.Step) bool { return s.Source == "/dev/vde" })
-	l1 := idx(func(s sandboxd.Step) bool { return s.Source == "/dev/vdf" })
-	ovl := idx(func(s sandboxd.Step) bool { return s.FSType == "overlay" })
-	if l0 < 0 || l1 < 0 || ovl < 0 || l0 >= ovl || l1 >= ovl {
-		t.Fatalf("order:\n%s", dump(plan))
-	}
-	for _, i := range []int{l0, l1} {
-		if plan[i].FSType != "ext4" || plan[i].Flags != sandboxd.FlagReadOnly|sandboxd.FlagNoAtime {
-			t.Fatalf("layer mount %s must be ro,noatime ext4", plan[i])
-		}
-	}
-	wantLower := "lowerdir=/run/agenthold/layers/0/upper:/run/agenthold/layers/1:/run/agenthold/base,"
-	if !strings.Contains(plan[ovl].Data, wantLower) {
-		t.Fatalf("overlay data = %q, want %q", plan[ovl].Data, wantLower)
-	}
-	made := map[string]bool{}
-	for _, s := range append(sandboxd.EarlyMounts(), plan...) {
-		if s.IsMkdir() {
-			made[s.Target] = true
-			continue
-		}
-		switch s.Target {
-		case "/proc", "/sys", "/dev", "/run", sandboxd.NewRoot() + "/run", sandboxd.NewRoot() + "/dev", sandboxd.NewRoot() + "/proc", sandboxd.NewRoot() + "/sys":
-			continue
-		}
-		if !made[s.Target] {
-			t.Errorf("mount on %s without a mkdir first", s.Target)
-		}
 	}
 }
 

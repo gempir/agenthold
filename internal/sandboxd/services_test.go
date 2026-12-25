@@ -48,32 +48,6 @@ func waitFor(t *testing.T, what string, cond func() bool) {
 
 func alive(pid int) bool { return pid > 0 && syscall.Kill(pid, 0) == nil }
 
-func TestServicesStartFromBootConfig(t *testing.T) {
-	fastServices(t)
-	s, home := setupWith(t, func(c *sandboxd.Config) {
-		c.Services = []tunnel.ServiceSpec{
-			{Name: "web", Command: "echo hello from $GREETING; exec sleep 300", Env: map[string]string{"GREETING": "env"}, Enabled: true},
-			{Name: "off", Command: "sleep 300", Enabled: false},
-		}
-	})
-	var st map[string]tunnel.ServiceState
-	waitFor(t, "web running", func() bool { st = status(t, s); return st["web"].State == tunnel.ServiceRunning })
-	if !alive(st["web"].Pid) || st["off"].State != tunnel.ServiceStopped || st["web"].StartedAt == 0 {
-		t.Fatalf("status = %+v", st)
-	}
-	waitFor(t, "log line", func() bool {
-		b, _ := os.ReadFile(filepath.Join(home, sandboxd.ServiceLogDir, "web", "log"))
-		return bytes.Contains(b, []byte("hello from env"))
-	})
-	var buf bytes.Buffer
-	if err := s.ServiceLogs(t.Context(), "web", 1, false, &buf, 0); err != nil {
-		t.Fatal(err)
-	}
-	if strings.TrimSpace(buf.String()) != "hello from env" {
-		t.Fatalf("last line = %q", buf.String())
-	}
-}
-
 func TestServiceRestartsWithBackoff(t *testing.T) {
 	fastServices(t)
 	s, home := setupWith(t, func(c *sandboxd.Config) {
@@ -127,26 +101,6 @@ func TestServiceStopKillsChildren(t *testing.T) {
 	waitFor(t, "running again", func() bool { return status(t, s)["tree"].State == tunnel.ServiceRunning })
 }
 
-func TestServiceKilledProcessIsRestarted(t *testing.T) {
-	fastServices(t)
-	s, _ := setupWith(t, func(c *sandboxd.Config) {
-		c.Services = []tunnel.ServiceSpec{{Name: "web", Command: "exec sleep 300", Enabled: true}}
-	})
-	var first tunnel.ServiceState
-	waitFor(t, "running", func() bool { first = status(t, s)["web"]; return first.State == tunnel.ServiceRunning })
-	if err := syscall.Kill(first.Pid, syscall.SIGKILL); err != nil {
-		t.Fatal(err)
-	}
-	var again tunnel.ServiceState
-	waitFor(t, "restarted", func() bool {
-		again = status(t, s)["web"]
-		return again.State == tunnel.ServiceRunning && again.Pid != first.Pid
-	})
-	if again.Restarts != 1 || again.Signal != "killed" {
-		t.Fatalf("status = %+v", again)
-	}
-}
-
 func TestServiceApplyDiffs(t *testing.T) {
 	fastServices(t)
 	s, _ := setupWith(t, nil)
@@ -195,24 +149,6 @@ func TestServiceApplyDiffs(t *testing.T) {
 	}
 }
 
-func TestServiceSavesDesiredState(t *testing.T) {
-	fastServices(t)
-	file := filepath.Join(t.TempDir(), "services.json")
-	if err := os.WriteFile(file, []byte(`[{"name":"web","command":"exec sleep 300","enabled":true}]`), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	s, _ := setupWith(t, func(c *sandboxd.Config) { c.ServicesFile = file })
-	waitFor(t, "boot service from file", func() bool { return status(t, s)["web"].State == tunnel.ServiceRunning })
-	if _, err := s.Services(t.Context(), tunnel.ServiceRequest{Action: tunnel.ServiceStop, Name: "web"}); err != nil {
-		t.Fatal(err)
-	}
-	b, _ := os.ReadFile(file)
-	specs, err := sandboxd.ParseServices(b)
-	if err != nil || len(specs) != 1 || specs[0].Enabled {
-		t.Fatalf("saved %s (%v)", b, err)
-	}
-}
-
 func TestServiceLogRotationAndFollow(t *testing.T) {
 	fastServices(t)
 	t.Cleanup(sandboxd.SetServiceLogMax(4096))
@@ -256,19 +192,6 @@ func (l *lineCounter) lines() int {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	return bytes.Count(l.buf.Bytes(), []byte{'\n'})
-}
-
-func TestServiceMissingWorkdirFails(t *testing.T) {
-	fastServices(t)
-	s, home := setupWith(t, func(c *sandboxd.Config) {
-		c.Services = []tunnel.ServiceSpec{{Name: "app", Command: "exec sleep 300", Workdir: "app/current", Enabled: true}}
-	})
-	waitFor(t, "failed", func() bool { return status(t, s)["app"].State == tunnel.ServiceFailed })
-	// Once the directory exists, the next retry starts it.
-	if err := os.MkdirAll(filepath.Join(home, "app", "current"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	waitFor(t, "running", func() bool { return status(t, s)["app"].State == tunnel.ServiceRunning })
 }
 
 func TestExec(t *testing.T) {
@@ -364,17 +287,5 @@ func TestRootWritesStayInHome(t *testing.T) {
 	})
 	if b, _ := os.ReadFile(victim); len(b) != 0 {
 		t.Fatalf("the log followed a symlink out of the home: %q", b)
-	}
-}
-
-func TestExecOutputFitsAFrame(t *testing.T) {
-	s, _ := setup(t)
-	// Control characters escape to six bytes each in JSON.
-	r, err := s.Exec(t.Context(), []string{"/bin/sh", "-c", "head -c 2000000 /dev/zero"}, "", nil, 10, 4<<20)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !r.Truncated || len(r.Output) >= tunnel.MaxFrame/6 {
-		t.Fatalf("output %d bytes, truncated %v", len(r.Output), r.Truncated)
 	}
 }

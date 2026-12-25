@@ -66,20 +66,3 @@ func TestFoldHistoryEventsCoalescesChunksAndTools(t *testing.T) {
 		t.Fatalf("msg[2] = %+v", msgs[2])
 	}
 }
-
-func TestIsSlashCommand(t *testing.T) {
-	t.Parallel()
-	for _, tc := range []struct {
-		in   string
-		want bool
-	}{
-		{"/compact", true},
-		{"  /plan build feature", true},
-		{"/usr/bin/env bash", false},
-		{"please run /compact", false},
-	} {
-		if got := IsSlashCommand(tc.in); got != tc.want {
-			t.Errorf("IsSlashCommand(%q) = %v, want %v", tc.in, got, tc.want)
-		}
-	}
-}

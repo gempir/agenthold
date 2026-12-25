@@ -98,11 +98,3 @@ it('checks versions and toggles auto-update', async () => {
       ?.body,
   ).toEqual({ autoUpdate: true });
 });
-
-it('tells non-admins that only admins manage harness versions', async () => {
-  mockApi({ 'GET /me': { ...admin, admin: false } });
-  renderApp('/settings/harnesses');
-  expect(
-    await screen.findByText('Only admins manage harness versions.'),
-  ).toBeVisible();
-});

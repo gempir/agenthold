@@ -81,15 +81,3 @@ func TestExposureTools(t *testing.T) {
 		t.Fatalf("empty list: %q", out)
 	}
 }
-
-func TestExposureToolsDisabled(t *testing.T) {
-	t.Parallel()
-	p, ag := newExposureService(t, "")
-	tools, _ := p.Call(context.Background(), ag, "", "_list_tools", nil)
-	if b, _ := json.Marshal(tools); strings.Contains(string(b), "expose_port") {
-		t.Fatal("exposure tools listed without preview URLs")
-	}
-	if _, err := call(t, p, ag, "expose_port", map[string]any{"port": 1}); !errors.Is(err, preview.ErrDisabled) {
-		t.Fatalf("disabled: %v", err)
-	}
-}

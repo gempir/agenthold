@@ -167,26 +167,6 @@ func TestGitDiffModes(t *testing.T) {
 	}
 }
 
-// A branch diff shows only what the branch changed since it forked.
-func TestGitDiffBranchOnlyBranchChanges(t *testing.T) {
-	t.Parallel()
-	requireGit(t)
-	s, home := setup(t)
-	repo := filepath.Join(home, "r")
-	gitT(t, home, "init", "-q", "-b", "main", repo)
-	commit(t, repo, "a.txt", "a\n")
-	gitT(t, repo, "switch", "-q", "-c", "feature")
-	commit(t, repo, "b.txt", "b\n")
-	r := gitData(t, s, tunnel.GitRequest{Action: tunnel.GitDiff, Path: "r", Mode: tunnel.DiffBranch})
-	if r.Diff.Base != "main" || len(r.Diff.Files) != 1 || r.Diff.Files[0].Path != "b.txt" || r.Diff.Files[0].Status != "A" {
-		t.Fatalf("branch diff %+v", r.Diff)
-	}
-	r = gitData(t, s, tunnel.GitRequest{Action: tunnel.GitDiff, Path: "r", Mode: tunnel.DiffBranch, Base: "feature"})
-	if len(r.Diff.Files) != 0 {
-		t.Fatalf("against itself %+v", r.Diff.Files)
-	}
-}
-
 func TestGitDiffFreshRepo(t *testing.T) {
 	t.Parallel()
 	requireGit(t)

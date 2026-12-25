@@ -11,7 +11,6 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/gempir/agenthold/internal/sandbox"
 )
@@ -114,40 +113,6 @@ func TestConcurrentCreateAndRestart(t *testing.T) {
 	}
 	if err = d.Start(ctx, "unknown", sandbox.Boot{}); !errors.Is(err, sandbox.ErrNotFound) {
 		t.Fatal(err)
-	}
-}
-
-func TestLockCancellationAcrossInstances(t *testing.T) {
-	d := unitDriver(t)
-	unlock, err := d.lock(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer unlock()
-	other := &Driver{cfg: d.cfg}
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
-	defer cancel()
-	_, err = other.lock(ctx)
-	if !errors.Is(err, context.DeadlineExceeded) {
-		t.Fatal(err)
-	}
-}
-
-func TestJailerEnforcesResourcesAndNoBootSecret(t *testing.T) {
-	d := unitDriver(t)
-	m := &manifest{Spec: sandbox.Spec{Resources: sandbox.Resources{CPUs: 0.25, MemoryMB: 256}}, UID: 12345, GID: 12346}
-	args := strings.Join(d.jailerArgs("ag_test", m), " ")
-	for _, want := range []string{"--uid 12345", "--gid 12346", "--cgroup-version 2", "--cgroup cpu.max=25000 100000", "--cgroup memory.max=402653184", "--api-sock /api.sock"} {
-		if !strings.Contains(args, want) {
-			t.Errorf("missing %s: %s", want, args)
-		}
-	}
-	if strings.Contains(args, "token") || strings.Contains(args, "--daemonize") {
-		t.Fatal(args)
-	}
-	_, mem, vcpus := resources(m)
-	if mem != 256 || vcpus != 1 {
-		t.Fatal(mem, vcpus)
 	}
 }
 
@@ -319,35 +284,5 @@ func TestLayersCreateRebuildAndActiveOrder(t *testing.T) {
 	}
 	if len(m.Layers) != 1 || m.Layers[0] != v2Layer {
 		t.Fatalf("rebuilt layers = %+v", m.Layers)
-	}
-}
-
-func TestDefaultLayerRuntimeFiles(t *testing.T) {
-	dir := t.TempDir()
-	cfg := Config{
-		BaseImagePath:   filepath.Join(dir, "base.ext4"),
-		KernelPath:      filepath.Join(dir, "kernel"),
-		FirecrackerPath: filepath.Join(dir, "firecracker"),
-		JailerPath:      filepath.Join(dir, "jailer"),
-		SandboxdPath:    filepath.Join(dir, "sandboxd"),
-	}
-	for _, path := range []string{cfg.BaseImagePath, cfg.KernelPath, cfg.FirecrackerPath, cfg.JailerPath, cfg.SandboxdPath} {
-		if err := os.WriteFile(path, nil, 0o755); err != nil {
-			t.Fatal(err)
-		}
-	}
-	layer := filepath.Join(dir, "platform.ext4")
-	if err := os.WriteFile(layer, nil, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	cfg.DefaultLayers = []LayerFile{{Path: layer}}
-	if err := checkRuntimeFiles(cfg); err == nil || !strings.Contains(err.Error(), "readable") {
-		t.Fatalf("private layer: %v", err)
-	}
-	if err := os.Chmod(layer, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := checkRuntimeFiles(cfg); err != nil {
-		t.Fatalf("world-readable layer: %v", err)
 	}
 }

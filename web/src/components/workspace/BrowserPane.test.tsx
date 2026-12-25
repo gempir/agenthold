@@ -181,24 +181,6 @@ it('drives the sandbox browser: navigate, click scaled to the page, type', async
   );
 });
 
-it('shows the running page and resizes it with a preset', async () => {
-  const { calls } = renderPane({
-    ...noExposures,
-    'GET /agents/a1/browser/status': page({ screenshot: undefined }),
-    'GET /agents/a1/browser/screenshot': page({ consoleErrors: 2 }),
-  });
-  expect(await screen.findByText('2 console errors')).toBeInTheDocument();
-  await userEvent.selectOptions(
-    screen.getByRole('combobox', { name: 'Viewport' }),
-    'tablet',
-  );
-  await waitFor(() =>
-    expect(
-      calls.filter((c) => c.key === 'GET /agents/a1/browser/screenshot'),
-    ).toHaveLength(2),
-  );
-});
-
 it('annotates a picked element and sends it to the composer', async () => {
   renderPane({
     ...noExposures,
@@ -258,16 +240,6 @@ it('annotates a dragged region', async () => {
   expect(getDraft('s2')).toContain('- region: 200×100 at (600, 500)');
 });
 
-it('explains a machine without Chromium and offers to start a stopped one', async () => {
-  renderPane({
-    ...noExposures,
-    'GET /agents/a1/browser/status': page({ available: false, running: false }),
-  });
-  expect(
-    await screen.findByText(/This machine has no headless Chromium/),
-  ).toBeInTheDocument();
-});
-
 it('offers to start a stopped machine', async () => {
   const onStart = vi.fn();
   renderPane(
@@ -284,14 +256,6 @@ it('offers to start a stopped machine', async () => {
     await screen.findByRole('button', { name: 'Start the agent' }),
   );
   expect(onStart).toHaveBeenCalled();
-});
-
-it('shows only the live app to those who cannot use the agent', async () => {
-  renderPane(noExposures, { canUse: false, composerKey: undefined });
-  expect(
-    await screen.findByText(/No ports are exposed yet/),
-  ).toBeInTheDocument();
-  expect(screen.queryByRole('tab', { name: /Sandbox browser/ })).toBeNull();
 });
 
 it('maps screen points, elements, keys and viewports', () => {

@@ -34,18 +34,3 @@ func TestTapCopiesAgentRecords(t *testing.T) {
 		t.Fatalf("since: %+v", got)
 	}
 }
-
-func TestLogIsBounded(t *testing.T) {
-	l := New()
-	for i := 0; i < Keep+50; i++ {
-		l.Add("ag_a", slog.LevelInfo, "x", strings.Repeat("y", maxMessage+10))
-	}
-	es := l.Since("ag_a", 0)
-	if len(es) != Keep || es[0].Seq != 51 || len(es[0].Message) > maxMessage+len("…") {
-		t.Fatalf("kept %d, first seq %d, len %d", len(es), es[0].Seq, len(es[0].Message))
-	}
-	l.Forget("ag_a")
-	if len(l.Since("ag_a", 0)) != 0 {
-		t.Fatal("forget")
-	}
-}

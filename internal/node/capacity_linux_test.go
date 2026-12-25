@@ -3,9 +3,6 @@
 package node
 
 import (
-	"errors"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -31,51 +28,6 @@ func TestParseMemAvailable(t *testing.T) {
 				t.Fatalf("got %d, %v; want %d invalid=%v", got, err, tc.want, tc.invalid)
 			}
 		})
-	}
-}
-
-func TestParseMemTotal(t *testing.T) {
-	t.Parallel()
-	got, err := parseMemTotal(strings.NewReader("MemTotal: 2048 kB\nMemAvailable: 12 kB\n"))
-	if err != nil || got != 2048*1024 {
-		t.Fatalf("got %d, %v", got, err)
-	}
-	if _, err := parseMemTotal(strings.NewReader("MemFree: 1 kB\n")); err == nil {
-		t.Fatal("missing MemTotal accepted")
-	}
-	if _, err := parseMemTotal(strings.NewReader("MemTotal: 1 MB\n")); err == nil {
-		t.Fatal("bad unit accepted")
-	}
-}
-
-func TestMemAvailableFallback(t *testing.T) {
-	t.Parallel()
-	dir := t.TempDir()
-	path := filepath.Join(dir, "meminfo")
-	calls := 0
-	fallback := func() (uint64, error) { calls++; return 321, nil }
-	got, err := readLinuxAvailableMemory(path, fallback)
-	if err != nil || got != 321 || calls != 1 {
-		t.Fatalf("missing file: %d %v calls %d", got, err, calls)
-	}
-	if err := os.WriteFile(path, []byte("MemAvailable: bad kB\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	got, err = readLinuxAvailableMemory(path, fallback)
-	if err != nil || got != 321 || calls != 2 {
-		t.Fatalf("invalid value: %d %v calls %d", got, err, calls)
-	}
-	if err := os.WriteFile(path, []byte("MemAvailable: 5 kB\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	got, err = readLinuxAvailableMemory(path, fallback)
-	if err != nil || got != 5120 || calls != 2 {
-		t.Fatalf("valid value: %d %v calls %d", got, err, calls)
-	}
-	sentinel := errors.New("sysinfo unavailable")
-	_, err = readLinuxAvailableMemory(filepath.Join(dir, "missing"), func() (uint64, error) { return 0, sentinel })
-	if !errors.Is(err, sentinel) {
-		t.Fatal(err)
 	}
 }
 

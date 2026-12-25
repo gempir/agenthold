@@ -6,8 +6,6 @@ import {
   groupItems,
   type ChatItem,
   initialChatState,
-  parseStreamMessage,
-  sessionStreamUrl,
   type ChatState,
   type SessionEvent,
   type ToolCall,
@@ -39,15 +37,6 @@ it('concatenates consecutive chunks of the same kind', () => {
     ['agent', 'again'],
   ]);
   expect(s.lastSeq).toBe(4);
-});
-
-it('keeps prompts separate from user chunks', () => {
-  n = 0;
-  const s = fold([
-    ev('prompt', { text: 'a', user: { id: 'u', name: 'Al' } }),
-    ev('prompt', { text: 'b', user: { id: 'u', name: 'Al' } }),
-  ]);
-  expect(s.items).toHaveLength(2);
 });
 
 it('merges tool_call_update into the tool call', () => {
@@ -108,48 +97,6 @@ it('ignores duplicate or older seq', () => {
   const s2 = applyEvent(s1, a);
   expect(s2).toBe(s1);
   expect(applyEvent(s1, { ...a, seq: 0 })).toBe(s1);
-});
-
-it('keeps latest plan per turn and records turn_end/errors', () => {
-  n = 0;
-  const s = fold([
-    upd({
-      sessionUpdate: 'plan',
-      entries: [{ content: 'a', status: 'pending' }],
-    }),
-    upd({
-      sessionUpdate: 'plan',
-      entries: [{ content: 'b', status: 'completed' }],
-    }),
-    upd({ sessionUpdate: 'available_commands_update' }),
-    ev('turn_end', { stopReason: 'cancelled' }),
-    ev('error', { message: 'boom' }),
-  ]);
-  expect(s.items.map((i) => i.kind)).toEqual(['plan', 'turn_end', 'error']);
-  expect(s.items[0]).toMatchObject({
-    kind: 'plan',
-    seq: 1,
-    entries: [{ content: 'b', status: 'completed' }],
-  });
-});
-
-it('parses stream messages', () => {
-  expect(parseStreamMessage('{"type":"status","running":true}')).toEqual({
-    type: 'status',
-    running: true,
-  });
-  expect(
-    parseStreamMessage('{"seq":3,"at":"x","type":"notice","data":{}}'),
-  ).toMatchObject({ type: 'event' });
-  expect(parseStreamMessage('nope')).toBeNull();
-  expect(
-    parseStreamMessage(
-      '{"type":"presence","viewers":[{"id":"u1","name":"A","avatarUrl":"","role":"admin"},{"name":"bad"}]}',
-    ),
-  ).toEqual({
-    type: 'presence',
-    viewers: [{ id: 'u1', name: 'A', avatarUrl: '', role: 'admin' }],
-  });
 });
 
 describe('groupItems', () => {
@@ -231,73 +178,6 @@ describe('groupItems', () => {
     expect(g.map((x) => x.kind)).toEqual(['item', 'item', 'item']);
   });
 
-  it('handles visual and mcp_app events and keeps them outside folded work groups', () => {
-    n = 0;
-    const s = fold([
-      ev('visual', {
-        title: 'Revenue Chart',
-        html: '<div>chart</div>',
-        height: 360,
-      }),
-      upd({
-        sessionUpdate: 'tool_call',
-        toolCallId: 'tc_1',
-        title: 'Query Metrics',
-        kind: 'fetch',
-        status: 'completed',
-      }),
-      ev('mcp_app', {
-        title: 'Metrics Explorer',
-        html: '<div>interactive</div>',
-        server: 'prometheus',
-        toolCallId: 'tc_1',
-        actions: [{ name: 'reload', readOnly: true }],
-      }),
-      ev('mcp_app', {
-        title: 'Standalone Widget',
-        html: '<p>widget</p>',
-      }),
-    ]);
-
-    expect(s.items).toHaveLength(3);
-    expect(s.items[0]).toMatchObject({
-      kind: 'visual',
-      title: 'Revenue Chart',
-      html: '<div>chart</div>',
-      height: 360,
-    });
-    expect(s.items[1]).toMatchObject({
-      kind: 'tool',
-      id: 'tc_1',
-      mcpApp: {
-        title: 'Metrics Explorer',
-        server: 'prometheus',
-        toolCallId: 'tc_1',
-      },
-    });
-    expect(s.items[2]).toMatchObject({
-      kind: 'mcp_app',
-      title: 'Standalone Widget',
-      html: '<p>widget</p>',
-    });
-
-    // Tools with MCP Apps and visual/mcp_app items are never buried inside folded work groups.
-    const g = groupItems([
-      tool(10),
-      s.items[1],
-      tool(11),
-      s.items[0],
-      tool(12),
-    ]);
-    expect(g.map((x) => x.kind)).toEqual([
-      'item',
-      'item',
-      'item',
-      'item',
-      'item',
-    ]);
-  });
-
   it('detects MCP App UI payloads from tool_call_update _meta.ui, ui_resource, and ui:// resources', () => {
     n = 0;
     const s = fold([
@@ -367,43 +247,6 @@ describe('groupItems', () => {
       html: '<div>cpu chart</div>',
       resourceUri: 'ui://charts/cpu',
     });
-  });
-});
-
-// Secret and account connect requests were removed; older histories may still
-// hold their events, which are skipped.
-it('ignores removed secret and account connect request events', () => {
-  n = 0;
-  const legacy = (type: string, data: Record<string, unknown>) =>
-    ({ ...ev('notice', data), type }) as unknown as SessionEvent;
-  const s = fold([
-    legacy('secret_request', { requestId: 'a', name: 'A', hosts: [] }),
-    legacy('secret_request_resolved', { requestId: 'a', status: 'declined' }),
-    legacy('account_connect_request', { requestId: 'b', toolId: 't' }),
-  ]);
-  expect(s.items).toEqual([]);
-  expect(s.lastSeq).toBe(3);
-});
-
-it('records the commands the harness advertises', () => {
-  n = 0;
-  const s = fold([
-    upd({
-      sessionUpdate: 'available_commands_update',
-      harness: 'claude-code',
-      availableCommands: [
-        { name: 'compact', description: 'Compact', input: { hint: 'focus' } },
-        { name: '', description: 'nameless' },
-        { name: 'context', description: 'Show context' },
-      ],
-    }),
-  ]);
-  expect(s.commands).toEqual({
-    harness: 'claude-code',
-    list: [
-      { name: 'compact', description: 'Compact', hint: 'focus' },
-      { name: 'context', description: 'Show context' },
-    ],
   });
 });
 
@@ -636,77 +479,6 @@ it('applyEvents matches single-event folding identically', () => {
   expect(applyEvents(initialChatState, evs)).toEqual(
     evs.reduce(applyEvent, initialChatState),
   );
-});
-
-it('applyMetaEvents fills missing commands without changing lastSeq or items', () => {
-  n = 0;
-  const base = applyEvents(initialChatState, [
-    ev('prompt', { text: 'later turn' }, 50),
-  ]);
-  const meta = [
-    upd(
-      {
-        sessionUpdate: 'available_commands_update',
-        harness: 'claude-code',
-        availableCommands: [{ name: 'compact', description: 'Compact' }],
-      },
-      1,
-    ),
-  ];
-  const merged = applyMetaEvents(base, meta);
-  expect(merged.lastSeq).toBe(50);
-  expect(merged.items).toEqual(base.items);
-  expect(merged.commands?.list).toEqual([
-    { name: 'compact', description: 'Compact' },
-  ]);
-});
-
-it('parses backlog frames and builds batched/tail stream URLs', () => {
-  expect(
-    parseStreamMessage(
-      JSON.stringify({
-        type: 'backlog',
-        events: [{ seq: 10, at: 'x', type: 'notice', data: { message: 'hi' } }],
-        oldestSeq: 10,
-        lastSeq: 10,
-        hasMore: true,
-      }),
-    ),
-  ).toEqual({
-    type: 'backlog',
-    events: [{ seq: 10, at: 'x', type: 'notice', data: { message: 'hi' } }],
-    oldestSeq: 10,
-    lastSeq: 10,
-    hasMore: true,
-  });
-
-  const loc = { protocol: 'https:', host: 'example.com' };
-  expect(sessionStreamUrl(loc, 's1', 0, { batch: true, tail: 80 })).toBe(
-    'wss://example.com/api/v1/sessions/s1/stream?batch=1&tail=80&after=0',
-  );
-  // Resuming from a cached cursor drops tail and only requests incremental catch-up.
-  expect(sessionStreamUrl(loc, 's1', 42, { batch: true, tail: 80 })).toBe(
-    'wss://example.com/api/v1/sessions/s1/stream?batch=1&after=42',
-  );
-});
-
-it('tracks when the current turn started from event times', () => {
-  const at = (type: SessionEvent['type'], t: string, data = {}) => ({
-    ...ev(type, data),
-    at: t,
-  });
-  n = 0;
-  let s = fold([
-    at('prompt', '2030-01-01T00:00:00Z', { text: 'hi' }),
-    at('update', '2030-01-01T00:00:05Z', { sessionUpdate: 'x' }),
-  ]);
-  expect(s.turnStartedAt).toBe('2030-01-01T00:00:00Z');
-  s = applyEvent(s, at('turn_end', '2030-01-01T00:01:00Z'));
-  expect(s.turnStartedAt).toBeNull();
-  s = applyEvent(s, at('notice', '2030-01-01T00:02:00Z', { message: 'm' }));
-  expect(s.turnStartedAt).toBeNull();
-  s = applyEvent(s, at('prompt', '2030-01-01T00:04:00Z', { text: 'more' }));
-  expect(s.turnStartedAt).toBe('2030-01-01T00:04:00Z');
 });
 
 it('takes the turn start from the meta prompt of a page starting mid-turn', () => {

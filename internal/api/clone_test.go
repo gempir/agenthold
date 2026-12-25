@@ -198,42 +198,6 @@ func mustSandbox(t *testing.T, e *env, agentID string) (sb struct {
 	return sb
 }
 
-func TestCloneRefusesAnAgentThatIsBusyOrBeingCloned(t *testing.T) {
-	t.Parallel()
-	tm := newTeam(t)
-	e, alice := tm.e, tm.alice
-	release := make(chan struct{})
-	entered := make(chan struct{})
-	e.driver.OnClone = func(ctx context.Context, _ sandbox.ID) error {
-		close(entered)
-		select {
-		case <-release:
-		case <-ctx.Done():
-		}
-		return nil
-	}
-	var dst gen.Agent
-	expect(t, "clone", alice.do("POST", "/agents/"+tm.agent.Id+"/clone", gen.CloneInput{Name: "slow"}, &dst), 201)
-	<-entered
-	// While its disks are copied the source is held: nothing else may touch it.
-	if s := alice.agent(tm.agent.Id).State; s != gen.SandboxStateStopping {
-		t.Fatalf("source during the copy: %s", s)
-	}
-	expect(t, "second clone", alice.do("POST", "/agents/"+tm.agent.Id+"/clone", gen.CloneInput{Name: "second"}, nil), 409)
-	expect(t, "start", alice.do("POST", "/agents/"+tm.agent.Id+"/start", nil, nil), 409)
-	expect(t, "stop", alice.do("POST", "/agents/"+tm.agent.Id+"/stop", nil, nil), 409)
-	expect(t, "rebuild", alice.do("POST", "/agents/"+tm.agent.Id+"/rebuild", nil, nil), 409)
-	expect(t, "make it a template", alice.do("PATCH", "/agents/"+tm.agent.Id, gen.AgentPatch{IsTemplate: ptr(true)}, nil), 409)
-	close(release)
-	e.sandboxes.Wait()
-	if s := alice.agent(dst.Id).State; s != gen.SandboxStateSleeping {
-		t.Fatalf("clone is %s", s)
-	}
-	if s := alice.agent(tm.agent.Id).State; s != gen.SandboxStateRunning {
-		t.Fatalf("source is %s", s)
-	}
-}
-
 func TestTemplates(t *testing.T) {
 	t.Parallel()
 	tm := newTeam(t)

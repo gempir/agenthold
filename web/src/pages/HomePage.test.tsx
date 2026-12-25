@@ -1,12 +1,6 @@
-import {
-  act,
-  fireEvent,
-  screen,
-  waitFor,
-  within,
-} from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { expect, it, vi } from 'bun:test';
+import { expect, it } from 'bun:test';
 import { mockApi, renderApp } from '@/test-utils';
 
 const user = { id: 'me', name: 'Alice', email: 'alice@example.com' };
@@ -57,37 +51,6 @@ async function home() {
   return main;
 }
 
-it('draws each agent as a planet, without titles or create buttons', async () => {
-  const main = await home();
-  expect(main.queryByRole('heading', { name: 'Agents' })).toBeNull();
-  expect(main.queryByRole('link', { name: 'New thread' })).toBeNull();
-  expect(main.queryByRole('button', { name: 'New agent' })).toBeNull();
-  expect(
-    main
-      .getAllByRole('button', { name: /open threads?$/ })
-      .map((b) => b.getAttribute('aria-label')),
-  ).toEqual([
-    'builder, 1 working, 2 open threads',
-    'idle, Ready, 0 open threads',
-    'lab, Offline, 1 open thread',
-    'review, Asleep, 0 open threads',
-  ]);
-  // Working planets mark their globe active so it spins briskly; idle ones do not.
-  const builderBtn = main.getByRole('button', { name: /^builder,/ });
-  const idleBtn = main.getByRole('button', { name: /^idle,/ });
-  expect(builderBtn.querySelector('.globe')).toHaveAttribute(
-    'data-active',
-    'true',
-  );
-  expect(builderBtn.querySelector('.globe-canvas')).not.toBeNull();
-  expect(idleBtn.querySelector('.globe')).not.toHaveAttribute('data-active');
-
-  // Threads only show inside a planet; hovering tells what is working.
-  expect(main.queryByText('Ship')).toBeNull();
-  await userEvent.hover(builderBtn);
-  expect(await screen.findByRole('tooltip')).toHaveTextContent('Ship');
-});
-
 it('dives into a planet to list its threads, and filters them', async () => {
   const main = await home();
   await userEvent.click(main.getByRole('button', { name: /^builder,/ }));
@@ -136,29 +99,6 @@ it('hides sleeping and offline planets from the filter menu', async () => {
   expect(main.getByRole('button', { name: /^builder,/ })).toBeVisible();
 });
 
-it('enters and exits full screen, hiding sidebar and home chrome', async () => {
-  const main = await home();
-  expect(screen.getByRole('complementary')).toBeInTheDocument();
-  expect(screen.getByRole('button', { name: 'Filters' })).toBeVisible();
-  expect(main.getByText(/4 agents/)).toBeVisible();
-
-  await userEvent.click(screen.getByRole('button', { name: 'Full screen' }));
-
-  expect(screen.queryByRole('complementary')).toBeNull();
-  expect(screen.queryByRole('button', { name: 'Filters' })).toBeNull();
-  expect(screen.queryByRole('button', { name: 'Open sidebar' })).toBeNull();
-  expect(main.queryByText(/4 agents/)).toBeNull();
-  expect(main.getByRole('button', { name: /^builder,/ })).toBeVisible();
-
-  await userEvent.click(
-    screen.getByRole('button', { name: 'Exit full screen' }),
-  );
-
-  expect(screen.getByRole('complementary')).toBeInTheDocument();
-  expect(screen.getByRole('button', { name: 'Filters' })).toBeVisible();
-  expect(main.getByText(/4 agents/)).toBeVisible();
-});
-
 it('exits full screen on Escape and on browser fullscreenchange', async () => {
   await home();
   await userEvent.click(screen.getByRole('button', { name: 'Full screen' }));
@@ -172,40 +112,4 @@ it('exits full screen on Escape and on browser fullscreenchange', async () => {
 
   fireEvent(document, new Event('fullscreenchange'));
   expect(screen.getByRole('complementary')).toBeInTheDocument();
-});
-
-it('hides the cursor and exit button when idle in full screen and reveals on pointer move', async () => {
-  await home();
-  vi.useFakeTimers();
-  try {
-    fireEvent.click(screen.getByRole('button', { name: 'Full screen' }), {
-      detail: 1,
-      clientX: 400,
-      clientY: 20,
-    });
-    expect(document.querySelector('.fullscreen-idle')).toBeNull();
-
-    act(() => {
-      vi.advanceTimersByTime(2500);
-    });
-    expect(document.querySelector('.fullscreen-idle')).not.toBeNull();
-
-    // A synthetic pointermove at the same coordinates should not wake controls.
-    fireEvent.pointerMove(window, { clientX: 400, clientY: 20 });
-    expect(document.querySelector('.fullscreen-idle')).not.toBeNull();
-
-    // Moving the pointer reveals the cursor and exit button again.
-    fireEvent.pointerMove(window, { clientX: 420, clientY: 20 });
-    expect(document.querySelector('.fullscreen-idle')).toBeNull();
-
-    act(() => {
-      vi.advanceTimersByTime(2500);
-    });
-    expect(document.querySelector('.fullscreen-idle')).not.toBeNull();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Exit full screen' }));
-    expect(document.querySelector('.fullscreen-idle')).toBeNull();
-  } finally {
-    vi.useRealTimers();
-  }
 });

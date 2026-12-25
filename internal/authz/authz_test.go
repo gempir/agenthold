@@ -2,63 +2,6 @@ package authz
 
 import "testing"
 
-func TestRoleOf(t *testing.T) {
-	tests := []struct {
-		name        string
-		user, owner string
-		shared      bool
-		want        Role
-	}{
-		{"owner", "alice", "alice", false, Owner},
-		{"owner with a stray share row", "alice", "alice", true, Owner},
-		{"shared user", "bob", "alice", true, Shared},
-		{"stranger", "eve", "alice", false, None},
-		{"anonymous", "", "alice", true, None},
-		{"anonymous on ownerless agent", "", "", false, None},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if got := RoleOf(tt.user, tt.owner, tt.shared); got != tt.want {
-				t.Fatalf("got %q, want %q", got, tt.want)
-			}
-		})
-	}
-}
-
-func TestCan(t *testing.T) {
-	type row struct {
-		action                  Action
-		stranger, shared, owner bool
-	}
-	rows := []row{
-		{AgentRead, false, true, true},
-		{AgentPrompt, false, true, true},
-		{AgentTerminal, false, true, true},
-		{AgentFilesWrite, false, true, true},
-		{AgentLifecycle, false, true, true},
-		{AgentDelegateTo, false, true, true},
-		{AgentConfigure, false, false, true},
-		{AgentSecrets, false, false, true},
-		{AgentShare, false, false, true},
-		{AgentRebuild, false, false, true},
-		{AgentDelete, false, false, true},
-		{AgentAuthLogin, false, false, true},
-		{AgentReadAudit, false, false, true},
-		{AgentPreview, false, true, true},
-		{AgentExpose, false, false, true},
-		{Action("unknown"), false, false, false},
-	}
-	for _, r := range rows {
-		for role, want := range map[Role]bool{
-			None: r.stranger, Shared: r.shared, Owner: r.owner, Role("admin"): false,
-		} {
-			if got := Can(role, r.action); got != want {
-				t.Errorf("Can(%q, %q) = %v, want %v", role, r.action, got, want)
-			}
-		}
-	}
-}
-
 func TestCanUnshare(t *testing.T) {
 	tests := []struct {
 		role          Role

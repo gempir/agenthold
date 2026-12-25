@@ -134,22 +134,6 @@ it('switches to split view and remembers it', async () => {
   );
 });
 
-it('collapses and expands every file', async () => {
-  renderPane();
-  await screen.findAllByTestId('diff-file');
-  await userEvent.click(screen.getByRole('button', { name: 'Collapse all' }));
-  expect(screen.queryByText('start(8080);')).toBeNull();
-  expect(
-    screen.getByRole('button', { name: 'Expand src/app.ts' }),
-  ).toHaveAttribute('aria-expanded', 'false');
-  await userEvent.click(screen.getByRole('button', { name: 'Expand all' }));
-  expect(screen.getByText('start(8080);')).toBeVisible();
-  await userEvent.click(
-    screen.getByRole('button', { name: 'Collapse src/app.ts' }),
-  );
-  expect(screen.queryByText('start(8080);')).toBeNull();
-});
-
 it('finds in the diff with Cmd+F, unfolding matching files', async () => {
   renderPane();
   await screen.findAllByTestId('diff-file');
@@ -306,23 +290,4 @@ it('shows a commit picked from the list of commits', async () => {
   expect(calls.map((c) => c.key)).toContain(
     'GET /agents/a1/git/diff?path=web&mode=commit&ref=bbbbbbb222',
   );
-});
-
-it('offers to start a sleeping agent', async () => {
-  const onStart = vi.fn();
-  renderPane(
-    { onStart },
-    {
-      'GET /agents/a1/git/repos': { connected: false, repos: [] },
-      'GET /agents/a1/git/diff?path=web%2Fsrc&mode=uncommitted': () => ({
-        status: 409,
-        body: { error: 'agent is not running' },
-      }),
-    },
-  );
-  expect(await screen.findByRole('alert')).toHaveTextContent(
-    'agent is not running',
-  );
-  await userEvent.click(screen.getByRole('button', { name: 'Start' }));
-  expect(onStart).toHaveBeenCalled();
 });

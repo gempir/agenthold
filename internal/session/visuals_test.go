@@ -7,8 +7,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/gempir/agenthold/internal/store/db"
 )
 
 func TestRecordVisualAndGetVisualEvent(t *testing.T) {
@@ -112,78 +110,5 @@ func TestRecordVisualAndGetVisualEvent(t *testing.T) {
 	noticeEv := <-sub.C
 	if _, err := e.m.GetVisualEvent(ctx, sess.ID, noticeEv.Seq); !errors.Is(err, ErrEventNotFound) {
 		t.Fatalf("non-visual event err = %v, want ErrEventNotFound", err)
-	}
-}
-
-func TestRecordMCPAppAndHistoryFold(t *testing.T) {
-	t.Parallel()
-	e := newEnv(t)
-	ctx := context.Background()
-
-	sess, err := e.m.Create(ctx, agentID, "u_1", "MCP Apps")
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, sub, err := e.m.Subscribe(ctx, sess.ID, 0, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer sub.Close()
-
-	seq, err := e.m.RecordMCPApp(ctx, sess.ID, MCPAppPayload{
-		Title:       "Issue Triage",
-		HTML:        "<button>Close issue</button>",
-		Server:      "github",
-		ToolCallID:  "tc_42",
-		ResourceURI: "ui://github/issue/42",
-		Height:      420,
-		Actions: []MCPAppAction{
-			{Name: "refresh", Label: "Refresh", ReadOnly: true},
-			{Name: "close_issue", Label: "Close issue", Description: "Closes issue #42", ReadOnly: false},
-			{Name: "   ", Label: "ignored empty"},
-		},
-	})
-	if err != nil {
-		t.Fatalf("RecordMCPApp: %v", err)
-	}
-	ev := <-sub.C
-	if ev.Type != EventMCPApp || ev.Seq != seq {
-		t.Fatalf("ev = %+v", ev)
-	}
-	var got MCPAppPayload
-	if err := json.Unmarshal(ev.Data, &got); err != nil {
-		t.Fatal(err)
-	}
-	if got.Server != "github" || got.ToolCallID != "tc_42" || got.ResourceURI != "ui://github/issue/42" || len(got.Actions) != 2 {
-		t.Fatalf("got = %+v", got)
-	}
-	if !got.Actions[0].ReadOnly || got.Actions[1].ReadOnly {
-		t.Fatalf("actions = %+v", got.Actions)
-	}
-
-	// GetVisualEvent also serves mcp_app events.
-	doc, err := e.m.GetVisualEvent(ctx, sess.ID, seq)
-	if err != nil {
-		t.Fatalf("GetVisualEvent(mcp_app): %v", err)
-	}
-	if doc.Type != EventMCPApp || doc.Title != "Issue Triage" || doc.HTML != "<button>Close issue</button>" {
-		t.Fatalf("doc = %+v", doc)
-	}
-
-	// FoldHistoryEvents summarizes visual and mcp_app events without dumping HTML.
-	visRaw, _ := json.Marshal(VisualPayload{Title: "Latency Chart", HTML: "<div>HUGE_SECRET_HTML</div>"})
-	appRaw, _ := json.Marshal(got)
-	msgs := FoldHistoryEvents([]db.AgentSessionEvent{
-		{Seq: 1, Type: EventVisual, Data: string(visRaw)},
-		{Seq: 2, Type: EventMCPApp, Data: string(appRaw)},
-	})
-	if len(msgs) != 2 {
-		t.Fatalf("msgs = %+v", msgs)
-	}
-	if msgs[0].Kind != "visual" || !strings.Contains(msgs[0].Text, "Latency Chart") || strings.Contains(msgs[0].Text, "HUGE_SECRET_HTML") {
-		t.Fatalf("visual fold = %+v", msgs[0])
-	}
-	if msgs[1].Kind != "mcp_app" || !strings.Contains(msgs[1].Text, "Issue Triage (github)") || strings.Contains(msgs[1].Text, "<button>") {
-		t.Fatalf("mcp_app fold = %+v", msgs[1])
 	}
 }

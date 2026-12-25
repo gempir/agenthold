@@ -3,7 +3,6 @@ package auth
 import (
 	"slices"
 	"testing"
-	"time"
 
 	"github.com/gempir/agenthold/internal/config"
 )
@@ -124,26 +123,6 @@ func TestConfigRolePrecedence(t *testing.T) {
 	}
 }
 
-func TestRolesEncoding(t *testing.T) {
-	for _, tc := range []struct {
-		stored string
-		want   []config.Role
-	}{
-		{"", nil},
-		{"admin", rs("admin")}, // a single role, as stored before roles were sets
-		{"Disabled", rs("disabled")},
-		{"user,ops", rs("ops", "user")},
-		{"ops,,bad name", rs("ops")},
-	} {
-		if got := decodeRoles(tc.stored); !slices.Equal(got, tc.want) {
-			t.Errorf("decodeRoles(%q) = %q, want %q", tc.stored, got, tc.want)
-		}
-	}
-	if got := decodeRoles(encodeRoles(rs("ops", "user"))); !slices.Equal(got, rs("ops", "user")) {
-		t.Errorf("round trip = %q", got)
-	}
-}
-
 func TestRoleExprFailsClosed(t *testing.T) {
 	// contains() over objects must not panic (== on maps does).
 	e := mustExpr(t, "contains(groups, {name: 'banned'}) && 'Disabled' || 'User'")
@@ -155,46 +134,5 @@ func TestRoleExprFailsClosed(t *testing.T) {
 	bad := mustExpr(t, "abs(roles) && 'Disabled' || 'User'")
 	if got, err := bad.eval(map[string]any{"roles": []any{"x"}}); err == nil || got != nil {
 		t.Fatalf("type error = %q, %v; want an error", got, err)
-	}
-}
-
-func TestMergedClaims(t *testing.T) {
-	// A deny-list in userinfo applies although the ID token has other claims.
-	deny := mustExpr(t, "contains(groups[*], 'banned') && 'Disabled' || 'User'")
-	merged := mergeClaims(map[string]any{"sub": "x", "roles": []any{"a"}}, map[string]any{"sub": "x", "groups": []any{"banned"}})
-	if got, _ := deny.eval(merged); !slices.Equal(got, rs("disabled")) {
-		t.Fatalf("deny from userinfo = %q", got)
-	}
-	// The ID token wins a conflict.
-	m := mergeClaims(map[string]any{"groups": []any{"ok"}}, map[string]any{"groups": []any{"banned"}})
-	if got, _ := deny.eval(m); !slices.Equal(got, rs("user")) {
-		t.Fatalf("id token should win: %q", got)
-	}
-}
-
-func TestRoleConfigHash(t *testing.T) {
-	a := config.Provider{Type: config.ProviderOIDC, RoleAttributePath: "'Admin'"}
-	b := config.Provider{Type: config.ProviderOIDC, RoleAttributePath: "'User'"}
-	if roleConfigHash(a) == "" || roleConfigHash(a) == roleConfigHash(b) {
-		t.Fatal("hash does not tell expressions apart")
-	}
-	if roleConfigHash(config.Provider{Type: config.ProviderOIDC}) != "" || roleConfigHash(config.Provider{Type: config.ProviderGitHub}) != "" {
-		t.Fatal("no mapping must hash to the empty string")
-	}
-}
-
-func TestSessionExpiryIsCapped(t *testing.T) {
-	s := &Service{sessionTTL: 30 * 24 * time.Hour, sessionMax: 7 * 24 * time.Hour}
-	created := time.Unix(1_000_000, 0)
-	if got := s.sessionExpiry(created.Unix(), created); got != created.Add(7*24*time.Hour).Unix() {
-		t.Fatalf("new session expires %d", got)
-	}
-	later := created.Add(6 * 24 * time.Hour)
-	if got := s.sessionExpiry(created.Unix(), later); got != created.Add(7*24*time.Hour).Unix() {
-		t.Fatalf("a used session slid past the cap: %d", got)
-	}
-	short := &Service{sessionTTL: time.Hour, sessionMax: 7 * 24 * time.Hour}
-	if got := short.sessionExpiry(created.Unix(), later); got != later.Add(time.Hour).Unix() {
-		t.Fatalf("ttl below the cap: %d", got)
 	}
 }

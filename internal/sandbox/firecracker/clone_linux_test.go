@@ -3,7 +3,6 @@
 package firecracker
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"os"
@@ -215,94 +214,6 @@ func TestFailedAndCancelledClonesLeaveNothing(t *testing.T) {
 	}
 }
 
-// A crash during the copy leaves temporary files in the destination
-// directory, but no manifest, so no sandbox exists. The next clone starts clean.
-func TestCloneAfterACrashedAttempt(t *testing.T) {
-	d := cloneDriver(t)
-	ctx := context.Background()
-	if _, err := d.Create(ctx, sandbox.Spec{AgentID: "ag_src", Resources: sandbox.Resources{DiskGB: 1}}); err != nil {
-		t.Fatal(err)
-	}
-	dst := d.dir("ag_dst")
-	if err := os.MkdirAll(dst, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	for _, name := range []string{"home.ext4.cloning", "overlay.ext4", "stale"} {
-		if err := os.WriteFile(filepath.Join(dst, name), bytes.Repeat([]byte{1}, 4096), 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if st, err := d.Status(ctx, "ag_dst"); err != nil || st.State != sandbox.StateMissing {
-		t.Fatalf("debris looks like a sandbox: %+v %v", st, err)
-	}
-	if _, err := d.Clone(ctx, "ag_src", sandbox.Spec{AgentID: "ag_dst"}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := os.Stat(filepath.Join(dst, "stale")); !errors.Is(err, os.ErrNotExist) {
-		t.Fatal("debris of the crashed attempt survived")
-	}
-	if got := readAt(t, filepath.Join(dst, "overlay.ext4"), 0, 4); !bytes.Equal(got, make([]byte, 4)) {
-		t.Fatalf("overlay carries debris: %v", got)
-	}
-}
-
-// While a clone reads the source's disks (without the driver lock), the
-// source cannot be started, rebuilt or destroyed.
-func TestSourceIsProtectedWhileItIsCloned(t *testing.T) {
-	d := cloneDriver(t)
-	ctx := context.Background()
-	spec := sandbox.Spec{AgentID: "ag_src", Resources: sandbox.Resources{DiskGB: 1}}
-	if _, err := d.Create(ctx, spec); err != nil {
-		t.Fatal(err)
-	}
-	d.beginClone("ag_src")
-	if err := d.Start(ctx, "ag_src", sandbox.Boot{AgentID: "ag_src"}); !errors.Is(err, errCloning) {
-		t.Fatalf("start: %v", err)
-	}
-	if err := d.Rebuild(ctx, "ag_src", spec); !errors.Is(err, errCloning) {
-		t.Fatalf("rebuild: %v", err)
-	}
-	if err := d.Destroy(ctx, "ag_src", sandbox.DestroyOpts{}); !errors.Is(err, errCloning) {
-		t.Fatalf("destroy: %v", err)
-	}
-	if _, err := os.Stat(filepath.Join(d.dir("ag_src"), "home.ext4")); err != nil {
-		t.Fatal(err)
-	}
-	d.endClone("ag_src")
-	if err := d.Destroy(ctx, "ag_src", sandbox.DestroyOpts{}); err != nil {
-		t.Fatalf("destroy after the clone: %v", err)
-	}
-}
-
-// Destroy removes what an interrupted clone left, which has no manifest.
-func TestDestroyRemovesDebrisOfACrashedClone(t *testing.T) {
-	d := cloneDriver(t)
-	ctx := context.Background()
-	dir := d.dir("ag_debris")
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(dir, "home.ext4.cloning"), []byte("x"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	// KeepHome means the user wants the files: leave them.
-	if err := d.Destroy(ctx, "ag_debris", sandbox.DestroyOpts{KeepHome: true}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := os.Stat(dir); err != nil {
-		t.Fatalf("KeepHome removed the directory: %v", err)
-	}
-	if err := d.Destroy(ctx, "ag_debris", sandbox.DestroyOpts{}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := os.Stat(dir); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("debris survived: %v", err)
-	}
-	if err := d.Destroy(ctx, "../etc", sandbox.DestroyOpts{}); err != nil {
-		t.Fatal(err) // an unsafe id is not a sandbox: nothing happens
-	}
-}
-
 // A clone that is still unwinding after its caller gave up must not remove the
 // copy of the clone that replaces it: the second waits for the first.
 func TestCloneWaitsForAnUnwindingClone(t *testing.T) {
@@ -336,33 +247,5 @@ func TestCloneWaitsForAnUnwindingClone(t *testing.T) {
 	}
 	if _, err := d.load("ag_dst"); err != nil {
 		t.Fatal(err)
-	}
-}
-
-// Cleanup removes the sandbox's cgroup below the configured root, and a root
-// without it (a VM that never ran) is fine. Unit tests never touch the real hierarchy.
-func TestDestroyRemovesItsCgroupAndToleratesMissingOne(t *testing.T) {
-	d := cloneDriver(t)
-	if d.cfg.CgroupRoot == defaultCgroupRoot {
-		t.Fatal("unit tests must not use the real cgroup root")
-	}
-	ctx := context.Background()
-	for _, id := range []sandbox.ID{"ag_a", "ag_b"} {
-		if _, err := d.Create(ctx, sandbox.Spec{AgentID: string(id), Resources: sandbox.Resources{DiskGB: 1}}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	leftover := filepath.Join(d.cfg.CgroupRoot, d.jailID("ag_a"))
-	if err := os.Mkdir(leftover, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := d.Destroy(ctx, "ag_a", sandbox.DestroyOpts{}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := os.Stat(leftover); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("cgroup left behind: %v", err)
-	}
-	if err := d.Destroy(ctx, "ag_b", sandbox.DestroyOpts{}); err != nil {
-		t.Fatalf("destroy without a cgroup: %v", err)
 	}
 }

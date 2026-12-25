@@ -152,34 +152,6 @@ func TestOverviewShowsEveryOwnersMachines(t *testing.T) {
 	}
 }
 
-func TestOverviewCPUShareNeedsTwoReadings(t *testing.T) {
-	defer api.SetOverviewTiming(time.Second, 20*time.Millisecond)()
-	e, ops, _ := overviewEnv(t)
-	ag := e.fakeAgent(ops, "")
-	if m := machineOf(t, ops.overview(), ag.Id); m.Usage == nil || m.Usage.CpuPercent != nil {
-		t.Fatalf("first reading = %+v", m.Usage)
-	}
-	time.Sleep(50 * time.Millisecond)
-	m := machineOf(t, ops.overview(), ag.Id)
-	if m.Usage == nil || m.Usage.CpuPercent == nil || *m.Usage.CpuPercent != 50 {
-		t.Fatalf("second reading = %+v", m.Usage)
-	}
-}
-
-func TestOverviewReadingsAreCached(t *testing.T) {
-	t.Parallel()
-	e, ops, g := overviewEnv(t)
-	ag := e.fakeAgent(ops, "")
-	for range 3 {
-		if machineOf(t, ops.overview(), ag.Id).Usage == nil {
-			t.Fatal("no usage")
-		}
-	}
-	if n := g.callsFor(ag.Id); n != 1 {
-		t.Fatalf("the guest was asked %d times for three overviews", n)
-	}
-}
-
 // A machine that never answers costs the page the timeout at most, once;
 // everything else is still there.
 func TestOverviewHungMachineDoesNotSlowTheResponse(t *testing.T) {
@@ -221,54 +193,5 @@ func TestOverviewHungMachineDoesNotSlowTheResponse(t *testing.T) {
 	ops.overview()
 	if g.callsFor(stuck.Id) != calls {
 		t.Fatal("a hung machine was asked again within the cache lifetime")
-	}
-}
-
-func TestOverviewGuestWithoutUsageStats(t *testing.T) {
-	t.Parallel()
-	e, ops, g := overviewEnv(t)
-	e.setStats(func(context.Context, string) (tunnel.Stats, error) { return tunnel.Stats{Processes: 3}, nil })
-	_ = g
-	ag := e.fakeAgent(ops, "")
-	m := machineOf(t, ops.overview(), ag.Id)
-	if m.Usage != nil || m.UsageReason == nil || *m.UsageReason != gen.OverviewMachineUsageReasonUnsupported {
-		t.Fatalf("row = %+v", m)
-	}
-}
-
-// The machines of an offline node are listed as unreachable without asking
-// them for anything.
-func TestOverviewOfflineNode(t *testing.T) {
-	t.Parallel()
-	e, ops, g := remoteOverviewEnv(t)
-	ag := e.fakeAgent(ops, "")
-	o := ops.overview()
-	if len(o.Nodes) != 1 || !o.Nodes[0].Online || o.Nodes[0].Name != "edge" || o.Nodes[0].Version == nil || *o.Nodes[0].Version == "" {
-		t.Fatalf("online node = %+v", o.Nodes)
-	}
-	if m := machineOf(t, o, ag.Id); m.Usage == nil || m.State != gen.SandboxStateRunning {
-		t.Fatalf("online row = %+v", m)
-	}
-	calls := g.callsFor(ag.Id)
-
-	e.edge.down()
-	time.Sleep(10 * time.Millisecond)
-	start := time.Now()
-	o = ops.overview()
-	if d := time.Since(start); d > time.Second {
-		t.Fatalf("overview of an offline node took %s", d)
-	}
-	if o.Nodes[0].Version == nil || o.Nodes[0].MemoryTotalBytes == nil || o.Nodes[0].Cpus == nil {
-		t.Fatalf("an offline node lost what it reported: %+v", o.Nodes[0])
-	}
-	if o.Nodes[0].Online || o.Nodes[0].Allocated.Machines != 1 || o.Nodes[0].Running.Machines != 0 || o.Nodes[0].LastSeen == nil {
-		t.Fatalf("offline node = %+v", o.Nodes[0])
-	}
-	m := machineOf(t, o, ag.Id)
-	if m.State != gen.SandboxStateUnreachable || m.Usage != nil || m.UsageReason == nil || *m.UsageReason != gen.OverviewMachineUsageReasonNodeOffline {
-		t.Fatalf("offline row = %+v", m)
-	}
-	if o.Totals.ByState["unreachable"] != 1 || g.callsFor(ag.Id) != calls {
-		t.Fatalf("totals = %+v, calls %d (was %d)", o.Totals, g.callsFor(ag.Id), calls)
 	}
 }

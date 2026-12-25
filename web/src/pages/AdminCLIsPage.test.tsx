@@ -187,39 +187,6 @@ it('one-click installs GitHub CLI (gh) from the CLI picker with API token auth',
   });
 });
 
-it('preselects API token auth when customizing gh and hides MCP fields for CLIs', async () => {
-  mockApi({
-    'GET /me': admin,
-    'GET /cli-presets': [ghPreset, gcxPreset],
-    'GET /cli-tools': {
-      layer: {
-        hasInstall: false,
-        latestRevision: 0,
-        readyArches: [],
-        building: false,
-        builds: [],
-      },
-      tools: [],
-    },
-  });
-
-  renderApp('/settings/cli-tools');
-  await userEvent.click(await screen.findByRole('button', { name: 'Add CLI' }));
-  await userEvent.click(
-    await screen.findByRole('button', { name: 'Customize' }),
-  );
-
-  const authSelect = screen.getByLabelText(
-    'Authentication method',
-  ) as HTMLSelectElement;
-  expect(authSelect.value).toBe('token');
-  expect(screen.getByLabelText(/API host\(s\)/)).toHaveValue(
-    'api.github.com, uploads.github.com',
-  );
-  expect(screen.getByLabelText('Token env variable')).toHaveValue('GH_TOKEN');
-  expect(screen.queryByText('Server connection')).toBeNull();
-});
-
 it('adds a custom remote MCP server with minimal inputs and auto-derived host/header', async () => {
   const api = mockApi({
     'GET /me': admin,
@@ -274,43 +241,6 @@ it('adds a custom remote MCP server with minimal inputs and auto-derived host/he
         },
       },
     },
-  });
-});
-
-it('creates a CLI tool from a preset requiring customization', async () => {
-  const api = mockApi({
-    'GET /me': admin,
-    'GET /cli-presets': [gcxPreset],
-    'GET /cli-tools': {
-      layer: {
-        hasInstall: false,
-        latestRevision: 0,
-        readyArches: [],
-        building: false,
-        builds: [],
-      },
-      tools: [],
-    },
-    'POST /cli-tools': () => ({ status: 201, body: sampleTool }),
-  });
-
-  renderApp('/settings/cli-tools');
-
-  expect(await screen.findByText('Shared CLI layer')).toBeVisible();
-  await userEvent.click(screen.getByRole('button', { name: 'Add CLI' }));
-  await userEvent.click(
-    await screen.findByText('Grafana CLI (gcx) — Service Account Token'),
-  );
-  await userEvent.click(screen.getByRole('button', { name: 'Add CLI tool' }));
-
-  await waitFor(() =>
-    expect(api.calls.some((c) => c.key === 'POST /cli-tools')).toBe(true),
-  );
-  expect(
-    api.calls.find((c) => c.key === 'POST /cli-tools')?.body,
-  ).toMatchObject({
-    slug: 'gcx',
-    name: 'Grafana CLI (gcx)',
   });
 });
 

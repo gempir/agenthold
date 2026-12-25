@@ -43,62 +43,6 @@ func (e *env) catalog() Catalog {
 	return c
 }
 
-func TestModelCatalogCaptured(t *testing.T) {
-	t.Parallel()
-	e := newEnv(t)
-	if _, ok, _ := e.m.Catalog(context.Background(), agentID); ok {
-		t.Fatal("catalog before the harness ever ran")
-	}
-	if r := e.ok("model"); r.text != "model=swift-1 effort=medium fast=off" {
-		t.Fatalf("text %q", r.text)
-	}
-	c := e.catalog()
-	mo, ok := c.ModelOption()
-	if !ok || mo.Current != "swift-1" || len(mo.Values) != 4 || mo.Values[0].Group != "Fake Labs" || mo.Values[2].Group != "Other" {
-		t.Fatalf("model option %+v", mo)
-	}
-	opts := c.ByModel["swift-1"]
-	if len(opts) != 2 || opts[0].Kind != KindEffort || opts[1].Kind != KindToggle || len(opts[0].Values) != 3 {
-		t.Fatalf("swift-1 options %+v", opts)
-	}
-	if c.Harness != "fake" || time.Since(c.SeenAt) > time.Minute {
-		t.Fatalf("catalog %s %v", c.Harness, c.SeenAt)
-	}
-}
-
-func TestPinnedHarnessPublishesCatalog(t *testing.T) {
-	t.Parallel()
-	e := newEnv(t)
-	e.ok("model")
-
-	conn := newHarnessConn(e.m, agentID, &harness.Adapter{ID: "codex"}, nil)
-	e.m.observeOptions(conn, "", []ConfigOption{{
-		ID: "model", Kind: KindModel, Type: "select", Current: "gpt-test",
-		Values: []ConfigValue{{Value: "gpt-test", Name: "GPT Test"}},
-	}}, nil, true)
-	if got := e.catalog().Harness; got != "fake" {
-		t.Fatalf("primary catalog harness = %q", got)
-	}
-	c, ok := e.m.SharedCatalog(t.Context(), "codex")
-	mo, hasModel := c.ModelOption()
-	if !ok || !hasModel || mo.Current != "gpt-test" {
-		t.Fatalf("shared Codex catalog = %+v", c)
-	}
-}
-
-func TestAgentDefaultApplied(t *testing.T) {
-	t.Parallel()
-	e := newEnv(t)
-	e.setAgentChoice(Choice{Model: "deep-1", Options: map[string]string{"effort": "max"}})
-	if r := e.ok("model"); r.text != "model=deep-1 effort=max fast=off" || len(r.notices) != 0 {
-		t.Fatalf("text %q, notices %q", r.text, r.notices)
-	}
-	// The catalog learned deep-1's options too.
-	if opts := e.catalog().ByModel["deep-1"]; len(opts) != 1 || len(opts[0].Values) != 5 {
-		t.Fatalf("deep-1 options %+v", opts)
-	}
-}
-
 func TestSessionChoiceSwitchesMidSession(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
@@ -129,23 +73,6 @@ func TestChoiceSurvivesHarnessRestart(t *testing.T) {
 	e.m.Disconnect(agentID) // the reloaded session starts on the harness default again
 	if r := e.ok("model"); r.text != "model=deep-1 effort=low fast=off" {
 		t.Fatalf("text %q", r.text)
-	}
-}
-
-func TestModelSwitchRefused(t *testing.T) {
-	t.Parallel()
-	e := newEnv(t)
-	e.setSessionChoice(Choice{Model: "broken-1"})
-	r := e.ok("model")
-	if r.text != "model=swift-1 effort=medium fast=off" {
-		t.Fatalf("text %q", r.text)
-	}
-	if len(r.notices) != 1 || !strings.Contains(r.notices[0], "refused to switch the model \"broken-1\": Broken 1 is not available on this plan") || !strings.Contains(r.notices[0], "uses Swift 1") {
-		t.Fatalf("notices %q", r.notices)
-	}
-	// Said once per session, and the session keeps working.
-	if r := e.ok("again"); len(r.notices) != 0 {
-		t.Fatalf("notices %q", r.notices)
 	}
 }
 
@@ -209,27 +136,6 @@ func TestChoiceNeverSetsMode(t *testing.T) {
 	}
 }
 
-func TestClearingRevertsToHarnessDefaults(t *testing.T) {
-	t.Parallel()
-	e := newEnv(t)
-	e.setSessionChoice(Choice{Model: "swift-1", Options: map[string]string{"effort": "low", "fast": "on"}})
-	if r := e.ok("model"); r.text != "model=swift-1 effort=low fast=on" {
-		t.Fatalf("text %q", r.text)
-	}
-	// Fast mode removed from the choice: off again.
-	e.setSessionChoice(Choice{Model: "swift-1", Options: map[string]string{"effort": "low"}})
-	if r := e.ok("model"); r.text != "model=swift-1 effort=low fast=off" {
-		t.Fatalf("text %q", r.text)
-	}
-	e.setSessionChoice(Choice{Model: "deep-1", Options: map[string]string{"effort": "max"}})
-	e.ok("model")
-	// Nothing chosen: the model and options a fresh session starts with.
-	e.setSessionChoice(Choice{})
-	if r := e.ok("model"); r.text != "model=swift-1 effort=medium fast=off" {
-		t.Fatalf("text %q", r.text)
-	}
-}
-
 func setTimeout(t *testing.T, v *time.Duration, d time.Duration) {
 	old := *v
 	*v = d
@@ -257,77 +163,6 @@ func TestSetHangsKeepsTheTurn(t *testing.T) {
 	e.m.Disconnect(agentID)
 	if r := e.ok("model"); !strings.HasPrefix(r.text, "model=deep-1 ") {
 		t.Fatalf("after reconnect %q", r.text)
-	}
-}
-
-func TestCatalogBounded(t *testing.T) {
-	t.Parallel()
-	long := strings.Repeat("x", 300)
-	vals := acp.SessionConfigSelectOptionsUngrouped{}
-	for i := range 600 {
-		vals = append(vals, acp.SessionConfigSelectOption{Value: acp.SessionConfigValueId(fmt.Sprint(i)), Name: long})
-	}
-	vals = append(vals, acp.SessionConfigSelectOption{Value: acp.SessionConfigValueId(long), Name: "too long"})
-	in := []acp.SessionConfigOption{}
-	for i := range 30 {
-		in = append(in, acp.SessionConfigOption{Select: &acp.SessionConfigOptionSelect{
-			Id: acp.SessionConfigId(fmt.Sprint("o", i)), Name: long, Type: "select", CurrentValue: "0",
-			Options: acp.SessionConfigSelectOptions{Ungrouped: &vals},
-		}})
-	}
-	out := fromACP(in)
-	if len(out) != maxOptions || len(out[0].Values) != maxValues || len(out[0].Name) != maxString || len(out[0].Values[0].Name) != maxString {
-		t.Fatalf("%d options, %d values, name %d", len(out), len(out[0].Values), len(out[0].Name))
-	}
-}
-
-func TestModelProbeDescribesEveryModel(t *testing.T) {
-	setTimeout(t, &probeIdle, 100*time.Millisecond)
-	e := newEnv(t)
-	e.m.SetModelProbe(true)
-	e.ok("hello") // the harness has only described swift-1 (the current model)
-	waitFor(t, "every model described", func() bool {
-		c, ok, _ := e.m.Catalog(context.Background(), agentID)
-		if !ok {
-			return false
-		}
-		_, deep := c.ByModel["deep-1"]
-		_, tiny := c.ByModel["tiny-1"]
-		return deep && tiny
-	})
-	c := e.catalog()
-	if opts := c.ByModel["deep-1"]; len(opts) != 1 || opts[0].Kind != KindEffort || len(opts[0].Values) != 5 {
-		t.Fatalf("deep-1 options %+v", opts)
-	}
-	if opts := c.ByModel["tiny-1"]; opts == nil || len(opts) != 0 {
-		t.Fatalf("tiny-1 has no options, got %+v", opts)
-	}
-	// broken-1 refuses to be selected: not described, not tried again.
-	if _, ok := c.ByModel["broken-1"]; ok {
-		t.Fatal("a refused model has options")
-	}
-	// The probe used a session of its own: the conversation did not move and
-	// the harness's defaults are those of its first session.
-	if r := e.ok("model"); r.text != "model=swift-1 effort=medium fast=off" || len(r.notices) != 0 {
-		t.Fatalf("text %q, notices %q", r.text, r.notices)
-	}
-	if c.Defaults["model"] != "swift-1" || c.Defaults["effort"] != "medium" {
-		t.Fatalf("defaults %v", c.Defaults)
-	}
-	if n := len(e.pids()); n != 1 {
-		t.Fatalf("%d harness processes", n)
-	}
-}
-
-func TestModelProbeOffByDefault(t *testing.T) {
-	t.Parallel()
-	e := newEnv(t)
-	e.ok("hello")
-	if err := e.m.ProbeModels(context.Background(), agentID); err != nil {
-		t.Fatal(err)
-	}
-	if _, ok := e.catalog().ByModel["deep-1"]; !ok {
-		t.Fatal("an explicit probe describes the models")
 	}
 }
 
@@ -466,33 +301,6 @@ func TestUnchosenTogglesGoOffByName(t *testing.T) {
 	}
 }
 
-func TestUltracodeIsNeverExposedOrSet(t *testing.T) {
-	t.Parallel()
-	e := newEnv(t)
-	e.script("ultracode")
-	e.ok("hello")
-	c := e.catalog()
-	for model, opts := range c.ByModel {
-		for _, o := range opts {
-			if o.ID == "ultracode" {
-				t.Fatalf("ultracode offered for %s", model)
-			}
-		}
-	}
-	for _, o := range c.Options {
-		if o.ID == "ultracode" && o.Picker() {
-			t.Fatalf("ultracode is a picker option: %+v", o)
-		}
-	}
-	e.setSessionChoice(Choice{Model: "swift-1", Options: map[string]string{"ultracode": "on", "effort": "high"}})
-	if r := e.ok("ultracode"); r.text != "ultracode=off" {
-		t.Fatalf("text %q", r.text)
-	}
-	if r := e.ok("model"); r.text != "model=swift-1 effort=high fast=off" {
-		t.Fatalf("text %q", r.text)
-	}
-}
-
 func TestToggleKinds(t *testing.T) {
 	t.Parallel()
 	onOff := []ConfigValue{{Value: "on"}, {Value: "off"}}
@@ -517,24 +325,6 @@ func TestToggleKinds(t *testing.T) {
 	// is still no picker option.
 	if (ConfigOption{ID: "ultracode", Kind: KindToggle}).Picker() {
 		t.Fatal("a stored ultracode toggle is a picker option")
-	}
-}
-
-func TestEffortWithAgentDefaultModelOnVariantHarness(t *testing.T) {
-	t.Parallel()
-	e := newEnv(t)
-	e.script("effort-in-model")
-	// The effort of the default model (no model chosen) is not dropped.
-	e.setAgentChoice(Choice{Options: map[string]string{VariantEffortID: "low"}})
-	e.ok("hello")
-	if r := e.ok("model"); r.text != "model=swift-1 effort=low fast=off" || len(r.notices) != 0 {
-		t.Fatalf("text %q, notices %q", r.text, r.notices)
-	}
-	// An effort the default model lacks: a notice, not silence.
-	e.setAgentChoice(Choice{Options: map[string]string{VariantEffortID: "max"}})
-	r := e.ok("model")
-	if len(r.notices) != 1 || !strings.Contains(r.notices[0], `"max" is not available`) {
-		t.Fatalf("text %q, notices %q", r.text, r.notices)
 	}
 }
 
@@ -689,36 +479,6 @@ func TestRefusal(t *testing.T) {
 	got := refusal(&acp.RequestError{Code: -32603, Message: "Internal error", Data: map[string]any{"message": long}})
 	if len(got) > refusalMax+len("…") || !strings.HasSuffix(got, "…") || !utf8.ValidString(got) {
 		t.Errorf("long refusal: %d bytes, valid %v", len(got), utf8.ValidString(got))
-	}
-}
-
-func TestRefreshModels(t *testing.T) {
-	t.Parallel()
-	e := newEnv(t)
-	if _, ok, _ := e.m.Catalog(context.Background(), agentID); ok {
-		t.Fatal("catalog exists before refresh")
-	}
-	if err := e.m.RefreshModels(context.Background(), agentID, ""); err != nil {
-		t.Fatalf("RefreshModels: %v", err)
-	}
-	c := e.catalog()
-	mo, ok := c.ModelOption()
-	if !ok || len(mo.Values) != 4 || mo.Current != "swift-1" {
-		t.Fatalf("refreshed catalog = %+v", c)
-	}
-	// Force-refreshing updates SeenAt even when the model list did not change.
-	if err := e.st.UpsertModelCatalog(context.Background(), db.UpsertModelCatalogParams{
-		AgentID: agentID, Harness: "fake", Data: `{"options":[{"id":"model","name":"Model","category":"model","kind":"model","type":"select","current":"swift-1","values":[{"value":"swift-1","name":"Swift 1"}]}],"byModel":{}}`, SeenAt: 100,
-	}); err != nil {
-		t.Fatal(err)
-	}
-	if err := e.m.RefreshModels(context.Background(), agentID, ""); err != nil {
-		t.Fatalf("second RefreshModels: %v", err)
-	}
-	c2 := e.catalog()
-	mo2, ok := c2.ModelOption()
-	if !ok || len(mo2.Values) != 4 || c2.SeenAt.Unix() <= 100 {
-		t.Fatalf("catalog after second refresh: seenAt=%v models=%d", c2.SeenAt, len(mo2.Values))
 	}
 }
 

@@ -173,11 +173,13 @@ func (d *Daemon) Run(ctx context.Context) error {
 	d.services.start(ctx, specs)
 	defer d.services.stopAll()
 	defer d.browserCtl.close()
-	go d.servePlatform(ctx)
-	go d.runJanitor(ctx)
+	var bg sync.WaitGroup
+	bg.Go(func() { d.servePlatform(ctx) })
+	bg.Go(func() { d.runJanitor(ctx) })
 	if d.cfg.ResumePort != 0 {
-		go d.serveResume(ctx, d.cfg.ResumePort)
+		bg.Go(func() { d.serveResume(ctx, d.cfg.ResumePort) })
 	}
+	defer bg.Wait()
 	backoff := 250 * time.Millisecond
 	for {
 		start := time.Now()

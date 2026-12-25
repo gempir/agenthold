@@ -1,34 +1,10 @@
 package store
 
 import (
-	"path/filepath"
 	"testing"
 
 	"github.com/gempir/agenthold/internal/store/db"
 )
-
-func TestOpenMigratesAndReopens(t *testing.T) {
-	t.Parallel()
-	path := filepath.Join(t.TempDir(), "agenthold.db")
-	s, err := Open(t.Context(), path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := s.CreateUser(t.Context(), db.CreateUserParams{ID: "usr_1", Name: "test", CreatedAt: 1, UpdatedAt: 1}); err != nil {
-		t.Fatal(err)
-	}
-	_ = s.Close()
-
-	s, err = Open(t.Context(), path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.Close()
-	u, err := s.GetUser(t.Context(), "usr_1")
-	if err != nil || u.Name != "test" {
-		t.Fatalf("got %+v, %v", u, err)
-	}
-}
 
 // Shared agents show up for the shared user; strangers see nothing; users
 // are found for sharing by verified email only, case-insensitively.

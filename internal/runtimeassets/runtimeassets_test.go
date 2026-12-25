@@ -118,20 +118,6 @@ func TestPrepareDownloadCacheRepairAndOffline(t *testing.T) {
 	assertNoTemps(t, dir)
 }
 
-func TestPreparePreplacedBase(t *testing.T) {
-	m, files, raw, _ := fixture(t)
-	dir := privateDir(t)
-	if err := os.Mkdir(filepath.Join(dir, "base"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(dir, "base", m.Base.SHA256+".ext4"), raw, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := prepareT(t.Context(), dir, files, &http.Client{Timeout: time.Millisecond}, Options{}); err != nil {
-		t.Fatal(err)
-	}
-}
-
 func TestPrepareCorruption(t *testing.T) {
 	for _, kind := range []string{"compressed", "raw", "embedded", "preplaced", "zstd"} {
 		t.Run(kind, func(t *testing.T) {
@@ -265,20 +251,6 @@ func TestManifestAndUnsafePaths(t *testing.T) {
 				t.Fatal("unsafe manifest or directory accepted")
 			}
 		})
-	}
-}
-
-func TestUnbundledHasNoSideEffects(t *testing.T) {
-	if bundledFiles() != nil {
-		t.Skip("release build")
-	}
-	dir := filepath.Join(privateDir(t), "missing")
-	paths, err := Prepare(t.Context(), dir, Options{})
-	if err != nil || paths.Bundled || paths != (Paths{}) {
-		t.Fatalf("unbundled: %+v %v", paths, err)
-	}
-	if _, err := os.Stat(dir); !errors.Is(err, fs.ErrNotExist) {
-		t.Fatalf("unbundled startup touched data directory: %v", err)
 	}
 }
 

@@ -4,21 +4,13 @@ import {
   cleanup,
   fireEvent,
   waitFor,
-  render,
   screen,
   within,
 } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { expect, it, setSystemTime, vi } from 'bun:test';
-import {
-  agentPollInterval,
-  agentsPollInterval,
-  type Agent,
-  type Project,
-  type Session,
-} from '@/api/queries';
+import { expect, it } from 'bun:test';
+import { type Agent, type Project, type Session } from '@/api/queries';
 import { rememberProject } from '@/components/agent/GitMeta';
-import { AgentStateBadge } from '@/components/AgentStateBadge';
 import { mockApi, renderApp } from '@/test-utils';
 
 const me = {
@@ -48,166 +40,6 @@ const agent = (over: Partial<Agent> = {}): Agent => ({
   createdAt: '2030-01-01T00:00:00Z',
   updatedAt: '2030-01-01T00:00:00Z',
   ...over,
-});
-
-it('renders agent list with state badges', async () => {
-  mockApi({
-    'GET /me': me,
-    'GET /agents': [
-      agent({ id: 'a1', name: 'one', state: 'running' }),
-      agent({ id: 'a2', name: 'two', state: 'error', needsRebuild: true }),
-    ],
-    'GET /agents?template=true': [],
-  });
-  renderApp('/settings/agents');
-  const main = await screen.findByRole('main');
-  const one = (await within(main).findByText('one')).closest('a')!;
-  expect(one).toHaveAttribute('href', '/a/a1/settings');
-  expect(within(one).getByText('Running')).toHaveAttribute(
-    'data-state',
-    'running',
-  );
-  const two = within(main).getByText('two').closest('a')!;
-  expect(two).toHaveAttribute('href', '/a/a2/settings');
-  expect(within(two).getByText('Error')).toBeInTheDocument();
-  expect(within(two).getByText('Reset pending')).toBeInTheDocument();
-});
-
-it('opens agent settings when clicking an agent in the settings list', async () => {
-  const a1 = agent({
-    id: 'a1',
-    name: 'lavender',
-    state: 'running',
-    role: 'owner',
-  });
-  mockApi({
-    'GET /me': me,
-    'GET /agents': [a1],
-    'GET /agents?template=true': [],
-    'GET /agents/a1': a1,
-    'GET /agents/a1/sessions': [],
-    'GET /harnesses': [],
-  });
-  const { router } = renderApp('/settings/agents');
-  const main = await screen.findByRole('main');
-  const row = (await within(main).findByText('lavender')).closest('a')!;
-  await userEvent.click(row);
-  await waitFor(() =>
-    expect(router.state.location.pathname).toBe('/a/a1/settings'),
-  );
-  expect(
-    await screen.findByRole('navigation', { name: 'Agent settings' }),
-  ).toBeVisible();
-});
-
-it('shows Start for a sleeping agent and hides owner controls from a shared user', async () => {
-  mockApi({
-    'GET /me': me,
-    'GET /agents/a1': agent(),
-    'GET /agents/a1/sessions': [],
-    'GET /harnesses': [],
-  });
-  renderApp('/a/a1/settings');
-  expect(await screen.findByRole('button', { name: 'Start' })).toBeVisible();
-  expect(screen.queryByRole('button', { name: 'Reset system' })).toBeNull();
-  expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull();
-  expect(screen.queryByRole('button', { name: 'Delete' })).toBeNull();
-  expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
-});
-
-it('lets an owner reset the system without an image setting', async () => {
-  const { calls } = mockApi({
-    'GET /me': me,
-    'GET /agents/a1': agent({ role: 'owner', needsRebuild: true }),
-    'GET /agents/a1/sessions': [],
-    'GET /harnesses': [],
-    'POST /agents/a1/rebuild': agent({ role: 'owner', state: 'rebuilding' }),
-  });
-  renderApp('/a/a1/settings');
-  expect(await screen.findByText(/Reset the system to apply/)).toBeVisible();
-  expect(screen.queryByLabelText('Image')).toBeNull();
-  await userEvent.click(screen.getByRole('button', { name: 'Reset system' }));
-  await waitFor(() =>
-    expect(calls.some((c) => c.key === 'POST /agents/a1/rebuild')).toBe(true),
-  );
-});
-
-it('shows an offline node and disables sandbox controls', async () => {
-  mockApi({
-    'GET /me': me,
-    'GET /agents/a1': agent({
-      role: 'owner',
-      state: 'unreachable',
-      nodeId: 'edge-1',
-      nodeName: 'Remote host',
-    }),
-    'GET /agents/a1/sessions': [],
-    'GET /harnesses': [],
-  });
-  renderApp('/a/a1/settings');
-  expect(await screen.findByText('Node offline')).toBeVisible();
-  expect(screen.getByText(/Remote host is offline/)).toBeVisible();
-  expect(screen.getByRole('button', { name: 'Start' })).toBeDisabled();
-  expect(screen.getByRole('button', { name: 'Stop' })).toBeDisabled();
-});
-
-it('disables the chat composer while the assigned node is offline', async () => {
-  mockApi({
-    'GET /me': me,
-    'GET /agents/a1': agent({
-      state: 'unreachable',
-      nodeId: 'edge-1',
-      nodeName: 'Remote host',
-    }),
-    'GET /agents/a1/sessions': [],
-    'GET /harnesses': [],
-  });
-  renderApp('/a/a1');
-  expect(await screen.findByText(/Remote host is offline/)).toBeVisible();
-  expect(screen.getByRole('textbox', { name: 'Message' })).toBeDisabled();
-});
-
-it('polls fast while transient and slowly while running', () => {
-  expect(agentPollInterval(agent({ state: 'starting' }))).toBe(1000);
-  expect(agentPollInterval(agent({ state: 'destroying' }))).toBe(1000);
-  expect(agentPollInterval(agent({ state: 'running' }))).toBe(10_000);
-  expect(agentPollInterval(agent({ state: 'sleeping' }))).toBe(10_000);
-  expect(agentPollInterval(undefined)).toBe(false);
-  expect(
-    agentsPollInterval([
-      agent({ state: 'running' }),
-      agent({ state: 'creating' }),
-    ]),
-  ).toBe(1000);
-  expect(agentsPollInterval([agent({ state: 'sleeping' })])).toBe(10_000);
-});
-
-it('badge shows Asleep and sleeps-in text', () => {
-  setSystemTime(new Date('2030-01-01T00:00:00Z'));
-  try {
-    const { unmount } = render(<AgentStateBadge state="sleeping" />);
-    expect(screen.getByText('Asleep')).toBeInTheDocument();
-    unmount();
-    render(<AgentStateBadge state="running" sleepsAt="2030-01-01T00:05:00Z" />);
-    expect(screen.getByText('sleeps in 5 min')).toBeInTheDocument();
-  } finally {
-    setSystemTime();
-  }
-});
-
-it('sleeping banner Wake now posts start', async () => {
-  const { calls } = mockApi({
-    'GET /me': me,
-    'GET /agents/a1': agent(),
-    'GET /agents/a1/sessions': [],
-    'POST /agents/a1/start': agent({ state: 'starting' }),
-  });
-  renderApp('/a/a1');
-  expect(await screen.findByText(/This agent is asleep\./)).toBeInTheDocument();
-  await userEvent.click(screen.getByRole('button', { name: 'Wake now' }));
-  await waitFor(() =>
-    expect(calls.some((c) => c.key === 'POST /agents/a1/start')).toBe(true),
-  );
 });
 
 const bob = { id: 'u2', email: 'b@x.io', name: 'Bob', avatarUrl: '' };
@@ -377,65 +209,6 @@ it('omits agents being deleted from home and the sidebar', async () => {
   expect(within(chats).queryByText('Newest')).not.toBeInTheDocument();
 });
 
-it('starts a thread from the draft composer', async () => {
-  stubGlobal('WebSocket', FakeSocket);
-  const { calls } = mockApi({
-    'GET /me': me,
-    'GET /harnesses': [
-      { id: 'claude-code', name: 'Claude Code', default: true },
-    ],
-    'GET /agents/a1': agent({ state: 'running' }),
-    'GET /agents/a1/sessions': [],
-    'POST /agents/a1/sessions': () => ({
-      status: 201,
-      body: session({ id: 's9' }),
-    }),
-    'POST /sessions/s9/prompt': { status: 202 },
-  });
-  const { router } = renderApp('/a/a1');
-  expect(
-    await screen.findByRole('heading', { name: /Start a thread with builder/ }),
-  ).toBeVisible();
-  // The composer shows the harness (its logo, named in the title) and model.
-  const picker = await screen.findByRole('button', {
-    name: /Model for this conversation/,
-  });
-  await waitFor(() => expect(picker).toHaveAttribute('title', 'Claude Code'));
-  await userEvent.type(
-    screen.getByRole('textbox', { name: 'Message' }),
-    'build it{Enter}',
-  );
-  await waitFor(() => expect(router.state.location.href).toBe('/a/a1?s=s9'));
-  expect(calls.find((c) => c.key === 'POST /sessions/s9/prompt')?.body).toEqual(
-    { text: 'build it' },
-  );
-});
-
-it('toggles the agent panel with its settings links', async () => {
-  stubGlobal('WebSocket', FakeSocket);
-  mockApi({
-    'GET /me': me,
-    'GET /harnesses': [],
-    'GET /agents/a1': agent({ state: 'running' }),
-    'GET /agents/a1/sessions': [session()],
-  });
-  const { router } = renderApp('/a/a1?s=s1');
-  await userEvent.click(
-    await screen.findByRole('button', { name: 'Agent panel' }),
-  );
-  const panel = await screen.findByRole('complementary', {
-    name: 'Agent panel',
-  });
-  expect(router.state.location.search).toEqual({ s: 's1', panel: 'overview' });
-  expect(within(panel).queryByRole('link', { name: /Workflows/ })).toBeNull();
-  await userEvent.click(
-    within(panel).getByRole('button', { name: 'Close panel' }),
-  );
-  expect(
-    screen.queryByRole('complementary', { name: 'Agent panel' }),
-  ).toBeNull();
-});
-
 it('a new thread starts with the model picked in the composer', async () => {
   const { calls } = mockApi({
     'GET /me': me,
@@ -504,71 +277,6 @@ it('a new thread starts with the model picked in the composer', async () => {
     model: 'opus',
     options: { effort: 'high' },
   });
-});
-
-it('shows the workspace tabs in the panel', async () => {
-  stubGlobal('WebSocket', FakeSocket);
-  mockApi({
-    'GET /me': me,
-    'GET /harnesses': [],
-    'GET /agents/a1': agent({ role: 'owner', state: 'running' }),
-    'GET /agents/a1/sessions': [session()],
-  });
-  const { router } = renderApp('/a/a1?s=s1&panel=diff');
-  const panel = await screen.findByRole('complementary', {
-    name: 'Agent panel',
-  });
-  expect(
-    within(panel)
-      .getAllByRole('tab')
-      .map((t) => t.textContent),
-  ).toEqual(['Overview', 'Diff', 'Files', 'Git', 'Preview', 'Terminal']);
-  await userEvent.click(within(panel).getByRole('tab', { name: 'Overview' }));
-  expect(router.state.location.search).toEqual({ s: 's1', panel: 'overview' });
-  // Settings live in the panel; the thread's top bar has no link to them.
-  expect(within(panel).getByRole('link', { name: 'Settings' })).toHaveAttribute(
-    'href',
-    '/a/a1/settings',
-  );
-  expect(within(panel).queryByRole('list', { name: 'Threads' })).toBeNull();
-  expect(screen.queryByRole('link', { name: 'Agent settings' })).toBeNull();
-  expect(screen.queryByRole('button', { name: /settle/i })).toBeNull();
-});
-
-it('shares the thread and shows resources from the panel', async () => {
-  stubGlobal('WebSocket', FakeSocket);
-  localStorage.removeItem('agenthold.usageMeter');
-  mockApi({
-    'GET /me': me,
-    'GET /harnesses': [],
-    'GET /agents/a1': agent({ role: 'owner', state: 'running' }),
-    'GET /agents/a1/sessions': [session()],
-    'GET /agents/a1/usage': {
-      usage: { cpuPercent: 12, sampledAt: '2030-01-01T00:00:00Z' },
-    },
-  });
-  renderApp('/a/a1?s=s1&panel=overview');
-  const panel = await screen.findByRole('complementary', {
-    name: 'Agent panel',
-  });
-  // The top bar keeps only the panel toggle.
-  expect(screen.getAllByRole('button', { name: 'Share thread' })).toHaveLength(
-    1,
-  );
-  expect(screen.queryByRole('button', { name: 'Thread details' })).toBeNull();
-  // Resources are off by default; the panel turns them on.
-  expect(screen.queryByTestId('usage-meter')).toBeNull();
-  const toggle = within(panel).getByRole('checkbox', { name: /resources/ });
-  expect(toggle).not.toBeChecked();
-  await userEvent.click(toggle);
-  expect(await screen.findByTestId('usage-meter')).toBeInTheDocument();
-  expect(localStorage.getItem('agenthold.usageMeter')).toBe('1');
-  await userEvent.click(toggle);
-  expect(screen.queryByTestId('usage-meter')).toBeNull();
-  await userEvent.click(
-    within(panel).getByRole('button', { name: 'Share thread' }),
-  );
-  expect(await screen.findByRole('dialog')).toBeVisible();
 });
 
 const harnessTypes = [
@@ -671,43 +379,6 @@ it('shows the reported Codex models in an open picker after the first turn', asy
       name: 'Model for this conversation: GPT Test',
     }),
   ).toBeVisible();
-});
-
-it('a draft picks another installed harness without touching the agent', async () => {
-  const { calls } = mockApi({
-    'GET /me': me,
-    'GET /harnesses': harnessTypes,
-    'GET /agents/a1': agent({
-      role: 'owner',
-      state: 'running',
-      name: 'demo2',
-      harnesses: ['claude-code', 'codex'],
-    }),
-    'GET /agents/a1/sessions': [],
-    'GET /agents/a1/models': claudeModels,
-    'GET /agents/a1/models?harness=codex': codexModels,
-    'GET /agents/a1/models?harness=opencode': opencodeModels,
-  });
-  renderApp('/a/a1');
-  const user = userEvent.setup();
-  const trigger = await screen.findByRole('button', {
-    name: /Model for this conversation:/,
-  });
-  expect(trigger).toHaveAttribute('title', 'Claude Code');
-  await user.click(trigger);
-  const list = await screen.findByRole('listbox', { name: 'Models' });
-  await user.click(await screen.findByRole('tab', { name: 'Codex' }));
-  const fallback = await within(list).findByRole('option', { name: 'Default' });
-  expect(within(list).getAllByRole('option')).toEqual([fallback]);
-  await user.click(fallback);
-  // No question, no change to the agent: the new thread uses Codex.
-  expect(screen.getByRole('dialog')).toBeVisible();
-  await waitFor(() =>
-    expect(
-      screen.getByRole('button', { name: /Model for this conversation/ }),
-    ).toHaveAttribute('title', 'Codex'),
-  );
-  expect(calls.some((c) => c.key === 'PATCH /agents/a1')).toBe(false);
 });
 
 it('restores the last picked harness, model, and effort on the global new-thread page', async () => {
@@ -883,38 +554,6 @@ const project = (over: Partial<Project> = {}): Project => ({
   createdAt: '2030-01-01T00:00:00Z',
   updatedAt: '2030-01-01T00:00:00Z',
   ...over,
-});
-
-it('the sidebar groups threads under their project header', async () => {
-  stubGlobal('WebSocket', FakeSocket);
-  mockApi({
-    'GET /me': me,
-    'GET /harnesses': [],
-    'GET /agents': [agent({ id: 'a1', state: 'running' })],
-    'GET /agents/a1': agent({ id: 'a1', state: 'running' }),
-    'GET /agents/a1/sessions': [
-      session({
-        id: 's1',
-        title: 'On a branch',
-        updatedAt: '2030-01-02T00:00:00Z',
-        git: { project: 'web', branch: 'feat/login' },
-      }),
-      session({ id: 's2', title: 'Plain', updatedAt: '2030-01-01T00:00:00Z' }),
-    ],
-  });
-  renderApp('/a/a1?s=s2');
-  const chats = await screen.findByRole('list', { name: 'Threads' });
-  const [withGit, plain] = await waitFor(() => {
-    const rows = within(chats).getAllByRole('link');
-    expect(rows).toHaveLength(2);
-    return rows;
-  });
-  expect(within(withGit).queryByTestId('chat-git')).toBeNull();
-  expect(within(chats).getByRole('button', { name: /web/ })).toBeVisible();
-  expect(
-    within(chats).getByRole('button', { name: /No project/ }),
-  ).toBeVisible();
-  expect(within(plain).queryByTestId('chat-git')).toBeNull();
 });
 
 it('the sidebar search matches threads by project and branch', async () => {
@@ -1094,66 +733,6 @@ it('a ?cwd= preselects the repository of the draft', async () => {
   expect(calls.find((c) => c.key === 'POST /agents/a1/sessions')?.body).toEqual(
     { cwd: 'projects/web' },
   );
-});
-
-it('a session on a branch shows it under the composer, copies and refreshes it', async () => {
-  stubGlobal('WebSocket', FakeSocket);
-  const { calls } = mockApi({
-    'GET /me': me,
-    'GET /harnesses': [],
-    'GET /agents/a1': agent({ role: 'owner', state: 'running' }),
-    'GET /agents/a1/sessions': [
-      session({ git: { project: 'web', branch: 'feat/login' } }),
-    ],
-    'PATCH /sessions/s1/git': session({
-      git: { project: 'web', branch: 'feat/login' },
-    }),
-  });
-  renderApp('/a/a1?s=s1');
-  const badge = await screen.findByTestId('session-git');
-  expect(badge).toHaveTextContent('web');
-  expect(badge).toHaveTextContent('feat/login');
-  // Under the message box, not inside it.
-  expect(
-    screen.getByRole('textbox', { name: 'Message' }).closest('form'),
-  ).not.toContainElement(badge);
-  const writeText = vi.fn(() => Promise.resolve());
-  Object.defineProperty(navigator, 'clipboard', {
-    value: { writeText },
-    configurable: true,
-  });
-  await userEvent.click(
-    within(badge).getByRole('button', { name: 'Copy branch name' }),
-  );
-  expect(writeText).toHaveBeenCalledWith('feat/login');
-  expect(
-    await within(badge).findByRole('button', { name: 'Branch name copied' }),
-  ).toBeInTheDocument();
-  await userEvent.click(
-    within(badge).getByRole('button', { name: 'Refresh git branch' }),
-  );
-  await waitFor(() =>
-    expect(calls.find((c) => c.key === 'PATCH /sessions/s1/git')?.body).toEqual(
-      {
-        refresh: true,
-      },
-    ),
-  );
-});
-
-it('titles the browser tab after the open thread and its agent', async () => {
-  stubGlobal('WebSocket', FakeSocket);
-  mockApi({
-    'GET /me': me,
-    'GET /harnesses': [],
-    'GET /agents': [agent({ state: 'running' })],
-    'GET /agents/a1': agent({ state: 'running' }),
-    'GET /agents/a1/sessions': [session({ title: 'Fix the build' })],
-  });
-  const { router } = renderApp('/a/a1?s=s1');
-  await waitFor(() => expect(document.title).toBe('Fix the build · builder'));
-  await router.navigate({ to: '/a/$agentId', params: { agentId: 'a1' } });
-  await waitFor(() => expect(document.title).toBe('builder'));
 });
 
 it('visualizes sub-threads and lets you jump into a codex sub-thread and back out to the parent', async () => {

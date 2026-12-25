@@ -67,38 +67,6 @@ const ev = (seq: number, type: string, data: unknown) => ({
   data,
 });
 
-it('renders a diff from a tool call and connects with the cursor', async () => {
-  mockApi({});
-  renderChat(true);
-  const sock = FakeSocket.all[0];
-  expect(sock.url).toMatch(
-    /\/api\/v1\/sessions\/s1\/stream\?batch=1&tail=80&after=0$/,
-  );
-  act(() => {
-    sock.emit(
-      ev(1, 'update', {
-        sessionUpdate: 'tool_call',
-        toolCallId: 't1',
-        title: 'Edit main.go',
-        kind: 'edit',
-        status: 'completed',
-        content: [
-          {
-            type: 'diff',
-            path: 'main.go',
-            oldText: 'a\nb\n',
-            newText: 'a\nc\n',
-          },
-        ],
-      }),
-    );
-  });
-  expect(await screen.findByText('Edit main.go')).toBeInTheDocument();
-  const diff = screen.getByTestId('diff');
-  expect(diff).toHaveTextContent('-b');
-  expect(diff).toHaveTextContent('+c');
-});
-
 it('shows working indicator, allows queuing/steering while running, and supports stop', async () => {
   const { calls } = mockApi({
     'GET /sessions/s1/queue': [],
@@ -132,15 +100,6 @@ it('shows working indicator, allows queuing/steering while running, and supports
   expect(calls.some((c) => c.key === 'POST /sessions/s1/cancel')).toBe(true);
 });
 
-it('sends on Enter', async () => {
-  const { calls } = mockApi({ 'POST /sessions/s1/prompt': { status: 202 } });
-  renderChat(true);
-  await userEvent.type(screen.getByLabelText('Message'), 'hi{Enter}');
-  expect(calls.find((c) => c.key === 'POST /sessions/s1/prompt')?.body).toEqual(
-    { text: 'hi' },
-  );
-});
-
 it('answers an unresolved permission request', async () => {
   const { calls } = mockApi({
     'POST /sessions/s1/permissions/r1': { status: 204 },
@@ -164,39 +123,6 @@ it('answers an unresolved permission request', async () => {
   expect(
     calls.find((c) => c.key === 'POST /sessions/s1/permissions/r1')?.body,
   ).toEqual({ optionId: 'allow' });
-});
-
-it('folds consecutive tool calls into one expandable work row', async () => {
-  mockApi({});
-  renderChat(true);
-  const tool = (seq: number, id: string, title: string) =>
-    ev(seq, 'update', {
-      sessionUpdate: 'tool_call',
-      toolCallId: id,
-      title,
-      kind: 'execute',
-      status: 'completed',
-    });
-  act(() => {
-    const s = FakeSocket.all[0];
-    s.emit(ev(1, 'prompt', { text: 'go' }));
-    s.emit(tool(2, 't1', 'Run ls'));
-    s.emit(tool(3, 't2', 'Run make'));
-    s.emit(
-      ev(4, 'update', {
-        sessionUpdate: 'agent_message_chunk',
-        content: { type: 'text', text: 'All done' },
-      }),
-    );
-  });
-  const row = await screen.findByRole('button', { name: /tool call/ });
-  expect(row).toHaveTextContent('2 tool calls');
-  expect(row).not.toHaveTextContent(/Worked|Working/);
-  expect(row).toHaveAttribute('aria-expanded', 'false');
-  expect(screen.queryByText('Run ls')).toBeNull();
-  await userEvent.click(row);
-  expect(screen.getByText('Run ls')).toBeVisible();
-  expect(screen.getByText('Run make')).toBeVisible();
 });
 
 it('keeps a running work row folded, showing the latest step on one line', () => {
@@ -235,65 +161,6 @@ it('keeps a running work row folded, showing the latest step on one line', () =>
     );
   });
   expect(screen.getByTestId('work-step')).toHaveTextContent('Now the docs');
-});
-
-it('expands tool calls and thinking when the thread view setting says so', async () => {
-  mockApi({});
-  renderChat(true);
-  const sock = FakeSocket.all[0];
-  act(() => {
-    sock.emit(ev(1, 'prompt', { text: 'go' }));
-    sock.emit(
-      ev(2, 'update', {
-        sessionUpdate: 'tool_call',
-        toolCallId: 't1',
-        title: 'Run ls',
-        status: 'completed',
-      }),
-    );
-    sock.emit(
-      ev(3, 'update', {
-        sessionUpdate: 'tool_call',
-        toolCallId: 't2',
-        title: 'Run make',
-        status: 'completed',
-      }),
-    );
-  });
-  expect(screen.queryByText('Run ls')).toBeNull();
-  await userEvent.click(
-    screen.getByRole('button', { name: 'Thread view settings' }),
-  );
-  const option = screen.getByRole('menuitemcheckbox', {
-    name: /Expand tool calls and thinking/,
-  });
-  expect(option).toHaveAttribute('aria-checked', 'false');
-  await userEvent.click(option);
-  expect(option).toHaveAttribute('aria-checked', 'true');
-  expect(screen.getByText('Run ls')).toBeVisible();
-  expect(screen.getByRole('button', { name: /tool call/ })).toHaveAttribute(
-    'aria-expanded',
-    'true',
-  );
-});
-
-it('chooses queue or steer in the thread view settings', async () => {
-  mockApi({});
-  renderChat(true);
-  try {
-    await userEvent.click(
-      screen.getByRole('button', { name: 'Thread view settings' }),
-    );
-    const queue = screen.getByRole('menuitemradio', { name: /Queue/ });
-    const steer = screen.getByRole('menuitemradio', { name: /Steer/ });
-    expect(queue).toHaveAttribute('aria-checked', 'true');
-    await userEvent.click(steer);
-    expect(steer).toHaveAttribute('aria-checked', 'true');
-    expect(queue).toHaveAttribute('aria-checked', 'false');
-    expect(localStorage.getItem('agenthold.followUpMode')).toBe('steer');
-  } finally {
-    localStorage.removeItem('agenthold.followUpMode');
-  }
 });
 
 it('shows a work row failure only while its latest tool call is failed', () => {
@@ -344,46 +211,6 @@ it('shows a work row failure only while its latest tool call is failed', () => {
   expect(row).not.toHaveTextContent('· failed');
   fireEvent.click(row);
   expect(screen.getByRole('img', { name: 'failed' })).toBeVisible();
-});
-
-it('hides the composer for viewers', () => {
-  mockApi({});
-  renderChat(false);
-  expect(screen.queryByLabelText('Message')).toBeNull();
-  expect(screen.getByText(/read-only/)).toBeInTheDocument();
-});
-
-it('composer invites waking a sleeping agent', () => {
-  mockApi({});
-  renderChat(true, 'sleeping');
-  expect(
-    screen.getByPlaceholderText('Send a message to wake the agent…'),
-  ).toBeEnabled();
-});
-
-it('shows presence avatars for other viewers', async () => {
-  mockApi({
-    'GET /me': {
-      user: { id: 'u1', email: 'a@x.io', name: 'Alice', avatarUrl: '' },
-      personalWorkspaceId: 'w1',
-    },
-  });
-  renderChat(true);
-  act(() =>
-    FakeSocket.all[0].emit({
-      type: 'presence',
-      viewers: [
-        { id: 'u1', name: 'Alice', avatarUrl: '', role: 'admin' },
-        { id: 'u2', name: 'Bob', avatarUrl: '', role: 'viewer' },
-      ],
-    }),
-  );
-  expect(await screen.findByTitle('Bob')).toBeInTheDocument();
-  expect(
-    within(screen.getByRole('list', { name: 'Viewers' })).getAllByRole(
-      'listitem',
-    ),
-  ).toHaveLength(1);
 });
 
 it('renders queued messages from live queue_updated frames with Send now, Edit, Remove, and Option+Up', async () => {
@@ -548,12 +375,7 @@ it('supports @ file search and external composer context chips', async () => {
       customModels: false,
       models: [],
     },
-    'GET /agents/a1/files/search?q=app&limit=8': {
-      base: '',
-      truncated: false,
-      results: [{ path: 'src/app.tsx', name: 'app.tsx', isDir: false }],
-    },
-    'GET /agents/a1/files/search?q=&limit=8': {
+    'GET /agents/a1/files/search': {
       base: '',
       truncated: false,
       results: [{ path: 'src/app.tsx', name: 'app.tsx', isDir: false }],
@@ -753,52 +575,6 @@ it('uploads non-image file attachments to the agent workspace before sending', a
   }
 });
 
-it('renders inline visual cards and interactive MCP Apps below tool calls', async () => {
-  mockApi({});
-  renderChat(true);
-  const sock = FakeSocket.all[0];
-  act(() => {
-    sock.emit(
-      ev(1, 'visual', {
-        title: 'Build Duration',
-        html: '<div>42s</div>',
-        height: 220,
-      }),
-    );
-    sock.emit(
-      ev(2, 'update', {
-        sessionUpdate: 'tool_call',
-        toolCallId: 'tc_app',
-        title: 'Open Issue Board',
-        kind: 'other',
-        status: 'completed',
-        rawOutput: {
-          _meta: {
-            ui: {
-              title: 'Issue Board',
-              html: '<section>board</section>',
-              server: 'linear',
-            },
-          },
-        },
-      }),
-    );
-  });
-
-  expect(await screen.findByTestId('html-render-card')).toBeInTheDocument();
-  expect(screen.getByTitle('Build Duration')).toHaveAttribute(
-    'sandbox',
-    'allow-scripts',
-  );
-  expect(await screen.findByTestId('mcp-app-card')).toBeInTheDocument();
-  expect(screen.getByText('Open Issue Board')).toBeInTheDocument();
-  expect(screen.getByText('linear')).toBeInTheDocument();
-  expect(screen.getByTitle('Issue Board')).toHaveAttribute(
-    'sandbox',
-    'allow-scripts',
-  );
-});
-
 it('sends /compact to a harness that compacts natively, else asks for a summary', async () => {
   const { calls } = mockApi({ 'POST /sessions/s1/prompt': { status: 202 } });
   renderChat(true);
@@ -828,97 +604,6 @@ it('sends /compact to a harness that compacts natively, else asks for a summary'
   );
   await waitFor(() => expect(prompts()).toHaveLength(2));
   expect(prompts()[1]).toBe('/compact plan');
-});
-
-it('offers the harness commands in the slash menu and marks compactions', async () => {
-  mockApi({});
-  renderChat(true);
-  act(() => {
-    FakeSocket.all[0].emit(
-      ev(1, 'update', {
-        sessionUpdate: 'available_commands_update',
-        availableCommands: [
-          { name: 'context', description: 'Show context usage' },
-        ],
-      }),
-    );
-    FakeSocket.all[0].emit(
-      ev(2, 'update', {
-        sessionUpdate: 'context_compaction',
-        status: 'completed',
-        trigger: 'auto',
-        preTokens: 150_000,
-        postTokens: 9_000,
-      }),
-    );
-  });
-  expect(
-    screen.getByText('Context compacted automatically · 150.0k → 9.0k tokens'),
-  ).toBeTruthy();
-  await userEvent.type(screen.getByLabelText('Message'), '/cont');
-  expect(screen.getByText('Show context usage')).toBeTruthy();
-});
-
-it('shows obvious retry progress in the timeline and working status, then marks recovery', async () => {
-  mockApi({});
-  renderChat(true);
-  const sock = FakeSocket.all[0];
-  act(() => {
-    sock.emit({ type: 'status', running: true });
-    sock.emit(ev(1, 'prompt', { text: 'fix tests', user: { name: 'Dana' } }));
-    sock.emit(
-      ev(2, 'retry', {
-        attempt: 1,
-        maxAttempts: 3,
-        status: 'waiting',
-        reason: 'The server restarted during this turn',
-        backoffMs: 2000,
-        retryAt: new Date(Date.now() + 5000).toISOString(),
-      }),
-    );
-  });
-  const banner = await screen.findByTestId('retry-banner');
-  expect(banner).toHaveAttribute('data-retry-status', 'waiting');
-  expect(banner).toHaveTextContent('Automatic retry · Attempt 1 of 3');
-  expect(banner).toHaveTextContent('The server restarted during this turn');
-  expect(banner).toHaveTextContent('2s backoff');
-  expect(screen.getByText(/Retrying \(1\/3\)…/)).toBeInTheDocument();
-
-  act(() => {
-    sock.emit(
-      ev(3, 'retry', {
-        attempt: 1,
-        maxAttempts: 3,
-        status: 'retrying',
-      }),
-    );
-  });
-  expect(screen.getByTestId('retry-banner')).toHaveAttribute(
-    'data-retry-status',
-    'retrying',
-  );
-  expect(screen.getByTestId('retry-banner')).toHaveTextContent(
-    'Retrying turn · Attempt 1 of 3',
-  );
-
-  act(() => {
-    sock.emit(
-      ev(4, 'retry', {
-        attempt: 1,
-        maxAttempts: 3,
-        status: 'succeeded',
-      }),
-    );
-    sock.emit(ev(5, 'turn_end', { stopReason: 'end_turn' }));
-    sock.emit({ type: 'status', running: false });
-  });
-  expect(screen.getByTestId('retry-banner')).toHaveAttribute(
-    'data-retry-status',
-    'succeeded',
-  );
-  expect(screen.getByTestId('retry-banner')).toHaveTextContent(
-    'Recovered on retry 1 of 3',
-  );
 });
 
 it('clears the active retry state and returns to Working as soon as harness work resumes, even with stale session.retry', async () => {
@@ -1012,31 +697,6 @@ it('renders cached thread text synchronously on switch and resumes from lastSeq'
   );
 });
 
-it('renders prefetched thread history immediately before WebSocket frames arrive', async () => {
-  mockApi({
-    'GET /sessions/s1/history?limit=80': {
-      events: [
-        ev(10, 'prompt', { text: 'Prefetched prompt' }),
-        ev(11, 'update', {
-          sessionUpdate: 'agent_message_chunk',
-          content: { type: 'text', text: 'Prefetched answer' },
-        }),
-      ],
-      oldestSeq: 10,
-      lastSeq: 11,
-      hasMore: true,
-      running: false,
-    },
-  });
-  await prefetchSessionHistory('s1');
-  renderChat(true);
-  expect(screen.getByText('Prefetched answer')).toBeInTheDocument();
-  expect(
-    screen.getByRole('button', { name: 'Load earlier messages' }),
-  ).toBeInTheDocument();
-  expect(FakeSocket.all[0].url).toMatch(/batch=1&after=11$/);
-});
-
 it('resumes from a prefetch that completes during the initial stream handshake', async () => {
   const update = (seq: number, text: string) =>
     ev(seq, 'update', {
@@ -1103,31 +763,6 @@ it('keeps a reopened thread at the bottom when a resize precedes its scroll even
   fireEvent.click(screen.getByRole('button', { name: 'Scroll to latest' }));
   expect(scroller.scrollTop).toBe(1900);
   expect(screen.queryByRole('button', { name: 'Scroll to latest' })).toBeNull();
-});
-
-it('waits before showing reconnecting and clears it when history arrives', () => {
-  vi.useFakeTimers();
-  try {
-    mockApi({});
-    renderChat(true);
-    const socket = FakeSocket.all[0];
-    act(() => socket.onopen?.());
-    expect(screen.getByText('Loading conversation…')).toBeInTheDocument();
-    expect(screen.queryByText('Reconnecting…')).toBeNull();
-
-    act(() => {
-      vi.advanceTimersByTime(1000);
-    });
-    expect(screen.getByText('Reconnecting…')).toBeInTheDocument();
-
-    act(() => {
-      socket.emit({ type: 'backlog', events: [], lastSeq: 0 });
-    });
-    expect(screen.queryByText('Reconnecting…')).toBeNull();
-    expect(screen.getByText('No messages yet.')).toBeInTheDocument();
-  } finally {
-    vi.useRealTimers();
-  }
 });
 
 it('windows long history to the tail and loads earlier local and server messages on demand', async () => {

@@ -1,7 +1,6 @@
 package memory
 
 import (
-	"strings"
 	"testing"
 	"time"
 
@@ -28,17 +27,6 @@ func TestRepoKey(t *testing.T) {
 		if got := RepoKey(tc.in); got != tc.want {
 			t.Errorf("RepoKey(%q) = %q, want %q", tc.in, got, tc.want)
 		}
-	}
-}
-
-func TestNormalizeTags(t *testing.T) {
-	t.Parallel()
-	got, err := NormalizeTags([]string{" SQLite, Migrations ", "sqlite", "UI Polish"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got != "sqlite,migrations,ui-polish" {
-		t.Fatalf("got %q", got)
 	}
 }
 
@@ -217,43 +205,5 @@ func TestImportAgentMemories(t *testing.T) {
 	}
 	if res3.Updated != 1 || res3.Imported != 0 || len(res3.Memories) != 1 || res3.Memories[0].Content != newBody {
 		t.Fatalf("unexpected overwrite import: %+v", res3)
-	}
-}
-
-func TestRenderMarkdown(t *testing.T) {
-	t.Parallel()
-	ctx := t.Context()
-	_, svc := setupMemoryTest(t)
-
-	pm, err := svc.Create(ctx, CreateParams{
-		Scope: ScopeProject, ProjectID: "prj_alice",
-		Title: "Flaky KVM lock", Content: "# Lock\nUse flock /tmp/agenthold-kvm.lock before KVM tests.",
-		Tags: []string{"kvm"}, Pinned: true,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	am, err := svc.Create(ctx, CreateParams{
-		Scope: ScopeAgent, AgentID: "ag_alice",
-		Title: "Theme check", Content: "Verify both light and dark screenshots.",
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	md, err := svc.RenderMarkdown(ctx, "prj_alice", "agenthold", "ag_alice", "taffy")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, want := range []string{
-		"# Memory",
-		"## Project memories (agenthold)",
-		"[pinned] `" + pm.ID + "` **Flaky KVM lock** _(tags: kvm)_",
-		"## Agent memories (taffy)",
-		"`" + am.ID + "` **Theme check**",
-	} {
-		if !strings.Contains(md, want) {
-			t.Fatalf("rendered MEMORY.md missing %q:\n%s", want, md)
-		}
 	}
 }

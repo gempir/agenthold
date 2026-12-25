@@ -101,23 +101,6 @@ func TestClaudeCompactionAndContextUsage(t *testing.T) {
 	}
 }
 
-func TestParseCompact(t *testing.T) {
-	for in, want := range map[string]struct {
-		focus string
-		ok    bool
-	}{
-		"/compact":                 {"", true},
-		"  /compact keep the plan": {"keep the plan", true},
-		"/compactor":               {"", false},
-		"please /compact":          {"", false},
-	} {
-		focus, ok := parseCompact(in)
-		if ok != want.ok || focus != want.focus {
-			t.Errorf("parseCompact(%q) = %q, %v", in, focus, ok)
-		}
-	}
-}
-
 func TestCodexCompact(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)

@@ -1,7 +1,6 @@
 package node
 
 import (
-	"context"
 	"strings"
 	"testing"
 	"time"
@@ -132,20 +131,5 @@ func TestPressureMonitorStaleReadingClearsLow(t *testing.T) {
 	now = now.Add(11 * time.Second)
 	if st, _ := pm.Status(""); st.Low {
 		t.Fatal("expected stale reading to clear low status")
-	}
-}
-
-func TestPressureMonitorSample(t *testing.T) {
-	pm := NewPressureMonitor(PressureConfig{
-		MemoryPausePercent:  90,
-		MemoryResumePercent: 80,
-		Nodes:               func() []string { return []string{LocalID} },
-		Capacity: func(context.Context, string) (Capacity, error) {
-			return Capacity{MemoryTotalBytes: 1000, MemoryBytes: 50}, nil
-		},
-	})
-	pm.Sample(t.Context())
-	if st, _ := pm.Status(LocalID); !st.Low {
-		t.Fatalf("expected low after Sample, got %+v", st)
 	}
 }

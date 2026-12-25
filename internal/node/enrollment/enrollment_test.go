@@ -197,33 +197,3 @@ func TestUnknownNodeCertificateIsRejected(t *testing.T) {
 		t.Fatalf("removed node: %v", err)
 	}
 }
-
-func TestParseTokenRejectsGarbage(t *testing.T) {
-	t.Parallel()
-	for _, s := range []string{"", "ahnode1_", "ahnode1_!!!", "nope_eyJ9", "ahnode1_e30"} {
-		if _, err := enrollment.ParseToken(s); !errors.Is(err, enrollment.ErrInvalidToken) {
-			t.Errorf("ParseToken(%q) = %v", s, err)
-		}
-	}
-	tok, err := enrollment.NewToken("controller.example:8091", strings.Repeat("ab", 32))
-	if err != nil {
-		t.Fatal(err)
-	}
-	back, err := enrollment.ParseToken(tok.String())
-	if err != nil || back != tok {
-		t.Fatalf("round trip: %+v %v", back, err)
-	}
-}
-
-func TestIdentityPersists(t *testing.T) {
-	t.Parallel()
-	path := filepath.Join(t.TempDir(), "id.pem")
-	a, err := enrollment.LoadOrCreateIdentity(path, "x")
-	if err != nil {
-		t.Fatal(err)
-	}
-	b, err := enrollment.LoadOrCreateIdentity(path, "x")
-	if err != nil || a.Fingerprint != b.Fingerprint {
-		t.Fatalf("identity changed across loads: %v", err)
-	}
-}

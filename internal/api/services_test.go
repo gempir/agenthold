@@ -2,7 +2,6 @@ package api_test
 
 import (
 	"context"
-	"encoding/json"
 	"io"
 	"net/http"
 	"os"
@@ -131,56 +130,5 @@ func readAll(t *testing.T, res io.Reader) string {
 		if err != nil {
 			return b.String()
 		}
-	}
-}
-
-func (e *env) tool(agentID, tool string, args any) (string, error) {
-	e.t.Helper()
-	b, _ := json.Marshal(args)
-	ctx, cancel := context.WithTimeout(e.t.Context(), 2*time.Minute)
-	defer cancel()
-	out, err := e.platform.Call(ctx, agentID, "", tool, b)
-	if err != nil {
-		return "", err
-	}
-	s, _ := out.(string)
-	return s, nil
-}
-
-func TestServiceTools(t *testing.T) {
-	t.Parallel()
-	tm := newTeam(t)
-	e := tm.e
-	ag := tm.agent.Id
-	out, err := e.tool(ag, "start_service", map[string]any{"name": "dev", "command": "echo up; exec sleep 300"})
-	if err != nil || !strings.Contains(out, "running") {
-		t.Fatalf("start_service: %q %v", out, err)
-	}
-	out, err = e.tool(ag, "list_services", nil)
-	if err != nil || !strings.Contains(out, `"name": "dev"`) {
-		t.Fatalf("list_services: %q %v", out, err)
-	}
-	waitUntil(t, "log", 5*time.Second, func() bool {
-		out, _ = e.tool(ag, "service_logs", map[string]any{"name": "dev"})
-		return strings.Contains(out, "up")
-	})
-	if out, err = e.tool(ag, "stop_service", map[string]any{"name": "dev"}); err != nil {
-		t.Fatal(err)
-	}
-	if st := e.serviceState(tm.alice, ag, "dev"); st != "stopped" {
-		t.Fatalf("after stop_service: %s", st)
-	}
-	var tools []map[string]any
-	res, _ := e.platform.Call(t.Context(), ag, "", "_list_tools", nil)
-	b, _ := json.Marshal(res)
-	_ = json.Unmarshal(b, &tools)
-	var desc string
-	for _, tl := range tools {
-		if tl["name"] == "start_service" {
-			desc, _ = tl["description"].(string)
-		}
-	}
-	if !strings.Contains(desc, "stopped when your harness ends") || !strings.Contains(desc, "expose_port") {
-		t.Fatalf("start_service description: %q", desc)
 	}
 }

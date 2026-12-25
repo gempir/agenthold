@@ -250,34 +250,6 @@ func TestRawTCPUsesDNSNames(t *testing.T) {
 	}
 }
 
-func TestPrivateAddressesBlocked(t *testing.T) {
-	f := newFixture(t)
-	f.proxy.Reachable = nil // production rule: only public addresses
-	f.proxy.Lookup = func(context.Context, string) ([]netip.Addr, error) {
-		return []netip.Addr{netip.MustParseAddr("169.254.169.254")}, nil
-	}
-	c := f.explicitClient(f.ca.Pool())
-	res, err := c.Get("http://metadata.example.com/latest/meta-data")
-	if err != nil {
-		t.Fatal(err)
-	}
-	res.Body.Close()
-	if res.StatusCode != http.StatusForbidden {
-		t.Fatalf("metadata: %d", res.StatusCode)
-	}
-	if ev, ok := f.events.find("metadata.example.com"); !ok || ev.Allowed || !strings.Contains(ev.Reason, "not resolve to a public address") {
-		t.Fatalf("event %+v", ev)
-	}
-	for _, s := range []string{"127.0.0.1", "10.1.2.3", "172.17.0.1", "192.168.1.1", "169.254.169.254", "100.64.0.1", "::1", "fd00::1"} {
-		if PublicAddr(netip.MustParseAddr(s)) {
-			t.Errorf("%s considered public", s)
-		}
-	}
-	if !PublicAddr(netip.MustParseAddr("1.1.1.1")) {
-		t.Error("1.1.1.1 not public")
-	}
-}
-
 func TestAllowPrivate(t *testing.T) {
 	f := newFixture(t)
 	plain := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

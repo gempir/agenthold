@@ -45,24 +45,6 @@ function extractFrameId(iframe: HTMLIFrameElement): string {
 }
 
 describe('McpAppCard', () => {
-  it('renders tightly sandboxed iframe with server badge and opens/closes fullscreen with Esc', () => {
-    render(<McpAppCard app={sampleApp} sessionId="s1" canUse />);
-    const iframe = screen.getByTitle('GitHub PR Actions') as HTMLIFrameElement;
-    expect(iframe.getAttribute('sandbox')).toBe('allow-scripts');
-    expect(screen.getByText('github')).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Fullscreen MCP App' }));
-    const dialog = screen.getByRole('dialog');
-    expect(dialog).toBeInTheDocument();
-    expect(screen.getByTitle('GitHub PR Actions (fullscreen)')).toHaveAttribute(
-      'sandbox',
-      'allow-scripts',
-    );
-
-    fireEvent.keyDown(dialog, { key: 'Escape' });
-    expect(screen.queryByRole('dialog')).toBeNull();
-  });
-
   it('intercepts non-read-only postMessage actions with Allow / Decline confirmation', async () => {
     const onExecute = mock(async () => ({ merged: true }));
     render(

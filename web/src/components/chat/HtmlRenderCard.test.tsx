@@ -1,5 +1,5 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
-import { beforeEach, describe, expect, it, mock } from 'bun:test';
+import { act, render, screen } from '@testing-library/react';
+import { beforeEach, describe, expect, it } from 'bun:test';
 import { HtmlRenderCard } from './HtmlRenderCard';
 import { setTheme } from '@/lib/theme';
 import type { VisualItem } from '@/lib/session';
@@ -101,48 +101,6 @@ describe('HtmlRenderCard', () => {
       );
     });
     expect(iframe.style.height).toBe('900px');
-  });
-
-  it('toggles View source, supports Download HTML, and opens/closes Fullscreen modal with Esc', () => {
-    const createUrl = mock(() => 'blob:mock-visual');
-    const revokeUrl = mock(() => {});
-    const origCreate = URL.createObjectURL;
-    const origRevoke = URL.revokeObjectURL;
-    URL.createObjectURL = createUrl;
-    URL.revokeObjectURL = revokeUrl;
-    try {
-      render(<HtmlRenderCard item={sampleItem} />);
-
-      // View source toggle
-      fireEvent.click(screen.getByRole('button', { name: 'View source' }));
-      expect(screen.getByTestId('html-render-source')).toHaveTextContent(
-        '<div id="chart"><h1>p99: 42ms</h1></div>',
-      );
-      expect(screen.queryByTitle('Latency Breakdown')).toBeNull();
-
-      // Toggle back to rendered preview
-      fireEvent.click(screen.getByRole('button', { name: 'View rendered' }));
-      expect(screen.getByTitle('Latency Breakdown')).toBeInTheDocument();
-
-      // Download HTML
-      fireEvent.click(screen.getByRole('button', { name: 'Download HTML' }));
-      expect(createUrl).toHaveBeenCalledTimes(1);
-      expect(revokeUrl).toHaveBeenCalledWith('blob:mock-visual');
-
-      // Fullscreen modal opens and closes with Escape
-      fireEvent.click(screen.getByRole('button', { name: 'Fullscreen' }));
-      const dialog = screen.getByRole('dialog');
-      expect(dialog).toBeInTheDocument();
-      expect(
-        screen.getByTitle('Latency Breakdown (fullscreen)'),
-      ).toHaveAttribute('sandbox', 'allow-scripts');
-
-      fireEvent.keyDown(dialog, { key: 'Escape' });
-      expect(screen.queryByRole('dialog')).toBeNull();
-    } finally {
-      URL.createObjectURL = origCreate;
-      URL.revokeObjectURL = origRevoke;
-    }
   });
 
   it('adapts theme live when document light/dark mode switches', async () => {

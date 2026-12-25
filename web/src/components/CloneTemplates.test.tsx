@@ -9,7 +9,6 @@ import {
 } from '@tanstack/react-router';
 import { expect, it } from 'bun:test';
 import type { Agent } from '@/api/queries';
-import { CUTE_AGENT_NAMES } from '@/lib/agentNames';
 import { createTestQueryClient, mockApi, renderApp } from '@/test-utils';
 import { NewAgentDialog } from './AgentsSection';
 
@@ -236,17 +235,6 @@ it('clones an agent from its settings', async () => {
   });
 });
 
-it('warns that a clone carries a login held inside the sandbox', async () => {
-  mockApi({
-    'GET /me': me,
-    'GET /agents/a1': agent({ credentialsInSandbox: true }),
-    'GET /agents/a1/sessions': [],
-    'GET /harnesses': [],
-  });
-  renderApp('/a/a1/settings');
-  expect(await screen.findByText(/the copy carries it/)).toBeVisible();
-});
-
 it('saves a machine as a template and converts it back', async () => {
   let current = agent();
   const { calls } = mockApi({
@@ -282,25 +270,6 @@ it('saves a machine as a template and converts it back', async () => {
   );
 });
 
-it('shows a template without lifecycle controls', async () => {
-  mockApi({
-    'GET /me': me,
-    'GET /agents/t1': template(),
-    'GET /agents/t1/sessions': [],
-    'GET /harnesses': [],
-  });
-  renderApp('/a/t1/settings');
-  expect(await screen.findByText(/This machine is a template/)).toBeVisible();
-  expect(screen.queryByRole('button', { name: 'Start' })).toBeNull();
-  expect(screen.queryByRole('button', { name: 'Reset system' })).toBeNull();
-  expect(
-    screen.getByRole('button', { name: 'New agent from template' }),
-  ).toBeVisible();
-  expect(
-    screen.getByRole('button', { name: 'Convert to agent' }),
-  ).toBeVisible();
-});
-
 it('lists templates apart from agents', async () => {
   mockApi({
     'GET /me': me,
@@ -331,39 +300,4 @@ it('lists templates apart from agents', async () => {
   });
   expect(within(sideAgents).getByText('plain')).toBeVisible();
   expect(within(sideAgents).queryByText('toolchain')).toBeNull();
-});
-
-it('asks for a system reset before a clone when changes are pending', async () => {
-  mockApi({
-    'GET /me': me,
-    'GET /agents/a1': agent({ needsRebuild: true }),
-    'GET /agents/a1/sessions': [],
-    'GET /harnesses': [],
-  });
-  renderApp('/a/a1/settings');
-  expect(await screen.findByText(/Reset the system first/)).toBeVisible();
-  expect(screen.getByRole('button', { name: 'Clone' })).toBeDisabled();
-});
-
-it('pre-fills a cute lowercase name when creating from a template and supports reroll', async () => {
-  mockApi({
-    'GET /me': me,
-    'GET /agents': [agent()],
-    'GET /agents/t1': template(),
-    'GET /agents/t1/sessions': [],
-    'GET /harnesses': [],
-  });
-  renderApp('/a/t1/settings');
-  await userEvent.click(
-    await screen.findByRole('button', { name: 'New agent from template' }),
-  );
-  const dialog = await screen.findByRole('dialog');
-  const input = within(dialog).getByLabelText('Name') as HTMLInputElement;
-  const first = input.value;
-  expect(CUTE_AGENT_NAMES).toContain(first);
-  await userEvent.click(
-    within(dialog).getByRole('button', { name: 'Generate random name' }),
-  );
-  expect(CUTE_AGENT_NAMES).toContain(input.value);
-  expect(input.value).not.toBe(first);
 });

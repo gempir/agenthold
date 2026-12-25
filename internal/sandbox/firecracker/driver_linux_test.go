@@ -5,6 +5,7 @@ package firecracker
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/netip"
 	"os"
 	"path/filepath"
@@ -14,6 +15,7 @@ import (
 	"time"
 
 	"github.com/gempir/agenthold/internal/sandbox"
+	"github.com/gempir/agenthold/internal/sandboxd"
 )
 
 func unitDriver(t *testing.T) *Driver {
@@ -148,6 +150,41 @@ func TestJailerEnforcesResourcesAndNoBootSecret(t *testing.T) {
 	_, mem, vcpus := resources(m)
 	if mem != 256 || vcpus != 1 {
 		t.Fatal(mem, vcpus)
+	}
+}
+
+func TestBootMemoryStaysWithinTheHost(t *testing.T) {
+	d := unitDriver(t)
+	d.maxGuestMB = maxGuestMemoryMB(7921, 128) // the demo host
+	m := &manifest{Spec: sandbox.Spec{Resources: sandbox.Resources{CPUs: 1, MemoryMB: 8192}}}
+	if got := d.bootMemory(m); got != 5813 {
+		t.Fatalf("oversized guest boots with %d MiB", got)
+	}
+	// The cgroup limit follows the RAM the VM booted with, not the configured size.
+	m.MemoryMB = d.bootMemory(m)
+	if args := strings.Join(d.jailerArgs("ag_test", m), " "); !strings.Contains(args, fmt.Sprintf("memory.max=%d", (5813+d.cfg.MemoryOverheadMB)<<20)) {
+		t.Fatal(args)
+	}
+	m.Spec.Resources.MemoryMB = 4096
+	if got := d.bootMemory(m); got != 4096 {
+		t.Fatalf("a guest that fits boots with %d MiB", got)
+	}
+	if got := vmMemory(m); got != 5813 {
+		t.Fatalf("the running VM has %d MiB", got)
+	}
+	m.MemoryMB = 0 // booted by a version that did not record it
+	if got := vmMemory(m); got != 4096 {
+		t.Fatalf("an older VM has %d MiB", got)
+	}
+}
+
+func TestSnapshotLargerThanTheHostIsNotResumed(t *testing.T) {
+	d := unitDriver(t)
+	d.maxGuestMB = 5813
+	m := &manifest{Spec: sandbox.Spec{Resources: sandbox.Resources{CPUs: 1, MemoryMB: 8192}}}
+	s := &snapshotInfo{Format: snapshotFormat, ResumeVersion: sandboxd.ResumeVersion, Sandboxd: filepath.Base(d.initrd), VCPUs: 1, MemoryMiB: 8192}
+	if err := d.compatible("ag_a", m, s); err == nil || !strings.Contains(err.Error(), "machine size changed") {
+		t.Fatalf("err = %v", err)
 	}
 }
 

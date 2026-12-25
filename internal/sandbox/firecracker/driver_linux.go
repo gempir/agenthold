@@ -33,6 +33,8 @@ type Driver struct {
 	initrd string
 	// host is what snapshots are checked against (see snapshot_linux.go).
 	host hostIdentity
+	// maxGuestMB caps a guest's RAM to what this host can back (0: no cap).
+	maxGuestMB int64
 	// disk is an internal provisioning seam for unprivileged unit tests.
 	disk func(string, int64, uint32, uint32) error
 	// chown hands cloned disks to the clone's VMM user (nil: os.Chown).
@@ -80,6 +82,8 @@ type manifest struct {
 	// snapshot needs. Balloon: it has a balloon device.
 	Resumable bool `json:"resumable,omitempty"`
 	Balloon   bool `json:"balloon,omitempty"`
+	// MemoryMB is the RAM the VM was last booted with (see bootMemory).
+	MemoryMB int64 `json:"memoryMb,omitempty"`
 }
 
 // New validates runtime artifacts and opens the persistent driver. It does not
@@ -119,6 +123,11 @@ func New(ctx context.Context, cfg Config) (*Driver, error) {
 	}
 	if d.host, err = readHostIdentity(cfg); err != nil {
 		return nil, fmt.Errorf("host identity for snapshots: %w", err)
+	}
+	if total, merr := hostMemoryMB(); merr != nil {
+		cfg.Log.Warn("guest memory is not limited to the host's", "err", merr)
+	} else {
+		d.maxGuestMB = maxGuestMemoryMB(total, cfg.MemoryOverheadMB)
 	}
 	// Fail closed on corrupt/foreign manifests: never reuse a potentially live
 	// VM's addresses or uid. New performs no destructive reconciliation.
@@ -213,8 +222,10 @@ func (d *Driver) resolveLayers(ctx context.Context, refs []string) ([]LayerFile,
 }
 
 // Name implements sandbox.Driver.
-func (d *Driver) Name() string             { return "firecracker" }
+func (d *Driver) Name() string { return "firecracker" }
+
 func (d *Driver) dir(id sandbox.ID) string { return filepath.Join(d.cfg.DataDir, "agents", string(id)) }
+
 func (d *Driver) jailID(id sandbox.ID) string {
 	s := sha256.Sum256([]byte(id))
 	return "ah" + hex.EncodeToString(s[:12])
@@ -526,8 +537,7 @@ func (d *Driver) Attach(ctx context.Context, id sandbox.ID) error {
 			return err
 		}
 	}
-	_, mem, _ := resources(m)
-	d.watchHugePages(id, m.Process, mem, true)
+	d.watchHugePages(id, m.Process, vmMemory(m), true)
 	return nil
 }
 

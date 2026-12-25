@@ -325,7 +325,8 @@ func (d *Driver) HasSnapshot(id sandbox.ID) bool {
 
 // compatible explains why s cannot be resumed for m on this host (nil: it can).
 func (d *Driver) compatible(id sandbox.ID, m *manifest, s *snapshotInfo) error {
-	_, mem, vcpus := resources(m)
+	_, _, vcpus := resources(m)
+	mem := d.bootMemory(m)
 	switch {
 	case s.Format != snapshotFormat:
 		return fmt.Errorf("snapshot format %d", s.Format)
@@ -472,7 +473,8 @@ func (d *Driver) canSnapshot(m *manifest) bool {
 // suspending; the caller calls finish afterwards, under the lock.
 func (d *Driver) suspend(ctx context.Context, id sandbox.ID, m *manifest) (err error) {
 	started := time.Now()
-	_, mem, vcpus := resources(m)
+	_, _, vcpus := resources(m)
+	mem := vmMemory(m)
 	if err = d.snapshotRoom(mem); err != nil {
 		return err
 	}
@@ -926,6 +928,7 @@ func (d *Driver) resume(ctx context.Context, id sandbox.ID, m *manifest, boot sa
 	if err = d.cfg.RegisterNetwork(ctx, TapName(id), m.Subnet.Addr().Next().Next()); err != nil {
 		return false, err
 	}
+	m.MemoryMB = s.MemoryMiB
 	a, err := d.startVMM(ctx, id, m)
 	if err != nil {
 		return false, err

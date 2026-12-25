@@ -101,7 +101,7 @@ func TestCandidateCollapseChunks(t *testing.T) {
 	// chunk 2: fully present with KPF_THP on PFN 10 -> skipped
 	pagemapData := make([]byte, 3*pagesPerHuge*8)
 	// Chunk 1: page 0 present with PFN 5 (not THP).
-	binary.LittleEndian.PutUint64(pagemapData[(pagesPerHuge)*8:], pagemapPresent|5)
+	binary.LittleEndian.PutUint64(pagemapData[pagesPerHuge*8:], pagemapPresent|5)
 	// Chunk 2: all 512 pages present starting at PFN 10 (marked THP).
 	for i := range pagesPerHuge {
 		binary.LittleEndian.PutUint64(pagemapData[(2*pagesPerHuge+i)*8:], pagemapPresent|uint64(10+i))
@@ -167,6 +167,19 @@ func TestVMMLine(t *testing.T) {
 	} {
 		if got := vmmLine(line); got != want {
 			t.Errorf("vmmLine(%q) = %v, want %v", line, got, want)
+		}
+	}
+}
+
+func TestMaxGuestMemory(t *testing.T) {
+	fakeHost(t, map[string]string{"proc/meminfo": "MemTotal:        8111104 kB\nMemFree:          123 kB\n"})
+	total, err := hostMemoryMB()
+	if err != nil || total != 7921 {
+		t.Fatalf("hostMemoryMB = %d, %v", total, err)
+	}
+	for total, want := range map[int64]int64{7921: 5813, 64000: 55872, 4096: 2944, 1200: 1024} {
+		if got := maxGuestMemoryMB(total, 128); got != want {
+			t.Errorf("host with %d MiB: guests get up to %d, want %d", total, got, want)
 		}
 	}
 }

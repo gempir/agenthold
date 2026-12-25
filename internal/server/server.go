@@ -3,13 +3,11 @@ package server
 
 import (
 	"encoding/json"
-	"errors"
 	"io/fs"
 	"log/slog"
 	"net/http"
 	"net/http/httputil"
 	"net/url"
-	"path"
 	"strings"
 
 	"github.com/go-chi/chi/v5"
@@ -62,41 +60,9 @@ func New(cfg Config) http.Handler {
 	if cfg.DevProxy != nil {
 		r.Handle("/*", httputil.NewSingleHostReverseProxy(cfg.DevProxy))
 	} else {
-		r.Handle("/*", spaHandler(cfg.Web))
+		r.Handle("/*", newWebApp(cfg.Web))
 	}
 	return r
-}
-
-// spaHandler serves static files and falls back to index.html for client-side routes.
-func spaHandler(site fs.FS) http.Handler {
-	files := http.FileServerFS(site)
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		name := strings.TrimPrefix(path.Clean(r.URL.Path), "/")
-		if name == "" || name == "index.html" {
-			serveIndex(w, site)
-			return
-		}
-		if _, err := fs.Stat(site, name); errors.Is(err, fs.ErrNotExist) {
-			if path.Ext(name) != "" {
-				http.NotFound(w, r)
-				return
-			}
-			serveIndex(w, site)
-			return
-		}
-		files.ServeHTTP(w, r)
-	})
-}
-
-func serveIndex(w http.ResponseWriter, site fs.FS) {
-	data, err := fs.ReadFile(site, "index.html")
-	if err != nil {
-		http.Error(w, "web app not built: run `make web`", http.StatusServiceUnavailable)
-		return
-	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-cache")
-	_, _ = w.Write(data)
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {

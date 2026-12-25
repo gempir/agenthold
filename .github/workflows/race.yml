@@ -14,7 +14,12 @@ concurrency:
 
 jobs:
   go-race:
+    name: go-race (${{ matrix.shard }})
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [api, core, other]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -27,7 +32,24 @@ jobs:
           path: |
             ~/go/pkg/mod
             ~/.cache/go-build
-          key: go-race-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.sum') }}
+          key: go-race-${{ matrix.shard }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.sum') }}
           restore-keys: |
+            go-race-${{ matrix.shard }}-${{ runner.os }}-${{ runner.arch }}-
             go-race-${{ runner.os }}-${{ runner.arch }}-
-      - run: make test-go-race
+      - name: Run race tests (${{ matrix.shard }})
+        env:
+          CGO_ENABLED: "1"
+        run: |
+          set -euo pipefail
+          case "${{ matrix.shard }}" in
+            api)
+              go test -vet=off -race ./internal/api
+              ;;
+            core)
+              go test -vet=off -race ./internal/session ./internal/sandboxd ./internal/store
+              ;;
+            other)
+              mapfile -t pkgs < <(go list ./... | grep -Ev '/internal/(api|session|sandboxd|store)$')
+              go test -vet=off -race "${pkgs[@]}"
+              ;;
+          esac

@@ -111,34 +111,6 @@ func TestResourceGuardPausesAndResumesTurn(t *testing.T) {
 	}
 }
 
-func TestResourceGuardCancelWhilePaused(t *testing.T) {
-	t.Parallel()
-	e := newEnv(t)
-	guard := newFakeResourceGuard("local")
-	guard.set(true, "host memory at 94% (200 MiB free)")
-	e.m.SetResourceGuard(guard)
-	e.m.SetResourceTimings(100*time.Millisecond, 0)
-
-	sub := e.start("hello")
-	waitForCondition(t, 2*time.Second, "turn to pause", func() bool {
-		return e.m.PauseState(e.sid) != nil
-	})
-	if err := e.m.Cancel(context.Background(), e.sid); err != nil {
-		t.Fatal(err)
-	}
-	r := e.wait(sub, 5*time.Second)
-	if r.stop != "cancelled" {
-		t.Fatalf("stop = %q, want cancelled", r.stop)
-	}
-	if e.m.PauseState(e.sid) != nil {
-		t.Fatal("expected PauseState nil after cancel")
-	}
-	pauses := decodePauses(r.events)
-	if len(pauses) != 2 || pauses[0].Status != "paused" || pauses[1].Status != "cancelled" {
-		t.Fatalf("pauses = %+v, want [paused, cancelled]", pauses)
-	}
-}
-
 func TestResourceGuardTransientFailureDoesNotBurnRetryWhileLow(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)

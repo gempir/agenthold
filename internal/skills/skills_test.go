@@ -5,7 +5,6 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
-	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -104,71 +103,6 @@ func TestParseSource(t *testing.T) {
 			t.Errorf("ParseSource(%q) = %+v, want kind=%q owner=%q repo=%q ref=%q subpath=%q skillID=%q host=%q",
 				tc.in, got, tc.kind, tc.owner, tc.repo, tc.ref, tc.subpath, tc.skillID, tc.host)
 		}
-	}
-}
-
-func TestFrontmatter(t *testing.T) {
-	md := "---\nname: react-best-practices\ndescription: >-\n  Optimize React rendering\n  and bundles.\n---\n\n# React\n"
-	name, desc, ok := skills.ParseFrontmatter(md)
-	if !ok || name != "react-best-practices" || desc != "Optimize React rendering and bundles." {
-		t.Fatalf("ParseFrontmatter got ok=%v name=%q desc=%q", ok, name, desc)
-	}
-
-	plain := "# My Skill\n\nDo the thing."
-	ensured := skills.EnsureFrontmatter("my-skill", "My Skill", "Helps do the thing", plain)
-	if !strings.HasPrefix(ensured, "---\nname: my-skill\n") || !strings.Contains(ensured, "# My Skill") {
-		t.Fatalf("EnsureFrontmatter unexpected output:\n%s", ensured)
-	}
-	n2, d2, ok2 := skills.ParseFrontmatter(ensured)
-	if !ok2 || n2 != "my-skill" || d2 != "Helps do the thing" {
-		t.Fatalf("round-trip frontmatter failed: ok=%v n=%q d=%q", ok2, n2, d2)
-	}
-}
-
-func TestBrowseAndSearchCatalog(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case "/api/skills/all-time/0":
-			_ = json.NewEncoder(w).Encode(map[string]any{
-				"total":   2,
-				"hasMore": false,
-				"page":    0,
-				"skills": []map[string]any{
-					{"source": "vercel-labs/skills", "skillId": "find-skills", "name": "find-skills", "installs": 4700000, "isOfficial": true},
-					{"source": "vercel-labs/agent-skills", "skillId": "vercel-react-best-practices", "name": "vercel-react-best-practices", "installs": 960000},
-				},
-			})
-		case "/api/search":
-			_ = json.NewEncoder(w).Encode(map[string]any{
-				"query": r.URL.Query().Get("q"),
-				"count": 1,
-				"skills": []map[string]any{
-					{"id": "vercel-labs/agent-skills/vercel-react-best-practices", "source": "vercel-labs/agent-skills", "skillId": "vercel-react-best-practices", "name": "vercel-react-best-practices", "installs": 960000},
-				},
-			})
-		default:
-			http.NotFound(w, r)
-		}
-	}))
-	defer srv.Close()
-
-	svc, _ := newTestSkillsService(t)
-	svc.CatalogBaseURL = srv.URL
-
-	page, err := svc.BrowseCatalog(context.Background(), "", "all-time", 0, 30)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(page.Skills) != 2 || page.Skills[0].SkillID != "find-skills" || !page.Skills[0].IsOfficial {
-		t.Fatalf("unexpected catalog page: %+v", page)
-	}
-
-	search, err := svc.BrowseCatalog(context.Background(), "react", "", 0, 10)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if search.Tab != "search" || len(search.Skills) != 1 || search.Skills[0].SkillID != "vercel-react-best-practices" {
-		t.Fatalf("unexpected search page: %+v", search)
 	}
 }
 

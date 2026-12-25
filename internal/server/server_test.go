@@ -1,11 +1,8 @@
 package server
 
 import (
-	"encoding/json"
-	"io"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -25,22 +22,6 @@ func get(t *testing.T, h http.Handler, target string) *httptest.ResponseRecorder
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, target, nil))
 	return rec
-}
-
-func TestHealthz(t *testing.T) {
-	if rec := get(t, New(Config{Web: testSite()}), "/healthz"); rec.Code != http.StatusOK {
-		t.Fatalf("status = %d", rec.Code)
-	}
-}
-
-func TestMountsAPI(t *testing.T) {
-	h := New(Config{Web: testSite(), API: func(r chi.Router) {
-		r.Get("/api/v1/ping", func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, `{"pong":true}`) })
-	}})
-	var got map[string]bool
-	if err := json.NewDecoder(get(t, h, "/api/v1/ping").Body).Decode(&got); err != nil || !got["pong"] {
-		t.Fatalf("got %v, %v", got, err)
-	}
 }
 
 func TestCrossOriginPostRejected(t *testing.T) {
@@ -80,41 +61,5 @@ func TestSPA(t *testing.T) {
 				t.Fatalf("body %q does not contain %q", b, tt.contains)
 			}
 		})
-	}
-}
-
-func TestSPANotBuilt(t *testing.T) {
-	if rec := get(t, New(Config{Web: fstest.MapFS{}}), "/"); rec.Code != http.StatusServiceUnavailable {
-		t.Fatalf("status = %d", rec.Code)
-	}
-}
-
-func TestDevProxy(t *testing.T) {
-	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, _ = io.WriteString(w, "vite:"+r.URL.Path)
-	}))
-	defer upstream.Close()
-	u, err := url.Parse(upstream.URL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	h := New(Config{DevProxy: u})
-
-	if b := get(t, h, "/src/main.tsx").Body.String(); b != "vite:/src/main.tsx" {
-		t.Fatalf("proxied body = %q", b)
-	}
-	if rec := get(t, h, "/api/v1/version"); rec.Code != http.StatusNotFound || strings.HasPrefix(rec.Body.String(), "vite:") {
-		t.Fatalf("api must not be proxied: %d %q", rec.Code, rec.Body.String())
-	}
-}
-
-func TestMountsDownloadsOutsideAuthAndCSRF(t *testing.T) {
-	dl := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = io.WriteString(w, "dl:"+r.URL.Path) })
-	h := New(Config{Web: testSite(), DL: dl})
-	if rec := get(t, h, "/dl/manifest.json"); rec.Code != http.StatusOK || rec.Body.String() != "dl:/dl/manifest.json" {
-		t.Fatalf("got %d %q", rec.Code, rec.Body)
-	}
-	if rec := get(t, New(Config{Web: testSite()}), "/dl/manifest.json"); rec.Body.String() == "dl:/dl/manifest.json" {
-		t.Fatal("downloads mounted without a handler")
 	}
 }

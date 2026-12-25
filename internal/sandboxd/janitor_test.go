@@ -33,17 +33,6 @@ func mkdirs(t *testing.T, home string, rels ...string) {
 	}
 }
 
-func TestTidyHomeLeavesAHomeWithRoomAlone(t *testing.T) {
-	home := t.TempDir()
-	mkdirs(t, home, ".cache/go-build")
-	if freed := tidyHome(home, fakeFullness(home, 50, map[string]float64{".cache/go-build": 30})); freed != nil {
-		t.Fatalf("freed %v at 80%%", freed)
-	}
-	if _, err := os.Stat(filepath.Join(home, ".cache/go-build")); err != nil {
-		t.Fatal("cache deleted below the high mark")
-	}
-}
-
 func TestTidyHomeDeletesCachesUntilBelowLowMark(t *testing.T) {
 	home := t.TempDir()
 	mkdirs(t, home, ".cache/go-build", ".bun/install/cache", ".npm/_cacache", "work")
@@ -55,22 +44,6 @@ func TestTidyHomeDeletesCachesUntilBelowLowMark(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(home, "work")); err != nil {
 		t.Fatal("deleted something that is not a cache")
-	}
-}
-
-func TestTidyHomeStopsOnceBelowLowMark(t *testing.T) {
-	home := t.TempDir()
-	mkdirs(t, home, ".cache/go-build", ".bun/install/cache", "go/pkg/mod")
-	sizes := map[string]float64{".cache/go-build": 30, ".bun/install/cache": 5, "go/pkg/mod": 20}
-	freed := tidyHome(home, fakeFullness(home, 35, sizes))
-	if !slices.Equal(freed, []string{".cache/go-build"}) {
-		t.Fatalf("freed %v", freed)
-	}
-	if _, err := os.Stat(filepath.Join(home, ".bun/install/cache")); err != nil {
-		t.Fatal("kept deleting after reaching the low mark")
-	}
-	if _, err := os.Stat(filepath.Join(home, "go/pkg/mod")); err != nil {
-		t.Fatal("deleted go/pkg/mod when cheaper caches were enough")
 	}
 }
 

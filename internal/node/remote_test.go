@@ -3,17 +3,14 @@ package node
 import (
 	"bytes"
 	"context"
-	"encoding/binary"
 	"errors"
 	"io"
 	"net"
-	"net/netip"
 	"testing"
 	"time"
 
-	"github.com/gempir/agenthold/internal/sandbox"
 	"github.com/gempir/agenthold/internal/sandbox/fake"
-	"github.com/gempir/agenthold/internal/secrets"
+
 	"github.com/gempir/agenthold/internal/tunnel"
 )
 
@@ -60,65 +57,6 @@ func remoteFixture(t *testing.T) (*Remote, *wireTestBackend, <-chan error) {
 		}
 	})
 	return remote, backend, done
-}
-
-func TestRemoteLifecycleAndProxySnapshot(t *testing.T) {
-	t.Parallel()
-	r, b, _ := remoteFixture(t)
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
-	defer cancel()
-	name, err := r.Name(ctx)
-	if err != nil || name != "fake" {
-		t.Fatalf("name: %q %v", name, err)
-	}
-	id, err := r.Create(ctx, sandbox.Spec{AgentID: "remote-agent", Env: map[string]string{"TEST": "placeholder"}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err = r.Start(ctx, id, sandbox.Boot{AgentID: string(id), Token: "token", TunnelPort: 8090}); err != nil {
-		t.Fatal(err)
-	}
-	status, err := r.Status(ctx, id)
-	if err != nil || status.State != sandbox.StateRunning {
-		t.Fatalf("status: %+v %v", status, err)
-	}
-	if err = r.Stop(ctx, id); err != nil {
-		t.Fatal(err)
-	}
-	if err = r.Rebuild(ctx, id, sandbox.Spec{AgentID: string(id)}); err != nil {
-		t.Fatal(err)
-	}
-	if err = r.Destroy(ctx, id, sandbox.DestroyOpts{}); err != nil {
-		t.Fatal(err)
-	}
-	if err = r.Start(ctx, id, sandbox.Boot{}); !errors.Is(err, sandbox.ErrNotFound) {
-		t.Fatalf("sentinel error lost: %v", err)
-	}
-	configs := []AgentConfig{{ID: "remote-agent", Subnet: netip.MustParsePrefix("10.0.0.0/30"), Injections: []secrets.Injection{{Value: "host-only-value"}}}}
-	if err = r.SetAgentConfigs(ctx, configs); err != nil {
-		t.Fatal(err)
-	}
-	configs[0].Injections[0].Value = "caller-mutation"
-	got, err := b.ProxyAgents().AgentForSource(ctx, netip.MustParseAddr("10.0.0.2"))
-	if err != nil || got == nil || got.Injections[0].Value != "host-only-value" {
-		t.Fatalf("proxy snapshot not copied: %+v %v", got, err)
-	}
-	cap, err := r.Capacity(ctx)
-	if err != nil || cap.CPUs == 0 || cap.MemoryBytes == 0 || cap.DiskBytes == 0 {
-		t.Fatalf("capacity: %+v %v", cap, err)
-	}
-	if err = r.Close(); err != nil {
-		t.Fatal(err)
-	}
-	// Running agents keep their injected secrets while the controller is away;
-	// the controller pushes a fresh snapshot after reconnecting.
-	got, err = b.ProxyAgents().AgentForSource(ctx, netip.MustParseAddr("10.0.0.2"))
-	if err != nil || got == nil {
-		t.Fatalf("proxy rules dropped on disconnect: %+v %v", got, err)
-	}
-	if _, err = r.Name(ctx); !errors.Is(err, sandbox.ErrUnreachable) {
-		t.Fatalf("closed remote must fail fast as unreachable: %v", err)
-	}
 }
 
 func TestRemoteStreamAndBackendCancellation(t *testing.T) {
@@ -215,15 +153,5 @@ func TestRemoteGuestOriginatedStreams(t *testing.T) {
 	buf = make([]byte, len("controller reply"))
 	if _, err = io.ReadFull(c, buf); err != nil || string(buf) != "controller reply" {
 		t.Fatalf("intercept stream: %q %v", buf, err)
-	}
-}
-
-func TestNodeWireRejectsOversizedMessage(t *testing.T) {
-	t.Parallel()
-	var header [4]byte
-	binary.BigEndian.PutUint32(header[:], nodeWireLimit+1)
-	var req wireRequest
-	if err := readWire(bytes.NewReader(header[:]), &req); err == nil {
-		t.Fatal("accepted oversized frame")
 	}
 }

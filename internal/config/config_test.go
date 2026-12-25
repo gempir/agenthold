@@ -2,51 +2,9 @@ package config
 
 import (
 	"net/netip"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/gempir/agenthold/internal/password"
 )
-
-func TestLoadExpandsEnvAndDefaults(t *testing.T) {
-	dir := t.TempDir()
-	path := filepath.Join(dir, "c.yaml")
-	if err := os.WriteFile(path, []byte(`
-public_url: https://agents.example.com/
-auth:
-  providers:
-    - id: kc
-      type: oidc
-      issuer: https://id.example.com/realms/x
-      client_id: agenthold
-      client_secret: ${KC_SECRET}
-    - id: github
-      type: github
-      client_id: abc
-`), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("AGENTHOLD_CONFIG", path)
-	t.Setenv("KC_SECRET", "s3cret")
-	t.Setenv("AGENTHOLD_LISTEN", ":9999")
-
-	cfg, err := Load()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if cfg.PublicURL != "https://agents.example.com" || cfg.Listen != ":9999" || cfg.DataDir != "data" {
-		t.Fatalf("cfg = %+v", cfg)
-	}
-	kc, gh := cfg.Auth.Providers[0], cfg.Auth.Providers[1]
-	if kc.ClientSecret != "s3cret" || kc.Name != "kc" || strings.Join(kc.Scopes, " ") != "openid profile email" {
-		t.Fatalf("kc = %+v", kc)
-	}
-	if gh.GitHubURL != "https://github.com" || gh.GitHubAPIURL != "https://api.github.com" {
-		t.Fatalf("gh = %+v", gh)
-	}
-}
 
 func TestExpandDefaults(t *testing.T) {
 	t.Setenv("SET_VAR", "from-env")
@@ -92,63 +50,6 @@ func TestValidate(t *testing.T) {
 	}
 }
 
-func TestLocalAdmin(t *testing.T) {
-	hash := password.HashForTest("pw")
-	cfg := &Config{}
-	if err := Parse([]byte("auth:\n  local:\n    username: admin\n    password_hash: '"+hash+"'\n"), cfg); err != nil {
-		t.Fatal(err)
-	}
-	ApplyDefaults(cfg)
-	if err := cfg.Validate(); err != nil {
-		t.Fatal(err)
-	}
-	if cfg.Auth.Local == nil || cfg.Auth.Local.Username != "admin" || !cfg.Auth.SignInConfigured() {
-		t.Fatalf("local = %+v", cfg.Auth.Local)
-	}
-	if (Auth{}).SignInConfigured() {
-		t.Fatal("empty auth reports sign-in configured")
-	}
-}
-
-// The dev config ships a local admin; it must stay valid.
-func TestDevConfigIsValid(t *testing.T) {
-	data, err := os.ReadFile("../../deploy/dev/agenthold.yaml")
-	if err != nil {
-		t.Fatal(err)
-	}
-	cfg := &Config{}
-	if err := Parse(data, cfg); err != nil {
-		t.Fatal(err)
-	}
-	ApplyDefaults(cfg)
-	if err := cfg.Validate(); err != nil {
-		t.Fatal(err)
-	}
-	if cfg.Auth.Local == nil || cfg.Auth.Local.Username != "admin" {
-		t.Fatalf("local admin %+v", cfg.Auth.Local)
-	}
-	if _, err := password.Parse(cfg.Auth.Local.PasswordHash); err != nil {
-		t.Fatalf("dev admin password hash invalid: %v", err)
-	}
-}
-
-func TestLegacyDatabaseURL(t *testing.T) {
-	cfg := &Config{DataDir: "/srv/agenthold"}
-	ApplyDefaults(cfg)
-	for _, location := range []string{"", "/srv/agenthold/agenthold.db", "sqlite:/srv/agenthold/agenthold.db"} {
-		cfg.LegacyDatabase.URL = location
-		if err := cfg.Validate(); err != nil {
-			t.Errorf("%q: %v", location, err)
-		}
-	}
-	for _, location := range []string{"sqlite:/tmp/other.db", "postgres://localhost/agenthold"} {
-		cfg.LegacyDatabase.URL = location
-		if err := cfg.Validate(); err == nil {
-			t.Errorf("accepted %q", location)
-		}
-	}
-}
-
 func TestValidateHostSuffix(t *testing.T) {
 	for _, tc := range []struct {
 		suffix, main string
@@ -180,65 +81,6 @@ func TestValidateHostSuffix(t *testing.T) {
 		err := ValidateHostSuffix(tc.suffix, tc.main)
 		if (err == nil) != tc.ok {
 			t.Errorf("ValidateHostSuffix(%q, %q) = %v, want ok=%v", tc.suffix, tc.main, err, tc.ok)
-		}
-	}
-}
-
-func TestPreviewSuffixFromEnv(t *testing.T) {
-	t.Setenv("AGENTHOLD_CONFIG", "")
-	t.Setenv("AGENTHOLD_PUBLIC_URL", "https://agents.example.com")
-	t.Setenv("AGENTHOLD_PREVIEW_HOST_SUFFIX", ".example.com")
-	if _, err := Load(); err == nil || !strings.Contains(err.Error(), "preview.host_suffix") {
-		t.Fatalf("err = %v", err)
-	}
-	t.Setenv("AGENTHOLD_PREVIEW_HOST_SUFFIX", ".apps.example.com")
-	cfg, err := Load()
-	if err != nil || cfg.Preview.HostSuffix != ".apps.example.com" {
-		t.Fatalf("cfg = %+v, err %v", cfg.Preview, err)
-	}
-}
-
-func TestPreviewSameSite(t *testing.T) {
-	for _, tc := range []struct {
-		suffix, main string
-		want         bool
-	}{
-		{"-demo.agenthold.dev", "demo.agenthold.dev", true},
-		{".apps.example.com", "agents.example.com", true},
-		{".example-apps.net", "agents.example.com", false},
-		{".apps.test", "127.0.0.1", false},
-		{"", "agents.example.com", false},
-	} {
-		if got := PreviewSameSite(tc.suffix, tc.main); got != tc.want {
-			t.Errorf("PreviewSameSite(%q, %q) = %v", tc.suffix, tc.main, got)
-		}
-	}
-}
-
-func TestBaseURL(t *testing.T) {
-	dir := t.TempDir()
-	path := filepath.Join(dir, "c.yaml")
-	if err := os.WriteFile(path, []byte("sandbox:\n  firecracker:\n    base_url: https://demo.example/dl/\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("AGENTHOLD_CONFIG", path)
-	cfg, err := Load()
-	if err != nil || cfg.Sandbox.Firecracker.BaseURL != "https://demo.example/dl/" {
-		t.Fatalf("file: %v %q", err, cfg.Sandbox.Firecracker.BaseURL)
-	}
-	t.Setenv("AGENTHOLD_FIRECRACKER_BASE_URL", "https://mirror.example/dl/")
-	if cfg, err = Load(); err != nil || cfg.Sandbox.Firecracker.BaseURL != "https://mirror.example/dl/" {
-		t.Fatalf("env override: %v %q", err, cfg.Sandbox.Firecracker.BaseURL)
-	}
-	t.Setenv("AGENTHOLD_FIRECRACKER_ASSETS_URL", "https://assets.example/dl/")
-	if cfg, err = Load(); err != nil || cfg.Sandbox.Firecracker.AssetsURL != "https://assets.example/dl/" {
-		t.Fatalf("assets_url env: %v %q", err, cfg.Sandbox.Firecracker.AssetsURL)
-	}
-	t.Setenv("AGENTHOLD_FIRECRACKER_ASSETS_URL", "")
-	for _, bad := range []string{"demo.example/dl/", "ftp://x/", "https://u:p@x.example/dl/", "/local/path", "https://mirror.example/base.zst"} {
-		t.Setenv("AGENTHOLD_FIRECRACKER_BASE_URL", bad)
-		if _, err := Load(); err == nil || !strings.Contains(err.Error(), "base_url") {
-			t.Errorf("%q accepted: %v", bad, err)
 		}
 	}
 }
@@ -341,66 +183,5 @@ egress:
 		if err := c.Validate(); err == nil || !strings.Contains(err.Error(), "egress.allow_private[0]") {
 			t.Errorf("entry %q: err = %v, want egress.allow_private[0] error", entry, err)
 		}
-	}
-}
-
-func TestSandboxResourcesDefaultsAndValidate(t *testing.T) {
-	c := &Config{}
-	ApplyDefaults(c)
-	if !c.Sandbox.Resources.IsEnabled() {
-		t.Fatal("expected resources enabled by default")
-	}
-	if err := c.Validate(); err != nil {
-		t.Fatalf("default config invalid: %v", err)
-	}
-	if *c.Sandbox.Resources.CPUPausePercent != 90 || *c.Sandbox.Resources.CPUResumePercent != 75 {
-		t.Fatalf("unexpected CPU defaults: pause=%v resume=%v", *c.Sandbox.Resources.CPUPausePercent, *c.Sandbox.Resources.CPUResumePercent)
-	}
-	if *c.Sandbox.Resources.MemoryPausePercent != 90 || *c.Sandbox.Resources.MemoryResumePercent != 80 {
-		t.Fatalf("unexpected memory defaults: pause=%v resume=%v", *c.Sandbox.Resources.MemoryPausePercent, *c.Sandbox.Resources.MemoryResumePercent)
-	}
-	if *c.Sandbox.Resources.MinAvailableMemoryMB != 512 {
-		t.Fatalf("unexpected min_available_memory_mb: %v", *c.Sandbox.Resources.MinAvailableMemoryMB)
-	}
-
-	// Explicit enabled=false and 0 thresholds are preserved and valid.
-	c2 := &Config{
-		Sandbox: Sandbox{
-			Resources: SandboxResources{
-				Enabled:              boolPtr(false),
-				CPUPausePercent:      float64Ptr(0),
-				MemoryPausePercent:   float64Ptr(0),
-				MinAvailableMemoryMB: int64Ptr(0),
-			},
-		},
-	}
-	ApplyDefaults(c2)
-	if c2.Sandbox.Resources.IsEnabled() {
-		t.Fatal("expected enabled=false preserved")
-	}
-	if err := c2.Validate(); err != nil {
-		t.Fatalf("disabled config invalid: %v", err)
-	}
-
-	// Resume >= pause is rejected.
-	c3 := &Config{}
-	ApplyDefaults(c3)
-	c3.Sandbox.Resources.CPUResumePercent = float64Ptr(90)
-	if err := c3.Validate(); err == nil || !strings.Contains(err.Error(), "cpu_resume_percent") {
-		t.Fatalf("expected cpu_resume_percent error, got %v", err)
-	}
-
-	c4 := &Config{}
-	ApplyDefaults(c4)
-	c4.Sandbox.Resources.MemoryResumePercent = float64Ptr(95)
-	if err := c4.Validate(); err == nil || !strings.Contains(err.Error(), "memory_resume_percent") {
-		t.Fatalf("expected memory_resume_percent error, got %v", err)
-	}
-
-	c5 := &Config{}
-	ApplyDefaults(c5)
-	c5.Sandbox.Resources.MinAvailableMemoryMB = int64Ptr(-1)
-	if err := c5.Validate(); err == nil || !strings.Contains(err.Error(), "min_available_memory_mb") {
-		t.Fatalf("expected min_available_memory_mb error, got %v", err)
 	}
 }

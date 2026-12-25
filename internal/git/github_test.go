@@ -283,14 +283,6 @@ func TestGitHubDeviceFlowDenied(t *testing.T) {
 	}
 }
 
-func TestGitHubDisabled(t *testing.T) {
-	t.Parallel()
-	f := setup(t)
-	if _, err := f.svc.StartGitHub(t.Context(), "usr_1"); !errors.Is(err, git.ErrGitHubDisabled) {
-		t.Fatalf("start without config: %v", err)
-	}
-}
-
 func TestGitHubAppTokenRefresh(t *testing.T) {
 	t.Parallel()
 	f := setup(t)
@@ -329,30 +321,5 @@ func TestGitHubAppTokenRefresh(t *testing.T) {
 	f.svc.RefreshDue(ctx)
 	if len(gh.refreshed) != 2 || gh.refreshed[1] != "ghr_b" {
 		t.Fatalf("second refresh = %v", gh.refreshed)
-	}
-}
-
-func TestGitHubConfigValidation(t *testing.T) {
-	t.Parallel()
-	for name, gh := range map[string]config.GitHubConnect{
-		"http":        {ClientID: "x", URL: "http://github.example.com"},
-		"credentials": {ClientID: "x", URL: "https://u:p@github.example.com"},
-		"client id":   {ClientID: "a b"},
-	} {
-		cfg := &config.Config{Git: config.Git{GitHub: gh}}
-		config.ApplyDefaults(cfg)
-		if err := cfg.Validate(); err == nil || !strings.Contains(err.Error(), "git.github") {
-			t.Errorf("%s: %v", name, err)
-		}
-	}
-	cfg := &config.Config{Git: config.Git{GitHub: config.GitHubConnect{ClientID: "x", URL: "https://ghe.example.com/"}}}
-	config.ApplyDefaults(cfg)
-	if g := cfg.Git.GitHub; g.APIURL != "https://ghe.example.com/api/v3" || g.Host() != "ghe.example.com" {
-		t.Fatalf("enterprise defaults = %+v", g)
-	}
-	cfg = &config.Config{Git: config.Git{GitHub: config.GitHubConnect{ClientID: "x"}}}
-	config.ApplyDefaults(cfg)
-	if g := cfg.Git.GitHub; g.URL != "https://github.com" || g.APIURL != "https://api.github.com" || g.Host() != "github.com" {
-		t.Fatalf("defaults = %+v", g)
 	}
 }

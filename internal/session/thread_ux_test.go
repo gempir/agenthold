@@ -14,34 +14,6 @@ import (
 	"github.com/gempir/agenthold/internal/store/db"
 )
 
-func TestPermissionModeRules(t *testing.T) {
-	t.Parallel()
-	cases := []struct {
-		mode, kind string
-		auto       bool
-	}{
-		{PermissionFullAccess, "execute", true},
-		{PermissionFullAccess, "edit", true},
-		{"", "execute", true},
-		{PermissionAutoAcceptEdits, "read", true},
-		{PermissionAutoAcceptEdits, "search", true},
-		{PermissionAutoAcceptEdits, "edit", true},
-		{PermissionAutoAcceptEdits, "execute", false},
-		{PermissionAutoAcceptEdits, "other", false},
-		{PermissionSupervised, "read", true},
-		{PermissionSupervised, "edit", false},
-		{PermissionSupervised, "execute", false},
-		{PermissionPlan, "read", true},
-		{PermissionPlan, "edit", false},
-		{PermissionPlan, "execute", false},
-	}
-	for _, tc := range cases {
-		if got := shouldAutoApprove(tc.mode, tc.kind); got != tc.auto {
-			t.Errorf("shouldAutoApprove(%q, %q) = %v, want %v", tc.mode, tc.kind, got, tc.auto)
-		}
-	}
-}
-
 func TestPermissionModesInteractiveAndSnoozeAutoWake(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)

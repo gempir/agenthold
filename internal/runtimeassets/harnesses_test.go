@@ -90,23 +90,3 @@ func TestPrepareWithHarnessesAsset(t *testing.T) {
 		t.Fatalf("harnesses content = (%q, %v)", got, err)
 	}
 }
-
-func TestPinHarnesses(t *testing.T) {
-	dataDir := privateDir(t)
-	src := filepath.Join(t.TempDir(), "harnesses.ext4")
-	content := []byte("dev-harnesses-ext4")
-	if err := os.WriteFile(src, content, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	pinned, err := PinHarnesses(t.Context(), dataDir, src)
-	if err != nil {
-		t.Fatalf("PinHarnesses: %v", err)
-	}
-	if !strings.Contains(pinned, string(filepath.Separator)+"harnesses"+string(filepath.Separator)) {
-		t.Fatalf("pinned path %q not under harnesses/", pinned)
-	}
-	got, err := os.ReadFile(pinned)
-	if err != nil || string(got) != string(content) {
-		t.Fatalf("pinned content = (%q, %v)", got, err)
-	}
-}

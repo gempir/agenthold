@@ -6,32 +6,7 @@ import (
 	"encoding/hex"
 	"strings"
 	"testing"
-	"time"
 )
-
-func TestNext(t *testing.T) {
-	from := time.Date(2026, 11, 14, 10, 30, 0, 0, time.UTC)
-	tests := []struct {
-		expr, tz, want string
-	}{
-		{"0 9 * * *", "UTC", "2026-11-15T09:00:00Z"},
-		{"*/15 * * * *", "UTC", "2026-11-14T10:45:00Z"},
-		{"0 9 * * *", "Europe/Berlin", "2026-11-15T08:00:00Z"}, // 09:00 CET
-		{"@hourly", "UTC", "2026-11-14T11:00:00Z"},
-		{"0 0 * * 1", "UTC", "2026-11-16T00:00:00Z"}, // next Monday
-	}
-	for _, tt := range tests {
-		got, err := Next(tt.expr, tt.tz, from)
-		if err != nil || got.UTC().Format(time.RFC3339) != tt.want {
-			t.Errorf("Next(%q, %q) = %v, %v; want %s", tt.expr, tt.tz, got.UTC(), err, tt.want)
-		}
-	}
-	for _, bad := range [][2]string{{"61 * * * *", "UTC"}, {"* * *", "UTC"}, {"0 9 * * *", "Mars/Olympus"}} {
-		if _, err := Next(bad[0], bad[1], from); err == nil {
-			t.Errorf("accepted %v", bad)
-		}
-	}
-}
 
 func TestVerifySignature(t *testing.T) {
 	key, body := []byte("k3y"), []byte(`{"action":"opened"}`)

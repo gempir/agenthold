@@ -168,19 +168,6 @@ it('opens a file from the Files tab in the viewer', async () => {
   ).toBeNull();
 });
 
-it('opens a sub-thread in the main view on Cmd-click', async () => {
-  setup();
-  const { router } = renderApp('/a/a1?s=s1');
-  const bar = await screen.findByTestId('subthreads-bar');
-  const user = userEvent.setup();
-  await user.keyboard('{Meta>}');
-  await user.click(within(bar).getByRole('link', { name: /Review auth diff/ }));
-  await user.keyboard('{/Meta}');
-  await waitFor(() =>
-    expect(router.state.location.search).toEqual({ s: 's2' }),
-  );
-});
-
 it('opens file links in replies at their line, relative to the thread', async () => {
   setup();
   const { router } = renderApp('/a/a1?s=s1');

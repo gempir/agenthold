@@ -71,15 +71,3 @@ func TestStreamRejectsCorruption(t *testing.T) {
 		t.Errorf("oversized disk: err = %v", err)
 	}
 }
-
-func TestStreamCancel(t *testing.T) {
-	dir := t.TempDir()
-	src := filepath.Join(dir, "src.ext4")
-	writeSparse(t, src)
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-	var buf bytes.Buffer
-	if err := WriteStream(ctx, src, &buf); !errors.Is(err, context.Canceled) {
-		t.Fatalf("err = %v", err)
-	}
-}

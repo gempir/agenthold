@@ -55,6 +55,24 @@ export interface McpAppItem extends McpAppPayload {
   seq: number;
 }
 
+/** Tool fields a slim page cuts to a preview. */
+const TRUNCATABLE = ['rawInput', 'rawOutput', 'content'] as const;
+export type TruncatedField = (typeof TRUNCATABLE)[number];
+
+/** Where the whole of something a slim page cut is stored. A rewind reuses
+ * sequence numbers, so the time is needed to tell the events apart. */
+export interface EventRef {
+  seq: number;
+  at: string;
+}
+
+export interface PromptImage {
+  mimeType: string;
+  /** Base64; empty when `ref` says where to load the image from. */
+  data: string;
+  ref?: EventRef & { index: number };
+}
+
 export interface ToolCall {
   kind: 'tool';
   id: string;
@@ -66,6 +84,8 @@ export interface ToolCall {
   locations: ToolLocation[];
   rawInput?: unknown;
   rawOutput?: unknown;
+  /** Fields that hold only a preview, and the event with their whole value. */
+  truncated?: Partial<Record<TruncatedField, EventRef>>;
   mcpApp?: McpAppPayload;
 }
 
@@ -108,7 +128,7 @@ export type ChatItem =
       seq: number;
       text: string;
       user?: string;
-      images?: { mimeType: string; data: string }[];
+      images?: PromptImage[];
       chunked: boolean;
     }
   | { kind: 'agent'; seq: number; text: string }
@@ -445,11 +465,30 @@ function toolFields(u: Obj, fallbackTitle?: string): Partial<ToolCall> {
   return out;
 }
 
-function upsertTool(items: ChatItem[], seq: number, u: Obj): ChatItem[] {
+/** The tool's cut fields after an event that set `fields`: a later event's value
+ * replaces an earlier one, whole or cut. */
+function truncatedAfter(
+  prev: ToolCall['truncated'],
+  fields: Partial<ToolCall>,
+  ev: SessionEvent,
+): ToolCall['truncated'] {
+  const next = { ...prev };
+  for (const f of TRUNCATABLE) {
+    if (fields[f] === undefined) continue;
+    if (ev.truncated?.includes(f)) next[f] = { seq: ev.seq, at: ev.at };
+    else delete next[f];
+  }
+  return Object.keys(next).length > 0 ? next : undefined;
+}
+
+function upsertTool(items: ChatItem[], ev: SessionEvent, u: Obj): ChatItem[] {
+  const seq = ev.seq;
   const id = str(u.toolCallId);
   const idx = items.findIndex((i) => i.kind === 'tool' && i.id === id);
   const prev = idx >= 0 ? (items[idx] as ToolCall) : undefined;
   const fields = toolFields(u, prev?.title);
+  const truncated = truncatedAfter(prev?.truncated, fields, ev);
+  if (truncated || prev?.truncated) fields.truncated = truncated;
   if (idx >= 0 && prev) {
     const next = items.slice();
     next[idx] = { ...prev, ...fields };
@@ -654,7 +693,8 @@ function settleRetryingOnWork(items: ChatItem[]): ChatItem[] {
   return next;
 }
 
-function applyUpdate(s: ChatState, seq: number, u: Obj): ChatState {
+function applyUpdate(s: ChatState, ev: SessionEvent, u: Obj): ChatState {
+  const seq = ev.seq;
   switch (u.sessionUpdate) {
     case 'agent_message_chunk':
       return {
@@ -680,7 +720,7 @@ function applyUpdate(s: ChatState, seq: number, u: Obj): ChatState {
       return { ...s, items: appendChunk(s.items, 'user', seq, chunkText(u)) };
     case 'tool_call':
     case 'tool_call_update': {
-      const items = upsertTool(settleRetryingOnWork(s.items), seq, u);
+      const items = upsertTool(settleRetryingOnWork(s.items), ev, u);
       const call = items.find(
         (item) => item.kind === 'tool' && item.id === u.toolCallId,
       );
@@ -770,10 +810,20 @@ export function applyEvent(s: ChatState, ev: SessionEvent): ChatState {
             user,
             ...(Array.isArray(d.images) && d.images.length
               ? {
-                  images: d.images.filter(isObj).map((im) => ({
-                    mimeType: str(im.mimeType),
-                    data: str(im.data),
-                  })),
+                  images: d.images.flatMap((im: unknown, index) =>
+                    isObj(im)
+                      ? [
+                          {
+                            mimeType: str(im.mimeType),
+                            data: str(im.data),
+                            ...(!im.data &&
+                              ev.truncated?.includes('images') && {
+                                ref: { seq: ev.seq, at: ev.at, index },
+                              }),
+                          },
+                        ]
+                      : [],
+                  ),
                 }
               : {}),
             chunked: false,
@@ -783,7 +833,7 @@ export function applyEvent(s: ChatState, ev: SessionEvent): ChatState {
       break;
     }
     case 'update':
-      next = applyUpdate(s, ev.seq, d);
+      next = applyUpdate(s, ev, d);
       break;
     case 'permission': {
       const tc = isObj(d.toolCall) ? d.toolCall : {};
@@ -1176,13 +1226,14 @@ export function sessionStreamUrl(
   loc: { protocol: string; host: string },
   sessionId: string,
   after: number,
-  opts?: { tail?: number; batch?: boolean },
+  opts?: { tail?: number; batch?: boolean; slim?: boolean },
 ): string {
   const scheme = loc.protocol === 'https:' ? 'wss' : 'ws';
   const params = new URLSearchParams();
   if (opts?.batch) params.set('batch', '1');
   if (opts?.tail && after === 0) params.set('tail', String(opts.tail));
   params.set('after', String(after));
+  if (opts?.slim) params.set('slim', '1');
   return `${scheme}://${loc.host}/api/v1/sessions/${encodeURIComponent(sessionId)}/stream?${params.toString()}`;
 }
 

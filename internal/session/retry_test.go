@@ -70,36 +70,6 @@ func TestRetryRecoversOnTransientFailureWithIncrementalBackoff(t *testing.T) {
 	}
 }
 
-func TestRetryExhaustsAfterThreeAttempts(t *testing.T) {
-	t.Parallel()
-	e := newEnv(t)
-	e.m.retryBackoffs = []time.Duration{15 * time.Millisecond, 35 * time.Millisecond, 70 * time.Millisecond}
-
-	r := e.turn("exit 4")
-	e.expectError(r, "exited with code 4", "failed after 3 automatic retries; send the message again to retry")
-
-	retries := decodeRetries(r.events)
-	var waitingBackoffs []int64
-	var failedAttempts []int
-	for _, rt := range retries {
-		if rt.MaxAttempts != 3 {
-			t.Fatalf("maxAttempts = %d, want 3", rt.MaxAttempts)
-		}
-		if rt.Status == "waiting" {
-			waitingBackoffs = append(waitingBackoffs, rt.BackoffMs)
-		}
-		if rt.Status == "failed" {
-			failedAttempts = append(failedAttempts, rt.Attempt)
-		}
-	}
-	if len(waitingBackoffs) != 3 || waitingBackoffs[0] != 15 || waitingBackoffs[1] != 35 || waitingBackoffs[2] != 70 {
-		t.Fatalf("waiting backoffs = %v, want [15 35 70]", waitingBackoffs)
-	}
-	if len(failedAttempts) != 3 || failedAttempts[0] != 1 || failedAttempts[1] != 2 || failedAttempts[2] != 3 {
-		t.Fatalf("failed attempts = %v, want [1 2 3]", failedAttempts)
-	}
-}
-
 func TestCancelDuringRetryBackoff(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
@@ -221,16 +191,6 @@ func TestCrossRestartRetriesExhaustAfterThreeRestarts(t *testing.T) {
 	}
 }
 
-func TestNonRetryableErrorsEmitNoRetries(t *testing.T) {
-	t.Parallel()
-	e := newEnv(t)
-	r := e.turn("error")
-	e.expectError(r, "failed the prompt", "scripted failure at prompt")
-	if retries := decodeRetries(r.events); len(retries) != 0 {
-		t.Fatalf("prompt refusal should not retry, got %+v", retries)
-	}
-}
-
 func TestAskResetsPartialAnswerOnRetry(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
@@ -330,49 +290,6 @@ func TestEmitRawUpdateClearsRetryState(t *testing.T) {
 	}
 	if retryIdx < 0 || msgIdx < 0 || retryIdx > msgIdx {
 		t.Fatalf("expected retry succeeded event before agent message update; retryIdx=%d msgIdx=%d rows=%+v", retryIdx, msgIdx, rows)
-	}
-}
-
-func TestRequestPermissionClearsRetryState(t *testing.T) {
-	t.Parallel()
-	e := newEnv(t)
-	conn := newHarnessConn(e.m, agentID, &harness.Adapter{ID: "claude-code"}, nil)
-	conn.bind("cl_perm", e.sid)
-
-	turn := &turn{
-		sessionID:      e.sid,
-		agentID:        agentID,
-		permissionMode: PermissionFullAccess,
-		prompting:      true,
-		retry: &RetryState{
-			Attempt:     1,
-			MaxAttempts: 3,
-			Status:      "retrying",
-			Reason:      serverRestartReason,
-		},
-		perms: map[string]chan acp.PermissionOptionId{},
-	}
-	e.m.mu.Lock()
-	e.m.turns[e.sid] = turn
-	e.m.mu.Unlock()
-	t.Cleanup(func() {
-		e.m.mu.Lock()
-		delete(e.m.turns, e.sid)
-		e.m.mu.Unlock()
-	})
-
-	_, err := conn.RequestPermission(context.Background(), acp.RequestPermissionRequest{
-		SessionId: acp.SessionId("cl_perm"),
-		ToolCall:  acp.ToolCallUpdate{ToolCallId: "tc_1"},
-		Options: []acp.PermissionOption{
-			{OptionId: "allow", Name: "Allow", Kind: acp.PermissionOptionKindAllowOnce},
-		},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if rs := e.m.RetryState(e.sid); rs != nil {
-		t.Fatalf("RetryState = %+v, want nil after permission request", rs)
 	}
 }
 

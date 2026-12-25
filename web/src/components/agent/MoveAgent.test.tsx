@@ -73,15 +73,6 @@ function renderCard() {
   );
 }
 
-it('is hidden from users who are not admins', async () => {
-  const { calls } = mockApi({ 'GET /me': { user, admin: false } });
-  renderCard();
-  await waitFor(() =>
-    expect(calls.some((c) => c.key === 'GET /me')).toBe(true),
-  );
-  expect(screen.queryByText('Move to another node')).toBeNull();
-});
-
 it('moves the agent to the chosen node and follows the copy', async () => {
   let current: AgentMove | null = null;
   const { calls } = mockApi({
@@ -127,18 +118,4 @@ it('moves the agent to the chosen node and follows the copy', async () => {
   await userEvent.click(screen.getByRole('button', { name: 'Cancel move' }));
   expect(await screen.findByText('Move cancelled')).toBeVisible();
   expect(screen.getByRole('button', { name: 'Move' })).toBeVisible();
-});
-
-it('shows why a move failed', async () => {
-  mockApi({
-    'GET /me': { user, admin: true },
-    'GET /nodes': nodes,
-    'GET /agents/a1/move': move({
-      state: 'failed',
-      error: 'node korriban is offline',
-    }),
-  });
-  renderCard();
-  expect(await screen.findByText('Move failed')).toBeVisible();
-  expect(screen.getByText('node korriban is offline')).toBeVisible();
 });

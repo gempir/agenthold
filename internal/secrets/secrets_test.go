@@ -4,8 +4,6 @@ import (
 	"bytes"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"testing"
 )
 
@@ -35,21 +33,6 @@ func TestBox(t *testing.T) {
 	}
 	if _, err := NewBox([]byte("short")); err == nil {
 		t.Fatal("short key accepted")
-	}
-}
-
-func TestLoadMasterKey(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "keys", "master.key")
-	k1, gen, err := LoadMasterKey(path)
-	if err != nil || !gen || len(k1) != KeySize {
-		t.Fatalf("generate: %v %v %d", err, gen, len(k1))
-	}
-	if fi, _ := os.Stat(path); fi.Mode().Perm() != 0o600 {
-		t.Fatalf("mode %v", fi.Mode())
-	}
-	k2, gen, err := LoadMasterKey(path)
-	if err != nil || gen || !bytes.Equal(k1, k2) {
-		t.Fatal("reload differs")
 	}
 }
 

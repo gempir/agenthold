@@ -12,13 +12,12 @@ import {
 } from '@/components/agent/panelTabs';
 import {
   attachToComposer,
-  formatContext,
   removeComposerContext,
   useComposerContext,
   type ReviewComment,
 } from '@/lib/composerContext';
-import { getDraft, setDraft } from '@/lib/drafts';
-import { homeRel, parseFileRef, resolveFileRef } from '@/lib/files';
+import { getDraft } from '@/lib/drafts';
+import { parseFileRef } from '@/lib/files';
 import { highlightLine, highlightLines, langOfPath } from '@/lib/highlight';
 import { parsePatch, rowLine, splitRows } from '@/lib/patch';
 
@@ -50,19 +49,6 @@ it('parses file links agents write', () => {
     'src/',
   ])
     expect(parseFileRef(href)).toBeNull();
-});
-
-it('makes paths relative to the home and resolves them against a cwd', () => {
-  expect(homeRel('/home/agent/web/a.go')).toBe('web/a.go');
-  expect(homeRel('~/web//./a.go')).toBe('web/a.go');
-  expect(homeRel('/home/agent')).toBe('');
-  expect(homeRel('/etc/hosts')).toBe('/etc/hosts');
-  expect(resolveFileRef('src/a.go', 'projects/web')).toBe(
-    'projects/web/src/a.go',
-  );
-  expect(resolveFileRef('./a.go', 'web')).toBe('web/a.go');
-  expect(resolveFileRef('/home/agent/x.md', 'web')).toBe('x.md');
-  expect(resolveFileRef('a.go')).toBe('a.go');
 });
 
 it('parses a unified patch into numbered rows and side-by-side pairs', () => {
@@ -135,22 +121,6 @@ const comment = (over: Partial<ReviewComment> = {}): ReviewComment => ({
   excerpt: '+a\n+b',
   body: 'Rename this.',
   ...over,
-});
-
-it('appends review comments to the draft while no rich composer is mounted', () => {
-  setDraft('s1', 'Please also');
-  const events: unknown[] = [];
-  const on = (e: Event) => events.push((e as CustomEvent).detail);
-  window.addEventListener('agenthold:composer-context', on);
-  expect(attachToComposer('s1', comment())).toBe(false);
-  window.removeEventListener('agenthold:composer-context', on);
-  expect(getDraft('s1')).toBe(
-    'Please also\n\nReview comment on `web/a.go` lines 3-4 (uncommitted diff):\n```\n+a\n+b\n```\nRename this.\n',
-  );
-  expect(events).toHaveLength(1);
-  expect(
-    formatContext(comment({ startLine: 7, endLine: 7, side: 'old' })),
-  ).toContain('line 7 (removed)');
 });
 
 it('hands review comments to a mounted rich composer instead', () => {

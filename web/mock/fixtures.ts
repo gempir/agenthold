@@ -3,6 +3,7 @@
  * shows most of what a thread can hold. Typed against the API schema, so a
  * change of the API that breaks it fails `bun check`.
  */
+import { crc32, deflateSync } from 'node:zlib';
 import type { components } from '../src/api/schema';
 
 type S = components['schemas'];
@@ -213,6 +214,9 @@ export const sessions: S['Session'][] = [
       retryAt: new Date(Date.now() + 45_000).toISOString(),
     },
     project: project('agenthold', 'agenthold/retry-demo'),
+  }),
+  session('s-slim', 'a1', 'Long outputs and screenshots', 1, {
+    project: project('agenthold', 'agenthold/slim-demo'),
   }),
   session('s3', 'a3', 'What is this project?', 10, {
     project: project('pullrequest.review', ''),
@@ -1003,6 +1007,76 @@ export const longConversation: Event[] = Array.from({ length: 50 }, (_, i) => {
     turnEnd,
   ];
 }).flat();
+
+/** A colour gradient, too large to come with a slim page. */
+function gradientPng(width: number, height: number): string {
+  const chunk = (type: string, data: Buffer) => {
+    const body = Buffer.concat([Buffer.from(type), data]);
+    const out = Buffer.alloc(body.length + 8);
+    out.writeUInt32BE(data.length);
+    body.copy(out, 4);
+    out.writeUInt32BE(crc32(body), body.length + 4);
+    return out;
+  };
+  const head = Buffer.alloc(13);
+  head.writeUInt32BE(width);
+  head.writeUInt32BE(height, 4);
+  head.set([8, 2], 8);
+  const rows = Buffer.alloc((width * 3 + 1) * height);
+  for (let y = 0; y < height; y++)
+    for (let x = 0; x < width; x++)
+      rows.set(
+        [40 + (x * 90) / width, 60 + (y * 120) / height, 150],
+        y * (width * 3 + 1) + 1 + x * 3,
+      );
+  return Buffer.concat([
+    Buffer.from('\x89PNG\r\n\x1a\n', 'latin1'),
+    chunk('IHDR', head),
+    chunk('IDAT', deflateSync(rows)),
+    chunk('IEND', Buffer.alloc(0)),
+  ]).toString('base64');
+}
+
+/** In an output, makes the mock refuse to load the event. */
+export const NEVER_LOADS = 'mock: never loads';
+/** In an output, makes the mock never answer the request for the event. */
+export const STALLS = 'mock: stalls';
+
+const manyLines = (what: string) =>
+  Array.from({ length: 120 }, (_, i) => `${what} ${i + 1}: ok`).join('\n');
+
+/** A thread whose page leaves out long outputs and image data. */
+export const slimConversation: Event[] = [
+  {
+    type: 'prompt',
+    data: {
+      text: 'The badge is off in this screenshot. Can you fix it?',
+      images: [{ mimeType: 'image/png', data: gradientPng(720, 420) }],
+    },
+  },
+  bash('bun test --verbose', 'completed', manyLines('test')),
+  say('The tests pass. This one shows its output once it is loaded.'),
+  bash('make e2e', 'completed', `${NEVER_LOADS}\n${manyLines('step')}`),
+  say('This one cannot be loaded right now.'),
+  bash('git log --stat', 'completed', `${STALLS}\n${manyLines('commit')}`),
+  say('And this one is still on its way. The change itself:'),
+  tool(
+    'Edit src/Badge.tsx',
+    'edit',
+    'completed',
+    { file_path: 'src/Badge.tsx' },
+    [
+      {
+        type: 'diff',
+        path: 'src/Badge.tsx',
+        oldText: `${manyLines('// line')}\nconst top = 2;\n`,
+        newText: `${manyLines('// line')}\nconst top = 0;\n`,
+      },
+    ],
+  ),
+  say('Done: the badge now sits on the cap height.'),
+  turnEnd,
+];
 
 export const cliPresets: components['schemas']['CLIPreset'][] = [
   {

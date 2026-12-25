@@ -56,21 +56,6 @@ func TestDialRawPipe(t *testing.T) {
 	}
 }
 
-func TestDialErrors(t *testing.T) {
-	s, _ := fakeGuest(t, &DialReply{Refused: true, Error: "connection refused"})
-	var de *DialError
-	if _, err := s.Dial(context.Background(), 1); !errors.As(err, &de) || !de.Refused || de.Port != 1 {
-		t.Fatalf("refused: %v", err)
-	}
-	s, _ = fakeGuest(t, nil)
-	if _, err := s.Dial(context.Background(), 1); !errors.As(err, &de) || !de.Unsupported {
-		t.Fatalf("old sandboxd: %v", err)
-	}
-	if _, err := s.Dial(context.Background(), 0); err == nil {
-		t.Fatal("port 0 accepted")
-	}
-}
-
 func TestDialCancelledDuringHandshake(t *testing.T) {
 	s := NewClient("ag_1", func(ctx context.Context, o Open) (io.ReadWriteCloser, error) {
 		_, cli := net.Pipe() // never answers

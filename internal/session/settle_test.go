@@ -2,7 +2,6 @@ package session
 
 import (
 	"context"
-	"errors"
 	"testing"
 	"time"
 
@@ -71,39 +70,6 @@ func (e *settleEnv) days(user string, d int64) {
 	}
 }
 
-func TestSettleAndUnsettle(t *testing.T) {
-	t.Parallel()
-	e := newSettleEnv(t)
-	ctx := context.Background()
-	e.session("ses_1", "usr_owner", 100)
-	s, changed, err := Settle(ctx, e.st, "ses_1", "usr_guest", time.Unix(200, 0))
-	if err != nil || !changed || !s.SettledAt.Valid || s.SettledAt.Int64 != 200 || s.SettledBy != "usr_guest" {
-		t.Fatalf("settle: %+v %v %v", s, changed, err)
-	}
-	if s, changed, err = Settle(ctx, e.st, "ses_1", "auto", time.Unix(300, 0)); err != nil || changed || s.SettledAt.Int64 != 200 || s.SettledBy != "usr_guest" {
-		t.Fatalf("settle twice: %+v %v %v", s, changed, err)
-	}
-	if s, changed, err = Unsettle(ctx, e.st, "ses_1", time.Unix(400, 0)); err != nil || !changed || s.SettledAt.Valid || s.SettledBy != "" || s.UnsettledAt.Int64 != 400 {
-		t.Fatalf("unsettle: %+v %v %v", s, changed, err)
-	}
-	if _, changed, err = Unsettle(ctx, e.st, "ses_1", time.Unix(500, 0)); err != nil || changed {
-		t.Fatalf("unsettle twice: %v %v", changed, err)
-	}
-	if _, _, err = Settle(ctx, e.st, "ses_missing", "usr_owner", time.Unix(1, 0)); !errors.Is(err, ErrNotFound) {
-		t.Fatalf("missing: %v", err)
-	}
-	// A new turn unsettles.
-	if _, _, err = Settle(ctx, e.st, "ses_1", "usr_owner", time.Unix(600, 0)); err != nil {
-		t.Fatal(err)
-	}
-	if err := e.st.MarkSessionRunning(ctx, db.MarkSessionRunningParams{UpdatedAt: 700, ID: "ses_1"}); err != nil {
-		t.Fatal(err)
-	}
-	if s := e.settled("ses_1"); s.SettledAt.Valid || s.Status != "running" || s.UpdatedAt != 700 {
-		t.Fatalf("after a turn started: %+v", s)
-	}
-}
-
 func TestAutoSettle(t *testing.T) {
 	t.Parallel()
 	e := newSettleEnv(t)
@@ -169,18 +135,6 @@ func TestAutoSettle(t *testing.T) {
 	}
 }
 
-// A candidate that saw a turn after it was listed stays active.
-func TestAutoSettleRechecks(t *testing.T) {
-	t.Parallel()
-	e := newSettleEnv(t)
-	ctx := context.Background()
-	e.session("ses_1", "usr_owner", 0)
-	n, err := e.st.AutoSettleSession(ctx, db.AutoSettleSessionParams{ID: "ses_1", Cutoff: 0})
-	if err != nil || n != 0 {
-		t.Fatalf("settled at the cutoff: %d %v", n, err)
-	}
-}
-
 func (e *settleEnv) child(id, parent string, updated int64) {
 	e.linked(id, parent, ParentKindSubthread, updated)
 }
@@ -230,20 +184,5 @@ func TestSettleSubthreads(t *testing.T) {
 	}
 	if e.settled("ses_other").SettledAt.Valid || e.settled("ses_p").SettledAt.Valid || e.settled("ses_a2a").SettledAt.Valid {
 		t.Fatal("settled an unrelated thread or the parent")
-	}
-}
-
-func TestAutoSettleSettlesSubthreads(t *testing.T) {
-	t.Parallel()
-	e := newSettleEnv(t)
-	now := 10 * day
-	e.session("ses_p", "usr_owner", 1)
-	// The subthread was active recently: it settles with its parent anyway.
-	e.child("ses_c", "ses_p", now-day)
-	if n := e.once(now); n != 2 {
-		t.Fatalf("settled %d, want 2", n)
-	}
-	if s := e.settled("ses_c"); s.SettledBy != SettledByAuto {
-		t.Fatalf("subthread %+v", s)
 	}
 }

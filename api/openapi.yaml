@@ -2232,12 +2232,58 @@ paths:
       parameters:
         - { name: before, in: query, schema: { type: integer, format: int64 } }
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 500 } }
+        - name: slim
+          in: query
+          description: |
+            Cut long tool inputs and outputs to a preview and leave out the
+            data of prompt images. Each event says what was cut in `truncated`.
+          schema: { type: boolean }
       responses:
         "200":
           description: A compacted page of session history.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/SessionHistoryPage" }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /sessions/{sessionId}/events/{eventSeq}:
+    parameters:
+      - $ref: "#/components/parameters/SessionId"
+      - { name: eventSeq, in: path, required: true, schema: { type: integer, format: int64, minimum: 1 } }
+    get:
+      operationId: getSessionEvent
+      tags: [sessions]
+      description: Returns one stored event in full, e.g. one that a slim history page truncated.
+      responses:
+        "200":
+          description: The event.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SessionEvent" }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /sessions/{sessionId}/events/{eventSeq}/images/{index}:
+    parameters:
+      - $ref: "#/components/parameters/SessionId"
+      - { name: eventSeq, in: path, required: true, schema: { type: integer, format: int64, minimum: 1 } }
+      - { name: index, in: path, required: true, schema: { type: integer, minimum: 0 } }
+    get:
+      operationId: getSessionEventImage
+      tags: [sessions]
+      description: Returns one image of a prompt event, by its position in `images`.
+      parameters:
+        - name: at
+          in: query
+          description: |
+            The event's time in Unix milliseconds. When given, an event with
+            another time is not found and the image may be cached privately.
+          schema: { type: integer, format: int64 }
+      responses:
+        "200":
+          description: The image.
+          content:
+            image/*:
+              schema: { type: string, format: binary }
         "404": { $ref: "#/components/responses/Error" }
 
   /sessions/{sessionId}/stream:
@@ -2253,12 +2299,16 @@ paths:
         When `batch=1` is set, the initial backlog is compacted and delivered in
         `{"type":"backlog",...}` frames; when `tail=N` is also set with
         `after=0`, only the latest `N` compacted events are sent initially.
+        With `slim=1`, backlog frames carry shortened events as described for
+        the history endpoint, and the server accepts permessage-deflate; live
+        events are always whole.
         `{"type":"status","running":bool}` messages report whether a turn runs;
         `{"type":"presence","viewers":[{id,name,avatarUrl,role}]}` lists who is watching.
       parameters:
         - { name: after, in: query, schema: { type: integer, format: int64 } }
         - { name: tail, in: query, schema: { type: integer, minimum: 1, maximum: 500 } }
         - { name: batch, in: query, schema: { type: boolean } }
+        - { name: slim, in: query, schema: { type: boolean } }
       responses:
         "101": { description: Switching to WebSocket. }
         "404": { $ref: "#/components/responses/Error" }
@@ -6320,6 +6370,13 @@ components:
         data:
           type: object
           additionalProperties: true
+        truncated:
+          type: array
+          items: { type: string }
+          description: |
+            Only in slim pages: the fields of `data` that were shortened (tool
+            fields) or left out (the data of prompt images). Get the event by
+            its seq for the whole content.
 
     SessionHistoryPage:
       type: object

@@ -263,7 +263,21 @@ git -C "$src" tag v0.2.0-rc.1 "$c3"
 git -C "$src" push --quiet origin main v0.2.0-rc.1
 run_build || fail 'c3 main build'
 [[ "$(jq -er .version "$work/store/channel.json")" == "sha-$c3" ]] || fail 'channel version for c3'
+grep -q 'phase deploy-tests: skipped' "$work/run.log" || fail 'deploy tests repeated for an unchanged scripts/deploy'
+run_build -- --force || fail 'forced c3 build'
+grep -q '==> phase deploy-tests (user)' "$work/run.log" || fail '--force skipped the deploy tests'
 verify_pull_check "sha-$c3"
+
+# A failing or changed scripts/deploy is never skipped.
+rm -rf "$work/store" "$work/cache/deploy-tests"; mkdir -p "$work/store"
+printf '#!/usr/bin/env bash\nexit 1\n' > "$src/scripts/deploy/pull_test.sh"
+git -C "$src" commit --quiet -am "break deploy tests"
+git -C "$src" push --quiet origin main
+if run_build; then fail 'broken deploy tests passed'; fi
+if run_build AGENTHOLD_BUILD_RETRY_DELAY=0; then fail 'broken deploy tests passed on retry'; fi
+grep -q '==> phase deploy-tests (user)' "$work/run.log" || fail 'a failed deploy-tests run was recorded as passed'
+git -C "$src" reset --quiet --hard "$c3"
+git -C "$src" push --quiet --force origin main
 
 # 3. --tag v0.1.0 defaults to GitHub Releases download (not local build) and publishes v0.1.0.
 reset_env

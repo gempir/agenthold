@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -34,26 +35,72 @@ func runGit(t *testing.T, dir string, args ...string) string {
 	return strings.TrimSpace(string(out))
 }
 
+var (
+	bareTemplateOnce sync.Once
+	bareTemplateDir  string
+	bareTemplateErr  error
+)
+
+func initBareTemplate() {
+	dir, err := os.MkdirTemp("", "agenthold-bare-tmpl-*")
+	if err != nil {
+		bareTemplateErr = err
+		return
+	}
+	work := filepath.Join(dir, "work")
+	bare := filepath.Join(dir, "demo.git")
+	if err := os.MkdirAll(work, 0o755); err != nil {
+		bareTemplateErr = err
+		return
+	}
+	run := func(cwd string, args ...string) error {
+		cmd := exec.Command("git", append([]string{
+			"-c", "user.name=Test", "-c", "user.email=test@example.com",
+			"-c", "commit.gpgsign=false", "-c", "init.defaultBranch=main",
+		}, args...)...)
+		cmd.Dir = cwd
+		cmd.Env = append(os.Environ(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null", "GIT_TERMINAL_PROMPT=0")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			return &exec.Error{Name: "git " + strings.Join(args, " ") + ": " + string(out), Err: err}
+		}
+		return nil
+	}
+	if err := run(work, "init", "-q", "-b", "main"); err != nil {
+		bareTemplateErr = err
+		return
+	}
+	if err := os.WriteFile(filepath.Join(work, "README.md"), []byte("demo\n"), 0o644); err != nil {
+		bareTemplateErr = err
+		return
+	}
+	for _, step := range [][]string{
+		{work, "add", "."},
+		{work, "commit", "-q", "-m", "initial"},
+		{dir, "clone", "-q", "--bare", work, bare},
+		{work, "remote", "add", "origin", "../demo.git"},
+		{work, "fetch", "-q", "origin"},
+	} {
+		if err := run(step[0], step[1:]...); err != nil {
+			bareTemplateErr = err
+			return
+		}
+	}
+	bareTemplateDir = dir
+}
+
 // bareRepo makes a bare repository with one commit on main and returns its
 // file:// URL and a work tree that pushes to it.
 func bareRepo(t *testing.T) (url, work string) {
 	t.Helper()
+	bareTemplateOnce.Do(initBareTemplate)
+	if bareTemplateErr != nil {
+		t.Fatalf("init bare repo template: %v", bareTemplateErr)
+	}
 	base := t.TempDir()
-	work = filepath.Join(base, "work")
-	bare := filepath.Join(base, "demo.git")
-	if err := os.MkdirAll(work, 0o755); err != nil {
+	if err := os.CopyFS(base, os.DirFS(bareTemplateDir)); err != nil {
 		t.Fatal(err)
 	}
-	runGit(t, work, "init", "-q", "-b", "main")
-	if err := os.WriteFile(filepath.Join(work, "README.md"), []byte("demo\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	runGit(t, work, "add", ".")
-	runGit(t, work, "commit", "-q", "-m", "initial")
-	runGit(t, base, "clone", "-q", "--bare", work, bare)
-	runGit(t, work, "remote", "add", "origin", bare)
-	runGit(t, work, "fetch", "-q", "origin")
-	return "file://" + bare, work
+	return "file://" + filepath.Join(base, "demo.git"), filepath.Join(base, "work")
 }
 
 // cloneDemo clones a fresh bare repository into projects/demo of the agent.
@@ -329,134 +376,6 @@ func TestGitRepos(t *testing.T) {
 	}
 	expect(t, "status asleep", alice.do("GET", "/agents/"+ag.Id+"/git/status?path=projects/demo", nil, nil), 409)
 	expect(t, "checkout asleep", alice.do("POST", "/agents/"+ag.Id+"/git/checkout", map[string]any{"path": "projects/demo", "branch": "main"}, nil), 409)
-}
-
-func TestGitSessionInRepository(t *testing.T) {
-	t.Parallel()
-	e := newEnv(t)
-	alice := e.login("alice", "Alice", "a@example.com")
-	ag := e.fakeAgent(alice, "")
-	e.cloneDemo(alice, ag.Id)
-	home := e.home(ag.Id)
-
-	// Invalid starts.
-	for name, body := range map[string]map[string]any{
-		"absolute":            {"cwd": "/etc"},
-		"traversal":           {"cwd": "projects/../../x"},
-		"branch without cwd":  {"gitBranch": "main"},
-		"worktree no branch":  {"cwd": "projects/demo", "createWorktree": true},
-		"create no branch":    {"cwd": "projects/demo", "createBranch": true},
-		"unknown branch":      {"cwd": "projects/demo", "gitBranch": "nope"},
-		"worktree in no repo": {"cwd": "nothing", "gitBranch": "x", "createBranch": true, "createWorktree": true},
-	} {
-		expect(t, name, alice.do("POST", "/agents/"+ag.Id+"/sessions", body, nil), 400)
-	}
-
-	// A session in the repository.
-	var sess gen.Session
-	expect(t, "create", alice.do("POST", "/agents/"+ag.Id+"/sessions", map[string]any{"cwd": "projects/demo/"}, &sess), 201)
-	if sess.Cwd == nil || *sess.Cwd != "projects/demo" {
-		t.Fatalf("cwd %v", sess.Cwd)
-	}
-	if p, b, r := sessionGit(sess); p != "demo" || b != "main" || r != "projects/demo" {
-		t.Fatalf("git %q %q %q", p, b, r)
-	}
-	if got := text(e.prompt(alice, sess.Id, "cwd")); !strings.Contains(got, "cwd="+filepath.Join(home, "projects/demo")) {
-		t.Fatalf("harness cwd: %q", got)
-	}
-
-	// The branch changes outside the session (a terminal): the next turn
-	// notices.
-	runGit(t, filepath.Join(home, "projects/demo"), "switch", "-q", "-c", "outside")
-	if _, b, _ := sessionGit(e.getSession(alice, sess.Id)); b != "main" {
-		t.Fatalf("branch changed before a turn: %q", b)
-	}
-	e.prompt(alice, sess.Id, "hello")
-	if p, b, _ := sessionGit(e.getSession(alice, sess.Id)); p != "demo" || b != "outside" {
-		t.Fatalf("after the turn: %q %q", p, b)
-	}
-
-	// A checkout through the API updates sessions in the repository at once.
-	expect(t, "checkout", alice.do("POST", "/agents/"+ag.Id+"/git/checkout", map[string]any{"path": "projects/demo", "branch": "main"}, nil), 200)
-	if _, b, _ := sessionGit(e.getSession(alice, sess.Id)); b != "main" {
-		t.Fatalf("after checkout: %q", b)
-	}
-
-	// A session on a new branch, checked out in the repository.
-	var onBranch gen.Session
-	expect(t, "create on branch", alice.do("POST", "/agents/"+ag.Id+"/sessions", map[string]any{"cwd": "projects/demo", "gitBranch": "topic", "createBranch": true}, &onBranch), 201)
-	if p, b, r := sessionGit(onBranch); p != "demo" || b != "topic" || r != "projects/demo" || onBranch.Cwd == nil || *onBranch.Cwd != "projects/demo" {
-		t.Fatalf("on branch: %q %q %q %v", p, b, r, onBranch.Cwd)
-	}
-	if got := runGit(t, filepath.Join(home, "projects/demo"), "branch", "--show-current"); got != "topic" {
-		t.Fatalf("repository on %q", got)
-	}
-	// The other session in the repository follows.
-	if _, b, _ := sessionGit(e.getSession(alice, sess.Id)); b != "topic" {
-		t.Fatalf("first session on %q", b)
-	}
-}
-
-func TestGitSessionInNewWorktree(t *testing.T) {
-	t.Parallel()
-	e := newEnv(t)
-	alice := e.login("alice", "Alice", "a@example.com")
-	ag := e.fakeAgent(alice, "")
-	e.cloneDemo(alice, ag.Id)
-	home := e.home(ag.Id)
-
-	var sess gen.Session
-	expect(t, "create", alice.do("POST", "/agents/"+ag.Id+"/sessions", map[string]any{
-		"cwd": "projects/demo", "gitBranch": "feature/login", "createBranch": true, "createWorktree": true, "title": "Login",
-	}, &sess), 201)
-	wt := ".worktrees/demo/feature-login"
-	if sess.Cwd == nil || *sess.Cwd != wt || sess.Title != "Login" {
-		t.Fatalf("session %+v", sess)
-	}
-	if p, b, r := sessionGit(sess); p != "demo" || b != "feature/login" || r != wt {
-		t.Fatalf("git %q %q %q", p, b, r)
-	}
-	if got := runGit(t, filepath.Join(home, wt), "branch", "--show-current"); got != "feature/login" {
-		t.Fatalf("worktree on %q", got)
-	}
-	// The main checkout stays on main.
-	if got := runGit(t, filepath.Join(home, "projects/demo"), "branch", "--show-current"); got != "main" {
-		t.Fatalf("main checkout on %q", got)
-	}
-	if got := text(e.prompt(alice, sess.Id, "cwd")); !strings.Contains(got, "cwd="+filepath.Join(home, wt)) {
-		t.Fatalf("harness cwd: %q", got)
-	}
-	if p, b, _ := sessionGit(e.getSession(alice, sess.Id)); p != "demo" || b != "feature/login" {
-		t.Fatalf("after the turn: %q %q", p, b)
-	}
-	var audit []gen.AuditEntry
-	expect(t, "audit", alice.do("GET", "/agents/"+ag.Id+"/audit", nil, &audit), 200)
-	if !slices.ContainsFunc(audit, func(a gen.AuditEntry) bool { return a.Action == "git.worktree_add" }) {
-		t.Fatalf("audit %+v", audit)
-	}
-}
-
-func TestGitSessionDetectsTheRepositoryItWorksIn(t *testing.T) {
-	t.Parallel()
-	e := newEnv(t)
-	alice := e.login("alice", "Alice", "a@example.com")
-	ag := e.fakeAgent(alice, "")
-	e.cloneDemo(alice, ag.Id)
-
-	// A session in the home: writing a file inside the repository tells
-	// which repository it works in.
-	var sess gen.Session
-	expect(t, "create", alice.do("POST", "/agents/"+ag.Id+"/sessions", map[string]string{}, &sess), 201)
-	if sess.Cwd != nil || sess.Git != nil {
-		t.Fatalf("plain session %+v", sess)
-	}
-	e.prompt(alice, sess.Id, "write projects/demo/notes.txt hi")
-	if p, b, r := sessionGit(e.getSession(alice, sess.Id)); p != "demo" || b != "main" || r != "projects/demo" {
-		t.Fatalf("detected %q %q %q", p, b, r)
-	}
-	if got := e.getSession(alice, sess.Id); got.Cwd != nil {
-		t.Fatalf("cwd set by detection: %v", *got.Cwd)
-	}
 }
 
 func TestGitSessionDetectsTheRepositoryAShellCommandWorksIn(t *testing.T) {

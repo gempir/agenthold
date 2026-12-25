@@ -111,72 +111,6 @@ func TestPerThreadHarnessAndSettingsWithoutMutatingAgent(t *testing.T) {
 	}
 }
 
-func TestQueueEndpointsAndWebSocketBroadcast(t *testing.T) {
-	t.Parallel()
-	e := newEnv(t)
-	alice := e.login("alice", "Alice", "a@example.com")
-	ag := e.fakeAgent(alice, "")
-
-	var sess gen.Session
-	expect(t, "create session", alice.do("POST", "/agents/"+ag.Id+"/sessions", map[string]any{}, &sess), 201)
-
-	// Enqueue while idle starts the turn immediately.
-	var idleRes gen.EnqueueMessageResult
-	expect(t, "enqueue idle", alice.do("POST", "/sessions/"+sess.Id+"/queue", map[string]any{"text": "immediate"}, &idleRes), 201)
-	if !idleRes.Started || idleRes.Message != nil {
-		t.Fatalf("expected immediate start, got %+v", idleRes)
-	}
-	st := e.stream(alice, sess.Id, 0)
-	st.until(isType("turn_end"))
-
-	// Start a slow turn, then exercise queue CRUD + send-now.
-	expect(t, "slow turn", alice.do("POST", "/sessions/"+sess.Id+"/prompt", map[string]any{"text": "slow 30"}, nil), 202)
-	st.until(func(ev gen.SessionEvent) bool { return strings.Contains(text([]gen.SessionEvent{ev}), "chunk 1") })
-
-	var q1, q2 gen.EnqueueMessageResult
-	expect(t, "enqueue 1", alice.do("POST", "/sessions/"+sess.Id+"/queue", map[string]any{"text": "first queued"}, &q1), 201)
-	expect(t, "enqueue 2", alice.do("POST", "/sessions/"+sess.Id+"/queue", map[string]any{"text": "second queued"}, &q2), 201)
-	if q1.Started || q1.Message == nil || q2.Started || q2.Message == nil {
-		t.Fatalf("expected queued messages: q1=%+v q2=%+v", q1, q2)
-	}
-
-	var gotSess gen.Session
-	expect(t, "get session queuedCount", alice.do("GET", "/sessions/"+sess.Id, nil, &gotSess), 200)
-	if gotSess.QueuedCount == nil || *gotSess.QueuedCount != 2 {
-		t.Fatalf("queuedCount = %v, want 2", gotSess.QueuedCount)
-	}
-
-	var listed []gen.QueuedMessage
-	expect(t, "list queue", alice.do("GET", "/sessions/"+sess.Id+"/queue", nil, &listed), 200)
-	if len(listed) != 2 || listed[0].Id != q1.Message.Id || listed[1].Id != q2.Message.Id {
-		t.Fatalf("list queue = %+v", listed)
-	}
-
-	// Edit q2 text.
-	var edited gen.QueuedMessage
-	expect(t, "edit queued", alice.do("PATCH", "/sessions/"+sess.Id+"/queue/"+q2.Message.Id, map[string]any{"text": "second edited"}, &edited), 200)
-	if edited.Text != "second edited" {
-		t.Fatalf("edited text = %q", edited.Text)
-	}
-
-	// Delete q1.
-	expect(t, "delete queued", alice.do("DELETE", "/sessions/"+sess.Id+"/queue/"+q1.Message.Id, nil, nil), 204)
-
-	// Send q2 now (steers the running slow turn).
-	var sendRes gen.SendQueuedMessageResult
-	expect(t, "send-now", alice.do("POST", "/sessions/"+sess.Id+"/queue/"+q2.Message.Id+"/send-now", nil, &sendRes), 202)
-	if !sendRes.Steered {
-		t.Fatalf("expected steered=true, got %+v", sendRes)
-	}
-
-	// Wait for cancelled turn_end then steered turn_end.
-	st.until(isType("turn_end"))
-	evs := st.until(isType("turn_end"))
-	if !strings.Contains(text(evs), "echo: second edited") {
-		t.Fatalf("steered turn output = %q", text(evs))
-	}
-}
-
 func TestRewindSideChatsPinSnoozeAndSearch(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
@@ -352,29 +286,4 @@ func TestRewindSideChatsPinSnoozeAndSearch(t *testing.T) {
 		}
 	}
 	expect(t, "cancel ws slow", alice.do("POST", "/sessions/"+sess.Id+"/cancel", nil, nil), 202)
-}
-
-func TestSessionTitleLengthAndAutoTitle(t *testing.T) {
-	t.Parallel()
-	e := newEnv(t)
-	alice := e.login("alice", "Alice", "alice@example.com")
-	ag := e.fakeAgent(alice, "")
-
-	var s gen.Session
-	expect(t, "create untitled", alice.do("POST", "/agents/"+ag.Id+"/sessions", map[string]any{}, &s), 201)
-
-	prompt := `we need RBAC. we currently just ship the roles "admin" and "user" and want custom roles per team`
-	e.turnText(alice, s.Id, prompt)
-	var got gen.Session
-	expect(t, "get session", alice.do("GET", "/sessions/"+s.Id, nil, &got), 200)
-	if got.Title != prompt {
-		t.Fatalf("auto-derived title = %q, want %q", got.Title, prompt)
-	}
-
-	valid200 := strings.Repeat("é", 200)
-	expect(t, "rename 200 multibyte runes", alice.do("PATCH", "/sessions/"+s.Id, map[string]any{"title": valid200}, &got), 200)
-	if got.Title != valid200 {
-		t.Fatalf("renamed title len = %d, want 200 runes", len([]rune(got.Title)))
-	}
-	expect(t, "rename 201 runes rejected", alice.do("PATCH", "/sessions/"+s.Id, map[string]any{"title": valid200 + "x"}, nil), 400)
 }

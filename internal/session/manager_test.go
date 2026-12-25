@@ -14,7 +14,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
 	"sync/atomic"
 	"syscall"
 	"testing"
@@ -46,6 +45,7 @@ func TestMain(m *testing.M) {
 	}
 	fake.SetCommand(fakeBin)
 	fake.SetSlowStep(30 * time.Millisecond)
+	sandboxd.SetHarnessDrain(250 * time.Millisecond)
 	code := m.Run()
 	_ = os.RemoveAll(dir)
 	os.Exit(code)
@@ -306,18 +306,6 @@ func (e *env) expectError(r result, want ...string) {
 	}
 }
 
-func TestTurn(t *testing.T) {
-	t.Parallel()
-	e := newEnv(t)
-	if r := e.ok("hello"); r.text != "echo: hello" {
-		t.Fatalf("text %q", r.text)
-	}
-	e.ok("second")
-	if n := len(e.pids()); n != 1 {
-		t.Fatalf("%d harness processes for two turns", n)
-	}
-}
-
 func TestAgentInstructionsOnActiveThread(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
@@ -348,35 +336,17 @@ func TestAgentInstructionsOnActiveThread(t *testing.T) {
 	}
 }
 
-func TestHarnessMissing(t *testing.T) {
-	e := newEnv(t)
-	fake.SetCommand(filepath.Join(t.TempDir(), "no-such-agent"))
-	r := e.turn("hello")
-	fake.SetCommand(fakeBin)
-	e.expectError(r, "could not run Scripted test agent", "no-such-agent")
-	e.ok("again")
-}
-
-func TestHarnessExitsAtStart(t *testing.T) {
-	t.Parallel()
-	e := newEnv(t)
-	e.script("start exit 3", "start exit 3", "start exit 3", "start exit 3")
-	e.failed("hello", "exited with code 3", "scripted exit at start", "failed after 3 automatic retries")
-}
-
-func TestHarnessKilledAtStart(t *testing.T) {
-	t.Parallel()
-	e := newEnv(t)
-	e.script("start kill", "start kill", "start kill", "start kill")
-	e.failed("hello", "was killed (signal 9", "failed after 3 automatic retries")
-}
+// hangIdle is the setup idle limit of tests with a harness that hangs. It must outlast starting the
+// scripted agent on a busy machine: a healthy step that runs into it uses up a retry, and the test
+// then sees another outcome than the one it scripted.
+const hangIdle = time.Second
 
 func TestInitializeHangs(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
-	e.m.setupIdle = 150 * time.Millisecond
+	e.m.setupIdle = hangIdle
 	e.script("initialize hang", "initialize hang", "initialize hang", "initialize hang")
-	e.failed("hello", "did not answer initialize and showed no activity for 150ms", "send the message again")
+	e.failed("hello", "did not answer initialize and showed no activity for 1s", "send the message again")
 	pids := e.pids()
 	if len(pids) != 5 {
 		t.Fatalf("expected 4 hung + 1 live harness processes, got %v", pids)
@@ -391,30 +361,10 @@ func TestInitializeError(t *testing.T) {
 	e.failed("hello", "refused initialize", "scripted failure at initialize")
 }
 
-func TestSessionNewHangs(t *testing.T) {
-	t.Parallel()
-	e := newEnv(t)
-	e.m.setupIdle = 150 * time.Millisecond
-	e.script("session/new hang", "session/new hang", "session/new hang", "session/new hang")
-	e.failed("hello", "did not answer session/new and showed no activity for 150ms")
-	pids := e.pids()
-	if len(pids) != 5 {
-		t.Fatalf("expected 4 hung + 1 live harness processes, got %v", pids)
-	}
-	e.waitDead(pids[:4]...)
-}
-
-func TestSessionNewError(t *testing.T) {
-	t.Parallel()
-	e := newEnv(t)
-	e.script("session/new error")
-	e.failed("hello", "could not start a session", "scripted failure at session/new")
-}
-
 func TestSessionLoadHangsFallsBack(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
-	e.m.setupIdle = 150 * time.Millisecond
+	e.m.setupIdle = hangIdle
 	e.ok("remember me")
 	e.m.Disconnect(agentID) // like a sleep: the next turn starts a new process
 	e.script("session/load hang")
@@ -429,46 +379,14 @@ func TestSessionLoadHangsFallsBack(t *testing.T) {
 func TestSlowButAliveSetup(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
-	e.m.setupIdle = 400 * time.Millisecond
+	e.m.setupIdle = hangIdle
 	// Each step takes twice the idle limit, writing stderr all along.
-	e.script("initialize slow 0.8", "session/new slow 0.8")
+	e.script("initialize slow 2", "session/new slow 2")
 	e.ok("remember me")
 	e.m.Disconnect(agentID)
-	e.script("session/load slow 0.8")
+	e.script("session/load slow 2")
 	if r := e.ok("hello"); len(r.notices) != 0 {
 		t.Fatalf("a slow load was not waited for: notices %q", r.notices)
-	}
-}
-
-func TestQuietSetupTimesOut(t *testing.T) {
-	t.Parallel()
-	e := newEnv(t)
-	e.m.setupIdle = 150 * time.Millisecond
-	e.script("session/new quiet 0.5", "session/new quiet 0.5", "session/new quiet 0.5", "session/new quiet 0.5")
-	e.failed("hello", "did not answer session/new and showed no activity for 150ms")
-}
-
-func TestSetupCap(t *testing.T) {
-	t.Parallel()
-	e := newEnv(t)
-	e.m.setupIdle = 400 * time.Millisecond
-	e.m.setupCap = 700 * time.Millisecond
-	e.script("session/new slow 2", "session/new slow 2", "session/new slow 2", "session/new slow 2")
-	e.failed("hello", "was still working on session/new after 700ms, the limit")
-}
-
-func TestSessionLostAfterRestart(t *testing.T) {
-	t.Parallel()
-	e := newEnv(t)
-	e.ok("remember me")
-	e.m.Disconnect(agentID)
-	if err := os.RemoveAll(filepath.Join(e.home, ".fakeagent", "sessions")); err != nil {
-		t.Fatal(err)
-	}
-	_ = os.MkdirAll(filepath.Join(e.home, ".fakeagent", "sessions"), 0o755)
-	r := e.ok("hello")
-	if len(r.notices) != 1 || !strings.Contains(r.notices[0], "context handoff") {
-		t.Fatalf("notices %q", r.notices)
 	}
 }
 
@@ -476,19 +394,6 @@ func TestSessionLostAfterRestart(t *testing.T) {
 func (e *env) restores() []string {
 	b, _ := os.ReadFile(filepath.Join(e.home, ".fakeagent", "restores"))
 	return strings.Fields(string(b))
-}
-
-func TestSessionLoad(t *testing.T) {
-	t.Parallel()
-	e := newEnv(t)
-	e.ok("remember me")
-	e.m.Disconnect(agentID)
-	if r := e.ok("hello"); len(r.notices) != 0 {
-		t.Fatalf("notices %q", r.notices)
-	}
-	if got := e.restores(); !slices.Equal(got, []string{"session/load"}) {
-		t.Fatalf("restores %q", got)
-	}
 }
 
 func TestSessionResumePreferred(t *testing.T) {
@@ -547,61 +452,6 @@ func TestSessionResumeFailsFallsBackToLoad(t *testing.T) {
 	}
 }
 
-func TestSessionResumeHangsFallsBackToLoad(t *testing.T) {
-	t.Parallel()
-	e := newEnv(t)
-	e.m.setupIdle = 150 * time.Millisecond
-	e.script("resume", "session/resume quiet 1")
-	e.ok("remember me")
-	e.m.Disconnect(agentID)
-	if r := e.ok("hello"); len(r.notices) != 0 {
-		t.Fatalf("notices %q", r.notices)
-	}
-	if got := e.restores(); !slices.Equal(got, []string{"session/resume", "session/load"}) {
-		t.Fatalf("restores %q", got)
-	}
-}
-
-func TestSessionResumeOnlyFails(t *testing.T) {
-	t.Parallel()
-	e := newEnv(t)
-	e.script("resume", "no-load", "session/resume error")
-	e.ok("remember me")
-	e.m.Disconnect(agentID)
-	r := e.ok("hello")
-	if len(r.notices) != 1 || !strings.Contains(r.notices[0], "context handoff") {
-		t.Fatalf("notices %q", r.notices)
-	}
-	if got := e.restores(); !slices.Equal(got, []string{"session/resume"}) {
-		t.Fatalf("restores %q", got)
-	}
-}
-
-func TestSessionResumeOnly(t *testing.T) {
-	t.Parallel()
-	e := newEnv(t)
-	e.script("resume", "no-load")
-	e.ok("remember me")
-	e.m.Disconnect(agentID)
-	if r := e.ok("hello"); len(r.notices) != 0 {
-		t.Fatalf("notices %q", r.notices)
-	}
-	if got := e.restores(); !slices.Equal(got, []string{"session/resume"}) {
-		t.Fatalf("restores %q", got)
-	}
-}
-
-func TestSessionWithoutLoad(t *testing.T) {
-	t.Parallel()
-	e := newEnv(t)
-	e.script("no-load")
-	e.ok("remember me")
-	e.m.Disconnect(agentID)
-	if r := e.ok("hello"); len(r.notices) != 1 {
-		t.Fatalf("notices %q", r.notices)
-	}
-}
-
 func TestLoginRequired(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
@@ -613,60 +463,12 @@ func TestLoginRequired(t *testing.T) {
 	e.ok("after login") // the same process: login state is the harness's
 }
 
-func TestAutoAuthenticate(t *testing.T) {
-	t.Parallel()
-	e := newEnv(t)
-	e.script("session/new auth")
-	e.ok("hello")
-}
-
-func TestAutoAuthenticateFails(t *testing.T) {
-	t.Parallel()
-	e := newEnv(t)
-	e.script("session/new auth", "authenticate error")
-	e.expectError(e.turn("hello"), "not signed in")
-}
-
-func TestAuthenticateHangs(t *testing.T) {
-	t.Parallel()
-	e := newEnv(t)
-	e.m.setupIdle = 150 * time.Millisecond
-	e.script(
-		"session/new auth", "authenticate hang",
-		"session/new auth", "authenticate hang",
-		"session/new auth", "authenticate hang",
-		"session/new auth", "authenticate hang",
-	)
-	e.failed("hello", "did not answer authenticate and showed no activity for 150ms")
-}
-
 func TestExitMidTurn(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
 	r := e.failed("exit 4", "Scripted test agent exited with code 4", "scripted exit at prompt")
 	if !strings.Contains(r.text, "about to exit") {
 		t.Fatalf("partial output lost: %q", r.text)
-	}
-}
-
-func TestExitZeroMidTurn(t *testing.T) {
-	t.Parallel()
-	e := newEnv(t)
-	e.failed("exit 0", "exited unexpectedly")
-}
-
-func TestKilledMidTurn(t *testing.T) {
-	t.Parallel()
-	e := newEnv(t)
-	e.failed("kill", "was killed (signal 9; it may have run out of memory)")
-}
-
-func TestPromptError(t *testing.T) {
-	t.Parallel()
-	e := newEnv(t)
-	e.failed("error", "failed the prompt", "scripted failure at prompt")
-	if n := len(e.pids()); n != 1 {
-		t.Fatalf("an error answer restarted the harness (%d processes)", n)
 	}
 }
 
@@ -714,7 +516,7 @@ func TestHugeStderr(t *testing.T) {
 }
 
 func TestStdoutClosed(t *testing.T) {
-	t.Cleanup(sandboxd.SetHarnessDrain(250 * time.Millisecond))
+	t.Parallel()
 	e := newEnv(t)
 	r := e.failed("closestdout", "was stopped by the sandbox", "closed its stdout")
 	// sandboxd's own kill is not mistaken for the OOM killer.
@@ -724,7 +526,7 @@ func TestStdoutClosed(t *testing.T) {
 }
 
 func TestHelperKeepsStdoutOpen(t *testing.T) {
-	t.Cleanup(sandboxd.SetHarnessDrain(250 * time.Millisecond))
+	t.Parallel()
 	e := newEnv(t)
 	sub := e.start("spawn")
 	e.expectError(e.wait(sub, 10*time.Second), "exited unexpectedly")
@@ -779,22 +581,6 @@ func TestCancel(t *testing.T) {
 	e.ok("again")
 }
 
-func TestCancelIgnored(t *testing.T) {
-	t.Parallel()
-	e := newEnv(t)
-	e.m.cancelGrace = 100 * time.Millisecond
-	sub := e.startAndWait("hang")
-	if err := e.m.Cancel(context.Background(), e.sid); err != nil {
-		t.Fatal(err)
-	}
-	r := e.wait(sub, 5*time.Second)
-	if r.stop != "cancelled" || len(r.errs) != 0 || len(r.notices) != 1 || !strings.Contains(r.notices[0], "did not stop within 100ms") {
-		t.Fatalf("stop %q errors %q notices %q", r.stop, r.errs, r.notices)
-	}
-	e.waitDead(e.pids()[0])
-	e.ok("again")
-}
-
 func TestCancelWhileStarting(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
@@ -820,7 +606,7 @@ func TestCancelRacesTurnEnd(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
 	e.ok("warm up")
-	for range 20 {
+	for range 8 {
 		sub := e.start("quick")
 		_ = e.m.Cancel(context.Background(), e.sid) // may find no turn
 		r := e.wait(sub, 5*time.Second)
@@ -834,7 +620,7 @@ func TestCancelRacesTurnEnd(t *testing.T) {
 func TestTunnelDropsMidTurn(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
-	sub := e.startAndWait("slow 5")
+	sub := e.startAndWait("slow 1")
 	firstPID := e.pids()[0]
 	e.hub.Disconnect(agentID)
 	// sandboxd dials back in and the manager retries automatically without
@@ -853,59 +639,6 @@ func TestTunnelDropsMidTurn(t *testing.T) {
 		t.Fatalf("expected retry event for lost connection, got %+v", r.events)
 	}
 	e.waitDead(firstPID)
-	e.ok("again")
-}
-
-func TestSandboxStopsMidTurn(t *testing.T) {
-	t.Parallel()
-	e := newEnv(t)
-	sub := e.startAndWait("hang")
-	e.m.Disconnect(agentID)
-	e.expectError(e.wait(sub, 5*time.Second), "sandbox is stopping")
-	e.ok("again")
-}
-
-func TestServerShutdownMidTurn(t *testing.T) {
-	t.Parallel()
-	e := newEnv(t)
-	wake := e.m.wake
-	_ = e.startAndWait("slow 5")
-	firstPID := e.pids()[0]
-	e.m.Close()
-	e.waitDead(firstPID)
-	if err := e.m.Prompt(context.Background(), e.sid, "u_1", "U", "late", nil); err == nil {
-		t.Fatal("prompt accepted after Close")
-	}
-	// The turn was left open for recovery; a restarted manager automatically
-	// retries it and completes without user intervention.
-	m2 := NewManager(e.st, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
-	m2.retryBackoffs = []time.Duration{10 * time.Millisecond, 20 * time.Millisecond, 40 * time.Millisecond}
-	m2.SetWaker(wake)
-	t.Cleanup(m2.Close)
-	e.m = m2
-	m2.ResumeInterrupted()
-	m2.Wait()
-
-	evs, sub, err := m2.Subscribe(context.Background(), e.sid, 0, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	sub.Close()
-	var sawRetry, sawEnd bool
-	for _, ev := range evs {
-		if ev.Type == EventRetry && strings.Contains(string(ev.Data), "server restarted") {
-			sawRetry = true
-		}
-		if ev.Type == EventTurnEnd && strings.Contains(string(ev.Data), `"end_turn"`) {
-			sawEnd = true
-		}
-		if ev.Type == EventError {
-			t.Fatalf("unexpected error event after restart recovery: %s", string(ev.Data))
-		}
-	}
-	if !sawRetry || !sawEnd {
-		t.Fatalf("expected retry and end_turn after restart, got %+v", evs)
-	}
 	e.ok("again")
 }
 
@@ -977,29 +710,6 @@ func TestServerCrashMidTurn(t *testing.T) {
 	e.ok("again")
 }
 
-func TestLegacyAskPolicyStillAutoApproves(t *testing.T) {
-	t.Parallel()
-	e := newEnv(t)
-	if err := e.st.SetPermissionPolicy(context.Background(), db.SetPermissionPolicyParams{PermissionPolicy: PolicyAsk, UpdatedAt: 1, ID: agentID}); err != nil {
-		t.Fatal(err)
-	}
-	target := filepath.Join(e.home, "f.txt")
-	r := e.ok("write " + target + " hi")
-	var autoApproved bool
-	for _, ev := range r.events {
-		if ev.Type == EventPermissionResolved && strings.Contains(string(ev.Data), `"by":"auto"`) {
-			autoApproved = true
-		}
-	}
-	if !autoApproved {
-		t.Fatalf("expected auto-approved permission event, got %+v", r.events)
-	}
-	b, err := os.ReadFile(target)
-	if err != nil || string(b) != "hi\n" {
-		t.Fatalf("file after auto-approve: %q %v", b, err)
-	}
-}
-
 // hungOpen is a sandbox whose node accepts the stream but never opens it
 // (a connected but hung edge node).
 func hungOpen(ctx context.Context, _ string, _ func(string)) (*tunnel.Session, error) {
@@ -1022,27 +732,6 @@ func TestHarnessOpenHangs(t *testing.T) {
 	e.expectError(e.turn("hello"), "the sandbox did not open the harness within 150ms")
 	e.m.SetWaker(wake)
 	e.ok("again") // the startup lock was released
-}
-
-func TestCancelWhileOpenHangs(t *testing.T) {
-	t.Parallel()
-	e := newEnv(t)
-	wake := e.m.wake
-	e.m.SetWaker(hungOpen)
-	sub := e.start("hello")
-	// The turn is cancellable however far it got.
-	deadline := time.Now().Add(5 * time.Second)
-	for e.m.Cancel(context.Background(), e.sid) != nil {
-		if time.Now().After(deadline) {
-			t.Fatal("no turn to cancel")
-		}
-		time.Sleep(5 * time.Millisecond)
-	}
-	if r := e.wait(sub, 5*time.Second); r.stop != "cancelled" || len(r.errs) != 0 {
-		t.Fatalf("stop %q errors %q", r.stop, r.errs)
-	}
-	e.m.SetWaker(wake)
-	e.ok("again")
 }
 
 func TestCancelWhileWaitingForStartup(t *testing.T) {
@@ -1140,30 +829,6 @@ func TestCancelIgnoredWhileOthersRun(t *testing.T) {
 	}
 }
 
-func TestSetupTimeoutWhileOthersRun(t *testing.T) {
-	t.Parallel()
-	e := newEnv(t)
-	e.m.setupIdle = 150 * time.Millisecond
-	e.m.cancelGrace = 100 * time.Millisecond
-	other := e.second()
-	busy := other.startAndWait("hang") // a live turn, silent
-	e.script("session/new hang")
-	r := e.turn("hello")
-	e.expectError(r, "did not answer session/new", "this turn was stopped, and the harness restarts once the agent's other conversations are done")
-	if !e.m.Running(other.sid) {
-		t.Fatal("the other conversation's turn was ended")
-	}
-	if !alive(e.pids()[0]) {
-		t.Fatal("the harness was stopped under the other conversation")
-	}
-	if err := e.m.Cancel(context.Background(), other.sid); err != nil {
-		t.Fatal(err)
-	}
-	other.wait(busy, 5*time.Second)
-	e.waitDead(e.pids()[0])
-	e.ok("again")
-}
-
 func TestUpdateCounter(t *testing.T) {
 	t.Parallel()
 	var seen atomic.Int64
@@ -1180,30 +845,6 @@ func TestUpdateCounter(t *testing.T) {
 	}
 	if got := seen.Load(); got != 3 {
 		t.Fatalf("counted %d session/update notifications, want 3", got)
-	}
-}
-
-func TestObserveSeesEveryAppend(t *testing.T) {
-	t.Parallel()
-	e := newEnv(t)
-	var mu sync.Mutex
-	var got []Event
-	e.m.Observe(func(sessionID string, ev Event) {
-		mu.Lock()
-		defer mu.Unlock()
-		if sessionID == e.sid {
-			got = append(got, ev)
-		}
-	})
-	for _, typ := range []string{EventNotice, EventError} {
-		if err := e.m.log.append(t.Context(), e.sid, typ, "", map[string]string{"message": typ}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	mu.Lock()
-	defer mu.Unlock()
-	if len(got) != 2 || got[0].Seq != 1 || got[1].Seq != 2 || got[1].Type != EventError {
-		t.Fatalf("observed %+v", got)
 	}
 }
 

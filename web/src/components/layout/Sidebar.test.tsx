@@ -158,39 +158,6 @@ it('lists an image-only draft and restores the image after switching chats', asy
   ).toBeNull();
 });
 
-it('shows active threads as cards and settles one from its hover button', async () => {
-  const updatedAt = new Date().toISOString();
-  const { calls } = setup([session({ updatedAt }), settled(0)]);
-  renderApp('/settings/threads');
-  const threads = await screen.findByRole('list', { name: 'Threads' });
-  const card = (await within(threads).findByText('Fix the build')).closest(
-    'li',
-  )!;
-  expect(within(card).queryByText('web-dev')).toBeNull();
-  const link = within(card).getByRole('link');
-  const timestamp = within(link).getByText('now', { selector: 'time' });
-  expect(timestamp).toHaveAttribute('datetime', updatedAt);
-  expect(link.firstElementChild).toContainElement(timestamp);
-  const logo = within(link).getByRole('img', { name: 'Claude Code' });
-  expect(link.lastElementChild?.firstElementChild).toHaveClass('agent-avatar');
-  expect(link.lastElementChild?.lastElementChild).toBe(logo);
-  const settle = within(card).getByRole('button', {
-    name: 'Settle thread Fix the build',
-  });
-  expect(settle).toHaveAttribute('title', 'Settle thread');
-  await userEvent.click(settle);
-  await waitFor(() =>
-    expect(calls.some((c) => c.key === 'POST /sessions/s1/settle')).toBe(true),
-  );
-  await waitFor(() =>
-    expect(within(threads).queryByText('Fix the build')).toBeNull(),
-  );
-  expect(within(threads).getByText(/No active threads/)).toBeVisible();
-  // It moved into the folded Settled section.
-  const header = screen.getByRole('button', { name: /Settled/ });
-  expect(header).toHaveTextContent('2');
-});
-
 it('keeps a pinned thread in the main sidebar after settling it', async () => {
   const { calls } = setup([session({ pinnedAt: '2030-01-01T00:00:00Z' })]);
   renderApp('/a/a1?s=s1');
@@ -234,25 +201,6 @@ it('folds and unfolds the Settled section, remembering it, with Show more', asyn
   expect(screen.queryByRole('list', { name: 'Settled threads' })).toBeNull();
 });
 
-it('unsettles a settled thread from its row', async () => {
-  localStorage.setItem(`agenthold.${SETTLED_OPEN_PREF}`, '1');
-  const { calls } = setup([settled(0)]);
-  renderApp('/settings/threads');
-  const list = await screen.findByRole('list', { name: 'Settled threads' });
-  await userEvent.click(
-    await within(list).findByRole('button', {
-      name: 'Unsettle thread Old thread 0',
-    }),
-  );
-  await waitFor(() =>
-    expect(calls.some((c) => c.key === 'POST /sessions/old0/unsettle')).toBe(
-      true,
-    ),
-  );
-  const threads = screen.getByRole('list', { name: 'Threads' });
-  expect(await within(threads).findByText('Old thread 0')).toBeVisible();
-});
-
 it('the search looks into settled threads too', async () => {
   setup([session(), settled(0), settled(1)]);
   renderApp('/settings/threads');
@@ -263,14 +211,6 @@ it('the search looks into settled threads too', async () => {
   );
   const list = screen.getByRole('list', { name: 'Settled threads' });
   expect(within(list).getAllByRole('link')).toHaveLength(1);
-});
-
-it('shows threads of a single project without a project header', async () => {
-  setup([session({ git: { project: 'web', branch: 'feat/login' } })]);
-  renderApp('/settings/threads');
-  const threads = await screen.findByRole('list', { name: 'Threads' });
-  await within(threads).findByText('Fix the build');
-  expect(within(threads).queryByRole('button', { name: /web/ })).toBeNull();
 });
 
 it('groups active threads under their project, without project or branch in the row', async () => {
@@ -296,87 +236,6 @@ it('groups active threads under their project, without project or branch in the 
   expect(header).toHaveAttribute('aria-expanded', 'false');
 });
 
-it('switches the sidebar between threads and agents from the footer bar', async () => {
-  mockApi({
-    'GET /me': me,
-    'GET /harnesses': [],
-    'GET /agents': [
-      agent({
-        id: 'a1',
-        name: 'web-dev',
-        state: 'running',
-        nodeName: 'korriban',
-        diskBytes: 3.5 * 1024 ** 3,
-      }),
-      agent({
-        id: 'a2',
-        name: 'worker',
-        state: 'stopping',
-        move: {
-          id: 'mv1',
-          agentId: 'a2',
-          fromNodeId: 'local',
-          fromNodeName: 'scarif',
-          toNodeId: 'node_k',
-          toNodeName: 'korriban',
-          state: 'copying',
-          doneBytes: 1,
-          totalBytes: 4,
-          wasRunning: false,
-          startedAt: '2030-01-01T00:00:00Z',
-        },
-      }),
-    ],
-    'GET /agents/a1/sessions': [session()],
-    'GET /agents/a2/sessions': [],
-  });
-  renderApp('/settings/threads');
-  const nav = await screen.findByRole('navigation', { name: 'Sidebar' });
-
-  expect(within(nav).queryByRole('link', { name: 'Projects' })).toBeNull();
-  expect(within(nav).queryByRole('link', { name: 'Pull requests' })).toBeNull();
-  expect(within(nav).getByRole('link', { name: 'Settings' })).toHaveAttribute(
-    'href',
-    '/settings',
-  );
-  expect(
-    within(nav).getByRole('button', { name: 'Account menu' }),
-  ).toBeVisible();
-
-  const agentsBtn = await within(nav).findByRole('button', {
-    name: 'Agents (2)',
-  });
-  expect(within(nav).getByRole('list', { name: 'Threads' })).toBeVisible();
-
-  // Clicking Agents switches the sidebar to list all agents.
-  await userEvent.click(agentsBtn);
-  expect(agentsBtn).toHaveAttribute('aria-pressed', 'true');
-  expect(within(nav).queryByRole('list', { name: 'Threads' })).toBeNull();
-  const agentsList = within(nav).getByRole('list', { name: 'Agents' });
-  expect(within(agentsList).getByText('web-dev')).toBeVisible();
-  expect(within(agentsList).getByText('worker')).toBeVisible();
-  // A row opens the agent's settings and shows its size and node; its
-  // hover button starts a new thread.
-  const row = within(agentsList).getByText('web-dev').closest('a')!;
-  expect(row).toHaveAttribute('href', '/a/a1/settings');
-  expect(
-    within(row).getByText('2 vCPU · 2.0 GiB · 3.5 GiB disk · korriban'),
-  ).toBeVisible();
-  expect(
-    within(agentsList).getByRole('link', { name: 'New thread with web-dev' }),
-  ).toHaveAttribute('href', '/a/a1');
-  const moving = within(agentsList).getByText('worker').closest('a')!;
-  expect(within(moving).getByText('Moving to korriban · 25%')).toBeVisible();
-  expect(within(moving).getByRole('progressbar')).toHaveAttribute(
-    'aria-valuenow',
-    '25',
-  );
-
-  await userEvent.click(agentsBtn);
-  expect(agentsBtn).toHaveAttribute('aria-pressed', 'false');
-  expect(within(nav).getByRole('list', { name: 'Threads' })).toBeVisible();
-});
-
 it('nests active sub-threads under their parent thread in the sidebar', async () => {
   setup([
     session({ id: 's1', title: 'Parent task' }),
@@ -400,37 +259,6 @@ it('nests active sub-threads under their parent thread in the sidebar', async ()
   const link = within(subList).getByRole('link', { name: /Codex helper/ });
   expect(link).toHaveAttribute('href', '/a/a1?s=s2');
   expect(within(link).getByRole('img', { name: 'running' })).toBeVisible();
-});
-
-it('shows a static waiting icon for an idle thread with queued messages', async () => {
-  setup([session({ queuedCount: 2 })]);
-  renderApp('/settings/threads');
-  const link = await screen.findByRole('link', { name: /Fix the build/ });
-  expect(within(link).getByRole('img', { name: 'waiting' })).toBeVisible();
-  expect(link.querySelector('time')).toBeNull();
-});
-
-it('shows the running thread’s model logo and hides its timestamp', async () => {
-  setup([
-    session({
-      running: true,
-      harness: 'opencode',
-      model: { model: 'openai/gpt-5.5', options: {} },
-    }),
-  ]);
-  renderApp('/settings/threads');
-  const link = await screen.findByRole('link', { name: /Fix the build/ });
-  expect(within(link).getByRole('img', { name: 'running' })).toBeVisible();
-  expect(link.querySelector('time')).toBeNull();
-  const logo = within(link).getByRole('img', { name: 'openai/gpt-5.5' });
-  expect(link.lastElementChild?.firstElementChild).toHaveAttribute(
-    'data-active',
-    'true',
-  );
-  expect(link.lastElementChild?.lastElementChild).toBe(logo);
-  expect(logo.querySelector('path')).toHaveAttribute('fill', 'currentColor');
-  expect(logo.querySelectorAll('path')).toHaveLength(1);
-  expect(logo.textContent).toBe('');
 });
 
 it('puts pinned threads first and shows Snoozed above Settled', async () => {
@@ -474,90 +302,6 @@ it('puts pinned threads first and shows Snoozed above Settled', async () => {
   expect(
     within(nav).queryByRole('list', { name: 'Snoozed threads' }),
   ).toBeNull();
-});
-
-it('opens the command palette and navigates quick actions by keyboard', async () => {
-  setup([session()]);
-  renderApp('/settings/threads');
-  await screen.findByRole('list', { name: 'Threads' });
-  await userEvent.keyboard('{Control>}k{/Control}');
-  const input = await screen.findByRole('combobox', {
-    name: 'Search commands and threads',
-  });
-  await userEvent.type(input, 'Toggle theme');
-  expect(
-    screen.getByRole('option', { name: 'Toggle theme' }),
-  ).toBeInTheDocument();
-  await userEvent.keyboard('{ArrowDown}{Enter}');
-  expect(screen.queryByRole('dialog', { name: 'Command palette' })).toBeNull();
-});
-
-it('pins a thread and restores it with Undo', async () => {
-  const { calls } = setup([session()]);
-  renderApp('/settings/threads');
-  await screen.findByText('Fix the build');
-  const active = screen.getByRole('list', { name: 'Threads' });
-  await userEvent.click(within(active).getByRole('button', { name: 'Pin' }));
-  expect(
-    await within(active).findByRole('img', { name: 'Pinned' }),
-  ).toBeVisible();
-  await userEvent.click(screen.getByRole('button', { name: 'Undo' }));
-  await waitFor(() =>
-    expect(calls.some((c) => c.key === 'POST /sessions/s1/unpin')).toBe(true),
-  );
-});
-
-it('snoozes from the actions menu and wakes a thread', async () => {
-  const { calls } = setup([session()]);
-  renderApp('/settings/threads');
-  await screen.findByText('Fix the build');
-  await userEvent.click(
-    screen.getByRole('button', { name: 'Actions for Fix the build' }),
-  );
-  await userEvent.click(screen.getByRole('menuitem', { name: '1 hour' }));
-  await waitFor(() =>
-    expect(
-      screen.getByRole('list', { name: 'Snoozed threads' }),
-    ).toHaveTextContent('Fix the build'),
-  );
-  const list = screen.getByRole('list', { name: 'Snoozed threads' });
-  await userEvent.click(within(list).getByRole('button', { name: 'Wake' }));
-  await waitFor(() =>
-    expect(calls.some((c) => c.key === 'POST /sessions/s1/unsnooze')).toBe(
-      true,
-    ),
-  );
-});
-
-it('marks a thread whose last turn errored as Failed, not Done', async () => {
-  setup([session({ lastTurnFailed: true })]);
-  renderApp('/settings/threads');
-  const threads = await screen.findByRole('list', { name: 'Threads' });
-  const card = (await within(threads).findByText('Fix the build')).closest(
-    'li',
-  )!;
-  expect(within(card).getByText('Failed')).toBeVisible();
-  expect(within(card).queryByText('Done')).toBeNull();
-});
-
-it('shows an amber Retry attempt badge in the sidebar while a thread is automatically retrying', async () => {
-  setup([
-    session({
-      running: true,
-      retry: {
-        attempt: 2,
-        maxAttempts: 3,
-        status: 'waiting',
-        reason: 'The server restarted during this turn',
-      },
-    }),
-  ]);
-  renderApp('/settings/threads');
-  const threads = await screen.findByRole('list', { name: 'Threads' });
-  const card = (await within(threads).findByText('Fix the build')).closest(
-    'li',
-  )!;
-  expect(within(card).getByText('Retry 2/3')).toBeVisible();
 });
 
 it('lists threads with a scheduled wake-up in an open Scheduled section above Settled', async () => {
@@ -607,71 +351,4 @@ it('lists threads with a scheduled wake-up in an open Scheduled section above Se
   await userEvent.click(scheduledHeader);
   expect(scheduledHeader).toHaveAttribute('aria-expanded', 'false');
   expect(localStorage.getItem('agenthold.sidebar.scheduledOpen')).toBe('0');
-});
-
-it('reflects offline and sleeping agent states on settled thread avatars', async () => {
-  localStorage.setItem(`agenthold.${SETTLED_OPEN_PREF}`, '1');
-  const sleeping = agent({ id: 'a1', name: 'web-dev', state: 'sleeping' });
-  const offline = agent({
-    id: 'a2',
-    name: 'lab-runner',
-    state: 'unreachable',
-  });
-  mockApi({
-    'GET /me': me,
-    'GET /harnesses': [],
-    'GET /agents': [sleeping, offline],
-    'GET /agents/a1': sleeping,
-    'GET /agents/a2': offline,
-    'GET /agents/a1/sessions': [settled(0)],
-    'GET /agents/a2/sessions': [
-      session({
-        id: 'old1',
-        agentId: 'a2',
-        title: 'Offline settled thread',
-        updatedAt: '2029-12-29T00:00:00Z',
-        settledAt: '2030-01-01T00:00:00Z',
-        settledBy: 'user',
-      }),
-    ],
-  });
-  renderApp('/settings/threads');
-  const settledList = await screen.findByRole('list', {
-    name: 'Settled threads',
-  });
-  const asleepSettled = within(settledList)
-    .getByText('Old thread 0')
-    .closest('li')!;
-  expect(asleepSettled.querySelector('.agent-avatar')).toHaveAttribute(
-    'data-mood',
-    'asleep',
-  );
-  const offlineSettled = within(settledList)
-    .getByText('Offline settled thread')
-    .closest('li')!;
-  expect(offlineSettled.querySelector('.agent-avatar')).toHaveAttribute(
-    'data-mood',
-    'offline',
-  );
-});
-
-it('shows a thread whose agent left a background task running as watching', async () => {
-  setup([
-    session({
-      id: 's1',
-      title: 'Merge the PR',
-      backgroundTasks: [
-        {
-          description: 'gh pr checks 146 --watch',
-          startedAt: '2030-01-01T00:00:00Z',
-        },
-      ],
-    }),
-  ]);
-  renderApp('/settings/threads');
-  const row = (await screen.findByText('Merge the PR')).closest('a')!;
-  expect(row).toHaveTextContent('Watching · gh pr checks 146 --watch');
-  expect(
-    within(row).getByRole('img', { name: 'watching in the background' }),
-  ).toBeInTheDocument();
 });

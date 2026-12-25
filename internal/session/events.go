@@ -38,6 +38,8 @@ type Event struct {
 	Type   string          `json:"type"`
 	UserID string          `json:"userId,omitempty"`
 	Data   json.RawMessage `json:"data"`
+	// Truncated names the fields of Data that SlimEvents cut. Never stored.
+	Truncated []string `json:"truncated,omitempty"`
 }
 
 // log appends events and fans them out.

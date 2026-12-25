@@ -327,7 +327,7 @@ export function prefetchSessionHistory(
         const { data, response } = await api.GET(
           '/sessions/{sessionId}/history',
           {
-            params: { path: { sessionId }, query: { limit } },
+            params: { path: { sessionId }, query: { limit, slim: true } },
           },
         );
         if (!response.ok || !data || inFlightPrefetch.get(sessionId) !== req)
@@ -390,7 +390,10 @@ export function fetchOlderSessionHistory(
         const { data, response } = await api.GET(
           '/sessions/{sessionId}/history',
           {
-            params: { path: { sessionId }, query: { before, limit } },
+            params: {
+              path: { sessionId },
+              query: { before, limit, slim: true },
+            },
           },
         );
         if (!response.ok || !data || inFlightOlder.get(sessionId) !== req)

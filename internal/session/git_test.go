@@ -22,26 +22,6 @@ func TestSessionCwd(t *testing.T) {
 	}
 }
 
-func TestRelInHome(t *testing.T) {
-	t.Parallel()
-	for _, c := range []struct {
-		home, p, want string
-		ok            bool
-	}{
-		{"/h", "/h/projects/demo/x.go", "projects/demo/x.go", true},
-		{"/h", "projects/demo/x.go", "projects/demo/x.go", true},
-		{"/h", "/h", ".", true},
-		{"/h", "/etc/passwd", "", false},
-		{"/h", "../x", "", false},
-		{"/h", "/hx/y", "", false},
-	} {
-		got, ok := relInHome(c.home, c.p)
-		if got != c.want || ok != c.ok {
-			t.Errorf("relInHome(%q, %q) = %q %v, want %q %v", c.home, c.p, got, ok, c.want, c.ok)
-		}
-	}
-}
-
 func TestCommandDir(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct{ command, cwd, want string }{

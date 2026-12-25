@@ -1073,11 +1073,15 @@ func (a *API) stream(w http.ResponseWriter, r *http.Request) {
 	batch := q.Get("batch") == "1" || q.Get("batch") == "true"
 	// Backlog frames only: live events are always whole.
 	slim := func(evs []session.Event) []session.Event { return evs }
+	opts := &websocket.AcceptOptions{}
 	if q.Get("slim") == "1" || q.Get("slim") == "true" {
 		slim = session.SlimEvents
+		// Without context takeover: keeping a compressor per open socket costs
+		// about 0.8 MB each and makes the page itself hardly any smaller.
+		opts.CompressionMode = websocket.CompressionNoContextTakeover
 	}
 
-	ws, err := websocket.Accept(w, r, nil)
+	ws, err := websocket.Accept(w, r, opts)
 	if err != nil {
 		return
 	}

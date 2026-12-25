@@ -2300,7 +2300,8 @@ paths:
         `{"type":"backlog",...}` frames; when `tail=N` is also set with
         `after=0`, only the latest `N` compacted events are sent initially.
         With `slim=1`, backlog frames carry shortened events as described for
-        the history endpoint; live events are always whole.
+        the history endpoint, and the server accepts permessage-deflate; live
+        events are always whole.
         `{"type":"status","running":bool}` messages report whether a turn runs;
         `{"type":"presence","viewers":[{id,name,avatarUrl,role}]}` lists who is watching.
       parameters:

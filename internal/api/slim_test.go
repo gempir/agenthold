@@ -131,7 +131,10 @@ func TestSlimPagesAreOptIn(t *testing.T) {
 	}
 	for _, q := range []string{"batch=1&tail=80&after=0&slim=1", "batch=1&after=1&slim=1"} {
 		var f struct{ Events []gen.SessionEvent }
-		got, _ := e.backlog(alice, id, q)
+		got, ext := e.backlog(alice, id, q)
+		if !strings.Contains(ext, "server_no_context_takeover") {
+			t.Errorf("%s: negotiated %q", q, ext)
+		}
 		if err := json.Unmarshal(got, &f); err != nil || len(f.Events) == 0 || len(got) > 3000 {
 			t.Fatalf("%s: %v, %d events, %d bytes", q, err, len(f.Events), len(got))
 		}

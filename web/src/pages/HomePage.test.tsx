@@ -206,6 +206,9 @@ it('hides the cursor and exit button when idle in full screen and reveals on poi
     fireEvent.click(screen.getByRole('button', { name: 'Exit full screen' }));
     expect(document.querySelector('.fullscreen-idle')).toBeNull();
   } finally {
+    act(() => {
+      vi.runOnlyPendingTimers();
+    });
     vi.useRealTimers();
   }
 });

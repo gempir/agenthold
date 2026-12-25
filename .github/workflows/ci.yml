@@ -21,7 +21,7 @@ concurrency:
 # Guest assets and publication into the live release stores remain on the hosts.
 jobs:
   changes:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     outputs:
       go: ${{ steps.detect.outputs.go }}
       web: ${{ steps.detect.outputs.web }}
@@ -95,7 +95,7 @@ jobs:
   go:
     needs: changes
     if: needs.changes.outputs.go == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     env:
       CGO_ENABLED: "0"
     steps:
@@ -123,7 +123,7 @@ jobs:
   go-lint:
     needs: changes
     if: needs.changes.outputs.go == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     env:
       CGO_ENABLED: "0"
     steps:
@@ -175,7 +175,7 @@ jobs:
   web:
     needs: changes
     if: needs.changes.outputs.web == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
@@ -186,14 +186,11 @@ jobs:
   generated:
     needs: changes
     if: needs.changes.outputs.generated == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     env:
       CGO_ENABLED: "0"
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
-        with:
-          go-version-file: go.mod
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version-file: web/package.json
@@ -205,6 +202,11 @@ jobs:
             ~/.local/bin/sqlc
             ~/.local/bin/oapi-codegen
           key: codegen-tools-${{ runner.os }}-${{ runner.arch }}-sqlc-v1.31.1-${{ hashFiles('go.sum') }}
+      - uses: actions/setup-go@v7
+        if: steps.codegen-cache.outputs.cache-hit != 'true'
+        with:
+          go-version-file: go.mod
+          cache: false
       - name: Install codegen tools
         if: steps.codegen-cache.outputs.cache-hit != 'true'
         run: |

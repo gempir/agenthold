@@ -15,7 +15,7 @@ concurrency:
 jobs:
   go-race:
     name: go-race (${{ matrix.shard }})
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.USE_BLACKSMITH == 'true' && 'blacksmith-8vcpu-ubuntu-2404;scheduling=flex' || 'ubuntu-24.04' }}
     strategy:
       fail-fast: false
       matrix:

@@ -24,7 +24,7 @@ jobs:
   # waiting ~15s on a separate `changes` job and downstream runner re-queueing.
   go:
     name: go (${{ matrix.shard }})
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.USE_BLACKSMITH == 'true' && 'blacksmith-8vcpu-ubuntu-2404' || 'ubuntu-24.04' }}
     strategy:
       fail-fast: false
       matrix:
@@ -87,7 +87,7 @@ jobs:
           key: ${{ steps.go-build-cache.outputs.cache-primary-key }}
 
   go-lint:
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.USE_BLACKSMITH == 'true' && 'blacksmith-8vcpu-ubuntu-2404' || 'ubuntu-24.04' }}
     env:
       CGO_ENABLED: "0"
     steps:
@@ -163,7 +163,7 @@ jobs:
           key: ${{ steps.gl-cache.outputs.cache-primary-key }}
 
   web:
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.USE_BLACKSMITH == 'true' && 'blacksmith-4vcpu-ubuntu-2404' || 'ubuntu-24.04' }}
     steps:
       - uses: actions/checkout@v7
       - id: changes
@@ -229,7 +229,7 @@ jobs:
           key: ${{ steps.bun-cache.outputs.cache-primary-key }}
 
   generated:
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.USE_BLACKSMITH == 'true' && 'blacksmith-4vcpu-ubuntu-2404' || 'ubuntu-24.04' }}
     env:
       CGO_ENABLED: "0"
     steps:
@@ -283,7 +283,7 @@ jobs:
 
   deploy-scripts:
     name: Deploy script tests
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.USE_BLACKSMITH == 'true' && 'blacksmith-4vcpu-ubuntu-2404' || 'ubuntu-24.04' }}
     steps:
       - uses: actions/checkout@v7
       - id: changes
@@ -320,9 +320,9 @@ jobs:
       matrix:
         include:
           - arch: amd64
-            runner: ubuntu-24.04
+            runner: ${{ vars.USE_BLACKSMITH == 'true' && 'blacksmith-4vcpu-ubuntu-2404' || 'ubuntu-24.04' }}
           - arch: arm64
-            runner: ubuntu-24.04-arm
+            runner: ${{ vars.USE_BLACKSMITH == 'true' && 'blacksmith-4vcpu-ubuntu-2404-arm' || 'ubuntu-24.04-arm' }}
     runs-on: ${{ matrix.runner }}
     env:
       CGO_ENABLED: "0"

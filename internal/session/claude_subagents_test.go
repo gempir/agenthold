@@ -11,6 +11,7 @@ import (
 )
 
 func TestClaudeSubagentTranscripts(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	ctx := context.Background()
 	conn := &harnessConn{
@@ -68,6 +69,7 @@ func TestClaudeSubagentTranscripts(t *testing.T) {
 }
 
 func TestClaudeForegroundSubagentResult(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	ctx := context.Background()
 	cp := &claudeProc{

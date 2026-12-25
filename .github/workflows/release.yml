@@ -24,14 +24,24 @@ concurrency:
   group: release-${{ inputs.tag || github.ref_name }}
 
 jobs:
-  meta:
-    runs-on: ubuntu-24.04
-    outputs:
-      sha: ${{ steps.m.outputs.sha }}
-      version: ${{ steps.m.outputs.version }}
-      prerelease: ${{ steps.m.outputs.prerelease }}
+  # Tag metadata is resolved inline in build and publish (0.2s on push) instead of
+  # gating both architecture builds behind a separate `meta` runner (~8-10s queue wait).
+  build:
+    name: Release binary (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ${{ vars.USE_BLACKSMITH == 'true' && 'blacksmith-4vcpu-ubuntu-2404' || 'ubuntu-24.04' }}
+          - arch: arm64
+            runner: ${{ vars.USE_BLACKSMITH == 'true' && 'blacksmith-4vcpu-ubuntu-2404-arm' || 'ubuntu-24.04-arm' }}
+    runs-on: ${{ matrix.runner }}
+    env:
+      CGO_ENABLED: "0"
     steps:
-      - id: m
+      - name: Resolve release ref
+        id: meta
         env:
           INPUT_TAG: ${{ inputs.tag }}
           GH_TOKEN: ${{ github.token }}
@@ -49,36 +59,60 @@ jobs:
           fi
           [[ "$version" =~ $semver_re ]] || { echo "tag '$version' is not a semver release tag (expected vMAJOR.MINOR.PATCH[-PRERELEASE], e.g. v0.1.0)" >&2; exit 1; }
           [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "unexpected commit sha: $sha" >&2; exit 1; }
-          pre=false
-          [[ "$version" == *-* ]] && pre=true
-          { echo "sha=$sha"; echo "version=$version"; echo "prerelease=$pre"; } >> "$GITHUB_OUTPUT"
-
-  build:
-    needs: meta
-    name: Release binary (${{ matrix.arch }})
-    strategy:
-      matrix:
-        include:
-          - arch: amd64
-            runner: ubuntu-24.04
-          - arch: arm64
-            runner: ubuntu-24.04-arm
-    runs-on: ${{ matrix.runner }}
-    steps:
+          { echo "sha=$sha"; echo "version=$version"; } >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v7
         with:
-          ref: ${{ needs.meta.outputs.sha }}
+          ref: ${{ steps.meta.outputs.sha }}
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
+          cache: false
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version-file: web/package.json
-      - run: make web
-      - run: VERSION=${{ needs.meta.outputs.version }} scripts/release/build.sh --out out
+      - name: Restore Go modules
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/go/pkg/mod
+          key: go-mod-${{ runner.os }}-${{ hashFiles('go.sum') }}
+          restore-keys: |
+            go-mod-${{ runner.os }}-
+      - name: Restore Go build cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/go-build
+          key: go-build-cgo0-other-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.sum') }}-${{ steps.meta.outputs.sha }}
+          restore-keys: |
+            go-build-cgo0-other-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.sum') }}-
+            go-build-cgo0-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.sum') }}-
+      - name: Restore Bun cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.bun/install/cache
+          key: bun-cache-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('web/bun.lock') }}
+          restore-keys: |
+            bun-cache-${{ runner.os }}-${{ runner.arch }}-
+      - name: Restore Firecracker runtime archive
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/agenthold-runtime
+          key: runtime-archive-${{ matrix.arch }}-${{ hashFiles('scripts/guest/fetch-runtime.sh') }}
+      - name: Build web UI and fetch Firecracker runtime in parallel
+        run: |
+          set -euo pipefail
+          make web &
+          p_web=$!
+          bash scripts/guest/fetch-runtime.sh --out build/runtime &
+          p_rt=$!
+          wait "$p_web"
+          wait "$p_rt"
+      - name: Build release binary
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: scripts/release/build.sh --out out
       - name: Smoke test
         env:
-          VERSION: ${{ needs.meta.outputs.version }}
+          VERSION: ${{ steps.meta.outputs.version }}
           ARCH: ${{ matrix.arch }}
         run: |
           set -euo pipefail
@@ -95,8 +129,8 @@ jobs:
           if-no-files-found: error
 
   publish:
-    needs: [meta, build]
-    runs-on: ubuntu-24.04
+    needs: [build]
+    runs-on: ${{ vars.USE_BLACKSMITH == 'true' && 'blacksmith-2vcpu-ubuntu-2404' || 'ubuntu-24.04' }}
     steps:
       - uses: actions/download-artifact@v7
         with:
@@ -104,11 +138,20 @@ jobs:
       - name: Release
         env:
           GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ needs.meta.outputs.version }}
-          SHA: ${{ needs.meta.outputs.sha }}
-          PRE: ${{ needs.meta.outputs.prerelease }}
+          INPUT_TAG: ${{ inputs.tag }}
         run: |
           set -euo pipefail
+          semver_re='^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$'
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            VERSION="${GITHUB_REF_NAME}"
+            SHA="$GITHUB_SHA"
+          else
+            VERSION="$INPUT_TAG"
+            [[ "$VERSION" =~ $semver_re ]] || { echo "tag '$VERSION' is not a semver release tag" >&2; exit 1; }
+            SHA="$(gh api "repos/$GITHUB_REPOSITORY/commits/$VERSION" --jq .sha)"
+          fi
+          PRE=false
+          [[ "$VERSION" == *-* ]] && PRE=true
           mkdir files
           for a in amd64 arm64; do
             (cd "dist/release-$a" && sha256sum --check --quiet SHA256SUMS)

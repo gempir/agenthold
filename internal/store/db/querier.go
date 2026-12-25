@@ -261,6 +261,9 @@ type Querier interface {
 	ListTeamRoles(ctx context.Context) ([]TeamRole, error)
 	ListTeams(ctx context.Context) ([]Team, error)
 	// Sessions whose last prompt has no turn_end after it: their turn was cut off.
+	// Oldest prompt first. This runs before the server listens, so it must not read
+	// the event log: the type condition has to match the partial index
+	// agent_session_events_turns, which then answers the whole query.
 	ListUnfinishedSessions(ctx context.Context) ([]string, error)
 	// Agents the user owns, that are shared with them or that belong to a team
 	// one of their roles is in.

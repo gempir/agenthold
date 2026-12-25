@@ -44,6 +44,10 @@ to run with the race detector (`-race`), or set `AGENTHOLD_TEST_NODE=remote` to 
 node in its own network namespace inside the Lima VM, and drives threads, terminal, files, sleep/wake, a node
 outage and credential injection by the node's proxy (it needs internet access for an HTTPS echo service).
 
+Both build with `-trimpath`, so checkouts share Go's build and test cache: in a second worktree, only the packages
+your change affects are compiled and tested again. A plain `go test` puts the checkout's path into the cache keys and
+starts over in every worktree; use `go test -trimpath -vet=off ./internal/<package>` for single packages.
+
 The fake driver runs sandbox processes on the host and is for tests and UI development only. For browser
 smoke tests configure `sandbox.driver: fake` on a development-only server, build `agenthold` and `fakeagent`
 next to each other (the server's directory is where the fake harness is looked for), and enable `test_harness`. Then run

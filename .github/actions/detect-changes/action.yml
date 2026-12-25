@@ -1,0 +1,90 @@
+name: Detect changed areas
+description: Detect which CI areas are affected by the current push or pull request.
+
+inputs:
+  token:
+    description: GitHub token for listing PR files or comparing push commits
+    required: true
+
+outputs:
+  go:
+    description: Whether Go tests and linting should run
+    value: ${{ steps.detect.outputs.go }}
+  web:
+    description: Whether web checks should run
+    value: ${{ steps.detect.outputs.web }}
+  generated:
+    description: Whether codegen freshness checks should run
+    value: ${{ steps.detect.outputs.generated }}
+  deploy_scripts:
+    description: Whether deploy script tests should run
+    value: ${{ steps.detect.outputs.deploy_scripts }}
+
+runs:
+  using: composite
+  steps:
+    - id: detect
+      uses: actions/github-script@v7
+      with:
+        github-token: ${{ inputs.token }}
+        script: |
+          const allTrue = () => {
+            for (const k of ['go', 'web', 'generated', 'deploy_scripts']) {
+              core.setOutput(k, 'true');
+            }
+          };
+          let files = [];
+          try {
+            if (context.eventName === 'pull_request') {
+              const pr = context.payload.pull_request;
+              const res = await github.rest.pulls.listFiles({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                pull_number: pr.number,
+                per_page: 100,
+              });
+              if (res.data.length >= 100) {
+                allTrue();
+                return;
+              }
+              files = res.data.map((f) => f.filename);
+            } else if (context.eventName === 'push') {
+              const before = context.payload.before;
+              if (!before || /^0+$/.test(before)) {
+                allTrue();
+                return;
+              }
+              const res = await github.rest.repos.compareCommitsWithBasehead({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                basehead: `${before}...${context.sha}`,
+              });
+              if (!res.data.files || res.data.files.length >= 300) {
+                allTrue();
+                return;
+              }
+              files = res.data.files.map((f) => f.filename);
+            } else {
+              allTrue();
+              return;
+            }
+          } catch (err) {
+            core.warning(`Falling back to running all jobs: ${err.message}`);
+            allTrue();
+            return;
+          }
+          if (files.length === 0) {
+            allTrue();
+            return;
+          }
+          const any = (re) => files.some((f) => re.test(f));
+          const ciCfg = /^\.github\/(workflows\/ci\.yml|actions\/detect-changes\/)/;
+          const go = any(ciCfg) || any(/(\.go$|^go\.(mod|sum)$|^Makefile$|^\.golangci\.yml$|^api\/openapi\.yaml$|^sqlc\.yaml$|^internal\/|^cmd\/|^images\/)/);
+          const web = any(ciCfg) || any(/(^web\/|^api\/openapi\.yaml$|^Makefile$)/);
+          const generated = any(ciCfg) || any(/(^sqlc\.yaml$|^api\/openapi\.yaml$|^internal\/store\/(migrations|queries|db)\/|^internal\/api\/gen\/|^web\/src\/api\/schema\.d\.ts$|^Makefile$)/);
+          const deployScripts = any(ciCfg) || any(/^scripts\/deploy\//);
+          core.setOutput('go', String(go));
+          core.setOutput('web', String(web));
+          core.setOutput('generated', String(generated));
+          core.setOutput('deploy_scripts', String(deployScripts));
+          core.info(`Changed files (${files.length}): go=${go} web=${web} generated=${generated} deploy_scripts=${deployScripts}`);

@@ -884,6 +884,9 @@ func apiEvent(e session.Event) gen.SessionEvent {
 	if e.UserID != "" {
 		g.UserId = &e.UserID
 	}
+	if len(e.Truncated) > 0 {
+		g.Truncated = &e.Truncated
+	}
 	return g
 }
 
@@ -895,6 +898,8 @@ type wireEvent struct {
 	Type   string          `json:"type"`
 	UserID string          `json:"userId,omitempty"`
 	Data   json.RawMessage `json:"data"`
+
+	Truncated []string `json:"truncated,omitempty"`
 }
 
 func toWireEvent(e session.Event) wireEvent {
@@ -902,7 +907,7 @@ func toWireEvent(e session.Event) wireEvent {
 	if len(data) == 0 {
 		data = json.RawMessage("{}")
 	}
-	return wireEvent{Seq: e.Seq, At: e.At, Type: e.Type, UserID: e.UserID, Data: data}
+	return wireEvent{Seq: e.Seq, At: e.At, Type: e.Type, UserID: e.UserID, Data: data, Truncated: e.Truncated}
 }
 
 func toWireEvents(evs []session.Event) []wireEvent {
@@ -956,6 +961,10 @@ func (a *API) GetSessionHistory(ctx context.Context, req gen.GetSessionHistoryRe
 	if err != nil {
 		return nil, err
 	}
+	if req.Params.Slim != nil && *req.Params.Slim {
+		page.Events = session.SlimEvents(page.Events)
+		page.MetaEvents = session.SlimEvents(page.MetaEvents)
+	}
 	events := make([]gen.SessionEvent, len(page.Events))
 	for i, e := range page.Events {
 		events[i] = apiEvent(e)
@@ -975,6 +984,71 @@ func (a *API) GetSessionHistory(ctx context.Context, req gen.GetSessionHistoryRe
 		res.MetaEvents = &meta
 	}
 	return gen.GetSessionHistory200JSONResponse(res), nil
+}
+
+// GetSessionEvent implements gen.StrictServerInterface.
+func (a *API) GetSessionEvent(ctx context.Context, req gen.GetSessionEventRequestObject) (gen.GetSessionEventResponseObject, error) {
+	ev, err := a.sessionEvent(ctx, req.SessionId, req.EventSeq)
+	if err != nil {
+		return nil, err
+	}
+	return gen.GetSessionEvent200JSONResponse(apiEvent(ev)), nil
+}
+
+// GetSessionEventImage implements gen.StrictServerInterface.
+func (a *API) GetSessionEventImage(ctx context.Context, req gen.GetSessionEventImageRequestObject) (gen.GetSessionEventImageResponseObject, error) {
+	ev, err := a.sessionEvent(ctx, req.SessionId, req.EventSeq)
+	if err != nil {
+		return nil, err
+	}
+	at := req.Params.At
+	if at != nil && *at != ev.At.UnixMilli() {
+		return nil, errNotFound
+	}
+	img, typ, err := ev.PromptImageBytes(req.Index)
+	if err != nil {
+		return nil, errNotFound
+	}
+	return eventImageResponse{img: img, typ: typ, immutable: at != nil}, nil
+}
+
+// sessionEvent loads one event for a caller who may read its session.
+func (a *API) sessionEvent(ctx context.Context, sessionID string, seq int64) (session.Event, error) {
+	s, err := a.sessionAccess(ctx, sessionID, authz.AgentRead)
+	if err != nil {
+		return session.Event{}, err
+	}
+	ev, err := a.Sessions.Event(ctx, s.ID, seq)
+	if errors.Is(err, session.ErrEventNotFound) {
+		return session.Event{}, errNotFound
+	}
+	return ev, err
+}
+
+type eventImageResponse struct {
+	img       []byte
+	typ       string
+	immutable bool
+}
+
+func (r eventImageResponse) VisitGetSessionEventImageResponse(w http.ResponseWriter) error {
+	h := w.Header()
+	h.Set("Content-Type", r.typ)
+	h.Set("Content-Length", strconv.Itoa(len(r.img)))
+	h.Set("Content-Security-Policy", "default-src 'none'; sandbox")
+	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("Cross-Origin-Resource-Policy", "same-origin")
+	h.Set("Vary", "Cookie, Authorization")
+	// A rewind reuses sequence numbers, so only a URL that also names the
+	// event's time always means the same image.
+	if r.immutable {
+		h.Set("Cache-Control", "private, max-age=86400, immutable")
+	} else {
+		h.Set("Cache-Control", "private, no-cache")
+	}
+	w.WriteHeader(http.StatusOK)
+	_, err := w.Write(r.img)
+	return err
 }
 
 // stream sends a session's events over a WebSocket, from a cursor on, and
@@ -997,6 +1071,11 @@ func (a *API) stream(w http.ResponseWriter, r *http.Request) {
 	after, _ := strconv.ParseInt(q.Get("after"), 10, 64)
 	tail, _ := strconv.Atoi(q.Get("tail"))
 	batch := q.Get("batch") == "1" || q.Get("batch") == "true"
+	// Backlog frames only: live events are always whole.
+	slim := func(evs []session.Event) []session.Event { return evs }
+	if q.Get("slim") == "1" || q.Get("slim") == "true" {
+		slim = session.SlimEvents
+	}
 
 	ws, err := websocket.Accept(w, r, nil)
 	if err != nil {
@@ -1050,19 +1129,19 @@ func (a *API) stream(w http.ResponseWriter, r *http.Request) {
 	case useTail:
 		frame := map[string]any{
 			"type":      "backlog",
-			"events":    toWireEvents(tailPage.Events),
+			"events":    toWireEvents(slim(tailPage.Events)),
 			"oldestSeq": tailPage.OldestSeq,
 			"lastSeq":   tailPage.LastSeq,
 			"hasMore":   tailPage.HasMore,
 		}
 		if len(tailPage.MetaEvents) > 0 {
-			frame["metaEvents"] = toWireEvents(tailPage.MetaEvents)
+			frame["metaEvents"] = toWireEvents(slim(tailPage.MetaEvents))
 		}
 		if wsjson.Write(streamCtx, ws, frame) != nil {
 			return
 		}
 	case batch:
-		compacted := session.CompactEvents(backlog)
+		compacted := slim(session.CompactEvents(backlog))
 		lastSeq := after
 		if len(backlog) > 0 {
 			lastSeq = backlog[len(backlog)-1].Seq

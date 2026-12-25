@@ -7,8 +7,10 @@ import {
   FileText,
   Globe,
   Lightbulb,
+  Loader2,
   MoveRight,
   Pencil,
+  RotateCw,
   Search,
   SquareTerminal,
   Trash2,
@@ -16,6 +18,8 @@ import {
   type LucideIcon,
   type LucideProps,
 } from 'lucide-react';
+import { errorMessage } from '@/api/client';
+import { missingFields, useFullTool } from '@/lib/fullEvent';
 import type { ToolCall, ToolContent, ToolKind } from '@/lib/session';
 import { cn } from '@/lib/utils';
 import { McpAppCard } from '@/components/chat/McpAppCard';
@@ -339,6 +343,183 @@ function hasNonEmptyOutput(output: unknown, hasMcpApp: boolean): boolean {
   return true;
 }
 
+/** What an open card has to show. */
+function toolBody(tool: ToolCall) {
+  const diffs = tool.content.filter((c) => c.type === 'diff');
+  const hasDiff = diffs.length > 0;
+  // A diff already names its file and shows the change; don't repeat those fields.
+  const diffPaths = new Set(diffs.map((c) => c.path));
+  const locations = tool.locations.filter((l) => !diffPaths.has(l.path));
+  const hint = toolHint(tool);
+  const hasInput = hasNonEmptyInput(tool.rawInput, hasDiff) || Boolean(hint);
+  const outputContents = tool.content.filter(
+    (c) =>
+      c.type === 'terminal' || Boolean(c.type === 'content' && c.content?.text),
+  );
+  const hasOutput =
+    outputContents.length > 0 ||
+    (tool.content.length === 0 &&
+      hasNonEmptyOutput(tool.rawOutput, Boolean(tool.mcpApp)));
+  const hasBody = hasInput || hasOutput || hasDiff || locations.length > 0;
+  return {
+    diffContents: diffs,
+    hasDiff,
+    locations,
+    hint,
+    hasInput,
+    outputContents,
+    hasOutput,
+    hasBody,
+  };
+}
+
+/** An open card's locations, input, output and diffs. */
+function ToolDetails({ tool }: { tool: ToolCall }) {
+  const {
+    diffContents,
+    hasDiff,
+    locations,
+    hint,
+    hasInput,
+    outputContents,
+    hasOutput,
+  } = useMemo(() => toolBody(tool), [tool]);
+  const visibleInputFields = useMemo(() => {
+    if (!hasInput) return [];
+    const inputFields = formatToolInput(tool.rawInput);
+    return hasDiff
+      ? inputFields.filter((f) => !DIFF_INPUT_KEYS.has(f.key))
+      : inputFields;
+  }, [hasInput, tool.rawInput, hasDiff]);
+  const rawOutputText = useMemo(() => {
+    if (tool.content.length > 0) return '';
+    return formatToolOutput(tool.rawOutput, Boolean(tool.mcpApp));
+  }, [tool.content.length, tool.rawOutput, tool.mcpApp]);
+  return (
+    <>
+      {locations.length > 0 && (
+        <ul className="font-mono text-xs text-muted-foreground">
+          {locations.map((l, i) => (
+            <li key={i}>
+              {l.path}
+              {l.line != null ? `:${l.line}` : ''}
+            </li>
+          ))}
+        </ul>
+      )}
+      {(hasInput || hasOutput) && (
+        <div className="divide-y divide-divider overflow-hidden rounded-lg border bg-card/60">
+          {hasInput && (
+            <div
+              data-testid="tool-input"
+              className="grid min-w-0 gap-1.5 px-3 py-2"
+            >
+              <div className="text-2xs font-medium text-subtle-foreground">
+                Input
+              </div>
+              {hint && (
+                <div className="text-xs text-muted-foreground">{hint}</div>
+              )}
+              {visibleInputFields.length > 0 && (
+                <dl className="grid max-h-64 grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 overflow-auto overscroll-contain font-mono text-2xs leading-relaxed">
+                  {visibleInputFields.map((f, i) =>
+                    f.key ? (
+                      <div key={i} className="contents">
+                        <dt className="text-subtle-foreground">{f.key}</dt>
+                        <dd className="whitespace-pre-wrap break-words text-muted-foreground [overflow-wrap:anywhere]">
+                          {f.value}
+                        </dd>
+                      </div>
+                    ) : (
+                      <dd
+                        key={i}
+                        className="col-span-2 whitespace-pre-wrap break-words text-muted-foreground [overflow-wrap:anywhere]"
+                      >
+                        {f.value}
+                      </dd>
+                    ),
+                  )}
+                </dl>
+              )}
+            </div>
+          )}
+          {hasOutput && (
+            <div
+              data-testid="tool-output"
+              className="grid min-w-0 gap-1.5 bg-terminal/40 px-3 py-2 [[data-theme=light]_&]:bg-muted/50"
+            >
+              <div className="text-2xs font-medium text-subtle-foreground">
+                Output
+              </div>
+              <div className="grid min-w-0 gap-2">
+                {outputContents.map((c, i) => (
+                  <OutputContent key={i} c={c} />
+                ))}
+                {outputContents.length === 0 && rawOutputText && (
+                  <pre className="max-h-64 overflow-auto overscroll-contain font-mono text-2xs leading-relaxed whitespace-pre-wrap break-words text-muted-foreground [overflow-wrap:anywhere]">
+                    {rawOutputText}
+                  </pre>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+      {diffContents.map((c, i) => (
+        <DiffView
+          key={i}
+          path={c.path}
+          oldText={c.oldText}
+          newText={c.newText}
+        />
+      ))}
+    </>
+  );
+}
+
+/** An open card whose long fields were cut from the page: loads them first. */
+function TruncatedToolDetails({
+  tool,
+  sessionId,
+}: {
+  tool: ToolCall;
+  sessionId: string;
+}) {
+  const full = useFullTool(sessionId, tool);
+  return (
+    <>
+      <ToolDetails tool={full.tool} />
+      {full.tool.truncated &&
+        (full.error ? (
+          <div
+            role="alert"
+            className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-destructive/30 bg-destructive-soft px-3 py-2 text-xs text-destructive"
+          >
+            <span className="min-w-0">
+              Couldn’t load the full details. {errorMessage(full.error)}
+            </span>
+            <button
+              type="button"
+              onClick={full.retry}
+              className="flex items-center gap-1 rounded font-medium underline-offset-2 hover:underline"
+            >
+              <RotateCw className="size-3" aria-hidden />
+              Retry
+            </button>
+          </div>
+        ) : (
+          <p
+            role="status"
+            className="flex items-center gap-2 rounded-lg border bg-card/60 px-3 py-2 text-xs text-muted-foreground"
+          >
+            <Loader2 className="size-3 animate-spin" aria-hidden />
+            Loading details…
+          </p>
+        ))}
+    </>
+  );
+}
+
 /** One tool call as a quiet one-line row that expands to its input and output. */
 export const ToolCard = memo(function ToolCard({
   tool,
@@ -351,50 +532,16 @@ export const ToolCard = memo(function ToolCard({
   canUse?: boolean;
   running?: boolean;
 }) {
-  const diffContents = useMemo(
-    () => tool.content.filter((c) => c.type === 'diff'),
-    [tool.content],
+  const { hasDiff, hasBody: hasLoadedBody } = useMemo(
+    () => toolBody(tool),
+    [tool],
   );
-  const hasDiff = diffContents.length > 0;
+  const truncated = missingFields(tool).length > 0;
+  const hasBody = hasLoadedBody || truncated;
   const [open, setOpen] = useState(hasDiff);
   const Icon = ICONS[tool.toolKind] ?? Wrench;
   const isCommand = tool.toolKind === 'execute';
-  // A diff already names its file and shows the change; don't repeat those fields.
-  const locations = useMemo(() => {
-    if (tool.locations.length === 0) return tool.locations;
-    if (!hasDiff) return tool.locations;
-    const diffPaths = new Set(diffContents.map((c) => c.path));
-    return tool.locations.filter((l) => !diffPaths.has(l.path));
-  }, [tool.locations, hasDiff, diffContents]);
   const { title, detail } = toolSummary(tool);
-  const hint = toolHint(tool);
-  const hasInput = hasNonEmptyInput(tool.rawInput, hasDiff) || Boolean(hint);
-  const outputContents = useMemo(
-    () =>
-      tool.content.filter(
-        (c) =>
-          c.type === 'terminal' ||
-          Boolean(c.type === 'content' && c.content?.text),
-      ),
-    [tool.content],
-  );
-  // Only serialize potentially large JSON input/output once expanded.
-  const visibleInputFields = useMemo(() => {
-    if (!open || !hasInput) return [];
-    const inputFields = formatToolInput(tool.rawInput);
-    return hasDiff
-      ? inputFields.filter((f) => !DIFF_INPUT_KEYS.has(f.key))
-      : inputFields;
-  }, [open, hasInput, tool.rawInput, hasDiff]);
-  const rawOutputText = useMemo(() => {
-    if (!open || tool.content.length > 0) return '';
-    return formatToolOutput(tool.rawOutput, Boolean(tool.mcpApp));
-  }, [open, tool.content.length, tool.rawOutput, tool.mcpApp]);
-  const hasOutput =
-    outputContents.length > 0 ||
-    (tool.content.length === 0 &&
-      hasNonEmptyOutput(tool.rawOutput, Boolean(tool.mcpApp)));
-  const hasBody = hasInput || hasOutput || hasDiff || locations.length > 0;
   const command = isCommand ? rawCommand(tool) || detail || tool.title : '';
   return (
     <div className="min-w-0 text-sm" data-testid="tool-call">
@@ -435,82 +582,11 @@ export const ToolCard = memo(function ToolCard({
           className="mt-1 mb-2 ml-5 grid min-w-0 gap-2"
           data-testid="tool-details"
         >
-          {locations.length > 0 && (
-            <ul className="font-mono text-xs text-muted-foreground">
-              {locations.map((l, i) => (
-                <li key={i}>
-                  {l.path}
-                  {l.line != null ? `:${l.line}` : ''}
-                </li>
-              ))}
-            </ul>
+          {truncated ? (
+            <TruncatedToolDetails tool={tool} sessionId={sessionId ?? ''} />
+          ) : (
+            <ToolDetails tool={tool} />
           )}
-          {(hasInput || hasOutput) && (
-            <div className="divide-y divide-divider overflow-hidden rounded-lg border bg-card/60">
-              {hasInput && (
-                <div
-                  data-testid="tool-input"
-                  className="grid min-w-0 gap-1.5 px-3 py-2"
-                >
-                  <div className="text-2xs font-medium text-subtle-foreground">
-                    Input
-                  </div>
-                  {hint && (
-                    <div className="text-xs text-muted-foreground">{hint}</div>
-                  )}
-                  {visibleInputFields.length > 0 && (
-                    <dl className="grid max-h-64 grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 overflow-auto overscroll-contain font-mono text-2xs leading-relaxed">
-                      {visibleInputFields.map((f, i) =>
-                        f.key ? (
-                          <div key={i} className="contents">
-                            <dt className="text-subtle-foreground">{f.key}</dt>
-                            <dd className="whitespace-pre-wrap break-words text-muted-foreground [overflow-wrap:anywhere]">
-                              {f.value}
-                            </dd>
-                          </div>
-                        ) : (
-                          <dd
-                            key={i}
-                            className="col-span-2 whitespace-pre-wrap break-words text-muted-foreground [overflow-wrap:anywhere]"
-                          >
-                            {f.value}
-                          </dd>
-                        ),
-                      )}
-                    </dl>
-                  )}
-                </div>
-              )}
-              {hasOutput && (
-                <div
-                  data-testid="tool-output"
-                  className="grid min-w-0 gap-1.5 bg-terminal/40 px-3 py-2 [[data-theme=light]_&]:bg-muted/50"
-                >
-                  <div className="text-2xs font-medium text-subtle-foreground">
-                    Output
-                  </div>
-                  <div className="grid min-w-0 gap-2">
-                    {outputContents.map((c, i) => (
-                      <OutputContent key={i} c={c} />
-                    ))}
-                    {outputContents.length === 0 && rawOutputText && (
-                      <pre className="max-h-64 overflow-auto overscroll-contain font-mono text-2xs leading-relaxed whitespace-pre-wrap break-words text-muted-foreground [overflow-wrap:anywhere]">
-                        {rawOutputText}
-                      </pre>
-                    )}
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
-          {diffContents.map((c, i) => (
-            <DiffView
-              key={i}
-              path={c.path}
-              oldText={c.oldText}
-              newText={c.newText}
-            />
-          ))}
         </div>
       )}
       {tool.mcpApp && (

@@ -449,6 +449,7 @@ const Item = memo(function Item({
         <UserMessage
           text={item.text}
           images={item.images}
+          sessionId={sessionId}
           author={item.user !== myName ? item.user : undefined}
         >
           {canUse && !running && item.seq > 0 && (

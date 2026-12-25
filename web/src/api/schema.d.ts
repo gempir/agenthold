@@ -1766,6 +1766,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/sessions/{sessionId}/events/{eventSeq}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: components["parameters"]["SessionId"];
+                eventSeq: number;
+            };
+            cookie?: never;
+        };
+        /** @description Returns one stored event in full, e.g. one that a slim history page truncated. */
+        get: operations["getSessionEvent"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sessions/{sessionId}/events/{eventSeq}/images/{index}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: components["parameters"]["SessionId"];
+                eventSeq: number;
+                index: number;
+            };
+            cookie?: never;
+        };
+        /** @description Returns one image of a prompt event, by its position in `images`. */
+        get: operations["getSessionEventImage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/sessions/{sessionId}/stream": {
         parameters: {
             query?: never;
@@ -1782,6 +1823,9 @@ export interface paths {
          *     When `batch=1` is set, the initial backlog is compacted and delivered in
          *     `{"type":"backlog",...}` frames; when `tail=N` is also set with
          *     `after=0`, only the latest `N` compacted events are sent initially.
+         *     With `slim=1`, backlog frames carry shortened events as described for
+         *     the history endpoint, and the server accepts permessage-deflate; live
+         *     events are always whole.
          *     `{"type":"status","running":bool}` messages report whether a turn runs;
          *     `{"type":"presence","viewers":[{id,name,avatarUrl,role}]}` lists who is watching.
          */
@@ -5199,6 +5243,12 @@ export interface components {
             data: {
                 [key: string]: unknown;
             };
+            /**
+             * @description Only in slim pages: the fields of `data` that were shortened (tool
+             *     fields) or left out (the data of prompt images). Get the event by
+             *     its seq for the whole content.
+             */
+            truncated?: string[];
         };
         SessionHistoryPage: {
             events: components["schemas"]["SessionEvent"][];
@@ -9450,6 +9500,11 @@ export interface operations {
             query?: {
                 before?: number;
                 limit?: number;
+                /**
+                 * @description Cut long tool inputs and outputs to a preview and leave out the
+                 *     data of prompt images. Each event says what was cut in `truncated`.
+                 */
+                slim?: boolean;
             };
             header?: never;
             path: {
@@ -9471,12 +9526,68 @@ export interface operations {
             404: components["responses"]["Error"];
         };
     };
+    getSessionEvent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: components["parameters"]["SessionId"];
+                eventSeq: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The event. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionEvent"];
+                };
+            };
+            404: components["responses"]["Error"];
+        };
+    };
+    getSessionEventImage: {
+        parameters: {
+            query?: {
+                /**
+                 * @description The event's time in Unix milliseconds. When given, an event with
+                 *     another time is not found and the image may be cached privately.
+                 */
+                at?: number;
+            };
+            header?: never;
+            path: {
+                sessionId: components["parameters"]["SessionId"];
+                eventSeq: number;
+                index: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The image. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/*": string;
+                };
+            };
+            404: components["responses"]["Error"];
+        };
+    };
     streamSession: {
         parameters: {
             query?: {
                 after?: number;
                 tail?: number;
                 batch?: boolean;
+                slim?: boolean;
             };
             header?: never;
             path: {

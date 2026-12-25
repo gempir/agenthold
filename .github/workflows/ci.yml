@@ -23,7 +23,12 @@ jobs:
   # Each job gates itself inline via ./.github/actions/detect-changes instead of
   # waiting ~15s on a separate `changes` job and downstream runner re-queueing.
   go:
+    name: go (${{ matrix.shard }})
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [api, other]
     env:
       CGO_ENABLED: "0"
     steps:
@@ -52,15 +57,24 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: ~/.cache/go-build
-          key: go-build-cgo0-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.sum') }}-${{ github.sha }}
+          key: go-build-cgo0-${{ matrix.shard }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.sum') }}-${{ github.sha }}
           restore-keys: |
+            go-build-cgo0-${{ matrix.shard }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.sum') }}-
             go-build-cgo0-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.sum') }}-
-      - if: steps.changes.outputs.go == 'true'
-        run: make test-go
+      - name: Run Go tests (${{ matrix.shard }})
+        if: steps.changes.outputs.go == 'true'
+        run: |
+          set -euo pipefail
+          if [[ "${{ matrix.shard }}" == "api" ]]; then
+            go test -vet=off ./internal/api
+          else
+            mapfile -t pkgs < <(go list ./... | grep -v '/internal/api$')
+            go test -vet=off "${pkgs[@]}"
+          fi
       # Only main saves caches so PR runs do not spend time uploading ~200 MB
       # artifacts that evict shared caches past GitHub's 10 GB limit.
       - name: Save Go modules
-        if: steps.changes.outputs.go == 'true' && github.event_name == 'push' && steps.go-mod-cache.outputs.cache-hit != 'true'
+        if: steps.changes.outputs.go == 'true' && matrix.shard == 'api' && github.event_name == 'push' && steps.go-mod-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
         with:
           path: ~/go/pkg/mod
@@ -102,8 +116,9 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: ~/.cache/go-build
-          key: go-build-cgo0-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.sum') }}-${{ github.sha }}
+          key: go-build-cgo0-other-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.sum') }}-${{ github.sha }}
           restore-keys: |
+            go-build-cgo0-other-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.sum') }}-
             go-build-cgo0-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.sum') }}-
       - name: Restore golangci-lint binary
         id: gl-bin
@@ -168,8 +183,44 @@ jobs:
           key: bun-cache-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('web/bun.lock') }}
           restore-keys: |
             bun-cache-${{ runner.os }}-${{ runner.arch }}-
-      - if: steps.changes.outputs.web == 'true'
-        run: make lint-web test-web web
+      - name: Install web dependencies
+        if: steps.changes.outputs.web == 'true'
+        working-directory: web
+        run: bun install --frozen-lockfile
+      # lint, build (typecheck + bundle), and unit tests read the same checkout
+      # and write to disjoint paths, so running them concurrently hides lint
+      # and build behind the test suite.
+      - name: Lint, build, and test web in parallel
+        if: steps.changes.outputs.web == 'true'
+        working-directory: web
+        run: |
+          set -euo pipefail
+          log_dir="$(mktemp -d)"
+          trap 'rm -rf -- "$log_dir"' EXIT
+          pids=()
+          titles=()
+          start() {
+            titles+=("$1")
+            shift
+            "$@" >"$log_dir/${#pids[@]}" 2>&1 &
+            pids+=($!)
+          }
+          start "Lint web" bun run lint
+          start "Build web" bun run build
+          start "Test web" bun run test
+          failed=0
+          for i in "${!pids[@]}"; do
+            status=0
+            wait "${pids[$i]}" || status=$?
+            echo "::group::${titles[$i]} (exit $status)"
+            cat "$log_dir/$i"
+            echo "::endgroup::"
+            if [[ "$status" -ne 0 ]]; then
+              echo "::error::${titles[$i]} failed with exit code $status"
+              failed=1
+            fi
+          done
+          exit "$failed"
       - name: Save Bun cache
         if: steps.changes.outputs.web == 'true' && github.event_name == 'push' && steps.bun-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
@@ -296,8 +347,9 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: ~/.cache/go-build
-          key: go-build-cgo0-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.sum') }}-${{ github.sha }}
+          key: go-build-cgo0-other-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.sum') }}-${{ github.sha }}
           restore-keys: |
+            go-build-cgo0-other-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.sum') }}-
             go-build-cgo0-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.sum') }}-
       - name: Restore Bun cache
         id: native-bun-cache

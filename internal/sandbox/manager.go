@@ -137,6 +137,9 @@ type Manager struct {
 	busy      func(agentID string) bool
 
 	moves moveTable
+
+	retries     sync.Map // agent id -> *reconcileRetry, the latest one pending
+	retryDelays []time.Duration
 }
 
 // SetBusy sets how the manager asks whether an agent is working on a prompt.
@@ -173,7 +176,7 @@ func NewManagerWithNode(st *store.Store, d Backend, spec SpecFunc, opts Options,
 	if opts.ConnectTimeout == 0 {
 		opts.ConnectTimeout = 60 * time.Second
 	}
-	return &Manager{store: st, driver: d, spec: spec, opts: opts, log: log, now: time.Now, ctx: ctx, cancel: cancel}
+	return &Manager{store: st, driver: d, spec: spec, opts: opts, log: log, now: time.Now, ctx: ctx, cancel: cancel, retryDelays: reconcileRetryDelays}
 }
 
 // AuthenticateTunnel checks a sandboxd's boot token. Only sandboxes that are
@@ -913,7 +916,10 @@ func (m *Manager) reconcile(ctx context.Context, sbs []db.Sandbox) error {
 	if err != nil {
 		return err
 	}
+	var failed []*reconcileRetry
+	defer func() { m.retryReconcile(failed) }()
 	for _, sb := range sbs {
+		m.retries.Delete(sb.AgentID) // this reconcile replaces an earlier one's
 		if err := m.Reachable(ctx, sb.AgentID); err != nil {
 			// Reconciled by ReconcileNode once the node connects.
 			continue
@@ -952,40 +958,176 @@ func (m *Manager) reconcile(ctx context.Context, sbs []db.Sandbox) error {
 			}
 			continue
 		}
-		st, err := m.driver.Status(ctx, ID(sb.DriverID))
-		if err != nil {
-			m.log.Warn("reconcile: status", "agent", sb.AgentID, "err", err)
-			continue
-		}
-		var actual Phase
-		msg := ""
-		switch st.State {
-		case StateRunning:
-			actual = PhaseRunning
-			// A recreated server container is not on the agent's network yet.
-			if err := m.driver.Attach(ctx, ID(sb.DriverID)); err != nil {
-				m.log.Warn("reconcile: reattach", "agent", sb.AgentID, "err", err)
-			}
-		case StateCreated, StateStopped:
-			actual = PhaseSleeping
-		case StateMissing:
-			actual, msg = PhaseError, "sandbox no longer exists on the node; reset the system to recreate it"
-		}
-		if actual == phase && (phase != PhaseError || sb.Error != "") {
-			continue
-		}
-		if phase == PhaseError && actual != PhaseError {
-			continue // keep the error visible until someone acts on it
-		}
-		m.log.Info("reconcile", "agent", sb.AgentID, "persisted", phase, "actual", actual)
-		m.set(sb.AgentID, actual, msg)
-		if resume && phase == PhaseStopping && actual == PhaseSleeping {
-			// It was stopped for a clone that has finished (or is gone): boot it again.
-			if err := m.Start(ctx, sb.AgentID); err != nil {
-				m.log.Warn("reconcile: start after clone", "agent", sb.AgentID, "err", err)
+		if err := m.resolve(ctx, &sb, resume); err != nil {
+			m.log.Warn("reconcile: not resolved yet", "agent", sb.AgentID, "err", err)
+			if !errors.Is(err, ErrUnreachable) { // else ReconcileNode runs when the node returns
+				failed = append(failed, m.newRetry(sb, resume))
 			}
 		}
 	}
+	return nil
+}
+
+// resolve aligns one sandbox with what its driver reports. sb is the row it
+// decides from; a row that has moved on since is left alone. An error means
+// that it is worth trying again (sb then holds what was persisted so far).
+func (m *Manager) resolve(ctx context.Context, sb *db.Sandbox, resume bool) error {
+	phase := Phase(sb.State)
+	st, err := m.driver.Status(ctx, ID(sb.DriverID))
+	if err != nil {
+		// A busy host can keep a healthy VM from answering in time, and until
+		// it is attached the new firewall drops all its traffic. Attach does
+		// not ask the VM: the driver itself verifies that the sandbox's own
+		// process is running, and does nothing if it is not.
+		if phase == PhaseRunning && !errors.Is(err, ErrUnreachable) {
+			if aerr := m.driver.Attach(ctx, ID(sb.DriverID)); aerr != nil {
+				err = errors.Join(err, fmt.Errorf("reattach: %w", aerr))
+			}
+		}
+		return fmt.Errorf("status: %w", err)
+	}
+	var actual Phase
+	var attachErr error
+	msg := ""
+	switch st.State {
+	case StateRunning:
+		actual = PhaseRunning
+		// A recreated server container is not on the agent's network yet.
+		if err := m.driver.Attach(ctx, ID(sb.DriverID)); err != nil {
+			attachErr = fmt.Errorf("reattach: %w", err)
+		}
+	case StateCreated, StateStopped:
+		actual = PhaseSleeping
+	case StateMissing:
+		actual, msg = PhaseError, "sandbox no longer exists on the node; reset the system to recreate it"
+	}
+	if actual == phase && (phase != PhaseError || sb.Error != "") {
+		return attachErr
+	}
+	if phase == PhaseError && actual != PhaseError {
+		return attachErr // keep the error visible until someone acts on it
+	}
+	now := m.now().Unix()
+	n, err := m.store.TransitionSandbox(ctx, db.TransitionSandboxParams{
+		ToState: string(actual), Error: msg, Now: now, AgentID: sb.AgentID, FromStates: []string{sb.State},
+	})
+	if err != nil {
+		return errors.Join(attachErr, fmt.Errorf("persist state: %w", err))
+	}
+	if n == 0 {
+		return nil // an operation has moved it on meanwhile
+	}
+	m.log.Info("reconcile", "agent", sb.AgentID, "persisted", phase, "actual", actual)
+	sb.State, sb.Error, sb.StateChangedAt = string(actual), msg, now
+	if actual == PhaseError {
+		_ = m.driver.SetTunnelToken(ctx, sb.AgentID, "")
+	}
+	m.notify(sb.AgentID, actual)
+	if resume && phase == PhaseStopping && actual == PhaseSleeping {
+		// It was stopped for a clone that has finished (or is gone): boot it again.
+		if err := m.Start(ctx, sb.AgentID); err != nil {
+			m.log.Warn("reconcile: start after clone", "agent", sb.AgentID, "err", err)
+		}
+	}
+	return attachErr
+}
+
+// reconcileRetryDelays are the waits before each further try to resolve a
+// sandbox that Reconcile could not: about three minutes in all.
+var reconcileRetryDelays = []time.Duration{
+	time.Second, 2 * time.Second, 4 * time.Second, 8 * time.Second, 16 * time.Second, 30 * time.Second, time.Minute, time.Minute,
+}
+
+// reconcileRetry is a sandbox that Reconcile could not resolve, as it was then.
+type reconcileRetry struct {
+	sb     db.Sandbox
+	resume bool
+}
+
+func (m *Manager) newRetry(sb db.Sandbox, resume bool) *reconcileRetry {
+	r := &reconcileRetry{sb: sb, resume: resume}
+	m.retries.Store(sb.AgentID, r)
+	return r
+}
+
+// retryReconcile resolves what one reconcile could not, in the background and
+// one sandbox at a time: a status call can hold the driver for seconds.
+func (m *Manager) retryReconcile(failed []*reconcileRetry) {
+	if len(failed) == 0 {
+		return
+	}
+	m.wg.Add(1)
+	go func() {
+		defer m.wg.Done()
+		errs := map[string]error{}
+		for _, d := range m.retryDelays {
+			select {
+			case <-m.ctx.Done():
+				return
+			case <-time.After(d):
+			}
+			var again []*reconcileRetry
+			for _, r := range failed {
+				if m.ctx.Err() != nil {
+					return
+				}
+				if err := m.retryResolve(r); err != nil {
+					errs[r.sb.AgentID] = err
+					again = append(again, r)
+				}
+			}
+			if failed = again; len(failed) == 0 {
+				return
+			}
+		}
+		for _, r := range failed {
+			m.retries.CompareAndDelete(r.sb.AgentID, r)
+			m.log.Error("reconcile: gave up", "agent", r.sb.AgentID, "err", errs[r.sb.AgentID])
+		}
+	}()
+}
+
+// retryResolve is one more try, serialized with the agent's operations. It
+// returns nil when there is nothing left to do, which includes that anything
+// happened to the sandbox since: whoever did that is responsible for it now.
+func (m *Manager) retryResolve(r *reconcileRetry) (err error) {
+	agentID := r.sb.AgentID
+	defer func() {
+		if err == nil {
+			m.retries.CompareAndDelete(agentID, r)
+		}
+	}()
+	v, _ := m.locks.LoadOrStore(agentID, &sync.Mutex{})
+	mu := v.(*sync.Mutex)
+	if !mu.TryLock() {
+		return errors.New("another operation is running") // do not hold up the others
+	}
+	defer mu.Unlock()
+	if cur, ok := m.retries.Load(agentID); !ok || cur != r {
+		return nil // reconciled again since (its node reconnected)
+	}
+	ctx, cancel := context.WithTimeout(m.ctx, time.Minute)
+	defer cancel()
+	sb, err := m.store.GetSandbox(ctx, agentID)
+	if errors.Is(err, sql.ErrNoRows) {
+		m.locks.Delete(agentID) // destroyed; the lock above may be a new one
+		return nil
+	} else if err != nil {
+		return err
+	}
+	// The token changes with every boot, the driver id and node with a move.
+	was := r.sb
+	if sb.State != was.State || sb.StateChangedAt != was.StateChangedAt || sb.BootTokenHash != was.BootTokenHash ||
+		sb.DriverID != was.DriverID || sb.NodeID != was.NodeID || m.Moving(agentID) {
+		return nil
+	}
+	if err := m.resolve(ctx, &r.sb, r.resume); err != nil {
+		if errors.Is(err, ErrUnreachable) {
+			return nil // ReconcileNode runs when the node returns
+		}
+		return err
+	}
+	m.log.Info("reconcile: resolved after a retry", "agent", agentID)
 	return nil
 }
 

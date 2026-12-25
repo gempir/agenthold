@@ -196,7 +196,8 @@ func (m *Manager) Move(ctx context.Context, agentID string, place Placement) (Mo
 	moved := false
 	for _, p := range []Phase{PhaseRunning, PhaseSleeping} {
 		if err = m.transition(ctx, agentID, []Phase{p}, PhaseStopping); err == nil {
-			moved, job.WasRunning = true, p == PhaseRunning
+			moved = true
+			m.setMove(agentID, func(mv *Move) { mv.WasRunning = p == PhaseRunning })
 			break
 		} else if !errors.Is(err, ErrConflict) {
 			undo()

@@ -7,6 +7,7 @@ import (
 	"net/netip"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -374,5 +375,70 @@ func TestConnectAndImmediateCloseChangesNothing(t *testing.T) {
 	case id := <-f.connect:
 		t.Fatalf("hang-up triggered the on-connect hooks for %s", id)
 	default:
+	}
+}
+
+// slowStatus is a node whose machines answer their first status calls too late.
+type slowStatus struct {
+	*Local
+	fails    atomic.Int32
+	attached atomic.Int32
+}
+
+func (n *slowStatus) Status(ctx context.Context, id sandbox.ID) (sandbox.Status, error) {
+	if n.fails.Add(-1) >= 0 {
+		return sandbox.Status{}, errors.New("firecracker GET /: Client.Timeout exceeded")
+	}
+	return n.Local.Status(ctx, id)
+}
+
+func (n *slowStatus) Attach(context.Context, sandbox.ID) error {
+	n.attached.Add(1)
+	return nil
+}
+
+func (n *slowStatus) Capacity(ctx context.Context) (Capacity, error) {
+	return (&sizedNode{Local: n.Local, memory: 1 << 30}).Capacity(ctx)
+}
+
+// A restarted edge node has a new firewall too: the reconcile that follows its
+// reconnect attaches a machine that is too slow to answer, and checks it again.
+func TestReconnectAttachesEdgeMachineWhoseStatusFails(t *testing.T) {
+	t.Parallel()
+	f := newClusterFixture(t, nil)
+	e := f.addEdge("node_e", 1<<30)
+	f.agent("ag", e.id)
+	m := sandbox.NewManagerWithNode(f.st, f.c, sandbox.BaseSpec, sandbox.Options{}, nil)
+	defer m.Close()
+	if err := m.ReconcileNode(t.Context(), e.id); err != nil {
+		t.Fatal(err)
+	}
+	m.Wait()
+	f.disconnect(e)
+
+	slow := &slowStatus{Local: e.backend.Local}
+	slow.fails.Store(1)
+	ctx, cancel := context.WithCancel(context.Background())
+	a, b := net.Pipe()
+	served := make(chan struct{})
+	go func() { _ = ServeRemote(ctx, b, slow, ServeOptions{}) }()
+	go func() {
+		defer close(served)
+		f.c.ServePeer(ctx, enrollment.Peer{ID: e.id, Name: e.id}, a)
+	}()
+	defer func() { cancel(); <-served }()
+	<-f.connect
+	if err := m.ReconcileNode(t.Context(), e.id); err != nil {
+		t.Fatal(err)
+	}
+	if got := slow.attached.Load(); got != 1 {
+		t.Fatalf("attached %d times during the reconcile, want 1", got)
+	}
+	m.Wait() // the retry, a second later
+	if got := slow.attached.Load(); got != 2 {
+		t.Fatalf("attached %d times, want 2", got)
+	}
+	if sb, _ := f.st.GetSandbox(t.Context(), "ag"); sb.State != string(sandbox.PhaseRunning) {
+		t.Fatalf("phase %s", sb.State)
 	}
 }

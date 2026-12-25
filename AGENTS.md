@@ -58,3 +58,15 @@ spring motion (`pressable`, `materialize`, `--ease-spring`) that respects reduce
 the agent's name by `web/src/lib/planet.ts` (an equirectangular texture drawn onto a turning sphere); keep `blobFor`
 stable, or every agent changes colour. Fonts are Geist / Geist Mono, self-hosted in `web/public/fonts`; the logo is
 `web/favicon.svg` (also `AppIcon`).
+
+# Waiting
+
+Waiting in the foreground was 42% of all command time in past agent sessions, mostly `sleep` loops that held a
+turn until the 10 minute limit. So:
+
+- Run anything over a minute (stress loops, `-count=30`, image builds) with your harness's background mode and do
+  other work, or end the turn; it wakes you when the command exits. Do not poll its log with `sleep`.
+- CI takes about a minute: `gh pr checks <n> --watch --fail-fast --interval 5`.
+- After a merge, `scripts/wait-deploy.sh [commit]` returns within seconds of the demo running the commit, or of its
+  build failing for good. Do not poll the VM's journal.
+- If you must wait for something else, poll every 1-3 seconds, and also stop on failure, not only on success.

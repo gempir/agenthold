@@ -93,6 +93,8 @@ type Daemon struct {
 	redial context.CancelFunc
 	// kick wakes the reconnect loop from its backoff after a resume.
 	kick chan struct{}
+	// refreshes are the new work trees whose git index is to be refreshed.
+	refreshes chan indexRefresh
 }
 
 type account struct {
@@ -114,7 +116,7 @@ func New(cfg Config) (*Daemon, error) {
 	if err != nil {
 		return nil, err
 	}
-	d := &Daemon{cfg: cfg, log: cfg.Logger, acct: acct, boot: cfg.Boot, kick: make(chan struct{}, 1)}
+	d := &Daemon{cfg: cfg, log: cfg.Logger, acct: acct, boot: cfg.Boot, kick: make(chan struct{}, 1), refreshes: make(chan indexRefresh, 64)}
 	d.services = newSupervisor(d, cfg.ServicesFile)
 	d.browserCtl = newBrowserCtl(d, cfg.Browser)
 	d.prepareHome()
@@ -176,6 +178,7 @@ func (d *Daemon) Run(ctx context.Context) error {
 	var bg sync.WaitGroup
 	bg.Go(func() { d.servePlatform(ctx) })
 	bg.Go(func() { d.runJanitor(ctx) })
+	bg.Go(func() { d.runIndexRefreshes(ctx) })
 	if d.cfg.ResumePort != 0 {
 		bg.Go(func() { d.serveResume(ctx, d.cfg.ResumePort) })
 	}

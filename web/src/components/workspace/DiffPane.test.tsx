@@ -120,6 +120,16 @@ it('lists the changed files with stats, status and their lines', async () => {
   expect(onOpenFile).toHaveBeenCalledWith('web/src/app.ts', 2);
 });
 
+it('shows the diff of a known repository before the repository list', async () => {
+  const { calls } = renderPane(
+    { repoPath: 'web', repoPathIsRoot: true },
+    { 'GET /agents/a1/git/repos': () => new Promise(() => {}) },
+  );
+  expect(await screen.findAllByTestId('diff-file')).toHaveLength(2);
+  expect(screen.queryByRole('status')).toBeNull();
+  expect(calls.filter((c) => c.key.includes('/git/diff'))).toHaveLength(1);
+});
+
 it('switches to split view and remembers it', async () => {
   renderPane();
   const [file] = await screen.findAllByTestId('diff-file');

@@ -14,6 +14,11 @@ func (s *Session) Git(ctx context.Context, req GitRequest) (GitReply, error) {
 	if err := ReadJSON(c, &out); err != nil {
 		return GitReply{}, unsupported(err)
 	}
+	// Ending ctx closes only this side of the stream: sandboxd kills its git
+	// and may still answer, without the branch and with nothing dirty.
+	if err := ctx.Err(); err != nil {
+		return GitReply{}, err
+	}
 	return out, nil
 }
 

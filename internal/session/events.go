@@ -274,6 +274,13 @@ func (l *log) broadcastNotice(sessionID string, notice StreamNotice) {
 
 // rewind deletes stored events with seq >= fromSeq and updates the cached seq.
 func (l *log) rewind(ctx context.Context, sessionID string, fromSeq int64) (int64, error) {
+	// Deleting reads every event. Off a cold disk that takes long: do it now,
+	// while others can still write.
+	var size int64
+	if err := l.store.DB.QueryRowContext(ctx, `SELECT COALESCE(SUM(LENGTH(data)), 0) FROM agent_session_events
+		WHERE session_id = ? AND seq >= ?`, sessionID, fromSeq).Scan(&size); err != nil {
+		return 0, err
+	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	deleted, err := l.store.DeleteSessionEventsFrom(ctx, db.DeleteSessionEventsFromParams{

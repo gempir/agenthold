@@ -567,6 +567,27 @@ type TeamRole struct {
 	Access string
 }
 
+type ThreadSearch struct {
+	Num         int64
+	SessionID   string
+	PendingFrom sql.NullInt64
+	Edits       int64
+}
+
+type ThreadSearchDeleted struct {
+	Num int64
+}
+
+type ThreadSearchEvent struct {
+	ID   int64
+	Type string
+	Data sql.NullString
+}
+
+type ThreadSearchText struct {
+	Body string
+}
+
 type User struct {
 	ID                   string
 	Email                string

@@ -27,6 +27,7 @@ var migrations embed.FS
 type Store struct {
 	DB *sql.DB
 	*db.Queries
+	events    preparedDB // for InsertSessionEvent
 	closeOnce sync.Once
 	closeErr  error
 }
@@ -82,7 +83,42 @@ func openSQLite(ctx context.Context, path string) (*Store, error) {
 		_ = sqlDB.Close()
 		return nil, err
 	}
-	return &Store{DB: sqlDB, Queries: db.New(sqlDB)}, nil
+	return &Store{DB: sqlDB, Queries: db.New(sqlDB), events: preparedDB{DB: sqlDB}}, nil
+}
+
+// InsertSessionEvent appends to the event log. It runs for every streamed
+// event, so it prepares its statement only once: compiling it, with the
+// triggers of the search index, takes longer than running it.
+func (s *Store) InsertSessionEvent(ctx context.Context, arg db.InsertSessionEventParams) error {
+	return db.New(&s.events).InsertSessionEvent(ctx, arg)
+}
+
+// preparedDB is a database handle for a single statement, prepared on first use.
+type preparedDB struct {
+	*sql.DB
+	mu   sync.Mutex
+	stmt *sql.Stmt
+}
+
+func (p *preparedDB) ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error) {
+	stmt, err := p.prepare(ctx, query)
+	if err != nil {
+		return nil, err
+	}
+	return stmt.ExecContext(ctx, args...)
+}
+
+func (p *preparedDB) prepare(ctx context.Context, query string) (*sql.Stmt, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.stmt == nil {
+		stmt, err := p.PrepareContext(ctx, query)
+		if err != nil {
+			return nil, err
+		}
+		p.stmt = stmt // closing the database closes it
+	}
+	return p.stmt, nil
 }
 
 // sqliteMemoryTemplate holds a once-migrated in-memory SQLite database so

@@ -27,6 +27,7 @@ func (f *fakeVersions) Install(_ context.Context, key string, _ *harness.Adapter
 }
 
 func TestHarnessVersionChangedRetiresOutdatedProcesses(t *testing.T) {
+	t.Parallel()
 	m := NewManager(nil, nil, nil)
 	defer m.cancel()
 	fv := &fakeVersions{installed: make(chan string, 4), version: "2.0.0"}

@@ -255,9 +255,10 @@ func (q *Queries) EnqueueSessionMessage(ctx context.Context, arg EnqueueSessionM
 }
 
 const getAgentSession = `-- name: GetAgentSession :one
-SELECT id, agent_id, acp_session_id, title, status, created_by, created_at, updated_at, origin_agent_id, origin_session_id, model, model_options, cwd, git_project, git_branch, git_repo_path, settled_at, settled_by, unsettled_at, acp_harness, handoff_seq, project_id, project_branch, harness, pinned_at, snoozed_until, permission_mode, parent_kind, last_turn_failed, wake_at, wake_prompt, wake_by FROM agent_sessions WHERE id = ?
+SELECT id, agent_id, acp_session_id, title, status, created_by, created_at, updated_at, origin_agent_id, origin_session_id, model, model_options, cwd, git_project, git_branch, git_repo_path, settled_at, settled_by, unsettled_at, acp_harness, handoff_seq, project_id, project_branch, harness, pinned_at, snoozed_until, permission_mode, parent_kind, last_turn_failed, wake_at, wake_prompt, wake_by FROM agent_sessions WHERE id = ? AND agent_id NOT GLOB 'deleted_*'
 `
 
+// Not one that was deleted and is still being removed (deleted.sql).
 func (q *Queries) GetAgentSession(ctx context.Context, id string) (AgentSession, error) {
 	row := q.db.QueryRowContext(ctx, getAgentSession, id)
 	var i AgentSession
@@ -374,26 +375,28 @@ func (q *Queries) GetSessionQueuedMessage(ctx context.Context, arg GetSessionQue
 }
 
 const insertSessionEvent = `-- name: InsertSessionEvent :exec
-INSERT INTO agent_session_events (session_id, seq, at, type, user_id, data) VALUES (?, ?, ?, ?, ?, ?)
+INSERT INTO agent_session_events (seq, at, type, user_id, data, session_id) VALUES (?, ?, ?, ?, ?,
+    -- NULL, so this fails, for a deleted thread, also while its events are being removed.
+    (SELECT s.id FROM agent_sessions s WHERE s.id = ?6 AND s.agent_id NOT GLOB 'deleted_*'))
 `
 
 type InsertSessionEventParams struct {
-	SessionID string
 	Seq       int64
 	At        int64
 	Type      string
 	UserID    string
 	Data      string
+	SessionID string
 }
 
 func (q *Queries) InsertSessionEvent(ctx context.Context, arg InsertSessionEventParams) error {
 	_, err := q.db.ExecContext(ctx, insertSessionEvent,
-		arg.SessionID,
 		arg.Seq,
 		arg.At,
 		arg.Type,
 		arg.UserID,
 		arg.Data,
+		arg.SessionID,
 	)
 	return err
 }

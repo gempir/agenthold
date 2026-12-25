@@ -221,14 +221,24 @@ func BackfillTruncatedTitles(ctx context.Context, st *store.Store) (int, error) 
 	return len(fixes), nil
 }
 
-// Delete removes a session and its log.
+// Delete removes a session and its log. The log's events go in the background;
+// to everyone else the session is gone when Delete returns.
 func (m *Manager) Delete(ctx context.Context, sessionID string) error {
 	if m.Running(sessionID) {
 		return ErrBusy
 	}
-	return m.store.Tx(ctx, func(q *db.Queries) error {
-		return deleteSessionWithClaudeSubagents(ctx, q, sessionID)
+	err := m.store.Tx(ctx, func(q *db.Queries) error {
+		ids, err := withClaudeSubagents(ctx, q, sessionID)
+		if err != nil {
+			return err
+		}
+		return store.RemoveThreads(ctx, q, ids)
 	})
+	if err != nil {
+		return err
+	}
+	m.store.PurgeDeleted()
+	return nil
 }
 
 // notifySession suppresses completion alerts while the owner is viewing this thread.

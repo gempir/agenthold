@@ -403,6 +403,7 @@ func run() error {
 	if err := sandboxes.Reconcile(ctx); err != nil {
 		return fmt.Errorf("reconcile sandboxes: %w", err)
 	}
+	st.PurgeDeleted() // what an earlier process did not finish
 	if nodeIdentity != nil {
 		ln, err := (&net.ListenConfig{}).Listen(ctx, "tcp", cfg.Nodes.Listen)
 		if err != nil {

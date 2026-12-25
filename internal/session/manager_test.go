@@ -46,6 +46,7 @@ func TestMain(m *testing.M) {
 	}
 	fake.SetCommand(fakeBin)
 	fake.SetSlowStep(30 * time.Millisecond)
+	sandboxd.SetHarnessDrain(250 * time.Millisecond)
 	code := m.Run()
 	_ = os.RemoveAll(dir)
 	os.Exit(code)
@@ -429,12 +430,12 @@ func TestSessionLoadHangsFallsBack(t *testing.T) {
 func TestSlowButAliveSetup(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
-	e.m.setupIdle = 400 * time.Millisecond
+	e.m.setupIdle = 150 * time.Millisecond
 	// Each step takes twice the idle limit, writing stderr all along.
-	e.script("initialize slow 0.8", "session/new slow 0.8")
+	e.script("initialize slow 0.35", "session/new slow 0.35")
 	e.ok("remember me")
 	e.m.Disconnect(agentID)
-	e.script("session/load slow 0.8")
+	e.script("session/load slow 0.35")
 	if r := e.ok("hello"); len(r.notices) != 0 {
 		t.Fatalf("a slow load was not waited for: notices %q", r.notices)
 	}
@@ -451,10 +452,10 @@ func TestQuietSetupTimesOut(t *testing.T) {
 func TestSetupCap(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
-	e.m.setupIdle = 400 * time.Millisecond
-	e.m.setupCap = 700 * time.Millisecond
-	e.script("session/new slow 2", "session/new slow 2", "session/new slow 2", "session/new slow 2")
-	e.failed("hello", "was still working on session/new after 700ms, the limit")
+	e.m.setupIdle = 150 * time.Millisecond
+	e.m.setupCap = 280 * time.Millisecond
+	e.script("session/new slow 1", "session/new slow 1", "session/new slow 1", "session/new slow 1")
+	e.failed("hello", "was still working on session/new after 280ms, the limit")
 }
 
 func TestSessionLostAfterRestart(t *testing.T) {
@@ -714,7 +715,7 @@ func TestHugeStderr(t *testing.T) {
 }
 
 func TestStdoutClosed(t *testing.T) {
-	t.Cleanup(sandboxd.SetHarnessDrain(250 * time.Millisecond))
+	t.Parallel()
 	e := newEnv(t)
 	r := e.failed("closestdout", "was stopped by the sandbox", "closed its stdout")
 	// sandboxd's own kill is not mistaken for the OOM killer.
@@ -724,7 +725,7 @@ func TestStdoutClosed(t *testing.T) {
 }
 
 func TestHelperKeepsStdoutOpen(t *testing.T) {
-	t.Cleanup(sandboxd.SetHarnessDrain(250 * time.Millisecond))
+	t.Parallel()
 	e := newEnv(t)
 	sub := e.start("spawn")
 	e.expectError(e.wait(sub, 10*time.Second), "exited unexpectedly")

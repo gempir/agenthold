@@ -20,91 +20,25 @@ concurrency:
 # Deployment hosts can consume the binaries from a successful push run.
 # Guest assets and publication into the live release stores remain on the hosts.
 jobs:
-  changes:
-    runs-on: ubuntu-24.04
-    outputs:
-      go: ${{ steps.detect.outputs.go }}
-      web: ${{ steps.detect.outputs.web }}
-      generated: ${{ steps.detect.outputs.generated }}
-      deploy_scripts: ${{ steps.detect.outputs.deploy_scripts }}
-    steps:
-      - id: detect
-        uses: actions/github-script@v7
-        with:
-          script: |
-            const allTrue = () => {
-              for (const k of ['go', 'web', 'generated', 'deploy_scripts']) {
-                core.setOutput(k, 'true');
-              }
-            };
-            let files = [];
-            try {
-              if (context.eventName === 'pull_request') {
-                const pr = context.payload.pull_request;
-                const res = await github.rest.pulls.listFiles({
-                  owner: context.repo.owner,
-                  repo: context.repo.repo,
-                  pull_number: pr.number,
-                  per_page: 100,
-                });
-                if (res.data.length >= 100) {
-                  allTrue();
-                  return;
-                }
-                files = res.data.map((f) => f.filename);
-              } else if (context.eventName === 'push') {
-                const before = context.payload.before;
-                if (!before || /^0+$/.test(before)) {
-                  allTrue();
-                  return;
-                }
-                const res = await github.rest.repos.compareCommitsWithBasehead({
-                  owner: context.repo.owner,
-                  repo: context.repo.repo,
-                  basehead: `${before}...${context.sha}`,
-                });
-                if (!res.data.files || res.data.files.length >= 300) {
-                  allTrue();
-                  return;
-                }
-                files = res.data.files.map((f) => f.filename);
-              } else {
-                allTrue();
-                return;
-              }
-            } catch (err) {
-              core.warning(`Falling back to running all jobs: ${err.message}`);
-              allTrue();
-              return;
-            }
-            if (files.length === 0) {
-              allTrue();
-              return;
-            }
-            const any = (re) => files.some((f) => re.test(f));
-            const go = any(/(\.go$|^go\.(mod|sum)$|^Makefile$|^\.golangci\.yml$|^\.github\/workflows\/ci\.yml$|^api\/openapi\.yaml$|^sqlc\.yaml$|^internal\/|^cmd\/|^images\/)/);
-            const web = any(/(^web\/|^api\/openapi\.yaml$|^Makefile$|^\.github\/workflows\/ci\.yml$)/);
-            const generated = any(/(^sqlc\.yaml$|^api\/openapi\.yaml$|^internal\/store\/(migrations|queries|db)\/|^internal\/api\/gen\/|^web\/src\/api\/schema\.d\.ts$|^Makefile$|^\.github\/workflows\/ci\.yml$)/);
-            const deployScripts = any(/(^scripts\/deploy\/|^\.github\/workflows\/ci\.yml$)/);
-            core.setOutput('go', String(go));
-            core.setOutput('web', String(web));
-            core.setOutput('generated', String(generated));
-            core.setOutput('deploy_scripts', String(deployScripts));
-            core.info(`Changed files (${files.length}): go=${go} web=${web} generated=${generated} deploy_scripts=${deployScripts}`);
-
+  # Each job gates itself inline via ./.github/actions/detect-changes instead of
+  # waiting ~15s on a separate `changes` job and downstream runner re-queueing.
   go:
-    needs: changes
-    if: needs.changes.outputs.go == 'true'
     runs-on: ubuntu-24.04
     env:
       CGO_ENABLED: "0"
     steps:
       - uses: actions/checkout@v7
+      - id: changes
+        uses: ./.github/actions/detect-changes
+        with:
+          token: ${{ github.token }}
       - uses: actions/setup-go@v7
+        if: steps.changes.outputs.go == 'true'
         with:
           go-version-file: go.mod
           cache: false
       - name: Cache Go modules
+        if: steps.changes.outputs.go == 'true'
         uses: actions/cache@v4
         with:
           path: ~/go/pkg/mod
@@ -112,27 +46,33 @@ jobs:
           restore-keys: |
             go-mod-${{ runner.os }}-
       - name: Cache Go build
+        if: steps.changes.outputs.go == 'true'
         uses: actions/cache@v4
         with:
           path: ~/.cache/go-build
           key: go-build-cgo0-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.sum') }}-${{ github.sha }}
           restore-keys: |
             go-build-cgo0-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.sum') }}-
-      - run: make test-go
+      - if: steps.changes.outputs.go == 'true'
+        run: make test-go
 
   go-lint:
-    needs: changes
-    if: needs.changes.outputs.go == 'true'
     runs-on: ubuntu-24.04
     env:
       CGO_ENABLED: "0"
     steps:
       - uses: actions/checkout@v7
+      - id: changes
+        uses: ./.github/actions/detect-changes
+        with:
+          token: ${{ github.token }}
       - uses: actions/setup-go@v7
+        if: steps.changes.outputs.go == 'true'
         with:
           go-version-file: go.mod
           cache: false
       - name: Cache Go modules
+        if: steps.changes.outputs.go == 'true'
         uses: actions/cache@v4
         with:
           path: ~/go/pkg/mod
@@ -140,6 +80,7 @@ jobs:
           restore-keys: |
             go-mod-${{ runner.os }}-
       - name: Cache Go build
+        if: steps.changes.outputs.go == 'true'
         uses: actions/cache@v4
         with:
           path: ~/.cache/go-build
@@ -148,12 +89,13 @@ jobs:
             go-build-cgo0-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.sum') }}-
       - name: Cache golangci-lint binary
         id: gl-bin
+        if: steps.changes.outputs.go == 'true'
         uses: actions/cache@v4
         with:
           path: ~/.local/bin/golangci-lint
           key: golangci-lint-bin-${{ runner.os }}-${{ runner.arch }}-v2.12.2
       - name: Install golangci-lint
-        if: steps.gl-bin.outputs.cache-hit != 'true'
+        if: steps.changes.outputs.go == 'true' && steps.gl-bin.outputs.cache-hit != 'true'
         run: |
           set -euo pipefail
           mkdir -p ~/.local/bin
@@ -163,6 +105,7 @@ jobs:
           mv "/tmp/golangci-lint-2.12.2-linux-${arch}/golangci-lint" ~/.local/bin/golangci-lint
           chmod +x ~/.local/bin/golangci-lint
       - name: Cache golangci-lint analysis
+        if: steps.changes.outputs.go == 'true'
         uses: actions/cache@v4
         with:
           path: ~/.cache/golangci-lint
@@ -170,32 +113,41 @@ jobs:
           restore-keys: |
             golangci-lint-cache-v2.12.2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.golangci.yml', 'go.sum') }}-
       - name: Run golangci-lint
+        if: steps.changes.outputs.go == 'true'
         run: ~/.local/bin/golangci-lint run ./...
 
   web:
-    needs: changes
-    if: needs.changes.outputs.web == 'true'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
+      - id: changes
+        uses: ./.github/actions/detect-changes
+        with:
+          token: ${{ github.token }}
       - uses: oven-sh/setup-bun@v2
+        if: steps.changes.outputs.web == 'true'
         with:
           bun-version-file: web/package.json
-      - run: make lint-web test-web web
+      - if: steps.changes.outputs.web == 'true'
+        run: make lint-web test-web web
 
   generated:
-    needs: changes
-    if: needs.changes.outputs.generated == 'true'
     runs-on: ubuntu-24.04
     env:
       CGO_ENABLED: "0"
     steps:
       - uses: actions/checkout@v7
+      - id: changes
+        uses: ./.github/actions/detect-changes
+        with:
+          token: ${{ github.token }}
       - uses: oven-sh/setup-bun@v2
+        if: steps.changes.outputs.generated == 'true'
         with:
           bun-version-file: web/package.json
       - name: Cache codegen tools
         id: codegen-cache
+        if: steps.changes.outputs.generated == 'true'
         uses: actions/cache@v4
         with:
           path: |
@@ -203,12 +155,12 @@ jobs:
             ~/.local/bin/oapi-codegen
           key: codegen-tools-${{ runner.os }}-${{ runner.arch }}-sqlc-v1.31.1-${{ hashFiles('go.sum') }}
       - uses: actions/setup-go@v7
-        if: steps.codegen-cache.outputs.cache-hit != 'true'
+        if: steps.changes.outputs.generated == 'true' && steps.codegen-cache.outputs.cache-hit != 'true'
         with:
           go-version-file: go.mod
           cache: false
       - name: Install codegen tools
-        if: steps.codegen-cache.outputs.cache-hit != 'true'
+        if: steps.changes.outputs.generated == 'true' && steps.codegen-cache.outputs.cache-hit != 'true'
         run: |
           set -euo pipefail
           mkdir -p ~/.local/bin
@@ -218,18 +170,23 @@ jobs:
           p2=$!
           wait "$p1"
           wait "$p2"
-      - run: make generate SQLC=~/.local/bin/sqlc OAPI_CODEGEN=~/.local/bin/oapi-codegen
+      - if: steps.changes.outputs.generated == 'true'
+        run: make generate SQLC=~/.local/bin/sqlc OAPI_CODEGEN=~/.local/bin/oapi-codegen
       - name: Generated code is up to date
+        if: steps.changes.outputs.generated == 'true'
         run: git diff --exit-code
 
   deploy-scripts:
-    needs: changes
-    if: needs.changes.outputs.deploy_scripts == 'true'
     name: Deploy script tests
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
+      - id: changes
+        uses: ./.github/actions/detect-changes
+        with:
+          token: ${{ github.token }}
       - name: Run deploy script tests in parallel
+        if: steps.changes.outputs.deploy_scripts == 'true'
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"

@@ -772,25 +772,30 @@ func TestIndexSurvivesRestartAndSnapshot(t *testing.T) {
 // and is replaced.
 func TestBrokenIndex(t *testing.T) {
 	t.Parallel()
+	dir := t.TempDir()
+	good := open(t, ":memory:")
+	addUser(t, good, "u")
+	addAgent(t, good, "a", "u")
+	for i := range int64(8) {
+		id := fmt.Sprintf("s%d", i)
+		addThread(t, good, id, "a", i)
+		for seq := range int64(20) {
+			addEvent(t, good, id, seq+1, "update", chunk(fmt.Sprintf("findme word%d in %s", seq, id)))
+		}
+	}
+	pass(t, good)
 	for name, damage := range map[string]string{
 		"garbage":   `UPDATE thread_search_text_data SET block = x'ffffffffffffffffffffffff'`,
 		"no config": `DROP TABLE thread_search_text_config`,
 		"missing":   `DROP TABLE thread_search_text`,
 	} {
+		path := filepath.Join(dir, strings.ReplaceAll(name, " ", "-"))
+		if err := good.Snapshot(t.Context(), path); err != nil {
+			t.Fatal(err)
+		}
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			path := filepath.Join(t.TempDir(), "db")
 			st := open(t, path)
-			addUser(t, st, "u")
-			addAgent(t, st, "a", "u")
-			for i := range int64(8) {
-				id := fmt.Sprintf("s%d", i)
-				addThread(t, st, id, "a", i)
-				for seq := range int64(20) {
-					addEvent(t, st, id, seq+1, "update", chunk(fmt.Sprintf("findme word%d in %s", seq, id)))
-				}
-			}
-			pass(t, st)
 			exec(t, st, damage)
 			if err := st.Close(); err != nil { // forget what is cached
 				t.Fatal(err)

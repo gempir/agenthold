@@ -5,6 +5,12 @@ What it's for and how it's build are your call, and you are going to be the one 
 
 You work autonomously, committing, pushing yourself. Multiple agents might be working on the same thing, feel free to use worktrees if it helps.
 
+# Go in worktrees
+
+Run Go commands with `GOFLAGS=-trimpath` (`make` sets it, and `.claude/settings.json` does for Claude Code; elsewhere
+`export` it once per shell). Without it the build cache is keyed by the checkout's path and every new worktree
+recompiles every package.
+
 # Demo
 
 The demo (https://demo.agenthold.dev) runs on the Mac mini: `ssh scarif.local`, then the Lima VM `agenthold`
@@ -58,3 +64,19 @@ spring motion (`pressable`, `materialize`, `--ease-spring`) that respects reduce
 the agent's name by `web/src/lib/planet.ts` (an equirectangular texture drawn onto a turning sphere); keep `blobFor`
 stable, or every agent changes colour. Fonts are Geist / Geist Mono, self-hosted in `web/public/fonts`; the logo is
 `web/favicon.svg` (also `AppIcon`).
+
+# Compute
+
+Several agents share one Mac, and `main` is built on small hosts (the demo VM has 6 CPUs and 8 GB, and its agents run
+there too). Spend compute where it finds something:
+
+- While you iterate, test the packages you changed: `go test -trimpath -vet=off ./internal/<package>`. Run the whole
+  suite with `make test-go` once before you push, not after every edit. Without `-trimpath` every worktree compiles
+  and tests everything again.
+- Leave out `-count=1`: Go only reuses a result when neither the code nor the test's inputs changed. Use `-count=N` to
+  chase a flake, on one test (`-run '^TestName$'`).
+- Scope `-race` to the packages whose concurrency you touched. `race.yml` runs it on everything every night.
+- Batch related commits into one push to `main`: each non-docs commit there is tested, built and deployed on two hosts.
+- A test that waits for a real-time limit fails on a busy host, and a failed build is repeated up to 3 times. Step a
+  fake clock, or make the limit much longer than the work it covers.
+- Remove your worktree when its branch is merged (`git worktree remove <path>`): each takes up to 1.4 GB.

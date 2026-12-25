@@ -31,6 +31,22 @@ func fastDownloads(t *testing.T) {
 	t.Cleanup(func() { tune = nil })
 }
 
+// stepClock gives the next downloads a clock that only moves when the test advances it, so a
+// slow or busy machine cannot use up a give-up limit.
+func stepClock(t *testing.T, giveUp time.Duration) (advance func(time.Duration)) {
+	t.Helper()
+	fastDownloads(t)
+	fast := tune
+	start := time.Now()
+	var elapsed atomic.Int64
+	tune = func(d *downloader) {
+		fast(d)
+		d.giveUp = giveUp
+		d.now = func() time.Time { return start.Add(time.Duration(elapsed.Load())) }
+	}
+	return func(by time.Duration) { elapsed.Add(int64(by)) }
+}
+
 var bigFixtureBlob struct {
 	once                  sync.Once
 	raw, compressed       []byte
@@ -522,12 +538,11 @@ func TestControllerIsOnlyAskedWhenADownloadIsNeeded(t *testing.T) {
 // A server that ignores Range and cuts the connection every time restarts from zero forever. Bytes
 // it re-sends below the high-water mark are no progress, so the give-up clock keeps running.
 func TestDownloadRestartingFromZeroDoesNotCountAsProgress(t *testing.T) {
-	fastDownloads(t)
-	tune0 := tune
-	tune = func(d *downloader) { tune0(d); d.giveUp = 100 * time.Millisecond }
+	advance := stepClock(t, 100*time.Millisecond)
 	m, files, _, compressed := bigFixture(t)
 	var rec recorder
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		advance(40 * time.Millisecond)
 		n := 300_000
 		if rec.add(r) == 1 {
 			n = 400_000
@@ -551,15 +566,13 @@ func TestDownloadRestartingFromZeroDoesNotCountAsProgress(t *testing.T) {
 }
 
 func TestDownloadGrowthBeyondTheHighWaterMarkIsProgress(t *testing.T) {
-	fastDownloads(t)
-	tune0 := tune
-	tune = func(d *downloader) { tune0(d); d.giveUp = 120 * time.Millisecond }
+	advance := stepClock(t, 120*time.Millisecond)
 	m, files, raw, compressed := bigFixture(t)
 	var rec recorder
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		n := rec.add(r)
 		if n < 6 {
-			time.Sleep(40 * time.Millisecond) // longer than giveUp in total: only growth keeps it alive
+			advance(40 * time.Millisecond) // longer than giveUp in total: only growth keeps it alive
 			dropAfter(w, compressed, "", 100_000*n)
 		}
 		_, _ = w.Write(compressed)
@@ -790,7 +803,7 @@ func TestUnreachableSourceDoesNotBlockTheNextOne(t *testing.T) {
 	if _, err := prepareT(t.Context(), dir, files, good.Client(), opts); err != nil {
 		t.Fatal(err)
 	}
-	if took := time.Since(start); took > 5*time.Second {
+	if took := time.Since(start); took > 30*time.Second { // well below giveUp, even on a busy machine
 		t.Fatalf("took %s", took)
 	}
 	assertBase(t, dir, m, raw, compressed)

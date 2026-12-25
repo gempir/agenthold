@@ -13,6 +13,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -431,32 +432,28 @@ func (d *Daemon) inspect(ctx context.Context, top string) (tunnel.GitRepo, error
 	if !ok {
 		return tunnel.GitRepo{}, fmt.Errorf("%s is outside the home", top)
 	}
-	var repo tunnel.GitRepo
-	repo.Path = rel
-	remote, _ := d.runGit(ctx, gitShortTimeout, top, "config", "--get", "remote.origin.url")
+	// Three independent questions, asked at once: this runs on every status
+	// poll and thread start, and each git process costs a fork and an exec.
+	var (
+		wg           sync.WaitGroup
+		remote, dirs string
+		dirsErr      error
+		head         gitHead
+	)
+	wg.Go(func() { remote, _ = d.runGit(ctx, gitShortTimeout, top, "config", "--get", "remote.origin.url") })
+	wg.Go(func() {
+		dirs, dirsErr = d.runGit(ctx, gitShortTimeout, top, "rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir")
+	})
+	head = d.gitHead(ctx, top)
+	wg.Wait()
+
+	repo := tunnel.GitRepo{Path: rel, Branch: head.branch, Detached: head.detached, Dirty: head.dirty, Ahead: head.ahead, Behind: head.behind}
 	remote = strings.TrimSpace(remote)
 	repo.RemoteURL = SanitizeRemoteURL(remote)
 	repo.Project = projectName(remote, top)
 
-	if out, err := d.runGit(ctx, gitShortTimeout, top, "symbolic-ref", "--short", "-q", "HEAD"); err == nil {
-		repo.Branch = strings.TrimSpace(out)
-	} else {
-		repo.Detached = true
-		if out, err := d.runGit(ctx, gitShortTimeout, top, "rev-parse", "--short", "HEAD"); err == nil {
-			repo.Branch = strings.TrimSpace(out)
-		}
-	}
-	if out, err := d.runGit(ctx, gitShortTimeout, top, "status", "--porcelain", "--untracked-files=normal"); err == nil {
-		repo.Dirty = strings.TrimSpace(out) != ""
-	}
-	if out, err := d.runGit(ctx, gitShortTimeout, top, "rev-list", "--left-right", "--count", "HEAD...@{upstream}"); err == nil {
-		if f := strings.Fields(out); len(f) == 2 {
-			repo.Ahead, _ = strconv.Atoi(f[0])
-			repo.Behind, _ = strconv.Atoi(f[1])
-		}
-	}
-	if out, err := d.runGit(ctx, gitShortTimeout, top, "rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir"); err == nil {
-		if f := strings.Split(strings.TrimSpace(out), "\n"); len(f) == 2 {
+	if dirsErr == nil {
+		if f := strings.Split(strings.TrimSpace(dirs), "\n"); len(f) == 2 {
 			gitDir, common := realPath(f[0]), realPath(f[1])
 			if gitDir != common {
 				repo.IsWorktree = true
@@ -471,6 +468,64 @@ func (d *Daemon) inspect(ctx context.Context, top string) (tunnel.GitRepo, error
 		}
 	}
 	return repo, nil
+}
+
+// gitHead is what a work tree has checked out, and its state.
+type gitHead struct {
+	branch        string // the abbreviated commit when detached
+	detached      bool
+	dirty         bool
+	ahead, behind int // of the upstream; 0 without one
+}
+
+// gitHead reads the branch, its upstream distance and whether the work tree
+// is dirty from a single git status.
+func (d *Daemon) gitHead(ctx context.Context, top string) gitHead {
+	var h gitHead
+	out, err := d.runGit(ctx, gitShortTimeout, top, "status", "--porcelain=v2", "--branch", "--ahead-behind", "--untracked-files=normal")
+	if err == nil {
+		h = parseGitHead(out)
+	} else if out, err := d.runGit(ctx, gitShortTimeout, top, "symbolic-ref", "--short", "-q", "HEAD"); err == nil {
+		// The status failed or took too long (a huge work tree): the branch is still cheap to tell.
+		h.branch = strings.TrimSpace(out)
+	} else {
+		h.detached = true
+	}
+	if h.detached {
+		if out, err := d.runGit(ctx, gitShortTimeout, top, "rev-parse", "--short", "HEAD"); err == nil {
+			h.branch = strings.TrimSpace(out)
+		}
+	}
+	return h
+}
+
+// parseGitHead reads the output of git status --porcelain=v2 --branch: "# "
+// headers, then one line per changed or untracked file.
+func parseGitHead(out string) gitHead {
+	var h gitHead
+	for l := range strings.Lines(out) {
+		l = strings.TrimRight(l, "\n")
+		header, ok := strings.CutPrefix(l, "# ")
+		if !ok {
+			h.dirty = h.dirty || strings.TrimSpace(l) != ""
+			continue
+		}
+		key, value, _ := strings.Cut(header, " ")
+		switch key {
+		case "branch.head":
+			if value == "(detached)" {
+				h.detached = true
+			} else {
+				h.branch = value
+			}
+		case "branch.ab":
+			if f := strings.Fields(value); len(f) == 2 {
+				h.ahead, _ = strconv.Atoi(strings.TrimPrefix(f[0], "+"))
+				h.behind, _ = strconv.Atoi(strings.TrimPrefix(f[1], "-"))
+			}
+		}
+	}
+	return h
 }
 
 func realPath(p string) string {
@@ -575,11 +630,17 @@ func (d *Daemon) gitStatus(ctx context.Context, req tunnel.GitRequest) (tunnel.G
 }
 
 func (d *Daemon) repoReply(ctx context.Context, top, output string) (tunnel.GitReply, error) {
+	var (
+		wg       sync.WaitGroup
+		branches []string
+	)
+	wg.Go(func() { branches = d.branches(ctx, top) })
 	repo, err := d.inspect(ctx, top)
+	wg.Wait()
 	if err != nil {
 		return tunnel.GitReply{}, err
 	}
-	return tunnel.GitReply{Repo: &repo, Branches: d.branches(ctx, top), Output: scrubCredentials(output)}, nil
+	return tunnel.GitReply{Repo: &repo, Branches: branches, Output: scrubCredentials(output)}, nil
 }
 
 func (d *Daemon) gitClone(ctx context.Context, req tunnel.GitRequest) (tunnel.GitReply, error) {

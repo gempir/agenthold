@@ -837,13 +837,19 @@ func (q *Queries) ListSettledWorkspaceSessions(ctx context.Context, cutoff int64
 }
 
 const listUnfinishedSessions = `-- name: ListUnfinishedSessions :many
-SELECT p.session_id FROM agent_session_events p
-WHERE p.type = 'prompt'
-  AND p.seq = (SELECT MAX(l.seq) FROM agent_session_events l WHERE l.session_id = p.session_id AND l.type = 'prompt')
-  AND NOT EXISTS (SELECT 1 FROM agent_session_events e WHERE e.session_id = p.session_id AND e.type = 'turn_end' AND e.seq > p.seq)
+SELECT s.id FROM agent_sessions s
+WHERE (SELECT e.type FROM agent_session_events e
+       WHERE e.session_id = s.id AND e.type IN ('prompt', 'turn_end')
+       ORDER BY e.seq DESC LIMIT 1) = 'prompt'
+ORDER BY (SELECT e.rowid FROM agent_session_events e
+          WHERE e.session_id = s.id AND e.type IN ('prompt', 'turn_end')
+          ORDER BY e.seq DESC LIMIT 1)
 `
 
 // Sessions whose last prompt has no turn_end after it: their turn was cut off.
+// Oldest prompt first. This runs before the server listens, so it must not read
+// the event log: the type condition has to match the partial index
+// agent_session_events_turns, which then answers the whole query.
 func (q *Queries) ListUnfinishedSessions(ctx context.Context) ([]string, error) {
 	rows, err := q.db.QueryContext(ctx, listUnfinishedSessions)
 	if err != nil {
@@ -852,11 +858,11 @@ func (q *Queries) ListUnfinishedSessions(ctx context.Context) ([]string, error) 
 	defer rows.Close()
 	items := []string{}
 	for rows.Next() {
-		var session_id string
-		if err := rows.Scan(&session_id); err != nil {
+		var id string
+		if err := rows.Scan(&id); err != nil {
 			return nil, err
 		}
-		items = append(items, session_id)
+		items = append(items, id)
 	}
 	if err := rows.Close(); err != nil {
 		return nil, err

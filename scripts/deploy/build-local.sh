@@ -444,7 +444,17 @@ echo "==> release $version: kernel $kernel_key, base $base_key${harnesses_key:+,
 
 # CI artifacts already passed the deploy, Go and native build checks for this SHA.
 if [[ "$RELEASES" != ci ]]; then
-  phase deploy-tests user bash -c 'bash scripts/deploy/pull_test.sh && bash scripts/deploy/bootstrap_test.sh'
+  # These tests read nothing but scripts/deploy, so one pass counts for that exact tree. The stamps
+  # are root's (the build user cannot write them) and expire, so a changed host is noticed too.
+  deploy_tree="$(as_user git -C "$mirror" rev-parse --verify "$commit:scripts/deploy")"
+  install -d -m 0755 -o root -g root "$CACHE/deploy-tests"
+  find "$CACHE/deploy-tests" -type f -mtime +7 -delete
+  if ((!force)) && [[ -f "$CACHE/deploy-tests/$deploy_tree" ]]; then
+    echo "==> phase deploy-tests: skipped, scripts/deploy ($deploy_tree) already passed"
+  else
+    phase deploy-tests user bash -c 'bash scripts/deploy/pull_test.sh && bash scripts/deploy/bootstrap_test.sh'
+    : > "$CACHE/deploy-tests/$deploy_tree"
+  fi
   phase test-go user make test-go
   if [[ -f "$wt/web/bun.lock" ]]; then
     bun_dir="$CACHE/user/bun/$(sed -n 's/^BUN_VERSION=//p' "$wt/images/base/versions.env")"

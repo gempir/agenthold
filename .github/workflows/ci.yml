@@ -37,17 +37,19 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false
-      - name: Cache Go modules
+      - name: Restore Go modules
+        id: go-mod-cache
         if: steps.changes.outputs.go == 'true'
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: ~/go/pkg/mod
           key: go-mod-${{ runner.os }}-${{ hashFiles('go.sum') }}
           restore-keys: |
             go-mod-${{ runner.os }}-
-      - name: Cache Go build
+      - name: Restore Go build
+        id: go-build-cache
         if: steps.changes.outputs.go == 'true'
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: ~/.cache/go-build
           key: go-build-cgo0-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.sum') }}-${{ github.sha }}
@@ -55,6 +57,20 @@ jobs:
             go-build-cgo0-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.sum') }}-
       - if: steps.changes.outputs.go == 'true'
         run: make test-go
+      # Only main saves caches so PR runs do not spend time uploading ~200 MB
+      # artifacts that evict shared caches past GitHub's 10 GB limit.
+      - name: Save Go modules
+        if: steps.changes.outputs.go == 'true' && github.event_name == 'push' && steps.go-mod-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/go/pkg/mod
+          key: ${{ steps.go-mod-cache.outputs.cache-primary-key }}
+      - name: Save Go build
+        if: steps.changes.outputs.go == 'true' && github.event_name == 'push' && steps.go-build-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.cache/go-build
+          key: ${{ steps.go-build-cache.outputs.cache-primary-key }}
 
   go-lint:
     runs-on: ubuntu-24.04
@@ -71,26 +87,28 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false
-      - name: Cache Go modules
+      - name: Restore Go modules
         if: steps.changes.outputs.go == 'true'
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: ~/go/pkg/mod
           key: go-mod-${{ runner.os }}-${{ hashFiles('go.sum') }}
           restore-keys: |
             go-mod-${{ runner.os }}-
-      - name: Cache Go build
+      # Restore-only here: the `go` job owns saving go-build-cgo0 on main so
+      # the two jobs never collide on the same key and test results stay cached.
+      - name: Restore Go build
         if: steps.changes.outputs.go == 'true'
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: ~/.cache/go-build
           key: go-build-cgo0-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.sum') }}-${{ github.sha }}
           restore-keys: |
             go-build-cgo0-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.sum') }}-
-      - name: Cache golangci-lint binary
+      - name: Restore golangci-lint binary
         id: gl-bin
         if: steps.changes.outputs.go == 'true'
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: ~/.local/bin/golangci-lint
           key: golangci-lint-bin-${{ runner.os }}-${{ runner.arch }}-v2.12.2
@@ -104,9 +122,16 @@ jobs:
             tar -xz -C /tmp
           mv "/tmp/golangci-lint-2.12.2-linux-${arch}/golangci-lint" ~/.local/bin/golangci-lint
           chmod +x ~/.local/bin/golangci-lint
-      - name: Cache golangci-lint analysis
+      - name: Save golangci-lint binary
+        if: steps.changes.outputs.go == 'true' && github.event_name == 'push' && steps.gl-bin.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.local/bin/golangci-lint
+          key: ${{ steps.gl-bin.outputs.cache-primary-key }}
+      - name: Restore golangci-lint analysis
+        id: gl-cache
         if: steps.changes.outputs.go == 'true'
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: ~/.cache/golangci-lint
           key: golangci-lint-cache-v2.12.2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.golangci.yml', 'go.sum') }}-${{ github.sha }}
@@ -115,6 +140,12 @@ jobs:
       - name: Run golangci-lint
         if: steps.changes.outputs.go == 'true'
         run: ~/.local/bin/golangci-lint run ./...
+      - name: Save golangci-lint analysis
+        if: steps.changes.outputs.go == 'true' && github.event_name == 'push' && steps.gl-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.cache/golangci-lint
+          key: ${{ steps.gl-cache.outputs.cache-primary-key }}
 
   web:
     runs-on: ubuntu-24.04
@@ -128,8 +159,23 @@ jobs:
         if: steps.changes.outputs.web == 'true'
         with:
           bun-version-file: web/package.json
+      - name: Restore Bun cache
+        id: bun-cache
+        if: steps.changes.outputs.web == 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.bun/install/cache
+          key: bun-cache-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('web/bun.lock') }}
+          restore-keys: |
+            bun-cache-${{ runner.os }}-${{ runner.arch }}-
       - if: steps.changes.outputs.web == 'true'
         run: make lint-web test-web web
+      - name: Save Bun cache
+        if: steps.changes.outputs.web == 'true' && github.event_name == 'push' && steps.bun-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ steps.bun-cache.outputs.cache-primary-key }}
 
   generated:
     runs-on: ubuntu-24.04
@@ -145,6 +191,14 @@ jobs:
         if: steps.changes.outputs.generated == 'true'
         with:
           bun-version-file: web/package.json
+      - name: Restore Bun cache
+        if: steps.changes.outputs.generated == 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.bun/install/cache
+          key: bun-cache-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('web/bun.lock') }}
+          restore-keys: |
+            bun-cache-${{ runner.os }}-${{ runner.arch }}-
       - name: Cache codegen tools
         id: codegen-cache
         if: steps.changes.outputs.generated == 'true'
@@ -226,19 +280,57 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
+          cache: false
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version-file: web/package.json
-      - name: Cache Firecracker runtime
+      - name: Restore Go modules
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/go/pkg/mod
+          key: go-mod-${{ runner.os }}-${{ hashFiles('go.sum') }}
+          restore-keys: |
+            go-mod-${{ runner.os }}-
+      - name: Restore Go build
+        id: native-go-build
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/go-build
+          key: go-build-cgo0-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.sum') }}-${{ github.sha }}
+          restore-keys: |
+            go-build-cgo0-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.sum') }}-
+      - name: Restore Bun cache
+        id: native-bun-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.bun/install/cache
+          key: bun-cache-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('web/bun.lock') }}
+          restore-keys: |
+            bun-cache-${{ runner.os }}-${{ runner.arch }}-
+      # fetch-runtime.sh checks ~/.cache/agenthold-runtime (not build/runtime)
+      # before downloading Firecracker from GitHub Releases.
+      - name: Cache Firecracker runtime archive
         uses: actions/cache@v4
         with:
-          path: build/runtime
-          key: runtime-${{ matrix.arch }}-${{ hashFiles('scripts/guest/fetch-runtime.sh', 'images/base/versions.env') }}
+          path: ~/.cache/agenthold-runtime
+          key: runtime-archive-${{ matrix.arch }}-${{ hashFiles('scripts/guest/fetch-runtime.sh') }}
       - run: make web
       - name: Build release binary
         env:
           VERSION: sha-${{ github.sha }}
         run: scripts/release/build.sh --out out
+      - name: Save ARM64 Go build cache
+        if: matrix.arch == 'arm64' && steps.native-go-build.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.cache/go-build
+          key: ${{ steps.native-go-build.outputs.cache-primary-key }}
+      - name: Save ARM64 Bun cache
+        if: matrix.arch == 'arm64' && steps.native-bun-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ steps.native-bun-cache.outputs.cache-primary-key }}
       - name: Smoke test release binary
         env:
           VERSION: sha-${{ github.sha }}

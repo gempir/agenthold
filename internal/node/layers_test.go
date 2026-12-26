@@ -91,7 +91,8 @@ func TestLayerStoreSaveInstallResolve(t *testing.T) {
 func TestRemoteLayerTransport(t *testing.T) {
 	t.Parallel()
 	r, b, _ := remoteFixture(t)
-	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	// Only against a hang: storing a layer syncs it, which takes seconds on a busy disk.
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
 	defer cancel()
 
 	// Capacity includes Arch over remote yamux.

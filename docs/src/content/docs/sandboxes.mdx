@@ -51,6 +51,11 @@ If a running machine's VM ends without being stopped (for example, the host ran 
 drops its tunnel at once and the next use starts the machine again, up to three times in ten minutes. This only happens
 when the node confirms that the VM is gone: a machine that lost its connection, or whose node is offline, is waited for.
 
+A message to a machine that is being created, cloned, stopped, copied or reset waits until that is done, up to two
+minutes per attempt, and then starts the machine. This includes a message sent after you clicked **Stop**. A stop
+requested while a message is already waiting wins: the message fails and the machine stays asleep. Terminals and
+previews do not wait for a machine that is being stopped or copied; they get an error.
+
 ## Clone and templates
 
 **Clone** makes a new agent with a copy of an agent's system overlay and home disk, so installed tools,

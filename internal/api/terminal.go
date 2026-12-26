@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"io"
 	"net/http"
@@ -19,49 +20,154 @@ import (
 	"github.com/gempir/agenthold/internal/logins"
 	"github.com/gempir/agenthold/internal/node"
 	"github.com/gempir/agenthold/internal/sandbox"
+	"github.com/gempir/agenthold/internal/session"
+	"github.com/gempir/agenthold/internal/store/db"
 	"github.com/gempir/agenthold/internal/tunnel"
 )
 
 const wakeTimeout = 2 * time.Minute
 
+// holdPoll is how often Wake looks whether the operation that holds a machine
+// has ended.
+const holdPoll = 50 * time.Millisecond
+
 // Wake returns the agent's tunnel session, starting the sandbox if it is
 // asleep. status is called with progress messages.
+//
+// A machine that is being created, reset, stopped or copied is waited for and
+// then started: nothing may run on it before, even if its VM is still
+// connected. Only a turn waits for one that is being stopped or copied.
+// Everything else (previews, terminals, harness warm-up) gets a conflict, so
+// that an open tab does not wake a machine that was just put to sleep. A stop
+// that is requested after Wake was called ends the wait: the later wish wins.
 func (a *API) Wake(ctx context.Context, agentID string, status func(string)) (*tunnel.Session, error) {
-	row, err := a.Store.GetSandbox(ctx, agentID)
-	if err != nil {
+	if _, err := a.Store.GetSandbox(ctx, agentID); err != nil {
 		return nil, err
 	}
 	if err := a.Sandboxes.Reachable(ctx, agentID); err != nil {
 		return nil, err
 	}
-	// Its VM may still be connected while it is being stopped (also for a copy
-	// of its disks): work started now would be killed.
-	if sandbox.Phase(row.State) == sandbox.PhaseStopping {
-		return nil, errStatus(http.StatusConflict, "the agent is being stopped or copied; try again in a moment")
-	}
-	if ok, err := a.Node.Connected(ctx, agentID); err != nil {
-		return nil, err
-	} else if ok {
-		return node.Client(a.Node, agentID), nil
-	}
-	switch sandbox.Phase(row.State) {
-	case sandbox.PhaseSleeping, sandbox.PhaseError:
-		if err := a.checkMemory(ctx, agentID); err != nil {
+	stops := a.Sandboxes.Stops(agentID)
+	stopped := func() bool { return a.Sandboxes.Stops(agentID) != stops }
+	// One wait for an operation to end and one for the start.
+	ctx, cancel := context.WithTimeout(ctx, 2*wakeTimeout)
+	defer cancel()
+	for {
+		phase, err := a.startWhenFree(ctx, agentID, stopped, status)
+		if err != nil {
 			return nil, err
 		}
-		status("Starting the sandbox…")
-		if err := a.Sandboxes.Start(ctx, agentID); err != nil && !errors.Is(err, sandbox.ErrConflict) {
+		if ok, err := a.Node.Connected(ctx, agentID); err != nil {
 			return nil, err
+		} else if ok {
+			return node.Client(a.Node, agentID), nil
 		}
-	case sandbox.PhaseDestroying:
-		return nil, errStatus(http.StatusConflict, "the agent is being deleted")
-	default:
-		status("Waiting for the sandbox…")
+		s, err := a.waitConnected(ctx, agentID, phase, stopped, status)
+		if !errors.Is(err, errHeldAgain) {
+			return s, err
+		}
 	}
+}
+
+var (
+	errDeleting = session.Permanent(errStatus(http.StatusConflict, "the agent is being deleted"))
+	errStopped  = session.Permanent(errStatus(http.StatusConflict, "the agent was stopped"))
+	// errHeldAgain: the machine fell asleep or an operation took it while Wake
+	// waited for its tunnel, without anybody asking for a stop.
+	errHeldAgain = errors.New("the machine is held by another operation")
+)
+
+// startWhenFree waits until no operation holds the agent's machine and starts
+// it if it is asleep. It returns the phase the machine was found in.
+func (a *API) startWhenFree(ctx context.Context, agentID string, stopped func() bool, status func(string)) (sandbox.Phase, error) {
+	timeout := time.NewTimer(wakeTimeout)
+	defer timeout.Stop()
+	said, held := "", false
+	hold := func(msg string) {
+		held = true
+		if msg != said {
+			said = msg
+			status(msg)
+		}
+	}
+	for {
+		row, err := a.Store.GetSandbox(ctx, agentID)
+		if err != nil {
+			return "", err
+		}
+		phase := sandbox.Phase(row.State)
+		if stopped() && phase != sandbox.PhaseDestroying {
+			return "", errStopped
+		}
+		switch phase {
+		case sandbox.PhaseCreating:
+			hold("Waiting for the sandbox to be created…")
+		case sandbox.PhaseRebuilding:
+			hold("Waiting for the system reset…")
+		case sandbox.PhaseStopping:
+			// Its VM may still be connected while it is being stopped (also
+			// for a copy of its disks): work started now would be killed.
+			if !session.IsTurn(ctx) {
+				return "", errStatus(http.StatusConflict, "the agent is being stopped or copied; try again in a moment")
+			}
+			hold("The sandbox is being stopped or copied. It starts right after that…")
+		case sandbox.PhaseDestroying:
+			return "", errDeleting
+		case sandbox.PhaseSleeping, sandbox.PhaseError:
+			if phase == sandbox.PhaseError && held {
+				return "", a.holdFailed(ctx, row)
+			}
+			if ok, err := a.Node.Connected(ctx, agentID); err != nil || ok {
+				return phase, err
+			}
+			if err := a.checkMemory(ctx, agentID); err != nil {
+				return "", err
+			}
+			err := a.Sandboxes.Start(ctx, agentID)
+			switch {
+			case err == nil:
+				status("Starting the sandbox…")
+				return phase, nil
+			case errors.Is(err, sandbox.ErrCloneFailed), errors.Is(err, sandbox.ErrTemplate):
+				return "", session.Permanent(err)
+			case !errors.Is(err, sandbox.ErrConflict) && !errors.Is(err, sandbox.ErrMoving):
+				return "", err
+			}
+			// Somebody else was faster, probably with the same start: look again.
+		default:
+			return phase, nil
+		}
+		select {
+		case <-ctx.Done():
+			return "", ctx.Err()
+		case <-timeout.C:
+			return "", errStatus(http.StatusConflict, "the agent is still being created, stopped or copied; try again in a moment")
+		case <-time.After(holdPoll):
+		}
+	}
+}
+
+// holdFailed is the error of a Wake whose machine ended in error while it was
+// waited for. Starting it again may help, except for a clone without disks.
+func (a *API) holdFailed(ctx context.Context, sb db.Sandbox) error {
+	err := errStatus(http.StatusConflict, sb.Error)
+	if sb.DriverID == "" {
+		if ag, gerr := a.Store.GetAgent(ctx, sb.AgentID); gerr == nil && ag.ClonedFrom != "" {
+			return session.Permanent(err)
+		}
+	}
+	return err
+}
+
+// waitConnected waits for the tunnel of a machine that was found in phase.
+func (a *API) waitConnected(ctx context.Context, agentID string, phase sandbox.Phase, stopped func() bool, status func(string)) (*tunnel.Session, error) {
 	wctx, cancel := context.WithTimeout(ctx, wakeTimeout)
 	defer cancel()
+	if phase == sandbox.PhaseRunning || phase == sandbox.PhaseStarting {
+		status("Waiting for the sandbox…")
+	}
 	var revived <-chan error
-	if sandbox.Phase(row.State) == sandbox.PhaseRunning {
+	if phase == sandbox.PhaseRunning {
 		revived = a.reviveIfDead(wctx, agentID)
 	}
 	type res struct {
@@ -90,9 +196,23 @@ func (a *API) Wake(ctx context.Context, agentID string, status func(string)) (*t
 			status("Starting the sandbox…")
 			revived = nil
 		case <-time.After(time.Second):
-			// Fail fast if the start failed instead of waiting for the timeout.
-			if sb, err := a.Store.GetSandbox(ctx, agentID); err == nil && sb.State == string(sandbox.PhaseError) {
+			// Fail fast instead of waiting for the timeout.
+			sb, err := a.Store.GetSandbox(ctx, agentID)
+			if errors.Is(err, sql.ErrNoRows) {
+				return nil, err
+			} else if err != nil {
+				continue
+			}
+			switch sandbox.Phase(sb.State) {
+			case sandbox.PhaseError:
 				return nil, errStatus(http.StatusConflict, sb.Error)
+			case sandbox.PhaseDestroying:
+				return nil, errDeleting
+			case sandbox.PhaseStopping, sandbox.PhaseSleeping:
+				if stopped() {
+					return nil, errStopped
+				}
+				return nil, errHeldAgain
 			}
 		}
 	}

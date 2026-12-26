@@ -84,7 +84,9 @@ ingress:
   only the owner can make one `public`.
 
 The server must listen on the machine's loopback (`127.0.0.1` or `::1`); `python3 -m http.server 8000` works as is.
-When nothing listens on the port, visitors get `502 Nothing is listening on port N`.
+When nothing listens on the port, visitors get `502 Nothing is listening on port N`. In the first minute after the
+machine started, agenthold gives the app time first: it tries the port again for 3 seconds, then a browser gets a
+"Starting" page that reloads itself (other clients get `502` with `Retry-After`).
 
 ## Access
 
@@ -125,7 +127,11 @@ The thread's right-hand panel has a **Preview** tab with two views:
 
 - **Live app** lists the machine's exposures as chips and shows the chosen one in a frame, with an address bar,
   reload, open in a new tab and viewport presets (Fill, Desktop 1280×800, Tablet 768×1024, Mobile 390×844, each
-  rotatable). Everyone who can open the agent sees it.
+  rotatable). Everyone who can open the agent sees it. Opening it loads the app, so it wakes a sleeping machine like
+  any other visit. A `private` or `authenticated` preview never signs in inside the frame: press **Open in new tab**
+  once, then reload. When previews have a [separate registrable domain](#isolation), browsers do not send that sign-in
+  to a frame, so only `public` previews show here. An app that forbids framing (`X-Frame-Options`,
+  `frame-ancestors`) stays blank.
 - **Sandbox browser** (for those who may use the agent) drives a headless Chromium *inside the machine*, so
   `http://localhost:<port>` reaches any server there, exposed or not, and external sites load as the machine sees
   them. The panel shows its viewport as a screenshot: clicks on it are scaled to the page, keys and the type box go
@@ -203,6 +209,9 @@ With a shared registrable domain (`-demo.agenthold.dev` next to `demo.agenthold.
   attribute, and ambiguous ones are dropped.
 - State-changing API requests from other origins are refused (fetch metadata), and the API sends no CORS headers.
 - The identity hand over needs a top-level navigation and, for strangers, consent.
+- The Preview tab frames an app through `<public_url>/api/v1/preview/frame`, a page whose policy allows that one
+  exposure and which only the web app may frame. The app runs sandboxed: it cannot navigate the tab. Only the main
+  host may frame agenthold's own status pages on exposure hosts; nobody may frame the sign-in and consent pages.
 
 What same-site still allows: an app's JavaScript can set cookies for the shared parent domain that other apps
 under the suffix receive (agenthold strips none of those from requests), and requests from one app to another, or

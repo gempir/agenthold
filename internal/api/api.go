@@ -194,6 +194,7 @@ func (a *API) mountAuthenticated(r chi.Router) {
 		r.Post("/auth/logout", a.logout)
 		r.Get("/preview/authorize", a.authorizePreview)
 		r.Post("/preview/authorize", a.authorizePreview)
+		r.Get("/preview/frame", a.framePreview)
 		r.Get("/agents/{agentId}/terminal", a.terminal)
 		r.Get("/agents/{agentId}/services/{serviceName}/logs/stream", a.streamServiceLogs)
 		r.Get("/me/clis/{toolId}/cli-login/terminal", a.cliLoginTerminal)

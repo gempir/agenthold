@@ -63,3 +63,19 @@ func TestSPA(t *testing.T) {
 		})
 	}
 }
+
+// The web app's policy, word for word: it may frame only its own origin
+// (default-src), so previews go through /api/v1/preview/frame.
+func TestAppCSP(t *testing.T) {
+	h := New(Config{Web: fstest.MapFS{"index.html": {Data: []byte("app")}}})
+	rec := get(t, h, "/a/1")
+	want := "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; " +
+		"img-src 'self' data: https:; font-src 'self' data:; connect-src 'self' ws: wss:; " +
+		"frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+	if got := rec.Header().Get("Content-Security-Policy"); got != want {
+		t.Fatalf("policy %q, want %q", got, want)
+	}
+	if got := rec.Header().Get("X-Frame-Options"); got != "DENY" {
+		t.Fatalf("X-Frame-Options %q", got)
+	}
+}

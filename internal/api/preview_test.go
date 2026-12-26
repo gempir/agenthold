@@ -397,6 +397,7 @@ func TestPreviewAccessModes(t *testing.T) {
 	closedPort := closed.Addr().(*net.TCPAddr).Port
 	_ = closed.Close()
 	dead := e.expose(alice, tm.agent.Id, closedPort, "public")
+	e.clock.Advance(2 * time.Minute) // not right after a boot, see TestPreviewWaitsForAppAfterBoot
 	if r := get(t, anon, dead.Url, nil); r.status != 502 || !strings.Contains(r.body, fmt.Sprintf("Nothing is listening on port %d", closedPort)) {
 		t.Fatalf("nothing listening: %d %s", r.status, r.body)
 	}
@@ -670,5 +671,164 @@ func TestPreviewWakes(t *testing.T) {
 	sleep()
 	if r := get(t, anon, ex.Url, map[string]string{"Accept": "application/json"}); r.status != 503 || r.res.Header.Get("Retry-After") == "" {
 		t.Fatalf("second visitor wake within a minute: %d %s", r.status, r.body)
+	}
+}
+
+// A machine answers before its apps listen: right after a boot the proxy waits
+// for a refused port, then shows a page that reloads itself, but not for ever.
+func TestPreviewWaitsForAppAfterBoot(t *testing.T) {
+	t.Parallel()
+	tm := newTeam(t)
+	e, alice := tm.e, tm.alice
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := ln.Addr().String()
+	_ = ln.Close()
+	ex := e.expose(alice, tm.agent.Id, ln.Addr().(*net.TCPAddr).Port, "public")
+	anon := e.browser(e.anon(), false)
+
+	r := get(t, anon, ex.Url, nil)
+	if r.status != 503 || !strings.Contains(r.body, "nothing is listening") || r.res.Header.Get("Refresh") != "2" || r.res.Header.Get("Retry-After") != "2" {
+		t.Fatalf("just booted: %d %v %s", r.status, r.res.Header, r.body)
+	}
+	if got := frameAncestors(r); got != e.srv.URL {
+		t.Fatalf("starting page frame-ancestors %q", got)
+	}
+
+	srv := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "late app") }), ReadHeaderTimeout: time.Second}
+	t.Cleanup(func() { _ = srv.Close() })
+	time.AfterFunc(300*time.Millisecond, func() {
+		if ln, err := net.Listen("tcp", addr); err == nil {
+			_ = srv.Serve(ln)
+		}
+	})
+	if r := get(t, anon, ex.Url, nil); r.status != 200 || r.body != "late app" {
+		t.Fatalf("app that starts late: %d %s", r.status, r.body)
+	}
+	_ = srv.Close()
+
+	e.clock.Advance(2 * time.Minute)
+	start := time.Now()
+	r = get(t, anon, ex.Url, nil)
+	if r.status != 502 || r.res.Header.Get("Refresh") != "" || frameAncestors(r) != e.srv.URL {
+		t.Fatalf("long after boot: %d %v", r.status, r.res.Header)
+	}
+	if d := time.Since(start); d > 2*time.Second {
+		t.Fatalf("a dead port took %s", d)
+	}
+}
+
+func frameAncestors(r pageResult) string {
+	for d := range strings.SplitSeq(r.res.Header.Get("Content-Security-Policy"), ";") {
+		if v, ok := strings.CutPrefix(strings.TrimSpace(d), "frame-ancestors "); ok {
+			return v
+		}
+	}
+	return ""
+}
+
+// The Preview tab's page frames exactly one exposure, for people who may open it.
+func TestPreviewFrame(t *testing.T) {
+	t.Parallel()
+	tm := newTeam(t)
+	e, alice := tm.e, tm.alice
+	app := startUpstream(t)
+	ex := e.expose(alice, tm.agent.Id, app.port, "public")
+	origin := strings.TrimSuffix(ex.Url, "/")
+	inFrame := map[string]string{"Sec-Fetch-Dest": "iframe", "Sec-Fetch-Mode": "navigate"}
+	open := func(c *client, target string, hdr map[string]string) pageResult {
+		t.Helper()
+		return get(t, e.browser(c, false), e.srv.URL+"/api/v1/preview/frame?url="+url.QueryEscape(target), hdr)
+	}
+
+	r := open(alice, ex.Url+`a?b="><script>&c=1#d`, inFrame)
+	if r.status != 200 || strings.Contains(r.body, "<script>") || !strings.Contains(r.body, `src="`+origin+`/a?b=`) {
+		t.Fatalf("frame: %d %s", r.status, r.body)
+	}
+	if got, want := r.res.Header.Get("Content-Security-Policy"), "default-src 'none'; style-src 'unsafe-inline'; frame-src "+origin+"; frame-ancestors 'self'"; got != want {
+		t.Fatalf("policy %q, want %q", got, want)
+	}
+	if got := r.res.Header.Get("X-Frame-Options"); got != "SAMEORIGIN" {
+		t.Fatalf("X-Frame-Options %q", got)
+	}
+	if !strings.Contains(r.body, `sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-modals allow-downloads"`) {
+		t.Fatalf("sandbox: %s", r.body)
+	}
+
+	for _, target := range []string{
+		"https://evil.example/", "javascript:alert(1)", "/", "", e.srv.URL + "/",
+		strings.Replace(ex.Url, "http:", "https:", 1), strings.Replace(ex.Url, "http://", "http://u:p@", 1),
+		"http://" + hostOf(ex.Url) + ":1/", "http://a.b.apps.test" + e.srv.URL[strings.LastIndex(e.srv.URL, ":"):] + "/",
+	} {
+		if r := open(alice, target, inFrame); r.status != 400 || strings.Contains(r.body, "<iframe") {
+			t.Errorf("%q: %d %s", target, r.status, r.body)
+		}
+	}
+	// An app must not show up under the main host's address.
+	if r := open(alice, ex.Url, map[string]string{"Sec-Fetch-Dest": "document", "Sec-Fetch-Mode": "navigate"}); r.status != 403 {
+		t.Errorf("top level: %d", r.status)
+	}
+	if r := open(tm.dave, ex.Url, inFrame); r.status != 404 {
+		t.Errorf("stranger: %d", r.status)
+	}
+	if r := open(e.anon(), ex.Url, inFrame); r.status != 401 {
+		t.Errorf("signed out: %d", r.status)
+	}
+}
+
+// Only status pages can be framed, and only by the main host. No page of the
+// sign-in can, and an app's own headers stay as they are.
+func TestPreviewFraming(t *testing.T) {
+	t.Parallel()
+	tm := newTeam(t)
+	e, alice := tm.e, tm.alice
+	app := http.Server{ReadHeaderTimeout: time.Second, Handler: http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("X-Frame-Options", "DENY")
+		w.Header().Set("Content-Security-Policy", "frame-ancestors 'none'")
+	})}
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	go func() { _ = app.Serve(ln) }()
+	t.Cleanup(func() { _ = app.Close() })
+	ex := e.expose(alice, tm.agent.Id, ln.Addr().(*net.TCPAddr).Port, "authenticated")
+	anon, dave := e.browser(e.anon(), false), e.browser(tm.dave, false)
+
+	// A frame gets a message instead of the sign-in, which refuses frames.
+	for site, want := range map[string]string{"same-site": "then reload", "cross-site": "domain of their own"} {
+		r := get(t, anon, ex.Url, map[string]string{"Sec-Fetch-Dest": "iframe", "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Site": site})
+		if r.status != 401 || !strings.Contains(r.body, "Open in new tab") || !strings.Contains(r.body, want) || frameAncestors(r) != e.srv.URL {
+			t.Errorf("%s frame: %d %s %s", site, r.status, frameAncestors(r), r.body)
+		}
+		if len(r.res.Cookies()) != 0 {
+			t.Errorf("%s frame set cookies", site)
+		}
+	}
+
+	q := url.Values{"host": {hostOf(ex.Url)}, "state": {strings.Repeat("ab", 32)}}.Encode()
+	unframeable := map[string]pageResult{
+		"consent":         get(t, dave, e.srv.URL+"/api/v1/preview/authorize?"+q, nil),
+		"consent, framed": get(t, dave, e.srv.URL+"/api/v1/preview/authorize?"+q, map[string]string{"Sec-Fetch-Dest": "iframe", "Sec-Fetch-Mode": "navigate"}),
+		"callback":        get(t, anon, ex.Url+"_agenthold/callback?code=x", nil),
+		"logout":          get(t, anon, ex.Url+"_agenthold/logout", nil),
+	}
+	if !strings.Contains(unframeable["consent"].body, "Continue to") {
+		t.Fatalf("no consent page: %s", unframeable["consent"].body)
+	}
+	for name, r := range unframeable {
+		if frameAncestors(r) != "'none'" {
+			t.Errorf("%s can be framed: %v", name, r.res.Header)
+		}
+	}
+	if got := unframeable["consent"].res.Header.Get("X-Frame-Options"); got != "DENY" {
+		t.Errorf("consent X-Frame-Options %q", got)
+	}
+
+	r := get(t, e.browser(alice, true), ex.Url, nil)
+	if r.status != 200 || r.res.Header.Get("X-Frame-Options") != "DENY" || r.res.Header.Get("Content-Security-Policy") != "frame-ancestors 'none'" {
+		t.Errorf("the app's headers changed: %d %v", r.status, r.res.Header)
 	}
 }

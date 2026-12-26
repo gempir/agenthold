@@ -39,6 +39,9 @@ type harnessConn struct {
 	ts        *tunnel.Session
 	// home is the agent account's home in the sandbox.
 	home string
+	// command is what the process was started with: the selected version of the
+	// harness when it is installed in the sandbox, the image's otherwise.
+	command []string
 	// version is the harness version the process runs ("" when unknown).
 	version string
 	proto   protoClient
@@ -87,7 +90,7 @@ var _ acp.Client = (*harnessConn)(nil)
 
 func newHarnessConn(m *Manager, agentID string, ad *harness.Adapter, ts *tunnel.Session) *harnessConn {
 	c := &harnessConn{
-		m: m, agentID: agentID, adapter: ad, name: ad.Name, ts: ts,
+		m: m, agentID: agentID, adapter: ad, name: ad.Name, ts: ts, command: ad.Command,
 		sessions: map[string]string{}, active: map[string]bool{}, done: make(chan struct{}),
 		config: map[string][]ConfigOption{}, commands: map[string][]SlashCommand{},
 		warned: map[string]map[string]bool{}, gaveUp: map[string]bool{},

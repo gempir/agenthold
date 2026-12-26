@@ -2,11 +2,15 @@ package session
 
 import (
 	"context"
+	"errors"
+	"io"
+	"slices"
 	"sync"
 	"testing"
 
 	"github.com/gempir/agenthold/internal/harness"
 	"github.com/gempir/agenthold/internal/harnessupdate"
+	"github.com/gempir/agenthold/internal/tunnel"
 )
 
 type fakeVersions struct {
@@ -62,5 +66,35 @@ func TestHarnessVersionChangedRetiresOutdatedProcesses(t *testing.T) {
 	}
 	if !m.restartable(outdated) {
 		t.Error("an idle outdated harness is not restartable")
+	}
+}
+
+// A thread of Claude Code gets a process of its own. It must run the version
+// the connection runs (the selected one, installed in the sandbox), not the
+// image's.
+func TestClaudeThreadsRunTheSelectedVersion(t *testing.T) {
+	t.Parallel()
+	m := NewManager(nil, nil, nil)
+	defer m.cancel()
+	opened := make(chan tunnel.Open, 1)
+	ts := tunnel.NewClient("a1", func(_ context.Context, o tunnel.Open) (io.ReadWriteCloser, error) {
+		opened <- o
+		return nil, errors.New("stop here")
+	})
+	ad := &harness.Adapter{ID: "claude-code", Name: "Claude Code", Command: []string{"claude", "-p"}}
+	hc := newHarnessConn(m, "a1", ad, ts)
+	for _, want := range [][]string{ad.Command, {"/home/agent/.agenthold/harnesses/claude-code/9.9.9/claude", "-p"}} {
+		hc.command = want
+		p := newClaudeProtoClient(hc, nil, nil)
+		if _, err := p.ResumeSession(t.Context(), "s1", "/work", nil); err == nil {
+			t.Fatal("resume succeeded without a process")
+		}
+		o := <-opened
+		if got := append(slices.Clone(want), "--resume", "s1"); !slices.Equal(o.Cmd, got) || o.Dir != "/work" {
+			t.Errorf("thread runs %q in %q, want %q", o.Cmd, o.Dir, got)
+		}
+	}
+	if want := []string{"claude", "-p"}; !slices.Equal(ad.Command, want) {
+		t.Errorf("the adapter's command changed to %q", ad.Command)
 	}
 }

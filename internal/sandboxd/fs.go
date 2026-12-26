@@ -66,7 +66,7 @@ func (d *Daemon) fsList(st net.Conn, o tunnel.Open) error {
 		}
 		return a.Name < b.Name
 	})
-	return tunnel.WriteJSON(st, out)
+	return tunnel.WriteListReply(st, out)
 }
 
 // denied reports whether path (after resolving symlinks) is under a denied path.

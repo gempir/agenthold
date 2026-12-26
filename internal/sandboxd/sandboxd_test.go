@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -161,5 +162,25 @@ func TestReconnectsAfterDrop(t *testing.T) {
 			return
 		}
 		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+// A listing larger than one frame (about 9,000 files).
+func TestListLargeDirectory(t *testing.T) {
+	t.Parallel()
+	s, home := setup(t)
+	dir := filepath.Join(home, "big")
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	const n = 6000
+	for i := range n {
+		if err := os.Symlink(strings.Repeat("t", 100), filepath.Join(dir, fmt.Sprintf("%0100d", i))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ls, err := s.List(t.Context(), "big")
+	if err != nil || len(ls.Entries) != n || ls.Entries[n-1].Name != fmt.Sprintf("%0100d", n-1) {
+		t.Fatalf("%d entries, err = %v", len(ls.Entries), err)
 	}
 }

@@ -110,6 +110,7 @@ export function DiffPane({
   agentId,
   canUse,
   repoPath,
+  repoPathIsRoot,
   composerKey,
   sessionId,
   onOpenFile,
@@ -120,6 +121,8 @@ export function DiffPane({
   canUse: boolean;
   /** The directory (relative to home) to show the repository of. */
   repoPath?: string;
+  /** repoPath is known to be a root: its diff need not wait for the list. */
+  repoPathIsRoot?: boolean;
   /** Draft key of the composer review comments go to. */
   composerKey?: string;
   /** Session ID for persisted collaborative diff review comments. */
@@ -236,7 +239,7 @@ export function DiffPane({
   const defaultRepo = repoFor(repoList, repoPath)?.path;
   const path = repoChoice ?? defaultRepo ?? repoPath ?? repoList[0]?.path ?? '';
   const selectedRepo = repoChoice ?? defaultRepo ?? repoList[0]?.path;
-  const ready = !repos.isPending;
+  const ready = !repos.isPending || repoPathIsRoot === true;
 
   const commits = useQuery({
     ...gitCommitsQuery(agentId, path),

@@ -321,6 +321,7 @@ export function AgentPanel({
                 agent={agent}
                 access={access}
                 repoPath={session?.git?.repoPath ?? session?.cwd}
+                repoPathIsRoot={session?.git?.repoPath !== undefined}
                 composer={composerKey(agent.id, sessionId)}
                 onOpenFile={actions.onOpenFile}
               />
@@ -530,12 +531,14 @@ function PanelDiff({
   agent,
   access,
   repoPath,
+  repoPathIsRoot,
   composer,
   onOpenFile,
 }: {
   agent: Agent;
   access: Access;
   repoPath?: string;
+  repoPathIsRoot?: boolean;
   composer: string;
   onOpenFile: (path: string, line?: number) => void;
 }) {
@@ -546,6 +549,7 @@ function PanelDiff({
         agentId={agent.id}
         canUse={access.canUse}
         repoPath={repoPath}
+        repoPathIsRoot={repoPathIsRoot}
         composerKey={access.canUse ? composer : undefined}
         onOpenFile={onOpenFile}
         starting={busy}

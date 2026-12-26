@@ -892,6 +892,33 @@ func (c *Cluster) OpenStream(ctx context.Context, agentID string, o tunnel.Open)
 	return n.OpenStream(ctx, agentID, o)
 }
 
+// HarnessInstalling implements sandbox.HarnessNoter.
+func (c *Cluster) HarnessInstalling(ctx context.Context, sid sandbox.ID) error {
+	h, err := c.harnessNoter(ctx, sid)
+	if h == nil || err != nil {
+		return err
+	}
+	return h.HarnessInstalling(ctx, sid)
+}
+
+// HarnessInstalled implements sandbox.HarnessNoter.
+func (c *Cluster) HarnessInstalled(ctx context.Context, sid sandbox.ID, pages sandbox.HarnessPages) error {
+	h, err := c.harnessNoter(ctx, sid)
+	if h == nil || err != nil {
+		return err
+	}
+	return h.HarnessInstalled(ctx, sid, pages)
+}
+
+func (c *Cluster) harnessNoter(ctx context.Context, sid sandbox.ID) (sandbox.HarnessNoter, error) {
+	n, err := c.forSandbox(ctx, sid)
+	if err != nil {
+		return nil, err
+	}
+	h, _ := n.(sandbox.HarnessNoter)
+	return h, nil
+}
+
 // SetTunnelToken implements Node.
 func (c *Cluster) SetTunnelToken(ctx context.Context, agentID, hash string) error {
 	n, err := c.forAgent(ctx, agentID)

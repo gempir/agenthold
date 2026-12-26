@@ -21,24 +21,25 @@ import (
 const nodeWireLimit = 64 << 20
 
 type wireRequest struct {
-	Version    int                 `json:"version"`
-	Method     string              `json:"method"`
-	AgentID    string              `json:"agentId,omitempty"`
-	ID         sandbox.ID          `json:"id,omitempty"`
-	Spec       sandbox.Spec        `json:"spec,omitempty"`
-	Boot       sandbox.Boot        `json:"boot,omitempty"`
-	Destroy    sandbox.DestroyOpts `json:"destroy,omitempty"`
-	Open       tunnel.Open         `json:"open,omitempty"`
-	Configs    []AgentConfig       `json:"configs,omitempty"`
-	Hash       string              `json:"hash,omitempty"`
-	Intercept  InterceptRequest    `json:"intercept,omitempty"`
-	CACert     []byte              `json:"caCert,omitempty"`
-	CAKey      []byte              `json:"caKey,omitempty"`
-	LayerRef   string              `json:"layerRef,omitempty"`
-	LayerSHA   string              `json:"layerSha,omitempty"`
-	Layer      *LayerArtifact      `json:"layer,omitempty"`
-	LayerBuild *LayerBuildRequest  `json:"layerBuild,omitempty"`
-	Home       *sandbox.HomeExport `json:"home,omitempty"`
+	Version    int                   `json:"version"`
+	Method     string                `json:"method"`
+	AgentID    string                `json:"agentId,omitempty"`
+	ID         sandbox.ID            `json:"id,omitempty"`
+	Spec       sandbox.Spec          `json:"spec,omitempty"`
+	Boot       sandbox.Boot          `json:"boot,omitempty"`
+	Destroy    sandbox.DestroyOpts   `json:"destroy,omitempty"`
+	Open       tunnel.Open           `json:"open,omitempty"`
+	Configs    []AgentConfig         `json:"configs,omitempty"`
+	Hash       string                `json:"hash,omitempty"`
+	Intercept  InterceptRequest      `json:"intercept,omitempty"`
+	CACert     []byte                `json:"caCert,omitempty"`
+	CAKey      []byte                `json:"caKey,omitempty"`
+	LayerRef   string                `json:"layerRef,omitempty"`
+	LayerSHA   string                `json:"layerSha,omitempty"`
+	Layer      *LayerArtifact        `json:"layer,omitempty"`
+	LayerBuild *LayerBuildRequest    `json:"layerBuild,omitempty"`
+	Home       *sandbox.HomeExport   `json:"home,omitempty"`
+	Harness    *sandbox.HarnessPages `json:"harness,omitempty"`
 }
 type wireResponse struct {
 	Error       string              `json:"error,omitempty"`
@@ -85,6 +86,8 @@ var (
 	_ Node      = (*Remote)(nil)
 	_ LayerHost = (*Remote)(nil)
 	_ HomeMover = (*Remote)(nil)
+
+	_ sandbox.HarnessNoter = (*Remote)(nil)
 )
 
 func wireConfig() *yamux.Config {
@@ -422,6 +425,14 @@ func serveWire(parent context.Context, stream *yamux.Stream, backend Node, opts 
 		err = backend.Disconnect(ctx, req.AgentID)
 	case "configs":
 		err = backend.SetAgentConfigs(ctx, req.Configs)
+	case "harness_installing", "harness_installed":
+		if h, ok := backend.(sandbox.HarnessNoter); !ok {
+			err = errors.New("node does not note harnesses")
+		} else if req.Method == "harness_installing" {
+			err = h.HarnessInstalling(ctx, req.ID)
+		} else if req.Harness != nil {
+			err = h.HarnessInstalled(ctx, req.ID, *req.Harness)
+		}
 	case "token":
 		err = backend.SetTunnelToken(ctx, req.AgentID, req.Hash)
 	case "ca":
@@ -663,6 +674,19 @@ func (r *Remote) NextIntercept(ctx context.Context) (InterceptRequest, io.ReadWr
 // SetTunnelToken implements Node.
 func (r *Remote) SetTunnelToken(ctx context.Context, id, hash string) error {
 	_, _, e := r.call(ctx, wireRequest{Method: "token", AgentID: id, Hash: hash}, false)
+	return e
+}
+
+// HarnessInstalling implements sandbox.HarnessNoter. Nodes of earlier releases
+// refuse it, and HarnessInstalled.
+func (r *Remote) HarnessInstalling(ctx context.Context, id sandbox.ID) error {
+	_, _, e := r.call(ctx, wireRequest{Method: "harness_installing", ID: id}, false)
+	return e
+}
+
+// HarnessInstalled implements sandbox.HarnessNoter.
+func (r *Remote) HarnessInstalled(ctx context.Context, id sandbox.ID, pages sandbox.HarnessPages) error {
+	_, _, e := r.call(ctx, wireRequest{Method: "harness_installed", ID: id, Harness: &pages}, false)
 	return e
 }
 

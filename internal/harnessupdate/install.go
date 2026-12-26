@@ -3,11 +3,16 @@ package harnessupdate
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"path"
+	"regexp"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/gempir/agenthold/internal/harness"
+	"github.com/gempir/agenthold/internal/sandbox"
 	"github.com/gempir/agenthold/internal/tunnel"
 )
 
@@ -156,10 +161,106 @@ func (s *Service) Install(ctx context.Context, key string, ad *harness.Adapter, 
 			return "", ctx.Err()
 		}
 	}
+	if s.Noter != nil {
+		nctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		if err := s.Noter.HarnessInstalling(nctx, sandbox.ID(key)); err != nil {
+			s.log().Debug("harness versions: the last wake is not noted", "agent", key, "err", err)
+		}
+		cancel()
+	}
 	if err := s.install(ctx, ad, g, home, target); err != nil {
 		return "", err
 	}
+	if s.Noter != nil {
+		go func() {
+			ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
+			defer cancel()
+			if err := s.reportPages(ctx, key, ad, g, home, target.Version); err != nil {
+				s.log().Debug("harness versions: the next wake does not read the new version ahead", "agent", key, "harness", ad.ID, "err", err)
+			}
+		}()
+	}
 	return target.Version, nil
+}
+
+// pagesScript prints where on its disk the program of each version of a harness
+// is, the largest executable in its directory: a line with "new", "old" or
+// "layer" (the image's version), then filefrag's list. "end" shows that nothing
+// is missing.
+const pagesScript = `D="$1"; V="$2"; LAYER="$3" # a pattern
+program() { find "$@" -type f -perm -u+x -size +16M -printf '%s %p\n' 2>/dev/null | sort -rn | head -n1 | cut -d' ' -f2-; }
+pages() { [ -z "$2" ] || { echo "$1"; /usr/sbin/filefrag -s -v -b4096 "$2" || exit 1; }; }
+pages new "$(program "$D/$V")"
+for x in "$D"/*/; do [ "$x" = "$D/$V/" ] || pages old "$(program "$x")"; done
+pages layer "$(program $LAYER)"
+echo end
+`
+
+// layerDirs is where the harnesses layer has ad, as a shell pattern.
+func layerDirs(ad *harness.Adapter) string {
+	if ad.Package != "" {
+		return "/opt/agenthold/tools/node_modules/" + ad.Package + "*"
+	}
+	return "/opt/agenthold/antigravity-cli"
+}
+
+// reportPages tells s.Noter where the program of version is on the disk, or that
+// it is not known (no pages).
+func (s *Service) reportPages(ctx context.Context, key string, ad *harness.Adapter, g Guest, home, version string) error {
+	pages, err := programPages(ctx, ad, g, home, version)
+	return errors.Join(err, s.Noter.HarnessInstalled(ctx, sandbox.ID(key), pages))
+}
+
+func programPages(ctx context.Context, ad *harness.Adapter, g Guest, home, version string) (sandbox.HarnessPages, error) {
+	res, err := g.Exec(ctx, []string{"bash", "-c", pagesScript, "_", harnessDir(home, ad), version, layerDirs(ad)}, "", nil, 60, 1<<20)
+	if err != nil {
+		return sandbox.HarnessPages{}, err
+	}
+	if res.ExitCode != 0 {
+		return sandbox.HarnessPages{}, fmt.Errorf("exit %d: %s", res.ExitCode, tail(res.Output, 200))
+	}
+	return parsePages(res.Output)
+}
+
+// extent is a line of filefrag's list: the first and the last block in the file,
+// the same on the disk, the length, and flags.
+var extent = regexp.MustCompile(`^\s*\d+:\s*\d+\.\.\s*\d+:\s*(\d+)\.\.\s*(\d+):\s*\d+:(.*)$`)
+
+// parsePages reads what pagesScript prints.
+func parsePages(out string) (sandbox.HarnessPages, error) {
+	var p sandbox.HarnessPages
+	var to *[][2]int64
+	end := false
+	for line := range strings.Lines(out) {
+		line = strings.TrimSpace(line)
+		switch line {
+		case "new":
+			to = &p.New
+		case "old":
+			to = &p.Old
+		case "layer":
+			to = &p.OldLayer
+		case "end":
+			end = true
+		}
+		m := extent.FindStringSubmatch(line)
+		if m == nil || to == nil {
+			continue
+		}
+		if strings.Contains(m[3], "unknown") || strings.Contains(m[3], "delalloc") || strings.Contains(m[3], "inline") {
+			return sandbox.HarnessPages{}, fmt.Errorf("not in blocks of the disk: %q", line)
+		}
+		first, err1 := strconv.ParseInt(m[1], 10, 64)
+		last, err2 := strconv.ParseInt(m[2], 10, 64)
+		if err := errors.Join(err1, err2); err != nil {
+			return sandbox.HarnessPages{}, err
+		}
+		*to = append(*to, [2]int64{first, last + 1})
+	}
+	if !end {
+		return sandbox.HarnessPages{}, errors.New("the list of the program's pages is incomplete")
+	}
+	return p, nil
 }
 
 const finishScript = `

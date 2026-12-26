@@ -453,6 +453,7 @@ func run() error {
 	sessions.SetAudit(auditLog)
 	harnessVersions := &harnessupdate.Service{
 		Store: st, Log: logger.With("component", "harness-versions"), OnChange: sessions.HarnessVersionChanged,
+		Noter: cluster,
 	}
 	sessions.SetHarnessVersions(harnessVersions)
 	go harnessVersions.Run(ctx)

@@ -3,6 +3,7 @@
 package firecracker
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -18,6 +19,29 @@ const (
 	thpScanSleepMillisecs = "sys/kernel/mm/transparent_hugepage/khugepaged/scan_sleep_millisecs"
 	thpAllocSleepMillis   = "sys/kernel/mm/transparent_hugepage/khugepaged/alloc_sleep_millisecs"
 )
+
+// hostMemoryMB is the host's total RAM in MiB.
+func hostMemoryMB() (int64, error) {
+	b, err := os.ReadFile(filepath.Join(hostRoot, "proc/meminfo"))
+	if err != nil {
+		return 0, err
+	}
+	for line := range strings.Lines(string(b)) {
+		var kb int64
+		if n, _ := fmt.Sscanf(line, "MemTotal: %d kB", &kb); n == 1 && kb > 0 {
+			return kb >> 10, nil
+		}
+	}
+	return 0, errors.New("no MemTotal in /proc/meminfo")
+}
+
+// maxGuestMemoryMB is the most RAM one guest may get on a host with total MiB: a quarter of
+// the RAM, up to 2 GiB, or an eighth if that is more, stays with the host for the node, release
+// builds, the page cache and everything else running there. (An 8 GiB host ran out of memory with
+// its guest at 6.5 GiB.) It does not go below 1 GiB, the least an agent harness runs in (config.MinMemoryMB).
+func maxGuestMemoryMB(total, overhead int64) int64 {
+	return max(total-max(total/8, min(total/4, 2048))-overhead, 1024)
+}
 
 // EnableHugePages switches the host's transparent huge pages to "always" and
 // returns the mode it found. Firecracker does not madvise guest memory, so in

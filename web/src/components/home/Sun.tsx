@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { onAmbient } from '@/lib/ambient';
 import { cn } from '@/lib/utils';
 
 const VERTEX_SHADER = /* glsl */ `
@@ -421,10 +422,6 @@ export function Sun({
     gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
 
     const isLight = () => document.documentElement.dataset.theme === 'light';
-    const motionQuery =
-      typeof window.matchMedia === 'function'
-        ? window.matchMedia('(prefers-reduced-motion: reduce)')
-        : null;
 
     let width = 0;
     let height = 0;
@@ -446,8 +443,6 @@ export function Sun({
 
     // Start at a lively phase so the hero eruptions are visible right away.
     let simTime = 3.6;
-    let lastNow = performance.now();
-    let raf = 0;
 
     const draw = () => {
       syncSize();
@@ -458,27 +453,17 @@ export function Sun({
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     };
 
-    const tick = (now: number) => {
-      const dt = Math.min(0.1, Math.max(0, (now - lastNow) / 1000));
-      lastNow = now;
-      if (!document.hidden && !pausedRef.current) {
+    draw();
+    // It boils slowly enough for 30 frames per second.
+    const stop = onAmbient({
+      every: () => 33.4,
+      run(ms) {
+        if (pausedRef.current) return;
+        const dt = Math.min(0.1, ms / 1000);
         simTime += dt * (activeRef.current ? 1.25 : 0.85);
         draw();
-      }
-      raf = requestAnimationFrame(tick);
-    };
-
-    const startOrStatic = () => {
-      cancelAnimationFrame(raf);
-      raf = 0;
-      draw();
-      if (!motionQuery?.matches) {
-        lastNow = performance.now();
-        raf = requestAnimationFrame(tick);
-      }
-    };
-
-    startOrStatic();
+      },
+    });
 
     const resizeObserver =
       typeof ResizeObserver !== 'undefined'
@@ -492,14 +477,10 @@ export function Sun({
       attributeFilter: ['data-theme'],
     });
 
-    const onMotionChange = () => startOrStatic();
-    motionQuery?.addEventListener('change', onMotionChange);
-
     return () => {
-      cancelAnimationFrame(raf);
+      stop();
       resizeObserver?.disconnect();
       themeObserver.disconnect();
-      motionQuery?.removeEventListener('change', onMotionChange);
       gl.deleteBuffer(buffer);
       gl.deleteProgram(program);
     };

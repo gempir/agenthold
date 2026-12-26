@@ -1,3 +1,6 @@
+/* Endless ambient animations here (twinkle, shoot, orb-*) are stepped by
+   lib/ambientCss.ts, which also rests them; without it they just run. */
+
 /* Space: the design language of agenthold. Agents are planets, their threads
    are moons, and the home page is the solar system they share. In the dark
    theme it is deep space; in the light theme the same shapes read as an
@@ -113,7 +116,8 @@
   opacity: 0;
   pointer-events: none;
   @media (prefers-reduced-motion: no-preference) {
-    animation: shoot 17s ease-out 6s infinite;
+    /* Starts 11 s in, so the first one falls after 6 s. */
+    animation: shoot 17s ease-out -11s infinite;
   }
 }
 @keyframes shoot {

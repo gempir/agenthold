@@ -34,6 +34,8 @@ type Paths struct {
 	Sandboxd       string
 	BaseImage      string
 	HarnessesImage string
+	// Check verifies the images again that this start took as verified from their records.
+	Check *ImageCheck
 }
 
 type artifact struct {
@@ -182,17 +184,18 @@ func prepare(ctx context.Context, dataDir string, assets fs.FS, client *http.Cli
 	}
 	src := &sources{opts: opts, client: client}
 	d := newDownloader(client, opts.Log)
-	kernel, err := ensureAsset(ctx, abs, m.Arch, KindKernel, m.Kernel.Key, src, d)
+	check := &ImageCheck{log: log(opts.Log), delay: checkDelay, bad: map[string]error{}}
+	kernel, err := ensureAsset(ctx, abs, m.Arch, KindKernel, m.Kernel.Key, src, d, check)
 	if err != nil {
 		return paths, fmt.Errorf("guest kernel: %w", err)
 	}
-	base, err := ensureAsset(ctx, abs, m.Arch, KindBase, m.Base.Key, src, d)
+	base, err := ensureAsset(ctx, abs, m.Arch, KindBase, m.Base.Key, src, d, check)
 	if err != nil {
 		return paths, fmt.Errorf("base image: %w", err)
 	}
 	var harnesses string
 	if m.Harnesses != nil && m.Harnesses.Key != "" {
-		harnesses, err = ensureAsset(ctx, abs, m.Arch, KindHarnesses, m.Harnesses.Key, src, d)
+		harnesses, err = ensureAsset(ctx, abs, m.Arch, KindHarnesses, m.Harnesses.Key, src, d, check)
 		if err != nil {
 			return paths, fmt.Errorf("harnesses image: %w", err)
 		}
@@ -204,7 +207,7 @@ func prepare(ctx context.Context, dataDir string, assets fs.FS, client *http.Cli
 	return Paths{
 		Bundled: true, Version: m.Version,
 		Firecracker: filepath.Join(versionDir, "firecracker"), Jailer: filepath.Join(versionDir, "jailer"),
-		Kernel: kernel, Sandboxd: self, BaseImage: base, HarnessesImage: harnesses,
+		Kernel: kernel, Sandboxd: self, BaseImage: base, HarnessesImage: harnesses, Check: check,
 	}, nil
 }
 
@@ -285,6 +288,13 @@ func secureDir(path string) error {
 var errChecksum = errors.New("size or sha256 mismatch")
 
 func verifyFile(ctx context.Context, path string, want artifact) (bool, error) {
+	return verifyReader(ctx, path, want, asIs)
+}
+
+func asIs(r io.Reader) io.Reader { return r }
+
+// verifyReader is verifyFile reading the content through wrap.
+func verifyReader(ctx context.Context, path string, want artifact, wrap func(io.Reader) io.Reader) (bool, error) {
 	fi, err := os.Lstat(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return false, nil
@@ -304,7 +314,7 @@ func verifyFile(ctx context.Context, path string, want artifact) (bool, error) {
 	}
 	defer f.Close()
 	h := sha256.New()
-	if _, err := io.Copy(h, contextReader{ctx, f}); err != nil {
+	if _, err := io.Copy(h, wrap(contextReader{ctx, f})); err != nil {
 		return false, err
 	}
 	if hex.EncodeToString(h.Sum(nil)) != want.SHA256 {

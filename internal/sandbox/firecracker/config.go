@@ -51,6 +51,9 @@ type Config struct {
 	// resolved dynamically at boot so platform layers (such as harnesses) can
 	// update on restart without resetting a machine's overlay.
 	DefaultLayers []LayerFile
+	// CheckImage, if set, says why no machine may start from the base image or
+	// layer at a path (it turned out to be corrupt). Running VMs keep theirs.
+	CheckImage func(path string) error
 	// ResolveLayer resolves each logical layer reference in Spec.Layers to a
 	// trusted host LayerFile during Create and Rebuild.
 	ResolveLayer func(ctx context.Context, ref string) (LayerFile, error)

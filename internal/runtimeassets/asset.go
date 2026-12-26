@@ -140,8 +140,9 @@ func ReadAsset(dataDir, arch, kind, key string) (Asset, []byte, error) {
 }
 
 // ensureAsset makes the verified working copy of one asset exist and returns its path: from what
-// the data directory has, else from a source.
-func ensureAsset(ctx context.Context, dataDir, arch, kind, key string, src *sources, d *downloader) (string, error) {
+// the data directory has, else from a source. An image verified before is not hashed again but left
+// to check.
+func ensureAsset(ctx context.Context, dataDir, arch, kind, key string, src *sources, d *downloader, check *ImageCheck) (string, error) {
 	for _, dir := range []string{filepath.Join(dataDir, "assets"), filepath.Join(dataDir, "assets", arch), filepath.Join(dataDir, kind)} {
 		if err := secureDir(dir); err != nil {
 			return "", err
@@ -166,15 +167,36 @@ func ensureAsset(ctx context.Context, dataDir, arch, kind, key string, src *sour
 	}
 	work := a.WorkPath(dataDir)
 	sweepBase(filepath.Dir(work), a.SHA256)
-	ok, err := verifyFile(ctx, work, a.file().artifact)
+	want, verify := a.file().artifact, verifyFile
+	if kind != KindKernel { // the kernel is small: every start hashes it
+		sweepRecords(filepath.Dir(work))
+		if recorded(work, want) {
+			check.add(work, want)
+			return work, nil
+		}
+		verify = func(ctx context.Context, path string, want artifact) (bool, error) {
+			return verifyAndRecord(ctx, path, want, asIs)
+		}
+	}
+	// Before verifying, and only if needed: a chmod changes the ctime that a record names and that
+	// machines' memory snapshots are checked against.
+	if fi, err := os.Lstat(work); err == nil && fi.Mode().IsRegular() && fi.Mode().Perm() != 0o644 && ownedByCurrentUser(fi) {
+		if err := os.Chmod(work, 0o644); err != nil {
+			return "", err
+		}
+	}
+	ok, err := verify(ctx, work, want)
 	if err != nil {
 		return "", fmt.Errorf("%s: %w (remove the corrupt file or place the verified one)", work, err)
 	}
 	if ok {
-		return work, os.Chmod(work, 0o644)
+		return work, nil
 	}
 	if err := d.fetchBase(ctx, work, func() ([]string, error) { return src.files(ctx, arch, kind, key) }, a.file()); err != nil {
 		return "", err
+	}
+	if kind != KindKernel {
+		check.add(work, want) // reads it back, and leaves the record for the next start
 	}
 	return work, nil
 }

@@ -108,6 +108,7 @@ func runNode(args []string) error {
 	if err != nil {
 		return err
 	}
+	go host.images.Run(ctx)
 	opts := node.ServeOptions{SetEgressCA: func(certPEM, keyPEM []byte) error {
 		ca, err := egress.ParseCA(certPEM, keyPEM)
 		if err != nil {

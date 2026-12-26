@@ -101,6 +101,14 @@ On start the server reads each manifest and checks the uncompressed file against
 network access, a mismatching one stops the server instead of being replaced. When something is missing it
 is fetched from an asset source, first match wins:
 
+Hashing the base image and the harnesses layer takes seconds to a minute, so a full check leaves a record next
+to the file (`.<sha256>.ext4.verified`: size, times, inode, device and the host's boot id). While all of it
+matches, a restart takes the file as verified and hashes it again in the background, a minute after it is up and
+at low priority. A copied, restored, edited or replaced file, and every first start after a reboot, is hashed in
+full before anything runs. A corrupt file stops the start; one the background check finds is logged as an error, no
+machine starts from it any more and running machines are left alone. In both cases remove the file and restart:
+it is unpacked again from the compressed file.
+
 1. `sandbox.firecracker.assets_url` (`AGENTHOLD_FIRECRACKER_ASSETS_URL`), the `/dl/` root of an asset
    source, ending in `/` (the former `base_url` is read as the same setting);
 2. for an [edge node](/edge-nodes/): the controller it joined.

@@ -35,6 +35,7 @@ type localHost struct {
 	driver string
 	cfg    *config.Config
 	log    *slog.Logger
+	images *runtimeassets.ImageCheck
 
 	mu sync.Mutex
 	ca *egress.CA
@@ -44,6 +45,7 @@ type localHost struct {
 // ("firecracker" or "fake"). controller is the controller an edge node joined (zero for the
 // all-in-one server): a missing base image is fetched from it. Listeners stop when ctx ends.
 func startLocalHost(ctx context.Context, cfg *config.Config, driverName string, controller runtimeassets.Controller, logger *slog.Logger) (*localHost, error) {
+	var imageCheck *runtimeassets.ImageCheck
 	if driverName == "firecracker" {
 		if err := firecracker.CheckHost(ctx); err != nil {
 			return nil, err
@@ -58,6 +60,7 @@ func startLocalHost(ctx context.Context, cfg *config.Config, driverName string, 
 		if err != nil {
 			return nil, fmt.Errorf("runtime artifacts: %w", err)
 		}
+		imageCheck = paths.Check
 		if paths.Bundled {
 			cfg.Sandbox.Firecracker.Binary = paths.Firecracker
 			cfg.Sandbox.Firecracker.Jailer = paths.Jailer
@@ -91,10 +94,11 @@ func startLocalHost(ctx context.Context, cfg *config.Config, driverName string, 
 		ProxyPort: cfg.Egress.ProxyPort, DNSPort: cfg.Egress.DNSPort,
 		OpenPorts: []int{tunnelPort, cfg.Egress.ExplicitPort},
 	}
-	h := &localHost{driver: driverName, cfg: cfg, log: logger}
+	h := &localHost{driver: driverName, cfg: cfg, log: logger, images: imageCheck}
 	driver, err := newDriver(ctx, cfg, driverName, fw, driverCallbacks{
-		shutdown: func(ctx context.Context, id sandbox.ID) error { return node.Client(h.node, string(id)).Shutdown(ctx) },
-		suspend:  func(ctx context.Context, id sandbox.ID) error { return node.Client(h.node, string(id)).Suspend(ctx) },
+		checkImage: imageCheck.Err,
+		shutdown:   func(ctx context.Context, id sandbox.ID) error { return node.Client(h.node, string(id)).Shutdown(ctx) },
+		suspend:    func(ctx context.Context, id sandbox.ID) error { return node.Client(h.node, string(id)).Suspend(ctx) },
 		connected: func(ctx context.Context, id sandbox.ID) error {
 			return h.node.WaitConnected(ctx, string(id))
 		},
@@ -162,6 +166,7 @@ func (h *localHost) useCA(ctx context.Context, ca *egress.CA) error {
 type driverCallbacks struct {
 	shutdown, suspend, connected func(context.Context, sandbox.ID) error
 	exited                       func(sandbox.ID)
+	checkImage                   func(path string) error
 }
 
 func newDriver(ctx context.Context, cfg *config.Config, name string, fw *egress.Firewall, cb driverCallbacks, logger *slog.Logger) (sandbox.Driver, error) {
@@ -209,7 +214,7 @@ func newDriver(ctx context.Context, cfg *config.Config, name string, fw *egress.
 		return firecracker.New(ctx, firecracker.Config{
 			DataDir: dataDir, BaseImagePath: fc.BaseImage, KernelPath: fc.Kernel,
 			FirecrackerPath: fc.Binary, JailerPath: fc.Jailer, SandboxdPath: cfg.Sandbox.SandboxdPath,
-			DefaultLayers: defaultLayers,
+			DefaultLayers: defaultLayers, CheckImage: cb.checkImage,
 			ResolveLayer: func(_ context.Context, ref string) (firecracker.LayerFile, error) {
 				p, sub, err := layers.ResolveRef(ref)
 				if err != nil {

@@ -253,6 +253,7 @@ func run() error {
 
 	// The built-in node exists only when this host runs VMs (or uses the fake driver).
 	clusterCfg := node.ClusterConfig{Store: st, CA: ca, Log: logger}
+	var imageCheck *runtimeassets.ImageCheck
 	if driverName != "none" {
 		host, err := startLocalHost(ctx, cfg, driverName, runtimeassets.Controller{}, logger)
 		if err != nil {
@@ -261,7 +262,7 @@ func run() error {
 		if err := host.useCA(ctx, ca); err != nil {
 			return err
 		}
-		clusterCfg.Local = host.node
+		clusterCfg.Local, imageCheck = host.node, host.images
 		clusterCfg.LocalName, _ = os.Hostname()
 	} else {
 		logger.Info("no local node (sandbox.driver resolved to none): agents run on edge nodes only")
@@ -597,6 +598,7 @@ func run() error {
 		logger.Info("listening", "addr", cfg.Listen, "public_url", cfg.PublicURL, "version", version.Version)
 		errc <- srv.ListenAndServe()
 	}()
+	go imageCheck.Run(ctx)
 
 	select {
 	case err := <-errc:

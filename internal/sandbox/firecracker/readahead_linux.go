@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -37,8 +38,14 @@ const (
 	// noteAfter is how long after its start a VM's pages are noted: past the
 	// start of its harness, not far into what the agent does then.
 	noteAfter = 20 * time.Second
-	// holdLimit is the longest a VM waits for the reading.
+	// holdLimit is the longest a start waits here, for everything together:
+	// other machines' reading, looking at the page cache, and its own reading.
 	holdLimit = 10 * time.Second
+	// scanLimit is the longest a wake looks for what is in memory before it.
+	// Without that nothing is noted.
+	scanLimit = 100 * time.Millisecond
+	// noteLimit is the same for making the note, when nobody waits for it.
+	noteLimit = 5 * time.Second
 	// bootTime is how long a VM boots until it starts its harness, reading
 	// nothing but its boot files.
 	bootTime = 600 * time.Millisecond
@@ -53,7 +60,10 @@ const (
 	// trialPagesFrom is how much new a wake must have read for the note to be
 	// checked for what is not used anymore (32 MiB).
 	trialPagesFrom = 32 << 20 / pageBytes
-	readChunk      = 1 << 20
+	// usualPages is about the most a harness reads (320 MiB). A first note of
+	// more has something else in it, and is checked as well.
+	usualPages = 320 << 20 / pageBytes
+	readChunk  = 1 << 20
 )
 
 // wakeNote is what the last wakes of a machine read of its files, by path.
@@ -83,98 +93,117 @@ func (r *pageRange) UnmarshalJSON(b []byte) error {
 
 // wakeReads is the reading ahead of one start.
 type wakeReads struct {
-	id    sandbox.ID
-	files []string
-	note  wakeNote
-	// before is what was in memory at the start, read what this read since.
-	before map[string][]pageRange
-	mu     sync.Mutex
-	read   map[string][]pageRange
+	id     sandbox.ID
+	files  []string
+	note   wakeNote
 	done   chan struct{} // closed when nothing is read anymore
 	cancel context.CancelFunc
+
+	mu sync.Mutex
+	// before is what was in memory at the start (nil: not known, so this wake
+	// cannot be noted), read what this read since.
+	before map[string][]pageRange
+	read   map[string][]pageRange
+	// launched: the VM may run, so what is in memory is not from before it.
+	launched bool
 }
 
-// readAhead begins to read what id's last wake read, and returns when the VM
-// can start: the rest is in memory by the time it needs it, or holdLimit is
-// over. Nil: nothing to do or note,
-// because everything still is in memory. Without the driver lock held.
+// readAhead reads what id's last wake read, and returns when the VM can start:
+// the rest is in memory by the time it needs it, or holdLimit is over. All of
+// it happens in the background, so that no slow disk can hold a start longer.
+// Without the driver lock held.
 func (d *Driver) readAhead(ctx context.Context, id sandbox.ID) *wakeReads {
-	if !validID(string(id)) || os.Getpagesize() != pageBytes {
-		return nil
-	}
-	data, err := os.ReadFile(filepath.Join(d.dir(id), "state.json"))
-	if err != nil {
-		return nil
-	}
-	var m manifest
-	if json.Unmarshal(data, &m) != nil {
-		return nil
-	}
-	if alive, err := d.running(&m); err != nil || alive {
-		return nil
-	}
-	if _, err := os.Stat(filepath.Join(d.snapDir(id), snapshotManifest)); err == nil {
-		return nil // resumes: it reads its memory instead
-	}
-	w := &wakeReads{id: id, read: map[string][]pageRange{}, before: map[string][]pageRange{}, done: make(chan struct{}), cancel: func() {}}
-	// In the order a wake needs them.
-	w.files = []string{d.initrd, d.cfg.KernelPath, m.BaseImagePath, filepath.Join(d.dir(id), "overlay.ext4"), filepath.Join(d.dir(id), "home.ext4")}
-	for _, l := range d.activeLayers(&m) {
-		w.files = append(w.files, l.Path)
-	}
-	if data, err := os.ReadFile(d.wakeNotePath(id)); err == nil && json.Unmarshal(data, &w.note) != nil {
-		w.note = wakeNote{}
-	}
-	missing := w.missing()
-	if missing == 0 && len(w.note.Files) > 0 {
-		return nil
-	}
-	for _, f := range w.files {
-		if w.before[f], err = residentPages(f); err != nil {
-			d.cfg.Log.Debug("read ahead of a wake", "sandbox", id, "file", f, "err", err)
-			return nil
-		}
-	}
-	if missing == 0 {
-		close(w.done)
-		return w
-	}
+	hold := time.NewTimer(holdLimit)
+	defer hold.Stop()
+	d.stopReadAhead(id)
 	// Reading goes on after the start, until the machine stops.
 	rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), readLimit)
-	w.cancel = cancel
+	w := &wakeReads{id: id, read: map[string][]pageRange{}, done: make(chan struct{}), cancel: cancel}
 	d.reads.Store(id, w)
 	canStart := make(chan struct{})
 	go func() {
-		defer close(w.done)
-		defer cancel()
-		defer d.reads.CompareAndDelete(id, w)
 		start := sync.OnceFunc(func() { close(canStart) })
+		defer cancel()
+		defer close(w.done)
 		defer start()
-		// One machine at a time: together they would only make the disk seek,
-		// and the later ones find what they share with the first in memory.
-		select {
-		case d.reading <- struct{}{}:
-			defer func() { <-d.reading }()
-		case <-rctx.Done():
-			return
-		}
-		began := time.Now()
-		w.readMissing(rctx, start, d.roomFor)
-		d.cfg.Log.Info("read ahead of a wake", "sandbox", id, "missingMib", missing*pageBytes>>20, "readMib", w.pagesRead()*pageBytes>>20, "took", time.Since(began))
+		d.readWake(rctx, w, start)
 	}()
-	hold := time.NewTimer(holdLimit)
-	defer hold.Stop()
 	select {
 	case <-canStart:
 	case <-hold.C:
 	case <-ctx.Done():
 	}
+	w.mu.Lock()
+	w.launched = true
+	w.mu.Unlock()
 	return w
 }
 
-// stopReadAhead ends the reading for a machine that stops.
+// readWake does the work of readAhead, and calls start when the VM can start.
+func (d *Driver) readWake(ctx context.Context, w *wakeReads, start func()) {
+	if !validID(string(w.id)) || os.Getpagesize() != pageBytes {
+		return
+	}
+	m, alive := d.wakeManifest(w.id)
+	if m == nil || alive {
+		return
+	}
+	if _, err := os.Stat(filepath.Join(d.snapDir(w.id), snapshotManifest)); err == nil {
+		return // resumes: it reads its memory instead
+	}
+	// In the order a wake needs them.
+	w.files = []string{d.initrd, d.cfg.KernelPath, m.BaseImagePath, filepath.Join(d.dir(w.id), "overlay.ext4"), filepath.Join(d.dir(w.id), "home.ext4")}
+	for _, l := range d.activeLayers(m) {
+		w.files = append(w.files, l.Path)
+	}
+	if data, err := os.ReadFile(d.wakeNotePath(w.id)); err == nil && json.Unmarshal(data, &w.note) != nil {
+		w.note = wakeNote{}
+	}
+	plan, pages := w.plan(ctx)
+	if pages == 0 && len(w.note.Files) > 0 {
+		return // everything still is in memory: nothing to read or note
+	}
+	sctx, cancel := context.WithTimeout(ctx, scanLimit)
+	before, err := residentFiles(sctx, w.files)
+	cancel()
+	if err != nil {
+		d.cfg.Log.Debug("a wake is not noted", "sandbox", w.id, "err", err)
+	} else {
+		w.mu.Lock()
+		if !w.launched {
+			w.before = before
+		}
+		w.mu.Unlock()
+	}
+	if pages == 0 {
+		return
+	}
+	began := time.Now()
+	d.readPlan(ctx, w, plan, pages, start)
+	d.cfg.Log.Info("read ahead of a wake", "sandbox", w.id, "missingMib", pages*pageBytes>>20, "readMib", w.pagesRead()*pageBytes>>20, "took", time.Since(began))
+}
+
+// wakeManifest reads id's manifest, and whether its VM runs. Unlike load it
+// needs no driver lock, as it changes nothing. Nil: there is none.
+func (d *Driver) wakeManifest(id sandbox.ID) (m *manifest, alive bool) {
+	data, err := os.ReadFile(filepath.Join(d.dir(id), "state.json"))
+	if err != nil {
+		return nil, false
+	}
+	m = &manifest{}
+	if json.Unmarshal(data, m) != nil {
+		return nil, false
+	}
+	if alive, err = d.running(m); err != nil {
+		return nil, false
+	}
+	return m, alive
+}
+
+// stopReadAhead ends the reading for a machine that stops or starts again, and
+// its wake is not noted anymore.
 func (d *Driver) stopReadAhead(id sandbox.ID) {
-	if w, ok := d.reads.Load(id); ok {
+	if w, ok := d.reads.LoadAndDelete(id); ok {
 		w.(*wakeReads).cancel()
 	}
 }
@@ -187,42 +216,64 @@ func (w *wakeReads) wanted(file string) []pageRange {
 	return withoutPages(rs, trialPages(rs, w.note.Trials))
 }
 
-// missing counts the noted pages that are not in memory.
-func (w *wakeReads) missing() (n int64) {
-	for _, f := range w.files {
-		want := w.wanted(f)
-		if have, err := residentOf(f, want); err == nil {
-			n += countPages(want) - countPages(have)
-		}
-	}
-	return n
-}
-
 // bootFiles is how many of a wake's files the VM needs to boot: the first ones,
 // up to its overlay.
 const bootFiles = 4
 
-// readMissing reads the missing noted pages into the page cache, and calls
-// start when the VM can start. Nothing is read without roomFor it.
-func (w *wakeReads) readMissing(ctx context.Context, start func(), roomFor func(pages int64) bool) {
-	plan := make([][]pageRange, len(w.files))
-	var pages, left, done int64 // left and done count a seek as readGap pages
-	for i, f := range w.files {
-		want := w.wanted(f)
-		have, err := residentOf(f, want)
+// plan lists the ranges to read of each file, and counts the noted pages that
+// are missing.
+func (w *wakeReads) plan(ctx context.Context) (plan [][]pageRange, missing int64) {
+	plan = make([][]pageRange, len(w.files))
+	for i, path := range w.files {
+		want := w.wanted(path)
+		if len(want) == 0 {
+			continue
+		}
+		f, err := os.Open(path)
 		if err != nil {
 			continue
 		}
-		plan[i] = mergePages(withoutPages(want, have), readGap)
-		pages += countPages(plan[i])
-		left += countPages(plan[i]) + int64(len(plan[i]))*readGap
+		if st, err := f.Stat(); err == nil {
+			want = commonPages(want, []pageRange{{0, (st.Size() + pageBytes - 1) / pageBytes}})
+		}
+		if have, err := residentIn(ctx, f, mergePages(want, readGap)); err == nil {
+			rs := withoutPages(want, have)
+			missing += countPages(rs)
+			plan[i] = mergePages(rs, readGap)
+		}
+		_ = f.Close()
 	}
-	if !roomFor(pages) {
+	return plan, missing
+}
+
+// readPlan reads the plan into the page cache, and calls start when the VM can
+// start. Machines read one at a time: together they would only make the disk
+// seek, and the later ones find what they share with the first in memory. The
+// one with the least left goes first, so none waits for more than it reads.
+func (d *Driver) readPlan(ctx context.Context, w *wakeReads, plan [][]pageRange, pages int64, start func()) {
+	// Costs are in pages, a seek counting as readGap of them.
+	var left, done int64
+	for _, rs := range plan {
+		left += countPages(rs) + int64(len(rs))*readGap
+	}
+	if !d.reading.take(ctx, left) {
 		return
 	}
-	began := time.Now()
+	mine := true
+	defer func() {
+		if mine {
+			d.reading.done()
+		}
+	}()
+	if !d.roomFor(pages) {
+		return
+	}
+	var spent time.Duration
 	buf := make([]byte, readChunk)
 	for i, path := range w.files {
+		if len(plan[i]) == 0 {
+			continue
+		}
 		f, err := os.Open(path)
 		if err != nil {
 			continue
@@ -231,23 +282,30 @@ func (w *wakeReads) readMissing(ctx context.Context, start func(), roomFor func(
 		// note would take that for something the VM read, and grow.
 		_ = unix.Fadvise(int(f.Fd()), 0, 0, unix.FADV_RANDOM)
 		for _, r := range plan[i] {
-			if i >= bootFiles && time.Since(began)*time.Duration(left) <= bootTime*time.Duration(done) {
+			// Another machine may have read it since.
+			if have, err := residentIn(ctx, f, []pageRange{r}); err == nil && countPages(have) == r.to-r.from {
+				left -= r.to - r.from + readGap
+				continue
+			}
+			if i >= bootFiles && done > 0 && spent*time.Duration(left) <= bootTime*time.Duration(done) {
 				start()
 			}
 			w.mu.Lock()
 			w.read[path] = append(w.read[path], r)
 			w.mu.Unlock()
-			for off, end := r.from*pageBytes, r.to*pageBytes; off < end; off += readChunk {
-				if ctx.Err() != nil {
+			for from := r.from; from < r.to; from += readChunk / pageBytes {
+				if mine = d.reading.pass(ctx, left); !mine || ctx.Err() != nil {
 					_ = f.Close()
 					return
 				}
-				if _, err := f.ReadAt(buf[:min(end-off, readChunk)], off); err != nil {
-					break // past the end, or the VM will run into it itself
-				}
+				n := min(r.to-from, readChunk/pageBytes)
+				began := time.Now()
+				// An error is the end of the file, or the VM will run into it.
+				_, _ = f.ReadAt(buf[:n*pageBytes], from*pageBytes)
+				spent += time.Since(began)
+				left, done = left-n, done+n
 			}
-			cost := r.to - r.from + readGap
-			left, done = left-cost, done+cost
+			left, done = left-readGap, done+readGap
 		}
 		_ = f.Close()
 	}
@@ -263,33 +321,32 @@ func (w *wakeReads) pagesRead() (n int64) {
 }
 
 // noteLater notes the pages of this wake once the VM's harness has started, if
-// the VM still runs then.
+// that VM still runs then: a stop or another start takes w out of d.reads.
 func (d *Driver) noteLater(w *wakeReads) {
+	current := func() bool {
+		now, ok := d.reads.Load(w.id)
+		return ok && now == w
+	}
 	time.AfterFunc(noteAfter, func() {
 		<-w.done
-		data, err := os.ReadFile(filepath.Join(d.dir(w.id), "state.json"))
-		var m manifest
-		if err != nil || json.Unmarshal(data, &m) != nil {
+		defer d.reads.CompareAndDelete(w.id, w)
+		if _, alive := d.wakeManifest(w.id); !alive || !current() || w.before == nil {
 			return
 		}
-		if alive, err := d.running(&m); err != nil || !alive {
-			return
+		ctx, cancel := context.WithTimeout(context.Background(), noteLimit)
+		defer cancel()
+		now, err := residentFiles(ctx, w.files)
+		if err == nil && current() {
+			err = d.writeWakeNote(w, now)
 		}
-		if err := d.writeWakeNote(w); err != nil && !errors.Is(err, os.ErrNotExist) {
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
 			d.cfg.Log.Warn("note what a wake read", "sandbox", w.id, "err", err)
 		}
 	})
 }
 
-func (d *Driver) writeWakeNote(w *wakeReads) error {
-	now := map[string][]pageRange{}
-	for _, f := range w.files {
-		rs, err := residentPages(f)
-		if err != nil {
-			return err
-		}
-		now[f] = rs
-	}
+// writeWakeNote notes the wake w, with now in memory.
+func (d *Driver) writeWakeNote(w *wakeReads, now map[string][]pageRange) error {
 	next, ok := w.next(now)
 	if !ok {
 		return nil
@@ -327,7 +384,7 @@ func (w *wakeReads) next(now map[string][]pageRange) (wakeNote, bool) {
 	if total > maxNotePages {
 		return wakeNote{}, true // start over
 	}
-	if len(w.note.Files) > 0 && fresh > trialPagesFrom {
+	if first := len(w.note.Files) == 0; first && total > usualPages || !first && fresh > trialPagesFrom {
 		next.Trials = trialShare
 	}
 	return next, true
@@ -350,57 +407,50 @@ func (d *Driver) roomFor(pages int64) bool {
 	return false
 }
 
-// residentPages lists the pages of the file at path that are in the page cache.
-func residentPages(path string) ([]pageRange, error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
-	// Machine disks are sparse and can be far larger than what is in them.
-	var data []pageRange
-	for off := int64(0); ; {
-		from, err := unix.Seek(int(f.Fd()), off, unix.SEEK_DATA)
-		if errors.Is(err, unix.ENXIO) {
-			break
-		}
+// residentFiles lists the pages of the files that are in the page cache.
+func residentFiles(ctx context.Context, files []string) (map[string][]pageRange, error) {
+	out := map[string][]pageRange{}
+	for _, path := range files {
+		f, err := os.Open(path)
 		if err != nil {
 			return nil, err
 		}
-		if off, err = unix.Seek(int(f.Fd()), from, unix.SEEK_HOLE); err != nil {
+		out[path], err = residentIn(ctx, f, []pageRange{{0, math.MaxInt64}})
+		_ = f.Close()
+		if err != nil {
 			return nil, err
 		}
-		data = append(data, pageRange{from / pageBytes, (off + pageBytes - 1) / pageBytes})
 	}
-	return residentIn(f, mergePages(data, 0))
+	return out, nil
 }
 
-// residentOf lists the pages within rs of the file at path that are in the page cache.
-func residentOf(path string, rs []pageRange) ([]pageRange, error) {
-	if len(rs) == 0 {
-		return nil, nil
-	}
-	f, err := os.Open(path)
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
-	have, err := residentIn(f, mergePages(rs, readGap))
-	return commonPages(have, rs), err
-}
-
-func residentIn(f *os.File, rs []pageRange) ([]pageRange, error) {
+// residentIn lists the pages of f within rs that are in the page cache. It only
+// looks at memory: the file's map on disk, which finding its holes would need,
+// can be thousands of seeks for a large home.
+func residentIn(ctx context.Context, f *os.File, rs []pageRange) ([]pageRange, error) {
 	st, err := f.Stat()
 	if err != nil {
 		return nil, err
 	}
 	pages := (st.Size() + pageBytes - 1) / pageBytes
 	const window = 64 << 20 / pageBytes
-	vec := make([]byte, window)
+	var vec []byte
 	var out []pageRange
 	for _, r := range rs {
 		for from := r.from; from < min(r.to, pages); from += window {
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
 			n := min(window, min(r.to, pages)-from)
+			// Most of a large disk is not in memory: cachestat (Linux 6.5) says so
+			// at once. Where it is missing or refuses, mincore looks at each page.
+			var stat unix.Cachestat_t
+			if unix.Cachestat(uint(f.Fd()), &unix.CachestatRange{Off: uint64(from * pageBytes), Len: uint64(n * pageBytes)}, &stat, 0) == nil && stat.Cache == 0 {
+				continue
+			}
+			if vec == nil {
+				vec = make([]byte, window)
+			}
 			mem, err := unix.Mmap(int(f.Fd()), from*pageBytes, int(n*pageBytes), unix.PROT_READ, unix.MAP_SHARED)
 			if err != nil {
 				return nil, err

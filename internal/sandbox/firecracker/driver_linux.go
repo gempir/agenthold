@@ -57,9 +57,10 @@ type Driver struct {
 
 	exitWatching sync.Map // process -> struct{}, the VMMs watchExit watches
 
-	// reading holds a token while a wake's files are read ahead (see readAhead).
-	reading chan struct{}
-	reads   sync.Map // sandbox.ID -> *wakeReads, those going on
+	// reading are the turns of the machines whose files are read ahead of
+	// their wake, reads their last start until it is noted (see readAhead).
+	reading turns
+	reads   sync.Map // sandbox.ID -> *wakeReads
 }
 
 var (
@@ -118,7 +119,7 @@ func New(ctx context.Context, cfg Config) (*Driver, error) {
 			return nil, err
 		}
 	}
-	d := &Driver{cfg: cfg, reading: make(chan struct{}, 1)}
+	d := &Driver{cfg: cfg}
 	unlock, err := d.lock(ctx)
 	if err != nil {
 		return nil, err
@@ -554,12 +555,10 @@ func (d *Driver) Attach(ctx context.Context, id sandbox.ID) error {
 func (d *Driver) Start(ctx context.Context, id sandbox.ID, boot sandbox.Boot) error {
 	reads := d.readAhead(ctx, id)
 	resumed, err := d.start(ctx, id, boot, true)
-	if reads != nil {
-		if err != nil {
-			reads.cancel()
-		} else if resumed == nil {
-			d.noteLater(reads)
-		}
+	if err == nil && resumed == nil {
+		d.noteLater(reads)
+	} else {
+		d.stopReadAhead(id)
 	}
 	if err != nil || resumed == nil {
 		return err

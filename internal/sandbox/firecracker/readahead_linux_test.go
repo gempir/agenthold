@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"golang.org/x/sys/unix"
 
@@ -30,9 +32,18 @@ func uncached(t *testing.T, path string, pages int) {
 		t.Fatal(err)
 	}
 	drop(t, path)
-	if rs, err := residentPages(path); err != nil || len(rs) > 0 {
-		t.Skipf("the page cache of %s cannot be dropped: %v, %v", path, rs, err)
+	if rs := resident(t, path); len(rs) > 0 {
+		t.Skipf("the page cache of %s cannot be dropped: %v", path, rs)
 	}
+}
+
+func resident(t *testing.T, path string) []pageRange {
+	t.Helper()
+	files, err := residentFiles(t.Context(), []string{path})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return files[path]
 }
 
 func drop(t *testing.T, path string) {
@@ -69,7 +80,6 @@ func readGuest(t *testing.T, path string, rs ...pageRange) {
 func sleeping(t *testing.T) (d *Driver, id sandbox.ID, home string) {
 	t.Helper()
 	d, id = unitDriver(t), "a1"
-	d.reading = make(chan struct{}, 1)
 	if err := os.MkdirAll(d.dir(id), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -91,36 +101,44 @@ func sleeping(t *testing.T) (d *Driver, id sandbox.ID, home string) {
 	return d, id, home
 }
 
+// note notes the wake w as noteLater does.
+func note(t *testing.T, d *Driver, w *wakeReads) {
+	t.Helper()
+	now, err := residentFiles(t.Context(), w.files)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := d.writeWakeNote(w, now); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestAWakeReadsAheadWhatTheLastOneRead(t *testing.T) {
 	d, id, home := sleeping(t)
 	first := d.readAhead(t.Context(), id)
-	if first == nil || first.pagesRead() != 0 {
-		t.Fatalf("without a note: %+v", first)
+	<-first.done
+	if first.pagesRead() != 0 || first.before == nil {
+		t.Fatalf("without a note: read %d pages, before %v", first.pagesRead(), first.before)
 	}
 	used := []pageRange{{10, 20}, {1000, 1100}}
 	readGuest(t, home, used...)
-	if err := d.writeWakeNote(first); err != nil {
-		t.Fatal(err)
-	}
-	if w := d.readAhead(t.Context(), id); w != nil {
-		t.Errorf("everything is in memory, but it read %d pages", w.pagesRead())
+	note(t, d, first)
+	w := d.readAhead(t.Context(), id)
+	<-w.done
+	if w.pagesRead() != 0 || w.before != nil {
+		t.Errorf("everything is in memory: read %d pages, before %v", w.pagesRead(), w.before)
 	}
 
 	drop(t, home)
-	w := d.readAhead(t.Context(), id)
-	if w == nil {
-		t.Fatal("nothing was read")
-	}
+	w = d.readAhead(t.Context(), id)
 	<-w.done
-	if got, err := residentPages(home); err != nil || !slices.Equal(got, used) {
-		t.Errorf("in memory: %v, %v, want %v", got, err, used)
+	if got := resident(t, home); !slices.Equal(got, used) {
+		t.Errorf("in memory: %v, want %v", got, used)
 	}
-	if err := d.writeWakeNote(w); err != nil {
-		t.Fatal(err)
-	}
-	var note wakeNote
+	note(t, d, w)
+	var n wakeNote
 	data, err := os.ReadFile(d.wakeNotePath(id))
-	if err != nil || json.Unmarshal(data, &note) != nil || !slices.Equal(note.Files[home], used) {
+	if err != nil || json.Unmarshal(data, &n) != nil || !slices.Equal(n.Files[home], used) {
 		t.Errorf("the note changed to %s, %v", data, err)
 	}
 }
@@ -131,19 +149,21 @@ func TestAnUnusableNoteIsIgnored(t *testing.T) {
 		if err := os.WriteFile(d.wakeNotePath(id), []byte(note), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if w := d.readAhead(t.Context(), id); w == nil || w.pagesRead() != 0 {
-			t.Errorf("note %q: %+v", note, w)
+		w := d.readAhead(t.Context(), id)
+		<-w.done
+		if w.pagesRead() != 0 || w.before == nil {
+			t.Errorf("note %q: read %d pages, before %v", note, w.pagesRead(), w.before)
 		}
 	}
 	// Past the end of the file, as after a smaller disk took its place.
-	if err := os.WriteFile(d.wakeNotePath(id), []byte(`{"files":{"`+home+`":[[1990,900000]]}}`), 0o600); err != nil {
+	if err := os.WriteFile(d.wakeNotePath(id), []byte(`{"files":{"`+home+`":[[1990,900000000]]}}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	w := d.readAhead(t.Context(), id)
-	if w == nil {
-		t.Fatal("nothing was read")
-	}
 	<-w.done
+	if w.pagesRead() != 10 {
+		t.Errorf("read %d pages, want the last 10", w.pagesRead())
+	}
 }
 
 func TestStoppingEndsTheReading(t *testing.T) {
@@ -151,7 +171,7 @@ func TestStoppingEndsTheReading(t *testing.T) {
 	if err := os.WriteFile(d.wakeNotePath(id), []byte(`{"files":{"`+home+`":[[0,2000]]}}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	d.reading <- struct{}{} // another machine reads
+	d.reading.take(t.Context(), 0) // another machine reads
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 	w := d.readAhead(ctx, id) // the start gave up waiting, the reading goes on
@@ -165,6 +185,56 @@ func TestStoppingEndsTheReading(t *testing.T) {
 	if w.pagesRead() != 0 {
 		t.Errorf("read %d pages after the stop", w.pagesRead())
 	}
+}
+
+func TestOnlyTheVMAWakeStartedIsNoted(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		d, id, home := sleeping(t)
+		// This process stands in for the VM.
+		start, _, err := procIdentity(os.Getpid())
+		if err != nil {
+			t.Fatal(err)
+		}
+		run := func() {
+			w := d.readAhead(t.Context(), id)
+			<-w.done
+			readGuest(t, home, pageRange{10, 20})
+			data, err := json.Marshal(manifest{BaseImagePath: w.files[2], Process: process{PID: os.Getpid(), StartTime: start}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(d.dir(id), "state.json"), data, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			d.noteLater(w)
+		}
+		noted := func() bool {
+			_, err := os.Stat(d.wakeNotePath(id))
+			return err == nil
+		}
+		stopped, err := os.ReadFile(filepath.Join(d.dir(id), "state.json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		run()
+		time.Sleep(noteAfter / 2)
+		d.stopReadAhead(id) // the machine stops, and starts again
+		drop(t, home)
+		if err := os.WriteFile(filepath.Join(d.dir(id), "state.json"), stopped, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		run()
+		time.Sleep(noteAfter * 3 / 4) // the first timer ran, the VM is another one
+		synctest.Wait()
+		if noted() {
+			t.Error("the first wake's timer noted the second VM")
+		}
+		time.Sleep(noteAfter / 2)
+		synctest.Wait()
+		if !noted() {
+			t.Error("the second wake was not noted")
+		}
+	})
 }
 
 func TestANoteForgetsWhatNoWakeReads(t *testing.T) {

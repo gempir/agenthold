@@ -1,9 +1,11 @@
 package firecracker
 
 import (
+	"context"
 	"math/rand/v2"
 	"slices"
 	"testing"
+	"testing/synctest"
 )
 
 func pageSet(rs []pageRange) map[int64]bool {
@@ -65,4 +67,44 @@ func TestTrialsLeaveEachPageOutOnce(t *testing.T) {
 	if got := trialPages(rs, 0); got != nil {
 		t.Errorf("left out without a trial: %v", got)
 	}
+}
+
+func TestTheMachineWithTheLeastLeftReadsFirst(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var q turns
+		var order []string
+		q.take(t.Context(), 100)
+		read := func(ctx context.Context, name string, left int64) {
+			go func() {
+				if q.take(ctx, left) {
+					order = append(order, name)
+					q.done()
+				}
+			}()
+			synctest.Wait()
+		}
+		read(t.Context(), "large", 1000)
+		read(t.Context(), "medium", 90)
+		read(t.Context(), "small", 5)
+		gone, stop := context.WithCancel(t.Context())
+		read(gone, "stopped", 1)
+		stop()
+		synctest.Wait()
+
+		// The holder lets the smaller ones go first, not the larger one.
+		if !q.pass(t.Context(), 100) {
+			t.Fatal("the holder lost its turn")
+		}
+		if want := []string{"small", "medium"}; !slices.Equal(order, want) {
+			t.Errorf("read %v before the holder went on, want %v", order, want)
+		}
+		q.done()
+		synctest.Wait()
+		if want := []string{"small", "medium", "large"}; !slices.Equal(order, want) {
+			t.Errorf("read %v, want %v", order, want)
+		}
+		if q.busy || len(q.waiting) > 0 {
+			t.Errorf("not free at the end: %v, %d waiting", q.busy, len(q.waiting))
+		}
+	})
 }

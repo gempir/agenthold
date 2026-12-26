@@ -2,7 +2,9 @@ package firecracker
 
 import (
 	"cmp"
+	"context"
 	"slices"
+	"sync"
 )
 
 // pageRange is a run of pages of a file: the first, and the one after the last.
@@ -81,3 +83,76 @@ const (
 	trialBlock = 4 << 20 / pageBytes
 	pageBytes  = 4096
 )
+
+// turns lets one machine at a time read, the one with the least left first: a
+// machine that misses little does not wait for one that misses a lot.
+type turns struct {
+	mu      sync.Mutex
+	busy    bool
+	waiting []*turn
+}
+
+type turn struct {
+	left  int64
+	ready chan struct{}
+}
+
+// take waits for the turn of a machine with left to read. False: ctx ended.
+func (t *turns) take(ctx context.Context, left int64) bool {
+	t.mu.Lock()
+	if !t.busy {
+		t.busy = true
+		t.mu.Unlock()
+		return true
+	}
+	return t.wait(ctx, left)
+}
+
+// pass lets those go first who have less than left to read, and returns when it
+// is this machine's turn again. False: ctx ended, and it has no turn anymore.
+func (t *turns) pass(ctx context.Context, left int64) bool {
+	t.mu.Lock()
+	if !slices.ContainsFunc(t.waiting, func(o *turn) bool { return o.left < left }) {
+		t.mu.Unlock()
+		return true
+	}
+	t.next()
+	return t.wait(ctx, left)
+}
+
+// done ends a turn.
+func (t *turns) done() {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.next()
+}
+
+// wait queues up, with t.mu held, which it releases.
+func (t *turns) wait(ctx context.Context, left int64) bool {
+	me := &turn{left, make(chan struct{})}
+	t.waiting = append(t.waiting, me)
+	t.mu.Unlock()
+	select {
+	case <-me.ready:
+		return true
+	case <-ctx.Done():
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if i := slices.Index(t.waiting, me); i >= 0 {
+		t.waiting = slices.Delete(t.waiting, i, i+1)
+	} else {
+		t.next() // its turn came meanwhile
+	}
+	return false
+}
+
+// next gives the turn to the one with the least left, with t.mu held.
+func (t *turns) next() {
+	if t.busy = len(t.waiting) > 0; !t.busy {
+		return
+	}
+	first := slices.MinFunc(t.waiting, func(a, b *turn) int { return cmp.Compare(a.left, b.left) })
+	t.waiting = slices.DeleteFunc(t.waiting, func(o *turn) bool { return o == first })
+	close(first.ready)
+}

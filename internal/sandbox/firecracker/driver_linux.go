@@ -755,16 +755,9 @@ func (d *Driver) stop(ctx context.Context, id sandbox.ID, m *manifest) error {
 	}
 	grace, cancel := context.WithTimeout(ctx, d.cfg.StopTimeout)
 	defer cancel()
-	var requested bool
-	if d.cfg.Shutdown != nil {
-		requested = d.cfg.Shutdown(grace, id) == nil
-	}
-	if !requested && grace.Err() == nil {
-		a := newAPI(d.socket(id))
-		_ = a.action(grace, "SendCtrlAltDel")
-		a.close()
-	}
+	endAsking := d.askShutdown(grace, id, m)
 	waitErr := d.waitExit(grace, m)
+	endAsking()
 	// A caller cancellation still must not leave an untracked, running VM.
 	cleanupCtx, cleanupCancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cleanupCancel()

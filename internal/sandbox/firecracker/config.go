@@ -75,8 +75,8 @@ type Config struct {
 	MemoryOverheadMB int64
 	StopTimeout      time.Duration
 	StartTimeout     time.Duration
-	// Shutdown asks sandboxd to power off through its tunnel. On failure, or if
-	// absent, the driver tries SendCtrlAltDel before the timeout/kill fallback.
+	// Shutdown asks sandboxd to power off through its tunnel. If absent, or if it
+	// fails or does not answer, the driver asks the guest's init (askShutdown).
 	Shutdown func(context.Context, sandbox.ID) error
 	// RegisterNetwork installs per-tap host policy and traffic attribution. Both
 	// callbacks are required by New. Registration must fail if host policy is

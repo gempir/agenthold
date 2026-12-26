@@ -169,7 +169,9 @@ The host can override device paths with `agenthold.overlay=`, `agenthold.home=` 
 
 PID 1 reaps the daemon and adopted children, restarts a crashed daemon with backoff, and handles
 SIGTERM, SIGINT and SIGPWR. An authenticated tunnel `shutdown` operation acknowledges first and
-signals init. Init sends SIGTERM, allows three seconds, sends SIGKILL, waits up to two seconds,
+signals init. If the tunnel does not answer within a second, the host asks init directly on vsock
+port 1101, so a machine without a tunnel or with a hung daemon still syncs its disks. Only the host
+can connect there. Init sends SIGTERM, allows three seconds, sends SIGKILL, waits up to two seconds,
 syncs and unmounts filesystems, remounts the overlay read-only and powers off. On x86, `reboot=k`
 uses the reset mechanism Firecracker handles. The boot test enforces an eight-second shutdown
 budget and checks ext4 consistency afterwards.

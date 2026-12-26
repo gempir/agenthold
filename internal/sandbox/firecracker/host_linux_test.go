@@ -94,3 +94,16 @@ func TestCandidateCollapseChunks(t *testing.T) {
 		t.Fatalf("chunks = %+v, want only chunk 1", chunks)
 	}
 }
+
+func TestMaxGuestMemory(t *testing.T) {
+	fakeHost(t, map[string]string{"proc/meminfo": "MemTotal:        8111104 kB\nMemFree:          123 kB\n"})
+	total, err := hostMemoryMB()
+	if err != nil || total != 7921 {
+		t.Fatalf("hostMemoryMB = %d, %v", total, err)
+	}
+	for total, want := range map[int64]int64{7921: 5813, 64000: 55872, 4096: 2944, 1200: 1024} {
+		if got := maxGuestMemoryMB(total, 128); got != want {
+			t.Errorf("host with %d MiB: guests get up to %d, want %d", total, got, want)
+		}
+	}
+}

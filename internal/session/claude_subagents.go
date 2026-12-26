@@ -180,17 +180,21 @@ func (cp *claudeProc) emitClaudeUpdate(child *claudeSubagent, update map[string]
 	_ = m.log.append(context.WithoutCancel(m.ctx), child.id, EventUpdate, "", update)
 }
 
-func deleteSessionWithClaudeSubagents(ctx context.Context, q *db.Queries, sessionID string) error {
+// withClaudeSubagents returns the session and the subagents below it.
+func withClaudeSubagents(ctx context.Context, q *db.Queries, sessionID string) ([]string, error) {
+	ids := []string{sessionID}
 	children, err := q.ListChildSessions(ctx, sessionID)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	for _, child := range children {
 		if child.ParentKind == db.ClaudeSubagent {
-			if err := deleteSessionWithClaudeSubagents(ctx, q, child.ID); err != nil {
-				return err
+			below, err := withClaudeSubagents(ctx, q, child.ID)
+			if err != nil {
+				return nil, err
 			}
+			ids = append(ids, below...)
 		}
 	}
-	return q.DeleteAgentSession(ctx, sessionID)
+	return ids, nil
 }

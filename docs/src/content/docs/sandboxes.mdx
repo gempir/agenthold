@@ -220,6 +220,11 @@ A snapshot is used once: it is invalidated before the resumed machine runs. Slee
 the guest's sandboxd is too old to resume (machines booted by an older release: after their next boot they can),
 when the snapshot does not fit (see below) or when taking it fails; the machine then simply boots at its next wake.
 
+**Memory limit.** A node never boots a machine with more memory than the host can back: a quarter of the host's
+RAM, up to 2 GiB, or an eighth if that is more, stays with the host. A machine configured with more boots with that
+limit, and the node logs it. On an 8 GiB host, an agent set to 8 GB gets about 5.7 GB, so a process that uses too much is ended inside the
+machine instead of the host's OOM killer ending the whole machine.
+
 **Disk.** Each sleeping machine keeps one snapshot in `<data_dir>/agents/<id>/snapshot/`. The memory file has the
 size of the guest's memory but is sparse: before the snapshot a balloon device takes the guest's free memory, and
 the pages that are zero (all of the balloon's, and memory the guest never used) are not stored. A machine that

@@ -66,7 +66,8 @@ SELECT users.*,
     CAST(COALESCE((SELECT i.username FROM identities i WHERE i.user_id = users.id ORDER BY i.created_at LIMIT 1), '') AS TEXT) AS username,
     CAST(COALESCE((SELECT MAX(i.last_login_at) FROM identities i WHERE i.user_id = users.id), 0) AS INTEGER) AS last_login_at,
     CAST((SELECT COUNT(*) FROM agents a WHERE a.owner_id = users.id) AS INTEGER) AS agents
-FROM users ORDER BY users.created_at;
+FROM users WHERE users.id != 'deleted' -- owns deleted threads: see deleted.sql
+ORDER BY users.created_at;
 
 -- name: CountOwnedAgents :one
 -- Agents (templates and clones included) a user owns, for auth.user_max_agents.

@@ -1,5 +1,7 @@
 package sandboxd
 
+import "context"
+
 // SetServiceLogMax changes the rotation size for tests and returns a restore function.
 func SetServiceLogMax(n int64) func() {
 	old := serviceLogMax
@@ -14,3 +16,6 @@ func SetHarnessTestHooks(beforeWait func(pid int), afterStop func()) {
 
 // ProcessExited exposes processExited.
 var ProcessExited = processExited
+
+// RefreshIndex exposes refreshIndex.
+func (d *Daemon) RefreshIndex(ctx context.Context, top string) error { return d.refreshIndex(ctx, top) }

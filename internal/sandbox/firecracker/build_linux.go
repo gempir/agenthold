@@ -23,6 +23,7 @@ import (
 
 	"github.com/klauspost/compress/zstd"
 
+	"github.com/gempir/agenthold/internal/diskcopy"
 	"github.com/gempir/agenthold/internal/sandbox"
 	"github.com/gempir/agenthold/internal/tunnel"
 )
@@ -186,7 +187,7 @@ func (d *Driver) BuildLayer(ctx context.Context, opts BuildLayerOptions) (BuildL
 	}()
 
 	rawPath := filepath.Join(tmpDir, "layer.ext4")
-	if err := copyFileSparse(filepath.Join(d.dir(id), "overlay.ext4"), rawPath); err != nil {
+	if _, err := diskcopy.Copy(ctx, filepath.Join(d.dir(id), "overlay.ext4"), rawPath, diskcopy.Options{}); err != nil {
 		return BuildLayerOutput{}, fmt.Errorf("copy overlay disk: %w", err)
 	}
 	if err := sealExt4Layer(ctx, rawPath); err != nil {
@@ -301,23 +302,6 @@ func sealExt4Layer(ctx context.Context, path string) error {
 		return fmt.Errorf("dumpe2fs returned invalid geometry (blocks=%d bsize=%d)", blocks, bsize)
 	}
 	return os.Truncate(path, blocks*bsize)
-}
-
-func copyFileSparse(src, dst string) error {
-	in, err := os.Open(src)
-	if err != nil {
-		return err
-	}
-	defer in.Close()
-	out, err := os.OpenFile(dst, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
-	if err != nil {
-		return err
-	}
-	_, err = io.Copy(out, in)
-	if cerr := out.Close(); err == nil {
-		err = cerr
-	}
-	return err
 }
 
 func hashFile(path string) (string, int64, error) {

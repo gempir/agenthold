@@ -60,6 +60,7 @@ import (
 	"github.com/gempir/agenthold/internal/storage"
 	"github.com/gempir/agenthold/internal/store"
 	"github.com/gempir/agenthold/internal/store/db"
+	"github.com/gempir/agenthold/internal/threadsearch"
 	"github.com/gempir/agenthold/internal/tools"
 	"github.com/gempir/agenthold/internal/trigger"
 	"github.com/gempir/agenthold/internal/tunnel"
@@ -403,6 +404,7 @@ func run() error {
 	if err := sandboxes.Reconcile(ctx); err != nil {
 		return fmt.Errorf("reconcile sandboxes: %w", err)
 	}
+	st.PurgeDeleted() // what an earlier process did not finish
 	if nodeIdentity != nil {
 		ln, err := (&net.ListenConfig{}).Listen(ctx, "tcp", cfg.Nodes.Listen)
 		if err != nil {
@@ -461,6 +463,7 @@ func run() error {
 		Memories:    memorySvc,
 	}
 	sessions.SetWorkspaces(projects)
+	go (&threadsearch.Indexer{Store: st, Log: logger.With("component", "thread-search")}).Run(ctx)
 	go (&session.AutoSettler{Store: st, Audit: auditLog, Log: logger}).Run(ctx)
 	loginSvc.Restart = sessions.Restart
 	go loginSvc.Run(ctx)

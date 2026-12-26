@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httputil"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -18,6 +19,7 @@ import (
 	"github.com/gempir/agenthold/internal/auth"
 	"github.com/gempir/agenthold/internal/node"
 	"github.com/gempir/agenthold/internal/preview"
+	"github.com/gempir/agenthold/internal/sandbox"
 	"github.com/gempir/agenthold/internal/tunnel"
 )
 
@@ -27,6 +29,13 @@ const (
 	// previewHeaders bounds how long an app may take to start its response
 	// (dev servers compile on the first request).
 	previewHeaders = 5 * time.Minute
+	// For previewBootTime after a machine started, a refused port most likely
+	// belongs to an app that is still starting: the proxy tries it again for
+	// previewAppWait, then a browser gets a page that reloads itself. Later
+	// that page stays as it is: reloading would keep the machine awake.
+	previewBootTime = time.Minute
+	previewAppWait  = 3 * time.Second
+	previewAppRetry = 100 * time.Millisecond
 )
 
 // gateCookies are never passed to apps, and apps may not set them.
@@ -47,7 +56,7 @@ func (a *API) previewProxy() http.Handler {
 			}
 			ctx, cancel := context.WithTimeout(ctx, previewDial)
 			defer cancel()
-			return node.Client(a.Node, agentID).Dial(ctx, port)
+			return a.dialApp(ctx, agentID, port)
 		},
 		MaxConnsPerHost:       previewConcurrency,
 		MaxIdleConnsPerHost:   16,
@@ -68,19 +77,60 @@ func (a *API) previewProxy() http.Handler {
 			var de *tunnel.DialError
 			switch {
 			case errors.As(err, &de) && de.Refused:
-				previewFail(w, r, http.StatusBadGateway, "Nothing is listening", fmt.Sprintf("Nothing is listening on port %d in the machine. Start the server and reload.", de.Port))
+				if a.justBooted(r.Context(), r.Context().Value(previewKey{}).(previewTarget).exposure.AgentID) {
+					w.Header().Set("Retry-After", "2")
+					if browserNavigation(r) {
+						a.reloadingPage(w, "Starting…", fmt.Sprintf("The machine is running, but nothing is listening on port %d yet. This page reloads by itself.", de.Port))
+						return
+					}
+				}
+				a.previewFail(w, r, http.StatusBadGateway, "Nothing is listening", fmt.Sprintf("Nothing is listening on port %d in the machine. Start the server and reload.", de.Port))
 			case errors.As(err, &de):
-				previewFail(w, r, http.StatusBadGateway, "Bad gateway", de.Error())
+				a.previewFail(w, r, http.StatusBadGateway, "Bad gateway", de.Error())
 			case errors.Is(err, tunnel.ErrNotConnected):
-				previewFail(w, r, http.StatusServiceUnavailable, "Unavailable", "The machine is not running.")
+				a.previewFail(w, r, http.StatusServiceUnavailable, "Unavailable", "The machine is not running.")
 			case errors.Is(err, context.Canceled):
 				// The client went away.
 			default:
 				slog.WarnContext(r.Context(), "preview proxy", "host", r.Host, "err", err)
-				previewFail(w, r, http.StatusBadGateway, "Bad gateway", "The app did not answer.")
+				a.previewFail(w, r, http.StatusBadGateway, "Bad gateway", "The app did not answer.")
 			}
 		},
 	}
+}
+
+// dialApp connects to a machine's port. A port that refuses right after the
+// machine started is tried again for a moment: a wake is over when the
+// machine answers, which is before its apps listen.
+func (a *API) dialApp(ctx context.Context, agentID string, port int) (net.Conn, error) {
+	start := time.Now()
+	for {
+		c, err := node.Client(a.Node, agentID).Dial(ctx, port)
+		var de *tunnel.DialError
+		if !errors.As(err, &de) || !de.Refused || time.Since(start) >= previewAppWait || !a.justBooted(ctx, agentID) {
+			return c, err
+		}
+		select {
+		case <-time.After(previewAppRetry):
+		case <-ctx.Done():
+			return nil, err
+		}
+	}
+}
+
+// justBooted reports whether the machine started within previewBootTime.
+func (a *API) justBooted(ctx context.Context, agentID string) bool {
+	sb, err := a.Store.GetSandbox(ctx, agentID)
+	if err != nil {
+		return false
+	}
+	switch sandbox.Phase(sb.State) {
+	case sandbox.PhaseStarting:
+		return true
+	case sandbox.PhaseRunning:
+		return a.Now().Sub(time.Unix(sb.StateChangedAt, 0)) < previewBootTime
+	}
+	return false
 }
 
 // headerKey normalises a header name the way some app stacks do (CGI, PHP,
@@ -239,28 +289,48 @@ func hostOnlyCookie(line string) (string, bool) {
 	return out, out != ""
 }
 
-// previewFail answers a browser navigation with a small page and anything
-// else with JSON.
-func previewFail(w http.ResponseWriter, r *http.Request, status int, title, msg string) {
+// previewFail answers a browser navigation on an exposure host with a small
+// page, which the Preview tab may show in its frame, and anything else with
+// JSON.
+func (a *API) previewFail(w http.ResponseWriter, r *http.Request, status int, title, msg string) {
 	if browserNavigation(r) {
-		previewPage(w, status, title, msg, "")
+		writePage(w, status, a.mainOrigin(), title, msg, "")
 		return
 	}
 	writeJSON(w, status, map[string]string{"error": msg})
 }
 
+// mainOrigin is the origin of the main host, as a CSP source.
+func (a *API) mainOrigin() string {
+	u, err := url.Parse(a.PublicURL)
+	if err != nil || u.Host == "" {
+		return noAncestors
+	}
+	return u.Scheme + "://" + u.Host
+}
+
 const pageStyle = `body{font:15px/1.5 system-ui,sans-serif;max-width:32rem;margin:15vh auto;padding:0 1rem;color:#222}` +
 	`@media(prefers-color-scheme:dark){body{background:#111;color:#ddd}a{color:#8ab4f8}}h1{font-size:1.25rem}`
 
-func pageHeaders(w http.ResponseWriter, status int) {
+// noAncestors keeps a page out of every frame.
+const noAncestors = "'none'"
+
+// pageHeaders starts one of agenthold's own pages. ancestors is the CSP source
+// that may frame it: noAncestors for every page of the sign-in (clickjacking).
+func pageHeaders(w http.ResponseWriter, status int, ancestors string) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'")
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors "+ancestors)
 	w.WriteHeader(status)
 }
 
+// previewPage is a page no site may frame.
 func previewPage(w http.ResponseWriter, status int, title, msg, link string) {
-	pageHeaders(w, status)
+	writePage(w, status, noAncestors, title, msg, link)
+}
+
+func writePage(w http.ResponseWriter, status int, ancestors, title, msg, link string) {
+	pageHeaders(w, status, ancestors)
 	body := "<p>" + html.EscapeString(msg) + "</p>"
 	if link != "" {
 		body += `<p><a href="` + html.EscapeString(link) + `">Try again</a></p>`
@@ -270,12 +340,12 @@ func previewPage(w http.ResponseWriter, status int, title, msg, link string) {
 }
 
 func logoutPage(w http.ResponseWriter) {
-	pageHeaders(w, http.StatusOK)
+	pageHeaders(w, http.StatusOK, noAncestors)
 	_, _ = fmt.Fprintf(w, "<!doctype html><meta charset=utf-8><meta name=viewport content=\"width=device-width\"><title>Sign out</title><style>%s</style><h1>Sign out of this preview?</h1><form method=post action=\"/_agenthold/logout\"><button type=submit>Sign out</button></form>\n", pageStyle)
 }
 
-func wakingPage(w http.ResponseWriter) {
+// reloadingPage is a status page that reloads itself every 2 seconds.
+func (a *API) reloadingPage(w http.ResponseWriter, title, msg string) {
 	w.Header().Set("Refresh", "2")
-	pageHeaders(w, http.StatusServiceUnavailable)
-	_, _ = fmt.Fprintf(w, "<!doctype html><meta charset=utf-8><meta http-equiv=refresh content=2><meta name=viewport content=\"width=device-width\"><title>Waking up…</title><style>%s</style><h1>Waking up…</h1><p>The machine was asleep and is starting. This page reloads by itself.</p>\n", pageStyle)
+	writePage(w, http.StatusServiceUnavailable, a.mainOrigin(), title, msg, "")
 }

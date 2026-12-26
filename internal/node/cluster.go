@@ -752,7 +752,7 @@ func (c *Cluster) RemoveNode(ctx context.Context, nodeID string, force bool) err
 	}
 	err = c.cfg.Store.Tx(ctx, func(q *db.Queries) error {
 		for _, sb := range sbs {
-			if err := q.DeleteAgent(ctx, sb.AgentID); err != nil {
+			if err := store.RemoveAgent(ctx, q, sb.AgentID); err != nil {
 				return err
 			}
 		}
@@ -761,6 +761,7 @@ func (c *Cluster) RemoveNode(ctx context.Context, nodeID string, force bool) err
 	if err != nil {
 		return err
 	}
+	c.cfg.Store.PurgeDeleted()
 	if r := c.remote(nodeID); r != nil {
 		_ = r.Close()
 	}

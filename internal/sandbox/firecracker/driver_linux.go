@@ -56,6 +56,10 @@ type Driver struct {
 	hugeWatching map[sandbox.ID]process
 
 	exitWatching sync.Map // process -> struct{}, the VMMs watchExit watches
+
+	// reading holds a token while a wake's files are read ahead (see readAhead).
+	reading chan struct{}
+	reads   sync.Map // sandbox.ID -> *wakeReads, those going on
 }
 
 var (
@@ -114,7 +118,7 @@ func New(ctx context.Context, cfg Config) (*Driver, error) {
 			return nil, err
 		}
 	}
-	d := &Driver{cfg: cfg}
+	d := &Driver{cfg: cfg, reading: make(chan struct{}, 1)}
 	unlock, err := d.lock(ctx)
 	if err != nil {
 		return nil, err
@@ -548,7 +552,15 @@ func (d *Driver) Attach(ctx context.Context, id sandbox.ID) error {
 // resumed from it; if its guest does not reconnect within
 // ResumeConnectTimeout it is cold booted instead.
 func (d *Driver) Start(ctx context.Context, id sandbox.ID, boot sandbox.Boot) error {
+	reads := d.readAhead(ctx, id)
 	resumed, err := d.start(ctx, id, boot, true)
+	if reads != nil {
+		if err != nil {
+			reads.cancel()
+		} else if resumed == nil {
+			d.noteLater(reads)
+		}
+	}
 	if err != nil || resumed == nil {
 		return err
 	}
@@ -726,6 +738,7 @@ func (d *Driver) start(ctx context.Context, id sandbox.ID, boot sandbox.Boot, al
 
 // Stop implements sandbox.Driver.
 func (d *Driver) Stop(ctx context.Context, id sandbox.ID) error {
+	d.stopReadAhead(id)
 	unlock, err := d.lockIdle(ctx, id)
 	if err != nil {
 		return err
@@ -802,6 +815,7 @@ func (d *Driver) stop(ctx context.Context, id sandbox.ID, m *manifest) error {
 
 // Destroy implements sandbox.Driver.
 func (d *Driver) Destroy(ctx context.Context, id sandbox.ID, opts sandbox.DestroyOpts) error {
+	d.stopReadAhead(id)
 	unlock, err := d.lockIdle(ctx, id)
 	if err != nil {
 		return err
@@ -831,7 +845,7 @@ func (d *Driver) Destroy(ctx context.Context, id sandbox.ID, opts sandbox.Destro
 	if err = d.discardSnapshot(id); err != nil {
 		return err
 	}
-	for _, name := range []string{"overlay.ext4", "serial.log", "state.json"} {
+	for _, name := range []string{"overlay.ext4", "serial.log", wakeNoteName, "state.json"} {
 		if err = os.Remove(filepath.Join(d.dir(id), name)); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
 		}

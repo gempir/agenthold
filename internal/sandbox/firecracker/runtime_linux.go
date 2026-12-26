@@ -311,6 +311,7 @@ func (d *Driver) launch(ctx context.Context, id sandbox.ID, m *manifest) error {
 	}
 	go d.watchConsole(id, m.Process)
 	d.watchHugePages(id, m.Process, mem, false)
+	d.watchExit(id, m.Process)
 	m.State = sandbox.StateRunning
 	m.Fresh = false // the guest has the instruction; it resets and stamps itself
 	return d.save(id, m)

@@ -50,6 +50,8 @@ type Querier interface {
 	// A clone keeps the settings of its source, including whether its disks hold harness credentials.
 	CreateClonedAgent(ctx context.Context, arg CreateClonedAgentParams) error
 	CreateCustomHarness(ctx context.Context, arg CreateCustomHarnessParams) error
+	// It has no sandbox, so no list of agents contains it and no access check passes.
+	CreateDeletedAgent(ctx context.Context, arg CreateDeletedAgentParams) error
 	CreateExposure(ctx context.Context, arg CreateExposureParams) error
 	CreateGitCredential(ctx context.Context, arg CreateGitCredentialParams) error
 	CreateIdentity(ctx context.Context, arg CreateIdentityParams) error
@@ -82,6 +84,7 @@ type Querier interface {
 	DeleteAgentSkill(ctx context.Context, arg DeleteAgentSkillParams) (int64, error)
 	DeleteCLITool(ctx context.Context, id string) (int64, error)
 	DeleteCustomHarness(ctx context.Context, arg DeleteCustomHarnessParams) (int64, error)
+	DeleteEmptyDeletedAgent(ctx context.Context, id string) error
 	DeleteExpiredLoginStates(ctx context.Context, expiresAt int64) error
 	DeleteExpiredPreviewCodes(ctx context.Context, expiresAt int64) error
 	DeleteExpiredPreviewSessions(ctx context.Context, expiresAt int64) error
@@ -102,16 +105,20 @@ type Querier interface {
 	DeleteProjectSource(ctx context.Context, id string) error
 	DeleteProviderLogin(ctx context.Context, arg DeleteProviderLoginParams) (int64, error)
 	DeletePushSubscription(ctx context.Context, arg DeletePushSubscriptionParams) error
+	DeleteQueueOfDeleted(ctx context.Context, agentID string) error
 	DeleteRemainingProjectMemories(ctx context.Context, projectID string) error
 	DeleteRetiredSandbox(ctx context.Context, arg DeleteRetiredSandboxParams) error
+	DeleteReviewCommentsOfDeleted(ctx context.Context, agentID string) error
 	DeleteRole(ctx context.Context, name string) (int64, error)
 	DeleteSchedule(ctx context.Context, id string) error
+	DeleteSchedulesOfDeleted(ctx context.Context, agentID string) error
 	DeleteService(ctx context.Context, arg DeleteServiceParams) (int64, error)
 	DeleteSession(ctx context.Context, tokenHash string) error
 	DeleteSessionEventsFrom(ctx context.Context, arg DeleteSessionEventsFromParams) (int64, error)
 	DeleteSessionQueuedMessage(ctx context.Context, arg DeleteSessionQueuedMessageParams) (int64, error)
 	DeleteSessionReviewComment(ctx context.Context, arg DeleteSessionReviewCommentParams) (int64, error)
 	DeleteSessionShare(ctx context.Context, arg DeleteSessionShareParams) (int64, error)
+	DeleteSharesOfDeleted(ctx context.Context, agentID string) error
 	DeleteSkill(ctx context.Context, id string) (int64, error)
 	DeleteStaleNodeJoinTokens(ctx context.Context, before int64) error
 	DeleteTeam(ctx context.Context, id string) (int64, error)
@@ -120,15 +127,22 @@ type Querier interface {
 	DeleteUserPreviewSessions(ctx context.Context, userID string) error
 	DeleteUserSessions(ctx context.Context, userID string) error
 	DeleteWebhook(ctx context.Context, id string) error
+	DeleteWebhooksOfDeleted(ctx context.Context, agentID string) error
 	DetachProjectMemoriesWithRepos(ctx context.Context, projectID string) error
 	DisableAgentSchedules(ctx context.Context, arg DisableAgentSchedulesParams) error
 	DisableAgentWebhooks(ctx context.Context, arg DisableAgentWebhooksParams) error
 	DueSchedules(ctx context.Context, nextRunAt int64) ([]Schedule, error)
 	DueSessionWakeups(ctx context.Context, now int64) ([]AgentSession, error)
 	EnqueueSessionMessage(ctx context.Context, arg EnqueueSessionMessageParams) error
+	// Deleted threads wait under a placeholder agent (id 'deleted_...') until their
+	// events are gone: see deleted.go.
+	// Owns the placeholders, so that no user's lists and searches contain them.
+	// Nobody can sign in as this user: it has no identity.
+	EnsureDeletedUser(ctx context.Context) error
 	ExtendSession(ctx context.Context, arg ExtendSessionParams) error
 	FailImageBuild(ctx context.Context, arg FailImageBuildParams) error
 	GetAgent(ctx context.Context, id string) (Agent, error)
+	// Not one that was deleted and is still being removed (deleted.sql).
 	GetAgentSession(ctx context.Context, id string) (AgentSession, error)
 	GetAgentSkill(ctx context.Context, arg GetAgentSkillParams) (AgentSkill, error)
 	GetAgentSkillBySlug(ctx context.Context, arg GetAgentSkillBySlugParams) (AgentSkill, error)
@@ -241,6 +255,7 @@ type Querier interface {
 	ListPushSubscriptions(ctx context.Context, userID string) ([]PushSubscription, error)
 	ListRefreshableGitCredentials(ctx context.Context, expiresAt int64) ([]GitCredential, error)
 	ListRefreshableUserCLICredentials(ctx context.Context, expiresAt int64) ([]UserCliCredential, error)
+	ListRemovedAgents(ctx context.Context) ([]string, error)
 	ListRetiredSandboxes(ctx context.Context, nodeID string) ([]string, error)
 	ListRolePermissions(ctx context.Context) ([]RolePermission, error)
 	ListRoles(ctx context.Context) ([]Role, error)
@@ -286,6 +301,10 @@ type Querier interface {
 	MarkStaleImageBuildsFailed(ctx context.Context, now int64) error
 	MaxImageRevision(ctx context.Context, imageID string) (int64, error)
 	MaxSessionSeq(ctx context.Context, sessionID string) (int64, error)
+	// Without a project, parent, wake-up and settling, nothing else lists them.
+	MoveAgentThreadsToDeleted(ctx context.Context, arg MoveAgentThreadsToDeletedParams) (int64, error)
+	MoveThreadToDeleted(ctx context.Context, arg MoveThreadToDeletedParams) (int64, error)
+	NextDeletedThread(ctx context.Context, agentID string) (string, error)
 	PinSession(ctx context.Context, arg PinSessionParams) (int64, error)
 	PromoteCLIToolToOrg(ctx context.Context, arg PromoteCLIToolToOrgParams) error
 	RecordScheduleRun(ctx context.Context, arg RecordScheduleRunParams) error

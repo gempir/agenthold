@@ -861,9 +861,10 @@ func (m *Manager) destroy(agentID string) func(ctx context.Context) error {
 			return err
 		}
 		m.disconnect(agentID)
-		if err := m.store.DeleteAgent(ctx, agentID); err != nil {
+		if err := m.store.Tx(ctx, func(q *db.Queries) error { return store.RemoveAgent(ctx, q, agentID) }); err != nil {
 			return err
 		}
+		m.store.PurgeDeleted()
 		m.locks.Delete(agentID)
 		m.notify(agentID, PhaseDestroying)
 		return nil

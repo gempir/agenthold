@@ -2,7 +2,8 @@
 INSERT INTO agent_sessions (id, agent_id, title, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?);
 
 -- name: GetAgentSession :one
-SELECT * FROM agent_sessions WHERE id = ?;
+-- Not one that was deleted and is still being removed (deleted.sql).
+SELECT * FROM agent_sessions WHERE id = ? AND agent_id NOT GLOB 'deleted_*';
 
 -- name: ListAgentSessions :many
 SELECT * FROM agent_sessions WHERE agent_id = ? ORDER BY updated_at DESC;
@@ -46,7 +47,9 @@ ORDER BY (SELECT e.rowid FROM agent_session_events e
           ORDER BY e.seq DESC LIMIT 1);
 
 -- name: InsertSessionEvent :exec
-INSERT INTO agent_session_events (session_id, seq, at, type, user_id, data) VALUES (?, ?, ?, ?, ?, ?);
+INSERT INTO agent_session_events (seq, at, type, user_id, data, session_id) VALUES (?, ?, ?, ?, ?,
+    -- NULL, so this fails, for a deleted thread, also while its events are being removed.
+    (SELECT s.id FROM agent_sessions s WHERE s.id = sqlc.arg(session_id) AND s.agent_id NOT GLOB 'deleted_*'));
 
 -- name: MaxSessionSeq :one
 SELECT CAST(COALESCE(MAX(seq), 0) AS INTEGER) FROM agent_session_events WHERE session_id = ?;

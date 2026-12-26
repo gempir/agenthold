@@ -207,6 +207,7 @@ func NewManager(st *store.Store, wake Waker, lg *slog.Logger) *Manager {
 		warming: map[string]bool{}, pauseCh: make(chan struct{}), turnCh: make(chan struct{}),
 		lastResume: map[string]time.Time{},
 	}
+	m.log.lg = lg
 	if wake != nil {
 		m.ResumeInterrupted()
 	}

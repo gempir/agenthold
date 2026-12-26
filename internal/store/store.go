@@ -29,6 +29,7 @@ type Store struct {
 	*db.Queries
 	closeOnce sync.Once
 	closeErr  error
+	purge     purger
 }
 
 // Open opens (creating if needed) the SQLite database at path and migrates
@@ -179,6 +180,7 @@ func (s *Store) Tx(ctx context.Context, fn func(q *db.Queries) error) error {
 // Close closes the connection pool. It is safe to call repeatedly.
 func (s *Store) Close() error {
 	s.closeOnce.Do(func() {
+		s.purge.stop()
 		s.closeErr = s.DB.Close()
 	})
 	return s.closeErr

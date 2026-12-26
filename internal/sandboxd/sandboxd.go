@@ -181,6 +181,7 @@ func (d *Daemon) Run(ctx context.Context) error {
 	}
 	defer bg.Wait()
 	backoff := 250 * time.Millisecond
+	var warned time.Time
 	for {
 		start := time.Now()
 		dctx, cancel := context.WithCancel(ctx)
@@ -203,7 +204,14 @@ func (d *Daemon) Run(ctx context.Context) error {
 			continue
 		default:
 		}
-		d.log.Warn("tunnel ended, reconnecting", "err", err, "in", backoff)
+		limit := redialLimit(err)
+		backoff = min(backoff, limit)
+		// Not at every attempt: a line on a machine's serial console costs its
+		// host far more than the dial.
+		if backoff < limit || time.Since(warned) >= 10*time.Second {
+			d.log.Warn("tunnel ended, reconnecting", "err", err, "in", backoff)
+			warned = time.Now()
+		}
 		select {
 		case <-ctx.Done():
 			return nil
@@ -212,8 +220,19 @@ func (d *Daemon) Run(ctx context.Context) error {
 			continue
 		case <-time.After(backoff):
 		}
-		backoff = min(backoff*2, 10*time.Second)
+		backoff *= 2
 	}
+}
+
+// redialLimit is the longest wait after a dial that ended with err. While
+// nobody listens (the server restarts) asking again is cheap, and messages,
+// terminals and previews wait for the answer. A server that did answer is
+// asked less and less often.
+func redialLimit(err error) time.Duration {
+	if tunnel.Unreachable(err) {
+		return 500 * time.Millisecond
+	}
+	return 10 * time.Second
 }
 
 // setToken replaces the tunnel token ("" keeps it) and ends the current connection, so

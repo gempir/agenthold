@@ -271,6 +271,11 @@ func TestANoteForgetsWhatNoWakeReads(t *testing.T) {
 	noted("second wake after an update", after, shared, updated)
 	noted("third wake after an update", wakes(t, after, 1, shared, updated), shared, updated)
 
+	// A new version of which only the place is known stays noted whole.
+	whole := pageRange{300 * mib, 600 * mib}
+	placed := wakeNote{Renewed: true, Files: map[string][]pageRange{"home": {whole}}}
+	noted("after a new version", wakes(t, placed, 2, shared, updated), shared, whole)
+
 	// Something the agent read once, as a part of its work.
 	after = wakes(t, first, 1, shared, version, work)
 	if after.Trials != trialShare {
@@ -281,5 +286,121 @@ func TestANoteForgetsWhatNoWakeReads(t *testing.T) {
 	w := &wakeReads{files: []string{"home"}, note: first}
 	if _, ok := w.next(map[string][]pageRange{"home": {{0, 2 * maxNotePages}}}); ok {
 		t.Error("a wake that read far more than a harness was noted")
+	}
+}
+
+func TestANewHarnessVersionIsReadWhole(t *testing.T) {
+	d, id, home := sleeping(t)
+	layer := filepath.Join(t.TempDir(), "layer")
+	uncached(t, layer, 300)
+	d.cfg.DefaultLayers = []LayerFile{{Path: layer}}
+	noted := func() (n wakeNote) {
+		t.Helper()
+		data, err := os.ReadFile(d.wakeNotePath(id))
+		if err != nil || json.Unmarshal(data, &n) != nil {
+			t.Fatalf("no note: %s, %v", data, err)
+		}
+		return n
+	}
+	update := sandbox.HarnessPages{New: [][2]int64{{1500, 1600}, {1000, 1500}}, Old: [][2]int64{{500, 700}}, OldLayer: [][2]int64{{100, 200}}}
+	want := []pageRange{{0, 10}, {1000, 1600}}
+
+	// The machine is awake, and its wake was noted.
+	if err := d.replaceWakeNote(id, wakeNote{Trials: 3, Files: map[string][]pageRange{home: {{0, 10}, {550, 600}}, layer: {{90, 120}}}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.HarnessInstalled(t.Context(), id, update); err != nil {
+		t.Fatal(err)
+	}
+	n := noted()
+	if !slices.Equal(n.Files[home], want) || !slices.Equal(n.Files[layer], []pageRange{{90, 100}}) || !n.Renewed || n.Trials != 0 {
+		t.Errorf("after an update: %+v", n)
+	}
+	w := d.readAhead(t.Context(), id)
+	<-w.done
+	if got := resident(t, home); !slices.Equal(got, want) {
+		t.Errorf("the next wake read %v, want %v", got, want)
+	}
+	drop(t, home)
+
+	// That version is noted already: what is known of it stays.
+	learned := wakeNote{Files: map[string][]pageRange{home: {{1000, 1300}}}}
+	if err := d.replaceWakeNote(id, learned); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.HarnessInstalled(t.Context(), id, update); err != nil {
+		t.Fatal(err)
+	}
+	if n = noted(); !slices.Equal(n.Files[home], learned.Files[home]) || n.Renewed {
+		t.Errorf("noted a known version again: %+v", n)
+	}
+
+	// What a guest must not get: anything but a bounded number of pages.
+	many := make([][2]int64, maxHarnessCost/readGap) // a seek each
+	for i := range many {
+		many[i] = [2]int64{int64(2 * readGap * i), int64(2*readGap*i + 1)}
+	}
+	for _, bad := range [][][2]int64{{{-1, 5}}, {{5, 5}}, {{9, 5}}, {{0, 1 << 62}}, {{0, maxNotePages + 1}}, many} {
+		if err := d.HarnessInstalled(t.Context(), id, sandbox.HarnessPages{New: bad}); err == nil {
+			t.Errorf("accepted %v", bad[0])
+		}
+	}
+	if err := d.HarnessInstalled(t.Context(), id, sandbox.HarnessPages{New: [][2]int64{{1400, 1400 + maxNotePages}}}); err != nil {
+		t.Fatal(err) // together too much
+	}
+	if n = noted(); !slices.Equal(n.Files[home], learned.Files[home]) {
+		t.Errorf("a refused report changed the note: %+v", n)
+	}
+	if err := d.HarnessInstalled(t.Context(), "../a1", update); err == nil {
+		t.Error("accepted an invalid id")
+	}
+}
+
+// The usual case: the wake that starts the harness also installs the update.
+func TestAnUpdateDuringTheFirstWake(t *testing.T) {
+	d, id, home := sleeping(t)
+	w := d.readAhead(t.Context(), id)
+	<-w.done
+	base := w.files[2]
+	readGuest(t, base, pageRange{1, 3})
+	readGuest(t, home, pageRange{10, 20})
+	if err := d.HarnessInstalling(t.Context(), id); err != nil {
+		t.Fatal(err)
+	}
+	readGuest(t, home, pageRange{0, 2000}) // the installation
+	note(t, d, w)                          // 20 s after the start, and it goes on
+	if err := d.HarnessInstalled(t.Context(), id, sandbox.HarnessPages{New: [][2]int64{{1000, 1500}}}); err != nil {
+		t.Fatal(err)
+	}
+	note(t, d, w) // or before that
+	n := d.readWakeNote(id)
+	if !slices.Equal(n.Files[home], []pageRange{{10, 20}, {1000, 1500}}) || !slices.Equal(n.Files[base], []pageRange{{1, 3}}) {
+		t.Errorf("noted %+v", n)
+	}
+}
+
+// Without knowing where the new version is, a wake is noted as ever.
+func TestAnUpdateNobodyKnowsThePlaceOf(t *testing.T) {
+	d, id, home := sleeping(t)
+	if err := d.replaceWakeNote(id, wakeNote{Files: map[string][]pageRange{home: {{0, 10}}}}); err != nil {
+		t.Fatal(err)
+	}
+	w := d.readAhead(t.Context(), id)
+	<-w.done
+	if err := d.HarnessInstalling(t.Context(), id); err != nil {
+		t.Fatal(err)
+	}
+	readGuest(t, home, pageRange{1000, 1100})
+	note(t, d, w)
+	if n := d.readWakeNote(id); !slices.Equal(n.Files[home], []pageRange{{0, 10}}) {
+		t.Errorf("noted during the installation: %+v", n)
+	}
+	d.reads.Store(id, w)
+	if err := d.HarnessInstalled(t.Context(), id, sandbox.HarnessPages{}); err != nil {
+		t.Fatal(err)
+	}
+	note(t, d, w)
+	if n := d.readWakeNote(id); !slices.Equal(n.Files[home], []pageRange{{1000, 1100}}) {
+		t.Errorf("after it: %+v", n)
 	}
 }

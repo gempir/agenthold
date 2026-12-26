@@ -6,9 +6,11 @@ import (
 	"errors"
 	"io"
 	"net"
+	"reflect"
 	"testing"
 	"time"
 
+	"github.com/gempir/agenthold/internal/sandbox"
 	"github.com/gempir/agenthold/internal/sandbox/fake"
 
 	"github.com/gempir/agenthold/internal/tunnel"
@@ -153,5 +155,42 @@ func TestRemoteGuestOriginatedStreams(t *testing.T) {
 	buf = make([]byte, len("controller reply"))
 	if _, err = io.ReadFull(c, buf); err != nil || string(buf) != "controller reply" {
 		t.Fatalf("intercept stream: %q %v", buf, err)
+	}
+}
+
+type notingDriver struct {
+	sandbox.Driver
+	installing, installed sandbox.ID
+	pages                 sandbox.HarnessPages
+}
+
+func (d *notingDriver) HarnessInstalling(_ context.Context, id sandbox.ID) error {
+	d.installing = id
+	return nil
+}
+
+func (d *notingDriver) HarnessInstalled(_ context.Context, id sandbox.ID, pages sandbox.HarnessPages) error {
+	d.installed, d.pages = id, pages
+	return nil
+}
+
+func TestRemoteHarnessNoter(t *testing.T) {
+	remote, backend, _ := remoteFixture(t)
+	want := sandbox.HarnessPages{New: [][2]int64{{1, 5}, {7, 9}}, OldLayer: [][2]int64{{3, 4}}}
+	tell := func() {
+		t.Helper()
+		if err := remote.HarnessInstalling(t.Context(), "a1"); err != nil {
+			t.Fatal(err)
+		}
+		if err := remote.HarnessInstalled(t.Context(), "a2", want); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tell() // to a driver that reads nothing ahead
+	d := &notingDriver{Driver: backend.driver}
+	backend.driver = d
+	tell()
+	if d.installing != "a1" || d.installed != "a2" || !reflect.DeepEqual(d.pages, want) {
+		t.Errorf("the driver got %+v", d)
 	}
 }

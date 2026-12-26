@@ -60,12 +60,14 @@ type Driver struct {
 	// reading are the turns of the machines whose files are read ahead of
 	// their wake, reads their last start until it is noted (see readAhead).
 	reading turns
-	reads   sync.Map // sandbox.ID -> *wakeReads
+	reads   sync.Map   // sandbox.ID -> *wakeReads
+	noteMu  sync.Mutex // held to replace a note
 }
 
 var (
-	_ sandbox.Driver   = (*Driver)(nil)
-	_ sandbox.Attacher = (*Driver)(nil)
+	_ sandbox.Driver       = (*Driver)(nil)
+	_ sandbox.Attacher     = (*Driver)(nil)
+	_ sandbox.HarnessNoter = (*Driver)(nil)
 )
 
 type process struct {

@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"testing"
 	"testing/synctest"
@@ -276,6 +278,14 @@ func TestANoteForgetsWhatNoWakeReads(t *testing.T) {
 	placed := wakeNote{Renewed: true, Files: map[string][]pageRange{"home": {whole}}}
 	noted("after a new version", wakes(t, placed, 2, shared, updated), shared, whole)
 
+	// Unless the disk seeks fast: then trials find what is used of it.
+	w := &wakeReads{files: []string{"home"}, note: placed, cheapSeeks: true, read: map[string][]pageRange{"home": {whole}}}
+	trimmed, _ := w.next(map[string][]pageRange{"home": {shared, whole}})
+	if trimmed.Trials != trialShare {
+		t.Errorf("%d trials after a new version on a fast disk", trimmed.Trials)
+	}
+	noted("after a new version and the trials", wakes(t, trimmed, trialShare, shared, updated), shared, updated)
+
 	// Something the agent read once, as a part of its work.
 	after = wakes(t, first, 1, shared, version, work)
 	if after.Trials != trialShare {
@@ -283,7 +293,7 @@ func TestANoteForgetsWhatNoWakeReads(t *testing.T) {
 	}
 	noted("after the trials", wakes(t, after, trialShare, shared, version), shared, version)
 
-	w := &wakeReads{files: []string{"home"}, note: first}
+	w = &wakeReads{files: []string{"home"}, note: first}
 	if _, ok := w.next(map[string][]pageRange{"home": {{0, 2 * maxNotePages}}}); ok {
 		t.Error("a wake that read far more than a harness was noted")
 	}
@@ -345,14 +355,22 @@ func TestANewHarnessVersionIsReadWhole(t *testing.T) {
 			t.Errorf("accepted %v", bad[0])
 		}
 	}
-	if err := d.HarnessInstalled(t.Context(), id, sandbox.HarnessPages{New: [][2]int64{{1400, 1400 + maxNotePages}}}); err != nil {
-		t.Fatal(err) // together too much
-	}
 	if n = noted(); !slices.Equal(n.Files[home], learned.Files[home]) {
 		t.Errorf("a refused report changed the note: %+v", n)
 	}
 	if err := d.HarnessInstalled(t.Context(), "../a1", update); err == nil {
 		t.Error("accepted an invalid id")
+	}
+
+	// Over the limit, the new program is what the next wake needs.
+	if err := d.replaceWakeNote(id, wakeNote{Files: map[string][]pageRange{home: {{5000, 5000 + maxNotePages}}, layer: {{0, 10}}}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.HarnessInstalled(t.Context(), id, update); err != nil {
+		t.Fatal(err)
+	}
+	if n = noted(); !slices.Equal(n.Files[home], []pageRange{{1000, 1600}}) || len(n.Files[layer]) > 0 {
+		t.Errorf("over the limit: %+v", n)
 	}
 }
 
@@ -373,6 +391,10 @@ func TestAnUpdateDuringTheFirstWake(t *testing.T) {
 		t.Fatal(err)
 	}
 	note(t, d, w) // or before that
+	if err := d.HarnessInstalled(t.Context(), id, sandbox.HarnessPages{}); err != nil {
+		t.Fatal(err) // another harness, whose program is not known
+	}
+	note(t, d, w)
 	n := d.readWakeNote(id)
 	if !slices.Equal(n.Files[home], []pageRange{{10, 20}, {1000, 1500}}) || !slices.Equal(n.Files[base], []pageRange{{1, 3}}) {
 		t.Errorf("noted %+v", n)
@@ -402,5 +424,32 @@ func TestAnUpdateNobodyKnowsThePlaceOf(t *testing.T) {
 	note(t, d, w)
 	if n := d.readWakeNote(id); !slices.Equal(n.Files[home], []pageRange{{1000, 1100}}) {
 		t.Errorf("after it: %+v", n)
+	}
+}
+
+func TestAHostShortOfMemoryReadsThePartThatFits(t *testing.T) {
+	d := unitDriver(t)
+	old := hostRoot
+	hostRoot = t.TempDir()
+	t.Cleanup(func() { hostRoot = old })
+	if err := os.MkdirAll(filepath.Join(hostRoot, "proc"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	const mib = 1 << 20 / pageBytes
+	for _, c := range []struct {
+		availableMib int
+		want         [][]pageRange // nil: read nothing
+	}{
+		{4000, [][]pageRange{{{0, 100 * mib}}, {{0, 200 * mib}, {300 * mib, 600 * mib}}}},
+		{1600, [][]pageRange{{{0, 100 * mib}}, {{0, 200 * mib}, {300 * mib, 400 * mib}}}},
+		{1000, nil},
+	} {
+		if err := os.WriteFile(filepath.Join(hostRoot, "proc/meminfo"), fmt.Appendf(nil, "MemTotal: 1 kB\nMemAvailable: %d kB\n", c.availableMib<<10), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		plan := [][]pageRange{{{0, 100 * mib}}, {{0, 200 * mib}, {300 * mib, 600 * mib}}}
+		if ok := d.fit(plan, 600*mib); ok != (c.want != nil) || ok && !reflect.DeepEqual(plan, c.want) {
+			t.Errorf("with %d MiB: %v, %v, want %v", c.availableMib, ok, plan, c.want)
+		}
 	}
 }

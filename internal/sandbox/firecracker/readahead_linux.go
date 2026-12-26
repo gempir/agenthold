@@ -55,9 +55,14 @@ const (
 	// readGap joins ranges this many pages apart (512 KiB): reading a gap on
 	// takes a hard disk less time than another seek.
 	readGap = 128
-	// maxNotePages bounds a note (512 MiB). A wake that read more did
-	// something else as well, and is not noted.
-	maxNotePages = 512 << 20 / pageBytes
+	// maxNotePages bounds a note (1280 MiB): three harnesses, read whole, and
+	// what a boot reads. That can take a hard disk a little longer than
+	// holdLimit; the VM then starts while the last of it is read.
+	maxNotePages = 1280 << 20 / pageBytes
+	// maxWakePages bounds what a wake adds to its note (768 MiB): about what
+	// three harnesses read. One that read more did something else as well, and
+	// is not noted.
+	maxWakePages = 768 << 20 / pageBytes
 	// trialPagesFrom is how much new a wake must have read for the note to be
 	// checked for what is not used anymore (32 MiB).
 	trialPagesFrom = 32 << 20 / pageBytes
@@ -113,9 +118,11 @@ type wakeReads struct {
 	read   map[string][]pageRange
 	// launched: the VM may run, so what is in memory is not from before it.
 	launched bool
-	// updated: a harness version is or was installed since (HarnessInstalling).
-	// Guarded by noteMu.
-	updated bool
+	// cheapSeeks: the disk seeks faster than it reads readGap.
+	cheapSeeks bool
+	// updated: a harness version is or was installed since (HarnessInstalling),
+	// placed: and is in the note (HarnessInstalled). Guarded by lockNote.
+	updated, placed bool
 }
 
 // readAhead reads what id's last wake read, and returns when the VM can start:
@@ -259,6 +266,9 @@ func (w *wakeReads) plan(ctx context.Context) (plan [][]pageRange, missing int64
 // seek, and the later ones find what they share with the first in memory. The
 // one with the least left goes first, so none waits for more than it reads.
 func (d *Driver) readPlan(ctx context.Context, w *wakeReads, plan [][]pageRange, pages int64, start func()) {
+	if !d.fit(plan, pages) {
+		return
+	}
 	// Costs are in pages, a seek counting as readGap of them.
 	var left, done int64
 	for _, rs := range plan {
@@ -273,10 +283,14 @@ func (d *Driver) readPlan(ctx context.Context, w *wakeReads, plan [][]pageRange,
 			d.reading.done()
 		}
 	}()
-	if !d.roomFor(pages) {
-		return
-	}
 	var spent time.Duration
+	// What a range's first chunk takes, and each after it, while no VM reads.
+	var first, rest struct{ took, n time.Duration }
+	defer func() {
+		w.mu.Lock()
+		defer w.mu.Unlock()
+		w.cheapSeeks = first.n > 0 && rest.n > 0 && first.took/first.n < rest.took/rest.n*(1+readGap*pageBytes/readChunk)
+	}()
 	buf := make([]byte, readChunk)
 	for i, path := range w.files {
 		if len(plan[i]) == 0 {
@@ -300,6 +314,7 @@ func (d *Driver) readPlan(ctx context.Context, w *wakeReads, plan [][]pageRange,
 			}
 			w.mu.Lock()
 			w.read[path] = append(w.read[path], r)
+			alone := !w.launched
 			w.mu.Unlock()
 			for from := r.from; from < r.to; from += readChunk / pageBytes {
 				if mine = d.reading.pass(ctx, left); !mine || ctx.Err() != nil {
@@ -310,7 +325,14 @@ func (d *Driver) readPlan(ctx context.Context, w *wakeReads, plan [][]pageRange,
 				began := time.Now()
 				// An error is the end of the file, or the VM will run into it.
 				_, _ = f.ReadAt(buf[:n*pageBytes], from*pageBytes)
-				spent += time.Since(began)
+				took := time.Since(began)
+				spent += took
+				if at := &rest; alone {
+					if from == r.from {
+						at = &first
+					}
+					at.took, at.n = at.took+took, at.n+1
+				}
 				left, done = left-n, done+n
 			}
 			left, done = left-readGap, done+readGap
@@ -355,8 +377,7 @@ func (d *Driver) noteLater(w *wakeReads) {
 
 // writeWakeNote notes the wake w, with now in memory.
 func (d *Driver) writeWakeNote(w *wakeReads, now map[string][]pageRange) error {
-	d.noteMu.Lock()
-	defer d.noteMu.Unlock()
+	defer d.lockNote(w.id)()
 	next, ok := w.next(now)
 	if !ok || w.updated {
 		return nil
@@ -387,8 +408,7 @@ func (d *Driver) replaceWakeNote(id sandbox.ID, n wakeNote) error {
 // memory is not what id's wake read. A wake that waits for its note is not noted
 // anymore, or right now if there is no note yet.
 func (d *Driver) HarnessInstalling(ctx context.Context, id sandbox.ID) error {
-	d.noteMu.Lock()
-	defer d.noteMu.Unlock()
+	defer d.lockNote(id)()
 	v, ok := d.reads.Load(id)
 	if !ok {
 		return nil
@@ -420,7 +440,7 @@ func (d *Driver) HarnessInstalling(ctx context.Context, id sandbox.ID) error {
 // a harness needs of it nobody knows before that wake, as the installation leaves
 // the whole program in the page cache. But reading it in one go takes a hard
 // disk about as long as reading only the used half in pieces, so all of it stays
-// noted.
+// noted. Where seeks are cheap, trials then find what is not used (next).
 //
 // The guest says where the program is. At worst its own next wakes read up to
 // maxHarnessCost of its own home disk for nothing.
@@ -430,16 +450,24 @@ func (d *Driver) HarnessInstalled(_ context.Context, id sandbox.ID, p sandbox.Ha
 	if !validID(string(id)) {
 		return fmt.Errorf("invalid sandbox id %q", id)
 	}
-	d.noteMu.Lock()
-	defer d.noteMu.Unlock()
+	defer d.lockNote(id)()
 	noted, err := d.noteHarness(id, p)
-	if v, ok := d.reads.Load(id); ok && !noted {
-		v.(*wakeReads).updated = false
+	if v, ok := d.reads.Load(id); ok {
+		w := v.(*wakeReads)
+		w.placed = w.placed || noted
+		w.updated = w.placed
 	}
 	return err
 }
 
-// noteHarness puts the program p into id's note, with noteMu held. False: it did
+// lockNote locks id's note, and returns how to unlock it.
+func (d *Driver) lockNote(id sandbox.ID) func() {
+	v, _ := d.noteLocks.LoadOrStore(id, &sync.Mutex{})
+	v.(*sync.Mutex).Lock()
+	return v.(*sync.Mutex).Unlock
+}
+
+// noteHarness puts the program p into id's note, which is locked. False: it did
 // not.
 func (d *Driver) noteHarness(id sandbox.ID, p sandbox.HarnessPages) (bool, error) {
 	added, err1 := guestPages(p.New)
@@ -478,7 +506,11 @@ func (d *Driver) noteHarness(id sandbox.ID, p sandbox.HarnessPages) (bool, error
 		total += countPages(rs)
 	}
 	if total > maxNotePages {
-		return false, nil
+		// More harnesses than fit: this one is the next to run.
+		note.Files[home] = added
+		for _, l := range d.activeLayers(m) {
+			delete(note.Files, l.Path)
+		}
 	}
 	if err := d.replaceWakeNote(id, note); err != nil {
 		return false, err
@@ -533,33 +565,61 @@ func (w *wakeReads) next(now map[string][]pageRange) (wakeNote, bool) {
 		}
 	}
 	switch {
-	case fresh > maxNotePages:
+	case fresh > maxWakePages:
 		return next, false
 	case noted > 0 && !w.note.Renewed && fresh > noted/2:
 		return news, true
 	case total > maxNotePages:
 		return wakeNote{}, true // start over
-	case noted == 0 && total > usualPages, noted > 0 && !w.note.Renewed && fresh > trialPagesFrom:
+	case noted == 0 && total > usualPages, noted > 0 && !w.note.Renewed && fresh > trialPagesFrom,
+		// A whole program (HarnessInstalled). With slow seeks, the trials cost
+		// more than reading all of it.
+		w.note.Renewed && w.cheapSeeks:
 		next.Trials = trialShare
 	}
 	return next, true
 }
 
-// roomFor reports whether the host has the memory to read pages ahead. The VM
-// about to start takes a few times as much, and on a host short of memory that
-// pushes them out again before they are used, so that all is read twice.
-func (d *Driver) roomFor(pages int64) bool {
+// fit cuts the end off a plan of so many pages that the host has no memory for.
+// The VM about to start takes a few times as much as one harness, and on a host
+// short of memory that pushes the pages out again before they are used, so that
+// all is read twice. False: nothing is left.
+func (d *Driver) fit(plan [][]pageRange, pages int64) bool {
+	room := d.roomFor()
+	if pages <= room {
+		return true
+	}
+	if room < minRoom {
+		return false
+	}
+	for i, rs := range plan {
+		plan[i] = nil
+		for _, r := range rs {
+			if r.to = min(r.to, r.from+room); r.from < r.to {
+				plan[i] = append(plan[i], r)
+				room -= r.to - r.from
+			}
+		}
+	}
+	return true
+}
+
+// minRoom is the memory from which on a part is worth reading (256 MiB).
+const minRoom = 256 << 20 / pageBytes
+
+// roomFor is how many pages the host has the memory to read ahead.
+func (d *Driver) roomFor() int64 {
 	b, err := os.ReadFile(filepath.Join(hostRoot, "proc/meminfo"))
 	if err != nil {
-		return false
+		return 0
 	}
 	for line := range strings.Lines(string(b)) {
 		var kb int64
 		if n, _ := fmt.Sscanf(line, "MemAvailable: %d kB", &kb); n == 1 {
-			return pages*pageBytes>>10 <= kb/4
+			return kb / 4 << 10 / pageBytes
 		}
 	}
-	return false
+	return 0
 }
 
 // residentFiles lists the pages of the files that are in the page cache.

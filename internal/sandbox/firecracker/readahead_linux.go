@@ -10,6 +10,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -43,7 +44,7 @@ const (
 	holdLimit = 10 * time.Second
 	// scanLimit is the longest a wake looks for what is in memory before it.
 	// Without that nothing is noted.
-	scanLimit = 100 * time.Millisecond
+	scanLimit = 50 * time.Millisecond
 	// noteLimit is the same for making the note, when nobody waits for it.
 	noteLimit = 5 * time.Second
 	// bootTime is how long a VM boots until it starts its harness, reading
@@ -63,16 +64,22 @@ const (
 	// usualPages is about the most a harness reads (320 MiB). A first note of
 	// more has something else in it, and is checked as well.
 	usualPages = 320 << 20 / pageBytes
-	readChunk  = 1 << 20
+	// readChunk is what is read at once. A disk serves the VMs that run in
+	// between, one request each: with larger ones here they would get less of it
+	// than next to a wake that reads by itself.
+	readChunk = 256 << 10
 )
 
 // wakeNote is what the last wakes of a machine read of its files, by path.
 type wakeNote struct {
-	// Trials: after a wake read much that was not noted, probably a new version
-	// of the harness, this many wakes each leave out a part of the note. What
-	// of it nobody asks for is forgotten, such as the old version.
-	Trials int                    `json:"trials,omitempty"`
-	Files  map[string][]pageRange `json:"files"`
+	// Trials: after a wake read much that was not noted, this many wakes each
+	// leave out a part of the note. What of it nobody asks for is forgotten.
+	Trials int `json:"trials,omitempty"`
+	// Renewed: the last wake read so much that was not noted that the harness
+	// probably has a new version. Only that is noted, and the next wake adds
+	// what else is still needed.
+	Renewed bool                   `json:"renewed,omitempty"`
+	Files   map[string][]pageRange `json:"files"`
 }
 
 // MarshalJSON writes a range as [from, to].
@@ -368,23 +375,29 @@ func (w *wakeReads) next(now map[string][]pageRange) (wakeNote, bool) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	next := wakeNote{Trials: max(w.note.Trials-1, 0), Files: map[string][]pageRange{}}
-	var fresh, total int64
+	news := wakeNote{Renewed: true, Files: map[string][]pageRange{}}
+	var noted, fresh, total int64
 	for _, f := range w.files {
 		old := mergePages(w.note.Files[f], 0)
 		brought := withoutPages(withoutPages(now[f], w.before[f]), mergePages(w.read[f], 0))
+		noted += countPages(old)
 		fresh += countPages(withoutPages(brought, old))
-		if rs := mergePages(append(brought, commonPages(old, now[f])...), 0); len(rs) > 0 {
+		if len(brought) > 0 {
+			news.Files[f] = brought
+		}
+		if rs := mergePages(append(slices.Clone(brought), commonPages(old, now[f])...), 0); len(rs) > 0 {
 			next.Files[f] = rs
 			total += countPages(rs)
 		}
 	}
-	if fresh > maxNotePages {
+	switch {
+	case fresh > maxNotePages:
 		return next, false
-	}
-	if total > maxNotePages {
+	case noted > 0 && !w.note.Renewed && fresh > noted/2:
+		return news, true
+	case total > maxNotePages:
 		return wakeNote{}, true // start over
-	}
-	if first := len(w.note.Files) == 0; first && total > usualPages || !first && fresh > trialPagesFrom {
+	case noted == 0 && total > usualPages, noted > 0 && !w.note.Renewed && fresh > trialPagesFrom:
 		next.Trials = trialShare
 	}
 	return next, true

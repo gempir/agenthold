@@ -237,25 +237,48 @@ func TestOnlyTheVMAWakeStartedIsNoted(t *testing.T) {
 	})
 }
 
-func TestANoteForgetsWhatNoWakeReads(t *testing.T) {
-	const old, updated = 20 << 20 / pageBytes, 60 << 20 / pageBytes
-	oldVersion, newVersion := pageRange{0, old}, pageRange{100000, 100000 + updated}
-	note := wakeNote{Files: map[string][]pageRange{"home": {oldVersion}}}
-	for range trialShare + 1 {
-		// The host has nothing in memory, and the VM reads the new version.
-		w := &wakeReads{files: []string{"home"}, note: note, before: map[string][]pageRange{}, read: map[string][]pageRange{}}
+// wakes is the note after n more wakes that use pages of one file, on a host
+// that has nothing in memory.
+func wakes(t *testing.T, note wakeNote, n int, pages ...pageRange) wakeNote {
+	t.Helper()
+	for range n {
+		w := &wakeReads{files: []string{"home"}, note: note, read: map[string][]pageRange{}}
 		w.read["home"] = w.wanted("home")
-		now := mergePages(append(slices.Clone(w.read["home"]), newVersion), 0)
+		now := mergePages(append(slices.Clone(w.read["home"]), pages...), 0)
 		var ok bool
 		if note, ok = w.next(map[string][]pageRange{"home": now}); !ok {
 			t.Fatal("the note was not taken")
 		}
 	}
-	if got := note.Files["home"]; !slices.Equal(got, []pageRange{newVersion}) || note.Trials != 0 {
-		t.Errorf("noted %v with %d trials left, want only %v", got, note.Trials, newVersion)
-	}
+	return note
+}
 
-	w := &wakeReads{files: []string{"home"}, note: note}
+func TestANoteForgetsWhatNoWakeReads(t *testing.T) {
+	const mib = 1 << 20 / pageBytes
+	shared, version, updated, work := pageRange{0, 60 * mib}, pageRange{100 * mib, 240 * mib}, pageRange{300 * mib, 440 * mib}, pageRange{500 * mib, 540 * mib}
+	noted := func(when string, note wakeNote, want ...pageRange) {
+		t.Helper()
+		if got := note.Files["home"]; !slices.Equal(got, want) || note.Trials != 0 {
+			t.Errorf("%s: noted %v with %d trials left, want %v", when, got, note.Trials, want)
+		}
+	}
+	first := wakes(t, wakeNote{}, 1, shared, version)
+	noted("first wake", first, shared, version)
+
+	after := wakes(t, first, 1, shared, updated)
+	noted("first wake after an update", after, updated)
+	after = wakes(t, after, 1, shared, updated)
+	noted("second wake after an update", after, shared, updated)
+	noted("third wake after an update", wakes(t, after, 1, shared, updated), shared, updated)
+
+	// Something the agent read once, as a part of its work.
+	after = wakes(t, first, 1, shared, version, work)
+	if after.Trials != trialShare {
+		t.Errorf("%d trials after a wake that read more", after.Trials)
+	}
+	noted("after the trials", wakes(t, after, trialShare, shared, version), shared, version)
+
+	w := &wakeReads{files: []string{"home"}, note: first}
 	if _, ok := w.next(map[string][]pageRange{"home": {{0, 2 * maxNotePages}}}); ok {
 		t.Error("a wake that read far more than a harness was noted")
 	}

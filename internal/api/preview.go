@@ -64,7 +64,7 @@ func (a *API) PreviewHandler(next http.Handler) http.Handler {
 			return
 		}
 		if _, ok := a.Preview.Hosts.Match(r.Host); !ok {
-			previewFail(w, r, http.StatusNotFound, "Nothing here", "No port is exposed at this address.")
+			a.previewFail(w, r, http.StatusNotFound, "Nothing here", "No port is exposed at this address.")
 			return
 		}
 		a.servePreview(w, r, name, proxy)
@@ -89,12 +89,12 @@ func (a *API) servePreview(w http.ResponseWriter, r *http.Request, name string, 
 	ctx := r.Context()
 	e, err := a.Preview.Lookup(ctx, name)
 	if errors.Is(err, preview.ErrNotFound) {
-		previewFail(w, r, http.StatusNotFound, "Nothing here", "No port is exposed at this address.")
+		a.previewFail(w, r, http.StatusNotFound, "Nothing here", "No port is exposed at this address.")
 		return
 	}
 	if err != nil {
 		slog.ErrorContext(ctx, "preview lookup", "err", err)
-		previewFail(w, r, http.StatusInternalServerError, "Error", "Something went wrong.")
+		a.previewFail(w, r, http.StatusInternalServerError, "Error", "Something went wrong.")
 		return
 	}
 	if strings.HasPrefix(r.URL.Path, previewReserved) {
@@ -104,7 +104,7 @@ func (a *API) servePreview(w http.ResponseWriter, r *http.Request, name string, 
 	v, err := a.previewVisitor(r, e)
 	if err != nil {
 		w.Header().Set("WWW-Authenticate", `Bearer realm="agenthold"`)
-		previewFail(w, r, http.StatusUnauthorized, "Not signed in", "invalid or expired token")
+		a.previewFail(w, r, http.StatusUnauthorized, "Not signed in", "invalid or expired token")
 		return
 	}
 	t := previewTarget{exposure: e, host: a.Preview.Hosts.Host(e.Name)}
@@ -112,15 +112,25 @@ func (a *API) servePreview(w http.ResponseWriter, r *http.Request, name string, 
 	case preview.Public:
 	default:
 		if v.user == nil {
+			if framedNavigation(r) {
+				// The sign-in refuses frames, and on a separate domain the
+				// browser would not send its cookies here anyway.
+				msg := "Press “Open in new tab” above to sign in, then reload this preview."
+				if r.Header.Get("Sec-Fetch-Site") == "cross-site" {
+					msg = "Only public previews can be shown here when they have a domain of their own. Press “Open in new tab” above to sign in and use this one there."
+				}
+				a.previewFail(w, r, http.StatusUnauthorized, "Sign in to see this preview", msg)
+				return
+			}
 			if browserNavigation(r) {
 				a.redirectToAuthorize(w, r, e)
 				return
 			}
-			previewFail(w, r, http.StatusUnauthorized, "Not signed in", "sign in to open this preview")
+			a.previewFail(w, r, http.StatusUnauthorized, "Not signed in", "sign in to open this preview")
 			return
 		}
 		if preview.Access(e.Access) == preview.Private && !v.member {
-			previewFail(w, r, http.StatusForbidden, "No access", "You do not have access to this preview. Ask its owner to share the machine with you.")
+			a.previewFail(w, r, http.StatusForbidden, "No access", "You do not have access to this preview. Ask its owner to share the machine with you.")
 			return
 		}
 		t.user = v.user
@@ -130,7 +140,7 @@ func (a *API) servePreview(w http.ResponseWriter, r *http.Request, name string, 
 	// Answer like a machine that cannot be woken, and neither wake it nor
 	// count the request as activity.
 	if ag, err := a.Store.GetAgent(ctx, e.AgentID); err == nil && ag.IsTemplate == 1 {
-		previewFail(w, r, http.StatusServiceUnavailable, "Template", "This machine is a template. It is never started, so this app is not served. Its owner can clone it for a running copy, or convert it back to an agent.")
+		a.previewFail(w, r, http.StatusServiceUnavailable, "Template", "This machine is a template. It is never started, so this app is not served. Its owner can clone it for a running copy, or convert it back to an agent.")
 		return
 	}
 
@@ -144,24 +154,24 @@ func (a *API) servePreview(w http.ResponseWriter, r *http.Request, name string, 
 	if err := a.previewReady(ctx, e.AgentID, mayWake, !v.member); err != nil {
 		switch {
 		case errors.Is(err, errAsleep):
-			previewFail(w, r, http.StatusServiceUnavailable, "Asleep", "This app is asleep. Its owner can wake it.")
+			a.previewFail(w, r, http.StatusServiceUnavailable, "Asleep", "This app is asleep. Its owner can wake it.")
 		case errors.Is(err, errWaking):
 			w.Header().Set("Retry-After", "2")
 			if browserNavigation(r) {
-				wakingPage(w)
+				a.reloadingPage(w, "Waking up…", "The machine was asleep and is starting. This page reloads by itself.")
 				return
 			}
-			previewFail(w, r, http.StatusServiceUnavailable, "Waking up", "the machine is starting, retry shortly")
+			a.previewFail(w, r, http.StatusServiceUnavailable, "Waking up", "the machine is starting, retry shortly")
 		default:
 			_, msg := toHTTP(err)
-			previewFail(w, r, http.StatusServiceUnavailable, "Unavailable", "The machine could not be started: "+msg)
+			a.previewFail(w, r, http.StatusServiceUnavailable, "Unavailable", "The machine could not be started: "+msg)
 		}
 		return
 	}
 	release, ok := a.previewSlot(e.ID)
 	if !ok {
 		w.Header().Set("Retry-After", "1")
-		previewFail(w, r, http.StatusTooManyRequests, "Busy", "Too many requests to this preview at once.")
+		a.previewFail(w, r, http.StatusTooManyRequests, "Busy", "Too many requests to this preview at once.")
 		return
 	}
 	defer release()
@@ -254,6 +264,15 @@ func topLevelNavigation(r *http.Request) bool {
 	return true
 }
 
+// framedNavigation reports whether a request loads a page into a frame.
+func framedNavigation(r *http.Request) bool {
+	switch r.Header.Get("Sec-Fetch-Dest") {
+	case "iframe", "frame", "embed", "object":
+		return browserNavigation(r)
+	}
+	return false
+}
+
 // redirectToAuthorize starts the sign-in hand over. The state cookie binds
 // the code to this browser: a sign-in link from someone else's browser is
 // refused at the callback.
@@ -301,7 +320,7 @@ func (a *API) previewReserved(w http.ResponseWriter, r *http.Request, e db.Expos
 		token, err := a.Preview.CreateSession(r.Context(), userID, e)
 		if err != nil {
 			slog.ErrorContext(r.Context(), "preview session", "err", err)
-			previewFail(w, r, http.StatusInternalServerError, "Error", "Something went wrong.")
+			a.previewFail(w, r, http.StatusInternalServerError, "Error", "Something went wrong.")
 			return
 		}
 		http.SetCookie(w, a.exposureCookie(a.stateCookieName(), "", -1))
@@ -319,7 +338,7 @@ func (a *API) previewReserved(w http.ResponseWriter, r *http.Request, e db.Expos
 		http.SetCookie(w, a.exposureCookie(a.previewCookieName(), "", -1))
 		previewPage(w, http.StatusOK, "Signed out", "You are signed out of this preview.", "/")
 	default:
-		previewFail(w, r, http.StatusNotFound, "Not found", "This path is reserved by agenthold.")
+		a.previewFail(w, r, http.StatusNotFound, "Not found", "This path is reserved by agenthold.")
 	}
 }
 
@@ -400,6 +419,68 @@ func (a *API) authorizePreview(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	http.Redirect(w, r, a.Preview.Hosts.Origin(e.Name)+previewReserved+"callback?"+back.Encode(), http.StatusSeeOther)
 }
+
+// framePreview serves the document the Preview tab frames: a frame around one
+// exposure, for those who may open it. The web app's own policy lets it frame
+// only its own origin, and stays that way: a CSP source cannot express
+// "*-demo.example.com", so naming the exposures there would allow every host of
+// the parent domain. This page's policy names the one exposure instead.
+func (a *API) framePreview(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("X-Frame-Options", "SAMEORIGIN")
+	fail := func(status int, title, msg string) { writePage(w, status, "'self'", title, msg, "") }
+	if !a.Preview.Enabled() {
+		fail(http.StatusNotFound, "Not found", preview.ErrDisabled.Error())
+		return
+	}
+	// Opened as a page of its own, an app would appear under the main host's
+	// address.
+	if r.Header.Get("Sec-Fetch-Dest") != "" && !framedNavigation(r) {
+		fail(http.StatusForbidden, "Refused", "This page only opens in the Preview tab.")
+		return
+	}
+	u := auth.UserFrom(r.Context())
+	if u == nil {
+		fail(http.StatusUnauthorized, "Not signed in", "Sign in and try again.")
+		return
+	}
+	target, err := url.Parse(r.URL.Query().Get("url"))
+	if err != nil {
+		fail(http.StatusBadRequest, "Bad address", "That is not a valid address.")
+		return
+	}
+	name, ok := a.Preview.Hosts.Match(target.Host)
+	origin := a.Preview.Hosts.Origin(name)
+	if !ok || target.User != nil || !strings.EqualFold(target.Scheme+"://"+target.Host, origin) {
+		fail(http.StatusBadRequest, "Not a preview", "Only this server's preview addresses open here. Use “Open in new tab” above for other sites.")
+		return
+	}
+	e, err := a.Preview.Lookup(r.Context(), name)
+	if err == nil {
+		if ok, err = a.isMember(r.Context(), u, e); err == nil && !ok {
+			err = preview.ErrNotFound
+		}
+	}
+	if err != nil {
+		if !errors.Is(err, preview.ErrNotFound) {
+			slog.ErrorContext(r.Context(), "preview frame", "err", err)
+		}
+		fail(http.StatusNotFound, "Nothing here", "No port of a machine you can use is exposed at this address.")
+		return
+	}
+	src := origin + target.RequestURI()
+	if target.Fragment != "" {
+		src += "#" + target.EscapedFragment()
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; frame-src "+origin+"; frame-ancestors 'self'")
+	_, _ = fmt.Fprintf(w, `<!doctype html><meta charset=utf-8><title>Preview</title><style>html,body,iframe{margin:0;border:0;width:100%%;height:100%%;display:block;overflow:hidden}</style>`+
+		`<iframe title="Preview" sandbox="%s" src="%s"></iframe>`+"\n", previewSandbox, html.EscapeString(src))
+}
+
+// previewSandbox is what a framed app may do, the same as in AppFrame.tsx. It
+// has no top navigation, so an app cannot send the tab elsewhere.
+const previewSandbox = "allow-scripts allow-same-origin allow-forms allow-popups allow-modals allow-downloads"
 
 // consentPage asks a user before their identity goes to an app on a
 // machine they have no access to.

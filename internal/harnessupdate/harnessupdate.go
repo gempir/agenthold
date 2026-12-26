@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/gempir/agenthold/internal/harness"
+	"github.com/gempir/agenthold/internal/sandbox"
 	"github.com/gempir/agenthold/internal/store/db"
 )
 
@@ -93,6 +94,9 @@ type Service struct {
 	// OnChange is called after the version new processes of a harness run
 	// changed (the session manager updates running harnesses).
 	OnChange func(harnessID string)
+	// Noter is told before and after a version is installed in a sandbox, whose
+	// id is Install's key (nil: nobody wants to know).
+	Noter sandbox.HarnessNoter
 	// Pins overrides the image's versions (tests); nil reads the embedded pins.
 	Pins map[string]string
 

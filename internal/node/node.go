@@ -85,6 +85,8 @@ type Local struct {
 var (
 	_ LayerHost = (*Local)(nil)
 	_ HomeMover = (*Local)(nil)
+
+	_ sandbox.HarnessNoter = (*Local)(nil)
 )
 
 // NewLocal constructs a node around a driver and its tunnel endpoint.
@@ -243,6 +245,22 @@ func (n *Local) NextIncoming(ctx context.Context) (Incoming, io.ReadWriteCloser,
 	case <-ctx.Done():
 		return Incoming{}, nil, ctx.Err()
 	}
+}
+
+// HarnessInstalling implements sandbox.HarnessNoter, for drivers that do.
+func (n *Local) HarnessInstalling(ctx context.Context, id sandbox.ID) error {
+	if h, ok := n.driver.(sandbox.HarnessNoter); ok {
+		return h.HarnessInstalling(ctx, id)
+	}
+	return ctx.Err()
+}
+
+// HarnessInstalled implements sandbox.HarnessNoter, for drivers that do.
+func (n *Local) HarnessInstalled(ctx context.Context, id sandbox.ID, pages sandbox.HarnessPages) error {
+	if h, ok := n.driver.(sandbox.HarnessNoter); ok {
+		return h.HarnessInstalled(ctx, id, pages)
+	}
+	return ctx.Err()
 }
 
 // SetTunnelToken authorizes a boot token hash, or removes it when hash is empty.

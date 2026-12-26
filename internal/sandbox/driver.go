@@ -161,6 +161,27 @@ type HomeMover interface {
 	ImportHome(ctx context.Context, spec Spec, meta HomeExport, r io.Reader, progress func(int64)) (ID, error)
 }
 
+// HarnessPages says where the program of a newly installed harness version is on
+// a sandbox's disks: runs of 4 KiB pages, each the first and the one after the
+// last. The guest reports it, so it is only good for a guess what to read.
+type HarnessPages struct {
+	// New is the program on the home disk, Old what other versions' programs
+	// take there, and OldLayer what the image's version takes in its layer.
+	New      [][2]int64 `json:"new"`
+	Old      [][2]int64 `json:"old,omitempty"`
+	OldLayer [][2]int64 `json:"oldLayer,omitempty"`
+}
+
+// HarnessNoter is implemented by drivers that read a sandbox's harness ahead of
+// its start, and want to know when a new version was installed.
+type HarnessNoter interface {
+	// HarnessInstalling tells that the sandbox starts to install a version.
+	HarnessInstalling(ctx context.Context, id ID) error
+	// HarnessInstalled tells where that version's program is, or that it was
+	// installed but nobody knows where (no pages).
+	HarnessInstalled(ctx context.Context, id ID, pages HarnessPages) error
+}
+
 // ErrNotFound is returned by Start and Stop for unknown sandboxes.
 var ErrNotFound = errors.New("sandbox not found")
 

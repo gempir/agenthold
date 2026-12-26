@@ -13,9 +13,12 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	_ "github.com/gempir/agenthold/internal/harness/antigravity"
@@ -24,6 +27,7 @@ import (
 	_ "github.com/gempir/agenthold/internal/harness/opencode"
 
 	"github.com/gempir/agenthold/internal/harness"
+	"github.com/gempir/agenthold/internal/sandbox"
 	"github.com/gempir/agenthold/internal/store/db"
 	"github.com/gempir/agenthold/internal/tunnel"
 )
@@ -236,10 +240,10 @@ func mustAdapter(t *testing.T, id string) *harness.Adapter {
 }
 
 // hostGuest runs the guest commands on this machine.
-type hostGuest struct{ calls int }
+type hostGuest struct{ calls atomic.Int32 }
 
 func (g *hostGuest) Exec(ctx context.Context, argv []string, dir string, env map[string]string, _ int, _ int64) (tunnel.ExecReply, error) {
-	g.calls++
+	g.calls.Add(1)
 	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
 	cmd.Dir = dir
 	out, err := cmd.CombinedOutput()
@@ -282,6 +286,8 @@ func TestResolveAndInstallBinary(t *testing.T) {
 	ch := &channels{agy: "1.5.25", agyURL: url, agySHA: sum}
 	s, _ := newService(t, ch)
 	s.fileURLs = true
+	n := &noter{installing: make(chan sandbox.ID, 8)}
+	s.Noter = n
 	ctx := context.Background()
 	ad := mustAdapter(t, "antigravity")
 	home := t.TempDir()
@@ -289,7 +295,7 @@ func TestResolveAndInstallBinary(t *testing.T) {
 
 	// The image's version: nothing to install, nothing run in the guest.
 	if r := s.Resolve(ctx, ad, g, home); r.Pending || r.Version != "1.5.21" || r.Command[0] != "agy" {
-		t.Fatalf("before an update: %+v (%d calls)", r, g.calls)
+		t.Fatalf("before an update: %+v (%d calls)", r, g.calls.Load())
 	}
 	if err := s.Check(ctx, "antigravity"); err != nil {
 		t.Fatal(err)
@@ -302,6 +308,9 @@ func TestResolveAndInstallBinary(t *testing.T) {
 	v, err := s.Install(ctx, "agent", ad, g, home)
 	if err != nil || v != "1.5.25" {
 		t.Fatalf("install: %q %v", v, err)
+	}
+	if id := <-n.installing; id != "agent" {
+		t.Errorf("told of an installation in %q", id)
 	}
 	r = s.Resolve(ctx, ad, g, home)
 	bin := filepath.Join(home, Subdir, "antigravity", "1.5.25", "antigravity")
@@ -404,5 +413,81 @@ func TestStaleLayerGetsTheSelectedVersion(t *testing.T) {
 	current := layerGuest{deps: map[string]string{"@anthropic-ai/claude-code": "2.1.355"}}
 	if r := s.Resolve(ctx, ad, current, t.TempDir()); r.Pending || r.Version != "2.1.355" {
 		t.Errorf("current layer: %+v, want 2.1.355 and nothing pending", r)
+	}
+}
+
+const filefragList = `Filesystem type is: ef53
+File size of /home/agent/x is 312354336 (76259 blocks of 4096 bytes)
+ ext:     logical_offset:        physical_offset: length:   expected: flags:
+   0:        0..   16383:      49152..     65535:  16384:            
+   1:    16384..   76258:     133120..    137698:   4579:     124928: last,eof
+/home/agent/x: 2 extents found
+`
+
+// pagesGuest answers pagesScript only.
+type pagesGuest struct {
+	out  string
+	argv []string
+}
+
+func (g *pagesGuest) Exec(_ context.Context, argv []string, _ string, _ map[string]string, _ int, _ int64) (tunnel.ExecReply, error) {
+	g.argv = argv
+	return tunnel.ExecReply{Output: g.out}, nil
+}
+
+type noter struct {
+	installing chan sandbox.ID
+	mu         sync.Mutex
+	pages      []sandbox.HarnessPages
+}
+
+func (n *noter) HarnessInstalling(_ context.Context, id sandbox.ID) error {
+	n.installing <- id
+	return errors.New("must not matter")
+}
+
+func (n *noter) HarnessInstalled(_ context.Context, _ sandbox.ID, p sandbox.HarnessPages) error {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	n.pages = append(n.pages, p)
+	return nil
+}
+
+func TestReportPages(t *testing.T) {
+	n := &noter{}
+	s := &Service{Noter: n}
+	report := func(out string) (*pagesGuest, error) {
+		g := &pagesGuest{out: out}
+		return g, s.reportPages(t.Context(), "agent", mustAdapter(t, "codex"), g, "/home/agent", "2.0.0")
+	}
+	g, err := report("new\n" + filefragList + "old\n" + strings.ReplaceAll(filefragList, "49152", "    1") + "layer\nend\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := sandbox.HarnessPages{New: [][2]int64{{49152, 65536}, {133120, 137699}}, Old: [][2]int64{{1, 65536}, {133120, 137699}}}
+	if len(n.pages) != 1 || !reflect.DeepEqual(n.pages[0], want) {
+		t.Errorf("reported %+v, want %+v", n.pages, want)
+	}
+	if a := g.argv[4:]; !slices.Equal(a, []string{"/home/agent/.agenthold/harnesses/codex", "2.0.0", "/opt/agenthold/tools/node_modules/@openai/codex*"}) {
+		t.Errorf("asked about %q", a)
+	}
+
+	// A list that was cut off or has blocks without a place is not used, and a
+	// harness without a large program has none.
+	if _, err := report("end\n"); err != nil {
+		t.Error(err)
+	}
+	for _, out := range []string{"", "new\n" + filefragList, "new\n" + strings.ReplaceAll(filefragList, "last,eof", "last,unknown_loc,delalloc,eof") + "end\n"} {
+		if _, err := report(out); err == nil {
+			t.Errorf("no error for %q", out)
+		}
+	}
+	if len(n.pages) != 5 {
+		t.Errorf("%d reports, want 5", len(n.pages))
+	}
+	for _, p := range n.pages[1:] {
+		if !reflect.DeepEqual(p, sandbox.HarnessPages{}) {
+			t.Errorf("reported %+v", p)
+		}
 	}
 }

@@ -3,7 +3,6 @@ package api
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"net/http"
 	"strings"
@@ -16,6 +15,7 @@ import (
 	"github.com/gempir/agenthold/internal/sandbox"
 	"github.com/gempir/agenthold/internal/session"
 	"github.com/gempir/agenthold/internal/store/db"
+	"github.com/gempir/agenthold/internal/threadsearch"
 	"github.com/gempir/agenthold/internal/tunnel"
 )
 
@@ -626,32 +626,17 @@ func (a *API) SearchSessions(ctx context.Context, req gen.SearchSessionsRequestO
 	}
 
 	if len(hits) < limit {
-		evRows, err := a.Store.SearchUserSessionEvents(ctx, db.SearchUserSessionEventsParams{
-			UserID:  userID,
-			Needle:  needle,
-			MaxRows: int64(limit * 10),
-		})
+		matches, err := threadsearch.Search(ctx, a.Store, userID, needle, seen, limit-len(hits))
 		if err != nil {
 			return nil, err
 		}
-		for _, r := range evRows {
-			if len(hits) >= limit {
-				break
-			}
-			if seen[r.AgentSession.ID] {
-				continue
-			}
-			txt := extractSearchableEventText(r.EventType, r.EventData)
-			if txt == "" || !strings.Contains(strings.ToLower(txt), needle) {
-				continue
-			}
-			seen[r.AgentSession.ID] = true
+		for _, m := range matches {
 			hits = append(hits, hit{
-				sess:       r.AgentSession,
-				agentName:  r.AgentName,
+				sess:       m.Session,
+				agentName:  m.AgentName,
 				matchField: gen.SessionSearchResultMatchFieldMessage,
-				snippet:    makeSnippet(txt, needle, 160),
-				matchSeq:   r.EventSeq,
+				snippet:    makeSnippet(m.Text, needle, 160),
+				matchSeq:   m.Seq,
 			})
 		}
 	}
@@ -697,42 +682,6 @@ func classifyMetadataMatch(s db.AgentSession, projectName, needle string) (gen.S
 		return gen.SessionSearchResultMatchFieldProject, s.GitProject
 	}
 	return gen.SessionSearchResultMatchFieldProject, projectName
-}
-
-func extractSearchableEventText(typ, data string) string {
-	switch typ {
-	case session.EventPrompt:
-		var p struct {
-			Text string `json:"text"`
-		}
-		if json.Unmarshal([]byte(data), &p) == nil {
-			return p.Text
-		}
-	case session.EventError:
-		var e struct {
-			Message string `json:"message"`
-		}
-		if json.Unmarshal([]byte(data), &e) == nil {
-			return e.Message
-		}
-	case session.EventUpdate:
-		var u struct {
-			SessionUpdate string `json:"sessionUpdate"`
-			Title         string `json:"title"`
-			Content       struct {
-				Text string `json:"text"`
-			} `json:"content"`
-		}
-		if json.Unmarshal([]byte(data), &u) == nil {
-			if u.Content.Text != "" {
-				return u.Content.Text
-			}
-			if u.Title != "" {
-				return u.Title
-			}
-		}
-	}
-	return ""
 }
 
 func makeSnippet(text, needle string, maxRunes int) string {

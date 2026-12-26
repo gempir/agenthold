@@ -92,6 +92,7 @@ type Querier interface {
 	DeleteExposure(ctx context.Context, id string) (int64, error)
 	DeleteGitCredential(ctx context.Context, arg DeleteGitCredentialParams) (int64, error)
 	DeleteImage(ctx context.Context, id string) error
+	DeleteIndexedEvents(ctx context.Context, arg DeleteIndexedEventsParams) error
 	// A deleted role's manual grants go with it; configured ones stay, so that
 	// a role defined again applies to whom the identity provider gives it.
 	DeleteManualRoleGrants(ctx context.Context, role string) error
@@ -141,6 +142,7 @@ type Querier interface {
 	EnsureDeletedUser(ctx context.Context) error
 	ExtendSession(ctx context.Context, arg ExtendSessionParams) error
 	FailImageBuild(ctx context.Context, arg FailImageBuildParams) error
+	ForgetDeletedThread(ctx context.Context, num int64) error
 	GetAgent(ctx context.Context, id string) (Agent, error)
 	// Not one that was deleted and is still being removed (deleted.sql).
 	GetAgentSession(ctx context.Context, id string) (AgentSession, error)
@@ -189,6 +191,7 @@ type Querier interface {
 	GetSkillBySlug(ctx context.Context, slug string) (Skill, error)
 	GetTeam(ctx context.Context, id string) (Team, error)
 	GetTeamProviderLogin(ctx context.Context, arg GetTeamProviderLoginParams) (TeamProviderLogin, error)
+	GetThreadSearch(ctx context.Context, sessionID string) (ThreadSearch, error)
 	GetTokenUser(ctx context.Context, arg GetTokenUserParams) (GetTokenUserRow, error)
 	GetUser(ctx context.Context, id string) (User, error)
 	GetUserCLICredential(ctx context.Context, arg GetUserCLICredentialParams) (UserCliCredential, error)
@@ -200,6 +203,7 @@ type Querier interface {
 	HasAnySessionShareOnAgent(ctx context.Context, arg HasAnySessionShareOnAgentParams) (int64, error)
 	HasPreviewConsent(ctx context.Context, arg HasPreviewConsentParams) (int64, error)
 	InsertAudit(ctx context.Context, arg InsertAuditParams) error
+	InsertIndexedEvent(ctx context.Context, arg InsertIndexedEventParams) error
 	InsertSessionEvent(ctx context.Context, arg InsertSessionEventParams) error
 	IsSharedWith(ctx context.Context, arg IsSharedWithParams) (int64, error)
 	// The latest prompt before seq: the start of the turn a history page begins in.
@@ -228,6 +232,7 @@ type Querier interface {
 	// Sub-threads started from a parent session, oldest first.
 	ListChildSessions(ctx context.Context, originSessionID string) ([]AgentSession, error)
 	ListCustomHarnessesByOwner(ctx context.Context, ownerID string) ([]CustomHarness, error)
+	ListDeletedThreadsToUnindex(ctx context.Context) ([]int64, error)
 	ListEnabledAgentSkills(ctx context.Context, agentID string) ([]AgentSkill, error)
 	ListEnabledCLIToolsForUser(ctx context.Context, ownerID string) ([]CliTool, error)
 	ListEnabledOrgCLITools(ctx context.Context) ([]CliTool, error)
@@ -261,6 +266,8 @@ type Querier interface {
 	ListRoles(ctx context.Context) ([]Role, error)
 	ListSandboxSubnets(ctx context.Context) ([]ListSandboxSubnetsRow, error)
 	ListSandboxes(ctx context.Context) ([]Sandbox, error)
+	// The threads whose messages the user can search, newest first, and how far each is indexed.
+	ListSearchableThreads(ctx context.Context, userID string) ([]ListSearchableThreadsRow, error)
 	ListServices(ctx context.Context, agentID string) ([]Service, error)
 	ListSessionEvents(ctx context.Context, arg ListSessionEventsParams) ([]AgentSessionEvent, error)
 	ListSessionEventsBefore(ctx context.Context, arg ListSessionEventsBeforeParams) ([]AgentSessionEvent, error)
@@ -275,6 +282,8 @@ type Querier interface {
 	ListTeamProviderLogins(ctx context.Context, teamID string) ([]TeamProviderLogin, error)
 	ListTeamRoles(ctx context.Context) ([]TeamRole, error)
 	ListTeams(ctx context.Context) ([]Team, error)
+	// Not those that are being deleted: they wait under an agent 'deleted_...'.
+	ListThreadsToIndex(ctx context.Context) ([]string, error)
 	// Sessions whose last prompt has no turn_end after it: their turn was cut off.
 	// Oldest prompt first. This runs before the server listens, so it must not read
 	// the event log: the type condition has to match the partial index
@@ -315,14 +324,16 @@ type Querier interface {
 	RenameSession(ctx context.Context, arg RenameSessionParams) error
 	// Reconnect: new credential, same id and seed.
 	ReplaceProviderLogin(ctx context.Context, arg ReplaceProviderLoginParams) error
+	// 0 is no thread's number: it asks the indexer to start over.
+	ReportThreadSearchBroken(ctx context.Context) error
 	// After a restart no turn is running anymore.
 	ResetRunningSessions(ctx context.Context) error
 	// A new harness knows nothing of the models chosen on the old one.
 	// Sub-threads pinned to their own harness keep theirs.
 	ResetSessionModels(ctx context.Context, agentID string) error
 	ResolveSessionReviewComment(ctx context.Context, arg ResolveSessionReviewCommentParams) (int64, error)
-	SearchUserSessionEvents(ctx context.Context, arg SearchUserSessionEventsParams) ([]SearchUserSessionEventsRow, error)
 	SearchUserSessionsByMetadata(ctx context.Context, arg SearchUserSessionsByMetadataParams) ([]SearchUserSessionsByMetadataRow, error)
+	SessionHasEventsFrom(ctx context.Context, arg SessionHasEventsFromParams) (int64, error)
 	SetAgentHarness(ctx context.Context, arg SetAgentHarnessParams) error
 	SetAgentImage(ctx context.Context, arg SetAgentImageParams) error
 	SetAgentInstructions(ctx context.Context, arg SetAgentInstructionsParams) error
@@ -369,6 +380,7 @@ type Querier interface {
 	SetSessionTurnFailed(ctx context.Context, arg SetSessionTurnFailedParams) error
 	// Schedules (wake_at set) or cancels (NULL) the session's wake-up.
 	SetSessionWakeup(ctx context.Context, arg SetSessionWakeupParams) error
+	SetThreadIndexed(ctx context.Context, arg SetThreadIndexedParams) error
 	SetUserCLICredentialRefreshError(ctx context.Context, arg SetUserCLICredentialRefreshErrorParams) error
 	SetUserDisabled(ctx context.Context, arg SetUserDisabledParams) error
 	SetUserGuides(ctx context.Context, arg SetUserGuidesParams) error

@@ -31,7 +31,7 @@ type claudeProtoClient struct {
 	conn *harnessConn
 	env  map[string]string
 	// spawn opens a new Claude CLI process in dir with extraArgs appended to
-	// the adapter's base command. Tests override it to inject in-memory pipes.
+	// the connection's command. Tests override it to inject in-memory pipes.
 	spawn func(ctx context.Context, dir string, extraArgs []string) (io.ReadWriteCloser, error)
 
 	mu       sync.Mutex
@@ -104,7 +104,10 @@ func newClaudeProtoClient(c *harnessConn, proc *tunnel.Process, env map[string]s
 		done:  make(chan struct{}),
 	}
 	p.spawn = func(ctx context.Context, dir string, extraArgs []string) (io.ReadWriteCloser, error) {
-		argv := append(slices.Clone(c.adapter.Command), extraArgs...)
+		// The command of the connection, not of the adapter: a thread runs the
+		// version the connection reports, and not a second copy of Claude Code
+		// that a machine just woken has to read from its disk as well.
+		argv := append(slices.Clone(c.command), extraArgs...)
 		// The stream lives as long as the process, not as long as the request
 		// (a setup step) that spawned it: on a remote node a stream closes with
 		// the context it was opened with. ctx only bounds the opening.

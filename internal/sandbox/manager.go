@@ -135,6 +135,7 @@ type Manager struct {
 	listeners []func(agentID string, phase Phase)
 	pending   map[string]bool // "op/agent" -> queued or running (backgroundOnce)
 	busy      func(agentID string) bool
+	revivals  map[string][]time.Time // agent id -> when Revive started it lately
 
 	moves moveTable
 }
@@ -865,6 +866,9 @@ func (m *Manager) destroy(agentID string) func(ctx context.Context) error {
 			return err
 		}
 		m.locks.Delete(agentID)
+		m.mu.Lock()
+		delete(m.revivals, agentID)
+		m.mu.Unlock()
 		m.notify(agentID, PhaseDestroying)
 		return nil
 	}

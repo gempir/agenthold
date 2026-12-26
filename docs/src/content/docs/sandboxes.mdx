@@ -47,6 +47,10 @@ State is stored in the [configured database](/database/). Each operation first m
 guarded update, so concurrent requests cannot both act, and then runs in the background. On startup the controller reconciles stored
 state with the node's view of its sandboxes.
 
+If a running machine's VM ends without being stopped (for example, the host ran out of memory and killed it), the node
+drops its tunnel at once and the next use starts the machine again, up to three times in ten minutes. This only happens
+when the node confirms that the VM is gone: a machine that lost its connection, or whose node is offline, is waited for.
+
 ## Clone and templates
 
 **Clone** makes a new agent with a copy of an agent's system overlay and home disk, so installed tools,

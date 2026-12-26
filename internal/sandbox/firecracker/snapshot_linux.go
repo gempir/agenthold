@@ -946,6 +946,7 @@ func (d *Driver) resume(ctx context.Context, id sandbox.ID, m *manifest, boot sa
 	if err = d.save(id, m); err != nil {
 		return false, err
 	}
+	d.watchExit(id, m.Process)
 	if s.Balloon && s.BalloonMiB > 0 {
 		if err = a.patch(ctx, "/balloon", map[string]int64{"amount_mib": 0}); err != nil {
 			return false, fmt.Errorf("balloon deflate: %w", err)

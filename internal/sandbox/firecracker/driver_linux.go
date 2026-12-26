@@ -52,6 +52,8 @@ type Driver struct {
 	// Start and Attach never run duplicate watchers for the same VMM process.
 	hugeMu       sync.Mutex
 	hugeWatching map[sandbox.ID]process
+
+	exitWatching sync.Map // process -> struct{}, the VMMs watchExit watches
 }
 
 var (
@@ -518,6 +520,7 @@ func (d *Driver) Attach(ctx context.Context, id sandbox.ID) error {
 	if !running {
 		return nil
 	}
+	d.watchExit(id, m.Process)
 	if err = d.ensureTap(ctx, id, m); err != nil {
 		return err
 	}

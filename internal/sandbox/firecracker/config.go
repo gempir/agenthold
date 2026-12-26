@@ -86,6 +86,12 @@ type Config struct {
 	RegisterNetwork   func(context.Context, string, netip.Addr) error
 	UnregisterNetwork func(context.Context, string, netip.Addr) error
 
+	// Exited, if set, is called when a sandbox's VMM has ended, however it did
+	// (a stop, a crash, the host's out-of-memory killer), unless the sandbox
+	// has a new one already. The guest cannot close its tunnel then, and the
+	// host would take most of a minute to notice.
+	Exited func(sandbox.ID)
+
 	// Snapshots makes Stop keep the guest's memory: the VM is paused and a
 	// full Firecracker snapshot is written next to its disks, and the next
 	// Start resumes it (see snapshot_linux.go). Anything unexpected falls

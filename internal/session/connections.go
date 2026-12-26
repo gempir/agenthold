@@ -331,7 +331,7 @@ func (m *Manager) connectionFor(ctx context.Context, agentID, harnessID string, 
 	hc.teamAgent = agent.Kind == "team" || agent.TeamID != ""
 	hc.startModel = cfg.Model
 	hc.home = home
-	hc.version = version
+	hc.command, hc.version = cmd, version
 	spawned := time.Now()
 	proc, err := m.open(ctx, hc, ts, cmd, env)
 	if err != nil {

@@ -55,6 +55,9 @@ type permanentError struct{ err error }
 func (e *permanentError) Error() string { return e.err.Error() }
 func (e *permanentError) Unwrap() error { return e.err }
 
+// Permanent marks an error of the Waker that a retry cannot or must not change.
+func Permanent(err error) error { return &permanentError{err} }
+
 func (m *Manager) maxRetriesCount() int {
 	if m.maxRetries < 0 {
 		return 0

@@ -60,7 +60,14 @@ var (
 const HomeDir = "/home/agent"
 
 // Waker returns the agent's tunnel session, starting the sandbox if needed.
+// ctx says whether a turn asks (IsTurn).
 type Waker func(ctx context.Context, agentID string, status func(string)) (*tunnel.Session, error)
+
+type turnKey struct{}
+
+// IsTurn reports whether a Waker is called for a turn (a message, a schedule,
+// another agent) and not for a warm-up or a look at the harness.
+func IsTurn(ctx context.Context) bool { return ctx.Value(turnKey{}) != nil }
 
 // connKey identifies one live harness process inside an agent's sandbox. An
 // agent can run more than one harness at once when a thread starts a sub-thread

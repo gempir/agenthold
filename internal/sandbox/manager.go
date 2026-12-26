@@ -136,6 +136,7 @@ type Manager struct {
 	pending   map[string]bool // "op/agent" -> queued or running (backgroundOnce)
 	busy      func(agentID string) bool
 	revivals  map[string][]time.Time // agent id -> when Revive started it lately
+	stops     map[string]int         // agent id -> how often Stop was accepted
 
 	moves moveTable
 }
@@ -760,6 +761,12 @@ func (m *Manager) Stop(ctx context.Context, agentID string) error {
 	if err := m.transition(ctx, agentID, stopFrom, PhaseStopping); err != nil {
 		return err
 	}
+	m.mu.Lock()
+	if m.stops == nil {
+		m.stops = map[string]int{}
+	}
+	m.stops[agentID]++
+	m.mu.Unlock()
 	m.background(agentID, "stop", func(ctx context.Context) error {
 		id, err := m.driverID(ctx, agentID)
 		if err != nil {
@@ -773,6 +780,15 @@ func (m *Manager) Stop(ctx context.Context, agentID string) error {
 		return nil
 	})
 	return nil
+}
+
+// Stops counts the stops accepted for the agent (since the server started), so
+// that a waiting start can tell whether somebody stopped the machine since. A
+// machine stopped for a copy or a move does not count.
+func (m *Manager) Stops(agentID string) int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.stops[agentID]
 }
 
 // Rebuild recreates the sandbox from the agent's current settings, keeping the
@@ -868,6 +884,7 @@ func (m *Manager) destroy(agentID string) func(ctx context.Context) error {
 		m.locks.Delete(agentID)
 		m.mu.Lock()
 		delete(m.revivals, agentID)
+		delete(m.stops, agentID)
 		m.mu.Unlock()
 		m.notify(agentID, PhaseDestroying)
 		return nil

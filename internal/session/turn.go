@@ -534,7 +534,7 @@ func (m *Manager) run(t *turn, sess db.AgentSession, text string, images []Promp
 			status(msg)
 		}
 	}
-	conn, err := m.connectionFor(ctx, sess.AgentID, sess.Harness, notice)
+	conn, err := m.connectionFor(context.WithValue(ctx, turnKey{}, true), sess.AgentID, sess.Harness, notice)
 	if err != nil {
 		return nil, err
 	}

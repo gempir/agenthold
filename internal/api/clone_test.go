@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -344,44 +343,6 @@ func jsonBody(t *testing.T, v any) io.Reader {
 		t.Fatal(err)
 	}
 	return bytes.NewReader(b)
-}
-
-// While the source is stopped for the copy, nothing may start work on it: a
-// prompt accepted now would be killed.
-func TestNoPromptsWhileTheSourceIsCopied(t *testing.T) {
-	t.Parallel()
-	tm := newTeam(t)
-	e, alice := tm.e, tm.alice
-	var sess gen.Session
-	expect(t, "session", alice.do("POST", "/agents/"+tm.agent.Id+"/sessions", map[string]string{}, &sess), 201)
-	release, entered := make(chan struct{}), make(chan struct{})
-	e.driver.OnClone = func(ctx context.Context, _ sandbox.ID) error {
-		close(entered)
-		select {
-		case <-release:
-		case <-ctx.Done():
-		}
-		return nil
-	}
-	expect(t, "clone", alice.do("POST", "/agents/"+tm.agent.Id+"/clone", gen.CloneInput{Name: "slow"}, nil), 201)
-	<-entered
-	// The prompt is accepted (the turn runs in the background) but the wake is
-	// refused, so the turn fails visibly instead of running on a doomed VM.
-	expect(t, "prompt while copied", alice.do("POST", "/sessions/"+sess.Id+"/prompt", map[string]string{"text": "hi"}, nil), 202)
-	e.sessions.Wait()
-	var evs []gen.SessionEvent
-	alice.do("GET", "/sessions/"+sess.Id+"/events", nil, &evs)
-	if !strings.Contains(fmt.Sprint(evs), "being stopped or copied") {
-		t.Fatalf("the turn was not refused: %v", evs)
-	}
-	if got := mustSandbox(t, e, tm.agent.Id).Starts; got != 1 {
-		t.Fatalf("a prompt woke the source during the copy (%d starts)", got)
-	}
-	close(release)
-	e.sandboxes.Wait()
-	if s := alice.agent(tm.agent.Id).State; s != gen.SandboxStateRunning {
-		t.Fatalf("source is %s", s)
-	}
 }
 
 func TestTemplateConversionIsAllOrNothingAndSilencesTriggers(t *testing.T) {

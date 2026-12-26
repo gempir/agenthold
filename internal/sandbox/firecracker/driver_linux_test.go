@@ -323,3 +323,36 @@ func TestLayersCreateRebuildAndActiveOrder(t *testing.T) {
 		t.Fatalf("rebuilt layers = %+v", m.Layers)
 	}
 }
+
+func TestStartRefusesOnlyMachinesOfACorruptImage(t *testing.T) {
+	d := unitDriver(t)
+	layer := filepath.Join(t.TempDir(), "harnesses.ext4")
+	if err := os.WriteFile(layer, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	d.cfg.DefaultLayers = []LayerFile{{Path: layer}}
+	id, err := d.Create(context.Background(), sandbox.Spec{AgentID: "ag_img"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := d.load(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	corrupt := errors.New("corrupt image")
+	for path, want := range map[string]error{m.BaseImagePath: corrupt, layer: corrupt, "/another/release.ext4": nil} {
+		d.cfg.CheckImage = func(p string) error {
+			if p == path {
+				return corrupt
+			}
+			return nil
+		}
+		if err := d.checkImages(m); !errors.Is(err, want) {
+			t.Errorf("%s corrupt: %v, want %v", path, err, want)
+		}
+	}
+	d.cfg.CheckImage = func(string) error { return corrupt }
+	if err := d.Start(context.Background(), id, sandbox.Boot{AgentID: "ag_img"}); !errors.Is(err, corrupt) {
+		t.Fatalf("started from a corrupt image: %v", err)
+	}
+}

@@ -598,6 +598,22 @@ func (d *Driver) connectedNow(ctx context.Context, id sandbox.ID) bool {
 	return d.cfg.WaitConnected(ctx, id) == nil
 }
 
+// checkImages refuses to start m from an image known to be corrupt.
+func (d *Driver) checkImages(m *manifest) error {
+	if d.cfg.CheckImage == nil {
+		return nil
+	}
+	if err := d.cfg.CheckImage(m.BaseImagePath); err != nil {
+		return err
+	}
+	for _, l := range d.activeLayers(m) {
+		if err := d.cfg.CheckImage(l.Path); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // start boots or resumes the VM with the driver lock held. It returns the
 // resumed VMM's process when it resumed one.
 func (d *Driver) start(ctx context.Context, id sandbox.ID, boot sandbox.Boot, allowResume bool) (resumed *process, err error) {
@@ -657,6 +673,9 @@ func (d *Driver) start(ctx context.Context, id sandbox.ID, boot sandbox.Boot, al
 		return nil, errors.New("boot agent id does not match sandbox")
 	}
 	if err = d.finish(ctx, id, m); err != nil {
+		return nil, err
+	}
+	if err = d.checkImages(m); err != nil {
 		return nil, err
 	}
 	if allowResume && d.cfg.Snapshots {

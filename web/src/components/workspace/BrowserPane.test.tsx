@@ -27,6 +27,10 @@ const exposure = (port: number, name: string): Exposure => ({
   createdAt: '2030-01-01T00:00:00Z',
 });
 
+/** agenthold's page that frames a preview address. */
+const framed = (url: string) =>
+  `/api/v1/preview/frame?url=${encodeURIComponent(url)}`;
+
 const page = (over: Partial<BrowserState> = {}): BrowserState => ({
   available: true,
   running: true,
@@ -93,7 +97,12 @@ it('embeds exposed ports with an address bar and viewport presets', async () => 
     },
   });
   const frame = await screen.findByTitle('Live preview of web');
-  expect(frame).toHaveAttribute('src', 'https://web.apps.test/');
+  expect(frame).toHaveAttribute('src', framed('https://web.apps.test/'));
+  // No top navigation, and no popups that escape the sandbox.
+  expect(frame).toHaveAttribute(
+    'sandbox',
+    'allow-scripts allow-same-origin allow-forms allow-popups allow-modals allow-downloads',
+  );
   expect(screen.getByRole('link', { name: 'Open in new tab' })).toHaveAttribute(
     'href',
     'https://web.apps.test/',
@@ -102,7 +111,7 @@ it('embeds exposed ports with an address bar and viewport presets', async () => 
   await userEvent.click(screen.getByRole('listitem', { name: /api/ }));
   expect(await screen.findByTitle('Live preview of api')).toHaveAttribute(
     'src',
-    'https://api.apps.test/',
+    framed('https://api.apps.test/'),
   );
 
   const addr = screen.getByRole('textbox', { name: 'Address' });
@@ -110,7 +119,7 @@ it('embeds exposed ports with an address bar and viewport presets', async () => 
   await userEvent.type(addr, '/health{Enter}');
   expect(screen.getByTitle('Live preview of api')).toHaveAttribute(
     'src',
-    'https://api.apps.test/health',
+    framed('https://api.apps.test/health'),
   );
 
   expect(screen.getByTestId('app-frame')).toHaveAttribute(

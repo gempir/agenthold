@@ -2,7 +2,8 @@
 INSERT INTO agent_sessions (id, agent_id, title, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?);
 
 -- name: GetAgentSession :one
-SELECT * FROM agent_sessions WHERE id = ?;
+-- Not one that was deleted and is still being removed (deleted.sql).
+SELECT * FROM agent_sessions WHERE id = ? AND agent_id NOT GLOB 'deleted_*';
 
 -- name: ListAgentSessions :many
 SELECT * FROM agent_sessions WHERE agent_id = ? ORDER BY updated_at DESC;
@@ -46,7 +47,9 @@ ORDER BY (SELECT e.rowid FROM agent_session_events e
           ORDER BY e.seq DESC LIMIT 1);
 
 -- name: InsertSessionEvent :exec
-INSERT INTO agent_session_events (session_id, seq, at, type, user_id, data) VALUES (?, ?, ?, ?, ?, ?);
+INSERT INTO agent_session_events (seq, at, type, user_id, data, session_id) VALUES (?, ?, ?, ?, ?,
+    -- NULL, so this fails, for a deleted thread, also while its events are being removed.
+    (SELECT s.id FROM agent_sessions s WHERE s.id = sqlc.arg(session_id) AND s.agent_id NOT GLOB 'deleted_*'));
 
 -- name: MaxSessionSeq :one
 SELECT CAST(COALESCE(MAX(seq), 0) AS INTEGER) FROM agent_session_events WHERE session_id = ?;
@@ -211,17 +214,48 @@ WHERE (agents.owner_id = sqlc.arg(user_id)
 ORDER BY agent_sessions.updated_at DESC
 LIMIT CAST(sqlc.arg(max_rows) AS INTEGER);
 
--- name: SearchUserSessionEvents :many
-SELECT sqlc.embed(agent_sessions), agents.name AS agent_name, agent_session_events.seq AS event_seq, agent_session_events.type AS event_type, agent_session_events.data AS event_data
-FROM agent_session_events
-JOIN agent_sessions ON agent_sessions.id = agent_session_events.session_id
+-- name: ListSearchableThreads :many
+-- The threads whose messages the user can search, newest first, and how far each is indexed.
+SELECT agent_sessions.id, agent_sessions.updated_at, agents.name AS agent_name,
+       CAST(COALESCE(thread_search.num, 0) AS INTEGER) AS num, thread_search.pending_from
+FROM agent_sessions
 JOIN agents ON agents.id = agent_sessions.agent_id
+LEFT JOIN thread_search ON thread_search.session_id = agent_sessions.id
 WHERE (agents.owner_id = sqlc.arg(user_id)
        OR agents.id IN (SELECT agent_shares.agent_id FROM agent_shares WHERE agent_shares.user_id = sqlc.arg(user_id)))
-  AND agent_session_events.type IN ('prompt', 'update', 'error')
-  AND INSTR(LOWER(agent_session_events.data), CAST(sqlc.arg(needle) AS TEXT)) > 0
-ORDER BY agent_sessions.updated_at DESC, agent_session_events.seq DESC
-LIMIT CAST(sqlc.arg(max_rows) AS INTEGER);
+ORDER BY agent_sessions.updated_at DESC;
+
+-- name: ListThreadsToIndex :many
+-- Not those that are being deleted: they wait under an agent 'deleted_...'.
+SELECT thread_search.session_id FROM thread_search
+JOIN agent_sessions ON agent_sessions.id = thread_search.session_id
+WHERE thread_search.pending_from IS NOT NULL AND agent_sessions.agent_id NOT GLOB 'deleted_*'
+ORDER BY agent_sessions.updated_at DESC;
+
+-- name: GetThreadSearch :one
+SELECT * FROM thread_search WHERE session_id = ?;
+
+-- name: SetThreadIndexed :exec
+UPDATE thread_search SET pending_from = ? WHERE num = ?;
+
+-- name: SessionHasEventsFrom :one
+SELECT CAST(EXISTS (SELECT 1 FROM agent_session_events WHERE session_id = ? AND seq >= ?) AS INTEGER);
+
+-- name: DeleteIndexedEvents :exec
+DELETE FROM thread_search_events WHERE id BETWEEN sqlc.arg(first) AND sqlc.arg(last);
+
+-- name: ListDeletedThreadsToUnindex :many
+SELECT num FROM thread_search_deleted;
+
+-- name: ReportThreadSearchBroken :exec
+-- 0 is no thread's number: it asks the indexer to start over.
+INSERT INTO thread_search_deleted (num) VALUES (0) ON CONFLICT DO NOTHING;
+
+-- name: ForgetDeletedThread :exec
+DELETE FROM thread_search_deleted WHERE num = ?;
+
+-- name: InsertIndexedEvent :exec
+INSERT INTO thread_search_events (id, type, data) VALUES (?, ?, ?);
 
 -- name: SetSessionTurnFailed :exec
 UPDATE agent_sessions SET last_turn_failed = ? WHERE id = ?;

@@ -60,6 +60,10 @@ func (a *API) Wake(ctx context.Context, agentID string, status func(string)) (*t
 	}
 	wctx, cancel := context.WithTimeout(ctx, wakeTimeout)
 	defer cancel()
+	var revived <-chan error
+	if sandbox.Phase(row.State) == sandbox.PhaseRunning {
+		revived = a.reviveIfDead(wctx, agentID)
+	}
 	type res struct {
 		s   *tunnel.Session
 		err error
@@ -79,6 +83,12 @@ func (a *API) Wake(ctx context.Context, agentID string, status func(string)) (*t
 				return nil, r.err
 			}
 			return r.s, nil
+		case err := <-revived:
+			if err != nil {
+				return nil, err
+			}
+			status("Starting the sandbox…")
+			revived = nil
 		case <-time.After(time.Second):
 			// Fail fast if the start failed instead of waiting for the timeout.
 			if sb, err := a.Store.GetSandbox(ctx, agentID); err == nil && sb.State == string(sandbox.PhaseError) {
@@ -86,6 +96,33 @@ func (a *API) Wake(ctx context.Context, agentID string, status func(string)) (*t
 			}
 		}
 	}
+}
+
+// reviveIfDead starts a machine again that is recorded as running but whose VM
+// is gone: its tunnel would never return. It checks now and, less and less
+// often, while ctx lives, because most lost tunnels do return and the check
+// must not delay them. The channel receives one value: nil once the machine is
+// being started, or why it cannot be.
+func (a *API) reviveIfDead(ctx context.Context, agentID string) <-chan error {
+	done := make(chan error, 1)
+	go func() {
+		for wait := 5 * time.Second; ; wait *= 2 {
+			started, err := a.Sandboxes.Revive(ctx, agentID, func() error { return a.checkMemory(ctx, agentID) })
+			if ctx.Err() != nil && !started {
+				return
+			}
+			if started || err != nil {
+				done <- err
+				return
+			}
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(wait):
+			}
+		}
+	}()
+	return done
 }
 
 type termMsg struct {

@@ -2,9 +2,11 @@ package tunnel
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
+	"time"
 
 	"github.com/coder/websocket"
 	"github.com/hashicorp/yamux"
@@ -16,6 +18,29 @@ type Handler func(ctx context.Context, stream net.Conn, o Open)
 // Opener opens a stream to the other side and sends o as its first frame.
 type Opener func(ctx context.Context, o Open) (net.Conn, error)
 
+// connectTimeout bounds one attempt to reach the server, which is a machine's
+// own host: it answers at once or not at all. While it restarts, the guest
+// firewall drops packets for a moment, and TCP repeats an unanswered
+// connection request less and less often.
+const connectTimeout = 2 * time.Second
+
+// dialClient's timeout covers the handshake only, for a server that takes the
+// connection but does not answer. It is long enough for a busy one.
+var dialClient = &http.Client{Transport: dialTransport(), Timeout: 10 * time.Second}
+
+func dialTransport() *http.Transport {
+	t := http.DefaultTransport.(*http.Transport).Clone()
+	t.DialContext = (&net.Dialer{Timeout: connectTimeout, KeepAlive: 30 * time.Second}).DialContext
+	return t
+}
+
+// Unreachable reports whether Dial failed because nobody took the connection
+// (refused, or no answer), as opposed to a server that turned it down.
+func Unreachable(err error) bool {
+	var op *net.OpError
+	return errors.As(err, &op) && op.Op == "dial"
+}
+
 // Dial connects to the server's tunnel endpoint and serves streams until the
 // connection ends or ctx is cancelled. onConnect (optional) receives an Opener
 // for streams to the server while connected, and nil after disconnecting.
@@ -23,7 +48,7 @@ func Dial(ctx context.Context, url, agentID, token string, handle Handler, onCon
 	hdr := http.Header{}
 	hdr.Set(HeaderAgent, agentID)
 	hdr.Set("Authorization", "Bearer "+token)
-	ws, res, err := websocket.Dial(ctx, url, &websocket.DialOptions{HTTPHeader: hdr, Subprotocols: []string{Subprotocol}})
+	ws, res, err := websocket.Dial(ctx, url, &websocket.DialOptions{HTTPClient: dialClient, HTTPHeader: hdr, Subprotocols: []string{Subprotocol}})
 	if res != nil && res.Body != nil {
 		_ = res.Body.Close()
 	}

@@ -38,7 +38,7 @@ export function mockApi(routes: Record<string, Handler | unknown>) {
       }
       const r =
         typeof h === 'function'
-          ? (h as Handler)({ method, body })
+          ? await (h as Handler)({ method, body })
           : { body: h };
       const status = r.status ?? 200;
       return new Response(

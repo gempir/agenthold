@@ -1,7 +1,11 @@
 package tunnel
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
 	"io"
 	"os"
 	"sync"
@@ -9,14 +13,53 @@ import (
 
 // List lists a directory in the sandbox.
 func (s *Session) List(ctx context.Context, path string) (ListReply, error) {
-	var out ListReply
 	c, err := s.Open(ctx, Open{Op: OpFSList, Path: path})
 	if err != nil {
-		return out, err
+		return ListReply{}, err
 	}
 	defer c.Close()
 	defer stopOnCancel(ctx, c)()
-	err = ReadJSON(c, &out)
+	return readListReply(c)
+}
+
+// WriteListReply writes a directory listing: one JSON frame, which every
+// server reads, or data-framed JSON if it does not fit in one.
+func WriteListReply(w io.Writer, r ListReply) error {
+	b, err := json.Marshal(r)
+	if err != nil {
+		return err
+	}
+	if len(b) <= MaxFrame {
+		return WriteFrame(w, FrameJSON, b)
+	}
+	if _, err := DataWriter(w).Write(b); err != nil {
+		return err
+	}
+	return WriteFrame(w, FrameEOF, nil)
+}
+
+// readListReply reads either form of WriteListReply.
+func readListReply(r io.Reader) (ListReply, error) {
+	var (
+		out  ListReply
+		buf  bytes.Buffer
+		done = errors.New("answered in one frame")
+	)
+	_, err := CopyData(&CappedWriter{W: &buf, Max: maxDataReply}, r, func(b []byte) error {
+		if err := json.Unmarshal(b, &out); err != nil {
+			return err
+		}
+		return done
+	})
+	switch {
+	case errors.Is(err, done):
+		return out, nil
+	case errors.Is(err, ErrCapped):
+		return out, fmt.Errorf("listing larger than %d bytes", maxDataReply)
+	case err != nil:
+		return out, err
+	}
+	err = json.Unmarshal(buf.Bytes(), &out)
 	return out, err
 }
 

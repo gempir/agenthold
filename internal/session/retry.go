@@ -378,6 +378,9 @@ func (m *Manager) ResumeInterrupted() {
 
 	for _, sid := range ids {
 		sess, err := m.store.GetAgentSession(ctx, sid)
+		if errors.Is(err, sql.ErrNoRows) {
+			continue // deleted, its events are still being removed
+		}
 		if err != nil {
 			m.lg.Warn("load interrupted session", "session", sid, "err", err)
 			continue

@@ -98,6 +98,7 @@ func startLocalHost(ctx context.Context, cfg *config.Config, driverName string, 
 		connected: func(ctx context.Context, id sandbox.ID) error {
 			return h.node.WaitConnected(ctx, string(id))
 		},
+		exited: func(id sandbox.ID) { _ = h.node.Disconnect(context.Background(), string(id)) },
 	}, logger)
 	if err != nil {
 		return nil, err
@@ -160,6 +161,7 @@ func (h *localHost) useCA(ctx context.Context, ca *egress.CA) error {
 // driverCallbacks reach a machine's sandboxd through this node's tunnel hub.
 type driverCallbacks struct {
 	shutdown, suspend, connected func(context.Context, sandbox.ID) error
+	exited                       func(sandbox.ID)
 }
 
 func newDriver(ctx context.Context, cfg *config.Config, name string, fw *egress.Firewall, cb driverCallbacks, logger *slog.Logger) (sandbox.Driver, error) {
@@ -218,7 +220,7 @@ func newDriver(ctx context.Context, cfg *config.Config, name string, fw *egress.
 			NetworkPool:      netip.MustParsePrefix(cfg.Sandbox.NetworkPool),
 			OverlaySizeBytes: fc.OverlayGB << 30, HomeSizeBytes: fc.HomeGB << 30,
 			Shutdown: cb.shutdown, RegisterNetwork: fw.Register, UnregisterNetwork: fw.Unregister,
-			Snapshots: snapshots, Suspend: cb.suspend, WaitConnected: cb.connected,
+			Snapshots: snapshots, Suspend: cb.suspend, WaitConnected: cb.connected, Exited: cb.exited,
 			SnapshotMaxBytes: fc.SnapshotMaxGB << 30, SnapshotReserveBytes: fc.SnapshotReserveGB << 30,
 			Balloon: fc.BalloonEnabled(), KeepHugePages: fc.TransparentHugepages == "keep", Log: logger,
 		})

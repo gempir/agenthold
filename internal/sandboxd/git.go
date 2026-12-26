@@ -7,14 +7,12 @@ import (
 	"net"
 	"net/url"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"sort"
 	"strconv"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 
 	"github.com/gempir/agenthold/internal/tunnel"
@@ -136,25 +134,7 @@ type gitResult struct {
 func (d *Daemon) runGitCapped(ctx context.Context, timeout time.Duration, dir string, maxOut int, stdoutOnly bool, args ...string) gitResult {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "git", args...)
-	cmd.Dir = dir
-	cmd.Env = d.env(map[string]string{
-		"GIT_TERMINAL_PROMPT": "0",
-		"GIT_ALLOW_PROTOCOL":  gitAllowProtocol,
-		"GIT_OPTIONAL_LOCKS":  "0",
-		"LC_ALL":              "C",
-	}, d.shell()[0])
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	if d.acct.switchTo {
-		cmd.SysProcAttr.Credential = &syscall.Credential{Uid: uint32(d.acct.uid), Gid: uint32(d.acct.gid)}
-	}
-	cmd.Cancel = func() error {
-		if cmd.Process != nil {
-			_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
-		}
-		return nil
-	}
-	cmd.WaitDelay = time.Second
+	cmd := d.agentCommand(ctx, dir, nil, "git", args...)
 	out := &cappedBuffer{max: maxOut}
 	errOut := out
 	if stdoutOnly {
@@ -683,7 +663,7 @@ func (d *Daemon) gitClone(ctx context.Context, req tunnel.GitRequest) (tunnel.Gi
 	if err != nil {
 		return tunnel.GitReply{}, err
 	}
-	return d.repoReply(ctx, realPath(abs), out)
+	return d.newWorkTree(ctx, realPath(abs), out)
 }
 
 func (d *Daemon) gitCheckout(ctx context.Context, req tunnel.GitRequest) (tunnel.GitReply, error) {
@@ -775,7 +755,7 @@ func (d *Daemon) gitWorktreeAdd(ctx context.Context, req tunnel.GitRequest) (tun
 	if err != nil {
 		return tunnel.GitReply{}, err
 	}
-	return d.repoReply(ctx, realPath(abs), out)
+	return d.newWorkTree(ctx, realPath(abs), out)
 }
 
 func (d *Daemon) gitPull(ctx context.Context, req tunnel.GitRequest) (tunnel.GitReply, error) {

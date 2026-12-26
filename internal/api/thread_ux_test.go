@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/gempir/agenthold/internal/api/gen"
+	"github.com/gempir/agenthold/internal/store"
 	"github.com/gempir/agenthold/internal/store/db"
 )
 
@@ -108,6 +109,51 @@ func TestPerThreadHarnessAndSettingsWithoutMutatingAgent(t *testing.T) {
 		if s.Harness == nil || s.PermissionMode == nil || s.QueuedCount == nil || s.ParentKind == nil {
 			t.Fatalf("session missing metadata fields: %+v", s)
 		}
+	}
+}
+
+// A deleted thread is gone for users while its events are still being removed.
+func TestDeletedThreadIsGoneBeforeItsEvents(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	alice := e.login("alice", "Alice", "a@example.com")
+	ag := e.fakeAgent(alice, "")
+	var kept, gone gen.Session
+	expect(t, "create", alice.do("POST", "/agents/"+ag.Id+"/sessions", map[string]any{"title": "Kept"}, &kept), 201)
+	expect(t, "create", alice.do("POST", "/agents/"+ag.Id+"/sessions", map[string]any{"title": "Gone"}, &gone), 201)
+	e.turnText(alice, kept.Id, "say quasar-nebula")
+	e.turnText(alice, gone.Id, "say quasar-nebula")
+	// The first part of a deletion only: PurgeDeleted is not called.
+	if err := e.store.Tx(t.Context(), func(q *db.Queries) error {
+		return store.RemoveThreads(t.Context(), q, []string{gone.Id})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := e.store.MaxSessionSeq(t.Context(), gone.Id); err != nil || n == 0 {
+		t.Fatalf("its events are gone already: %d, %v", n, err)
+	}
+	expect(t, "get", alice.do("GET", "/sessions/"+gone.Id, nil, nil), 404)
+	expect(t, "events", alice.do("GET", "/sessions/"+gone.Id+"/events", nil, nil), 404)
+	expect(t, "prompt", alice.do("POST", "/sessions/"+gone.Id+"/prompt", map[string]any{"text": "hi"}, nil), 404)
+	expect(t, "delete again", alice.do("DELETE", "/sessions/"+gone.Id, nil, nil), 404)
+	var list []gen.Session
+	expect(t, "list", alice.do("GET", "/agents/"+ag.Id+"/sessions", nil, &list), 200)
+	if len(list) != 1 || list[0].Id != kept.Id {
+		t.Fatalf("list = %+v", list)
+	}
+	for _, q := range []string{"quasar", "gone"} {
+		var found []gen.SessionSearchResult
+		expect(t, "search", alice.do("GET", "/sessions/search?q="+q, nil, &found), 200)
+		for _, r := range found {
+			if r.Session.Id != kept.Id {
+				t.Fatalf("search %q found %+v", q, r)
+			}
+		}
+	}
+	var agents []gen.Agent
+	expect(t, "agents", alice.do("GET", "/agents", nil, &agents), 200)
+	if len(agents) != 1 {
+		t.Fatalf("%d agents", len(agents))
 	}
 }
 

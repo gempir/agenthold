@@ -130,6 +130,20 @@ func (q *Queries) DeleteAgentSession(ctx context.Context, id string) error {
 	return err
 }
 
+const deleteIndexedEvents = `-- name: DeleteIndexedEvents :exec
+DELETE FROM thread_search_events WHERE id BETWEEN ?1 AND ?2
+`
+
+type DeleteIndexedEventsParams struct {
+	First int64
+	Last  int64
+}
+
+func (q *Queries) DeleteIndexedEvents(ctx context.Context, arg DeleteIndexedEventsParams) error {
+	_, err := q.db.ExecContext(ctx, deleteIndexedEvents, arg.First, arg.Last)
+	return err
+}
+
 const deleteSessionEventsFrom = `-- name: DeleteSessionEventsFrom :execrows
 DELETE FROM agent_session_events WHERE session_id = ? AND seq >= ?
 `
@@ -254,10 +268,20 @@ func (q *Queries) EnqueueSessionMessage(ctx context.Context, arg EnqueueSessionM
 	return err
 }
 
-const getAgentSession = `-- name: GetAgentSession :one
-SELECT id, agent_id, acp_session_id, title, status, created_by, created_at, updated_at, origin_agent_id, origin_session_id, model, model_options, cwd, git_project, git_branch, git_repo_path, settled_at, settled_by, unsettled_at, acp_harness, handoff_seq, project_id, project_branch, harness, pinned_at, snoozed_until, permission_mode, parent_kind, last_turn_failed, wake_at, wake_prompt, wake_by FROM agent_sessions WHERE id = ?
+const forgetDeletedThread = `-- name: ForgetDeletedThread :exec
+DELETE FROM thread_search_deleted WHERE num = ?
 `
 
+func (q *Queries) ForgetDeletedThread(ctx context.Context, num int64) error {
+	_, err := q.db.ExecContext(ctx, forgetDeletedThread, num)
+	return err
+}
+
+const getAgentSession = `-- name: GetAgentSession :one
+SELECT id, agent_id, acp_session_id, title, status, created_by, created_at, updated_at, origin_agent_id, origin_session_id, model, model_options, cwd, git_project, git_branch, git_repo_path, settled_at, settled_by, unsettled_at, acp_harness, handoff_seq, project_id, project_branch, harness, pinned_at, snoozed_until, permission_mode, parent_kind, last_turn_failed, wake_at, wake_prompt, wake_by FROM agent_sessions WHERE id = ? AND agent_id NOT GLOB 'deleted_*'
+`
+
+// Not one that was deleted and is still being removed (deleted.sql).
 func (q *Queries) GetAgentSession(ctx context.Context, id string) (AgentSession, error) {
 	row := q.db.QueryRowContext(ctx, getAgentSession, id)
 	var i AgentSession
@@ -373,27 +397,60 @@ func (q *Queries) GetSessionQueuedMessage(ctx context.Context, arg GetSessionQue
 	return i, err
 }
 
+const getThreadSearch = `-- name: GetThreadSearch :one
+SELECT num, session_id, pending_from, edits FROM thread_search WHERE session_id = ?
+`
+
+func (q *Queries) GetThreadSearch(ctx context.Context, sessionID string) (ThreadSearch, error) {
+	row := q.db.QueryRowContext(ctx, getThreadSearch, sessionID)
+	var i ThreadSearch
+	err := row.Scan(
+		&i.Num,
+		&i.SessionID,
+		&i.PendingFrom,
+		&i.Edits,
+	)
+	return i, err
+}
+
+const insertIndexedEvent = `-- name: InsertIndexedEvent :exec
+INSERT INTO thread_search_events (id, type, data) VALUES (?, ?, ?)
+`
+
+type InsertIndexedEventParams struct {
+	ID   int64
+	Type string
+	Data sql.NullString
+}
+
+func (q *Queries) InsertIndexedEvent(ctx context.Context, arg InsertIndexedEventParams) error {
+	_, err := q.db.ExecContext(ctx, insertIndexedEvent, arg.ID, arg.Type, arg.Data)
+	return err
+}
+
 const insertSessionEvent = `-- name: InsertSessionEvent :exec
-INSERT INTO agent_session_events (session_id, seq, at, type, user_id, data) VALUES (?, ?, ?, ?, ?, ?)
+INSERT INTO agent_session_events (seq, at, type, user_id, data, session_id) VALUES (?, ?, ?, ?, ?,
+    -- NULL, so this fails, for a deleted thread, also while its events are being removed.
+    (SELECT s.id FROM agent_sessions s WHERE s.id = ?6 AND s.agent_id NOT GLOB 'deleted_*'))
 `
 
 type InsertSessionEventParams struct {
-	SessionID string
 	Seq       int64
 	At        int64
 	Type      string
 	UserID    string
 	Data      string
+	SessionID string
 }
 
 func (q *Queries) InsertSessionEvent(ctx context.Context, arg InsertSessionEventParams) error {
 	_, err := q.db.ExecContext(ctx, insertSessionEvent,
-		arg.SessionID,
 		arg.Seq,
 		arg.At,
 		arg.Type,
 		arg.UserID,
 		arg.Data,
+		arg.SessionID,
 	)
 	return err
 }
@@ -656,6 +713,82 @@ func (q *Queries) ListChildSessions(ctx context.Context, originSessionID string)
 	return items, nil
 }
 
+const listDeletedThreadsToUnindex = `-- name: ListDeletedThreadsToUnindex :many
+SELECT num FROM thread_search_deleted
+`
+
+func (q *Queries) ListDeletedThreadsToUnindex(ctx context.Context) ([]int64, error) {
+	rows, err := q.db.QueryContext(ctx, listDeletedThreadsToUnindex)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []int64{}
+	for rows.Next() {
+		var num int64
+		if err := rows.Scan(&num); err != nil {
+			return nil, err
+		}
+		items = append(items, num)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSearchableThreads = `-- name: ListSearchableThreads :many
+SELECT agent_sessions.id, agent_sessions.updated_at, agents.name AS agent_name,
+       CAST(COALESCE(thread_search.num, 0) AS INTEGER) AS num, thread_search.pending_from
+FROM agent_sessions
+JOIN agents ON agents.id = agent_sessions.agent_id
+LEFT JOIN thread_search ON thread_search.session_id = agent_sessions.id
+WHERE (agents.owner_id = ?1
+       OR agents.id IN (SELECT agent_shares.agent_id FROM agent_shares WHERE agent_shares.user_id = ?1))
+ORDER BY agent_sessions.updated_at DESC
+`
+
+type ListSearchableThreadsRow struct {
+	ID          string
+	UpdatedAt   int64
+	AgentName   string
+	Num         int64
+	PendingFrom sql.NullInt64
+}
+
+// The threads whose messages the user can search, newest first, and how far each is indexed.
+func (q *Queries) ListSearchableThreads(ctx context.Context, userID string) ([]ListSearchableThreadsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listSearchableThreads, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListSearchableThreadsRow{}
+	for rows.Next() {
+		var i ListSearchableThreadsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.UpdatedAt,
+			&i.AgentName,
+			&i.Num,
+			&i.PendingFrom,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listSessionEvents = `-- name: ListSessionEvents :many
 SELECT session_id, seq, at, type, user_id, data FROM agent_session_events WHERE session_id = ? AND seq > ? ORDER BY seq LIMIT ?
 `
@@ -836,6 +969,37 @@ func (q *Queries) ListSettledWorkspaceSessions(ctx context.Context, cutoff int64
 	return items, nil
 }
 
+const listThreadsToIndex = `-- name: ListThreadsToIndex :many
+SELECT thread_search.session_id FROM thread_search
+JOIN agent_sessions ON agent_sessions.id = thread_search.session_id
+WHERE thread_search.pending_from IS NOT NULL AND agent_sessions.agent_id NOT GLOB 'deleted_*'
+ORDER BY agent_sessions.updated_at DESC
+`
+
+// Not those that are being deleted: they wait under an agent 'deleted_...'.
+func (q *Queries) ListThreadsToIndex(ctx context.Context) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listThreadsToIndex)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var session_id string
+		if err := rows.Scan(&session_id); err != nil {
+			return nil, err
+		}
+		items = append(items, session_id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listUnfinishedSessions = `-- name: ListUnfinishedSessions :many
 SELECT s.id FROM agent_sessions s
 WHERE (SELECT e.type FROM agent_session_events e
@@ -940,6 +1104,16 @@ func (q *Queries) RenameSession(ctx context.Context, arg RenameSessionParams) er
 	return err
 }
 
+const reportThreadSearchBroken = `-- name: ReportThreadSearchBroken :exec
+INSERT INTO thread_search_deleted (num) VALUES (0) ON CONFLICT DO NOTHING
+`
+
+// 0 is no thread's number: it asks the indexer to start over.
+func (q *Queries) ReportThreadSearchBroken(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, reportThreadSearchBroken)
+	return err
+}
+
 const resetRunningSessions = `-- name: ResetRunningSessions :exec
 UPDATE agent_sessions SET status = 'idle' WHERE status = 'running'
 `
@@ -959,93 +1133,6 @@ UPDATE agent_sessions SET model = '', model_options = '{}' WHERE agent_id = ? AN
 func (q *Queries) ResetSessionModels(ctx context.Context, agentID string) error {
 	_, err := q.db.ExecContext(ctx, resetSessionModels, agentID)
 	return err
-}
-
-const searchUserSessionEvents = `-- name: SearchUserSessionEvents :many
-SELECT agent_sessions.id, agent_sessions.agent_id, agent_sessions.acp_session_id, agent_sessions.title, agent_sessions.status, agent_sessions.created_by, agent_sessions.created_at, agent_sessions.updated_at, agent_sessions.origin_agent_id, agent_sessions.origin_session_id, agent_sessions.model, agent_sessions.model_options, agent_sessions.cwd, agent_sessions.git_project, agent_sessions.git_branch, agent_sessions.git_repo_path, agent_sessions.settled_at, agent_sessions.settled_by, agent_sessions.unsettled_at, agent_sessions.acp_harness, agent_sessions.handoff_seq, agent_sessions.project_id, agent_sessions.project_branch, agent_sessions.harness, agent_sessions.pinned_at, agent_sessions.snoozed_until, agent_sessions.permission_mode, agent_sessions.parent_kind, agent_sessions.last_turn_failed, agent_sessions.wake_at, agent_sessions.wake_prompt, agent_sessions.wake_by, agents.name AS agent_name, agent_session_events.seq AS event_seq, agent_session_events.type AS event_type, agent_session_events.data AS event_data
-FROM agent_session_events
-JOIN agent_sessions ON agent_sessions.id = agent_session_events.session_id
-JOIN agents ON agents.id = agent_sessions.agent_id
-WHERE (agents.owner_id = ?1
-       OR agents.id IN (SELECT agent_shares.agent_id FROM agent_shares WHERE agent_shares.user_id = ?1))
-  AND agent_session_events.type IN ('prompt', 'update', 'error')
-  AND INSTR(LOWER(agent_session_events.data), CAST(?2 AS TEXT)) > 0
-ORDER BY agent_sessions.updated_at DESC, agent_session_events.seq DESC
-LIMIT CAST(?3 AS INTEGER)
-`
-
-type SearchUserSessionEventsParams struct {
-	UserID  string
-	Needle  string
-	MaxRows int64
-}
-
-type SearchUserSessionEventsRow struct {
-	AgentSession AgentSession
-	AgentName    string
-	EventSeq     int64
-	EventType    string
-	EventData    string
-}
-
-func (q *Queries) SearchUserSessionEvents(ctx context.Context, arg SearchUserSessionEventsParams) ([]SearchUserSessionEventsRow, error) {
-	rows, err := q.db.QueryContext(ctx, searchUserSessionEvents, arg.UserID, arg.Needle, arg.MaxRows)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []SearchUserSessionEventsRow{}
-	for rows.Next() {
-		var i SearchUserSessionEventsRow
-		if err := rows.Scan(
-			&i.AgentSession.ID,
-			&i.AgentSession.AgentID,
-			&i.AgentSession.AcpSessionID,
-			&i.AgentSession.Title,
-			&i.AgentSession.Status,
-			&i.AgentSession.CreatedBy,
-			&i.AgentSession.CreatedAt,
-			&i.AgentSession.UpdatedAt,
-			&i.AgentSession.OriginAgentID,
-			&i.AgentSession.OriginSessionID,
-			&i.AgentSession.Model,
-			&i.AgentSession.ModelOptions,
-			&i.AgentSession.Cwd,
-			&i.AgentSession.GitProject,
-			&i.AgentSession.GitBranch,
-			&i.AgentSession.GitRepoPath,
-			&i.AgentSession.SettledAt,
-			&i.AgentSession.SettledBy,
-			&i.AgentSession.UnsettledAt,
-			&i.AgentSession.AcpHarness,
-			&i.AgentSession.HandoffSeq,
-			&i.AgentSession.ProjectID,
-			&i.AgentSession.ProjectBranch,
-			&i.AgentSession.Harness,
-			&i.AgentSession.PinnedAt,
-			&i.AgentSession.SnoozedUntil,
-			&i.AgentSession.PermissionMode,
-			&i.AgentSession.ParentKind,
-			&i.AgentSession.LastTurnFailed,
-			&i.AgentSession.WakeAt,
-			&i.AgentSession.WakePrompt,
-			&i.AgentSession.WakeBy,
-			&i.AgentName,
-			&i.EventSeq,
-			&i.EventType,
-			&i.EventData,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
 }
 
 const searchUserSessionsByMetadata = `-- name: SearchUserSessionsByMetadata :many
@@ -1132,6 +1219,22 @@ func (q *Queries) SearchUserSessionsByMetadata(ctx context.Context, arg SearchUs
 		return nil, err
 	}
 	return items, nil
+}
+
+const sessionHasEventsFrom = `-- name: SessionHasEventsFrom :one
+SELECT CAST(EXISTS (SELECT 1 FROM agent_session_events WHERE session_id = ? AND seq >= ?) AS INTEGER)
+`
+
+type SessionHasEventsFromParams struct {
+	SessionID string
+	Seq       int64
+}
+
+func (q *Queries) SessionHasEventsFrom(ctx context.Context, arg SessionHasEventsFromParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, sessionHasEventsFrom, arg.SessionID, arg.Seq)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
 }
 
 const setAgentHarness = `-- name: SetAgentHarness :exec
@@ -1398,6 +1501,20 @@ func (q *Queries) SetSessionWakeup(ctx context.Context, arg SetSessionWakeupPara
 		arg.WakeBy,
 		arg.ID,
 	)
+	return err
+}
+
+const setThreadIndexed = `-- name: SetThreadIndexed :exec
+UPDATE thread_search SET pending_from = ? WHERE num = ?
+`
+
+type SetThreadIndexedParams struct {
+	PendingFrom sql.NullInt64
+	Num         int64
+}
+
+func (q *Queries) SetThreadIndexed(ctx context.Context, arg SetThreadIndexedParams) error {
+	_, err := q.db.ExecContext(ctx, setThreadIndexed, arg.PendingFrom, arg.Num)
 	return err
 }
 

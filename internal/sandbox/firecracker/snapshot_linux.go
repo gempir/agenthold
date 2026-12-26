@@ -325,7 +325,8 @@ func (d *Driver) HasSnapshot(id sandbox.ID) bool {
 
 // compatible explains why s cannot be resumed for m on this host (nil: it can).
 func (d *Driver) compatible(id sandbox.ID, m *manifest, s *snapshotInfo) error {
-	_, mem, vcpus := resources(m)
+	_, _, vcpus := resources(m)
+	mem := d.bootMemory(m)
 	switch {
 	case s.Format != snapshotFormat:
 		return fmt.Errorf("snapshot format %d", s.Format)
@@ -472,7 +473,8 @@ func (d *Driver) canSnapshot(m *manifest) bool {
 // suspending; the caller calls finish afterwards, under the lock.
 func (d *Driver) suspend(ctx context.Context, id sandbox.ID, m *manifest) (err error) {
 	started := time.Now()
-	_, mem, vcpus := resources(m)
+	_, _, vcpus := resources(m)
+	mem := vmMemory(m)
 	if err = d.snapshotRoom(mem); err != nil {
 		return err
 	}
@@ -926,6 +928,7 @@ func (d *Driver) resume(ctx context.Context, id sandbox.ID, m *manifest, boot sa
 	if err = d.cfg.RegisterNetwork(ctx, TapName(id), m.Subnet.Addr().Next().Next()); err != nil {
 		return false, err
 	}
+	m.MemoryMB = s.MemoryMiB
 	a, err := d.startVMM(ctx, id, m)
 	if err != nil {
 		return false, err
@@ -946,6 +949,7 @@ func (d *Driver) resume(ctx context.Context, id sandbox.ID, m *manifest, boot sa
 	if err = d.save(id, m); err != nil {
 		return false, err
 	}
+	d.watchExit(id, m.Process)
 	if s.Balloon && s.BalloonMiB > 0 {
 		if err = a.patch(ctx, "/balloon", map[string]int64{"amount_mib": 0}); err != nil {
 			return false, fmt.Errorf("balloon deflate: %w", err)
@@ -962,7 +966,7 @@ func (d *Driver) resume(ctx context.Context, id sandbox.ID, m *manifest, boot sa
 }
 
 // sendResume hands sandboxd this wake's configuration and the host clock
-// through Firecracker's vsock (CONNECT <port>, see Firecracker docs/vsock.md).
+// over vsock.
 func (d *Driver) sendResume(ctx context.Context, id sandbox.ID, boot sandbox.Boot) (sandboxd.ResumeReply, error) {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
@@ -984,25 +988,11 @@ func (d *Driver) sendResume(ctx context.Context, id sandbox.ID, boot sandbox.Boo
 
 func (d *Driver) trySendResume(ctx context.Context, id sandbox.ID, boot sandbox.Boot) (sandboxd.ResumeReply, error) {
 	var reply sandboxd.ResumeReply
-	conn, err := dialSocket(ctx, filepath.Join(d.jailRoot(id), strings.TrimPrefix(vsockPath, "/")))
+	conn, r, err := d.dialGuest(ctx, id, sandboxd.ResumePort)
 	if err != nil {
 		return reply, err
 	}
 	defer conn.Close()
-	if dl, ok := ctx.Deadline(); ok {
-		_ = conn.SetDeadline(dl)
-	}
-	if _, err = fmt.Fprintf(conn, "CONNECT %d\n", sandboxd.ResumePort); err != nil {
-		return reply, err
-	}
-	r := bufio.NewReader(conn)
-	line, err := r.ReadString('\n')
-	if err != nil {
-		return reply, fmt.Errorf("vsock connect: %w", err)
-	}
-	if !strings.HasPrefix(line, "OK ") {
-		return reply, fmt.Errorf("vsock connect: %q", strings.TrimSpace(line))
-	}
 	msg := sandboxd.ResumeMessage{Version: sandboxd.ResumeVersion, AgentID: boot.AgentID, Token: boot.Token, Files: boot.Files, TimeUnixNano: time.Now().UnixNano()}
 	if err = json.NewEncoder(conn).Encode(msg); err != nil {
 		return reply, err

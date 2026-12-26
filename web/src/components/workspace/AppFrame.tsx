@@ -9,6 +9,13 @@ import { ViewportPicker } from './ViewportPicker';
 
 const isHttp = (u: string) => /^https?:\/\//i.test(u);
 
+/**
+ * What the frame loads for a preview address: agenthold's own page around the
+ * app, because this app's CSP does not allow framing other origins.
+ */
+const frameSrc = (url: string) =>
+  `/api/v1/preview/frame?url=${encodeURIComponent(url)}`;
+
 /** The exposed ports in a live frame. */
 export function AppFrame({
   exposures,
@@ -219,7 +226,7 @@ export function AppFrame({
           <iframe
             key={`${src}#${reload}`}
             title={`Live preview of ${current.name}`}
-            src={src}
+            src={frameSrc(src)}
             sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-modals allow-downloads"
             className="size-full border-0"
           />

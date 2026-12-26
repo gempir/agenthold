@@ -237,6 +237,7 @@ supports it.
 | It writes output that is not ACP, or a line over 10 MB | retried up to 3 times; if all fail, reports that it stopped speaking ACP |
 | The sandbox does not start (10 minutes) or does not open the harness stream (2 minutes) | retried up to 3 times before reporting which one |
 | The tunnel drops during a turn | retried up to 3 times with incremental backoff once the sandbox reconnects |
+| The machine's VM dies during a turn (for example, killed because its host ran out of memory) | retried up to 3 times; the retry starts the machine again |
 | The sandbox stops intentionally or settings change during a turn | fails immediately without waking the sandbox back up |
 | The server shuts down or crashes during a turn | on restart, automatically resumed and retried (up to 3 retries total across restarts) with a retry banner showing the restart |
 

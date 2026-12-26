@@ -216,12 +216,40 @@ func resources(m *manifest) (cpus float64, memory int64, vcpus int) {
 	return cpus, memory, int(math.Ceil(cpus))
 }
 
+// bootMemory is the RAM in MiB m gets when it cold boots: what its agent is configured with, but
+// never more than this host can back. A guest as large as the host does not fail by itself: it
+// grows until the host's OOM killer ends the whole VM, or something else on the host.
+func (d *Driver) bootMemory(m *manifest) int64 {
+	_, mem, _ := resources(m)
+	if d.maxGuestMB > 0 {
+		mem = min(mem, d.maxGuestMB)
+	}
+	return mem
+}
+
+// vmMemory is the RAM in MiB of m's current VM. Machines booted before MemoryMB was recorded got
+// their configured size.
+func vmMemory(m *manifest) int64 {
+	if m.MemoryMB > 0 {
+		return m.MemoryMB
+	}
+	_, mem, _ := resources(m)
+	return mem
+}
+
 func (d *Driver) jailerArgs(id sandbox.ID, m *manifest) []string {
-	cpus, memory, _ := resources(m)
+	cpus, _, _ := resources(m)
+	memory := vmMemory(m)
 	return []string{"--id", d.jailID(id), "--exec-file", d.cfg.FirecrackerPath, "--uid", strconv.FormatUint(uint64(m.UID), 10), "--gid", strconv.FormatUint(uint64(m.GID), 10), "--chroot-base-dir", d.cfg.JailDir, "--cgroup-version", "2", "--parent-cgroup", "agenthold", "--cgroup", fmt.Sprintf("cpu.max=%d 100000", int64(math.Ceil(cpus*100000))), "--cgroup", fmt.Sprintf("memory.max=%d", (memory+d.cfg.MemoryOverheadMB)<<20), "--", "--api-sock", "/api.sock"}
 }
 
 func (d *Driver) launch(ctx context.Context, id sandbox.ID, m *manifest) error {
+	_, configured, vcpus := resources(m)
+	mem := d.bootMemory(m)
+	if mem < configured {
+		d.cfg.Log.Warn("machine is configured with more memory than this host can back; booting it with less", "sandbox", id, "configuredMib", configured, "memoryMib", mem)
+	}
+	m.MemoryMB = mem // before the jailer: it sets the VM's cgroup limit
 	a, err := d.startVMM(ctx, id, m)
 	if err != nil {
 		return err
@@ -229,7 +257,6 @@ func (d *Driver) launch(ctx context.Context, id sandbox.ID, m *manifest) error {
 	defer a.close()
 	bootCtx, cancel := context.WithTimeout(ctx, d.cfg.StartTimeout)
 	defer cancel()
-	_, mem, vcpus := resources(m)
 	if err = a.put(bootCtx, "/machine-config", map[string]any{"vcpu_count": vcpus, "mem_size_mib": mem}); err != nil {
 		return err
 	}
@@ -284,6 +311,7 @@ func (d *Driver) launch(ctx context.Context, id sandbox.ID, m *manifest) error {
 	}
 	go d.watchConsole(id, m.Process)
 	d.watchHugePages(id, m.Process, mem, false)
+	d.watchExit(id, m.Process)
 	m.State = sandbox.StateRunning
 	m.Fresh = false // the guest has the instruction; it resets and stamps itself
 	return d.save(id, m)

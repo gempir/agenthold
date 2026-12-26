@@ -54,8 +54,9 @@ type initState struct {
 // RunInit runs sandboxd as the microVM's init (PID 1). It never returns: it
 // assembles the root filesystem, starts the daemon as a child process, reaps
 // orphans, and powers the VM off on SIGTERM, SIGINT (Ctrl+Alt+Del), SIGPWR or
-// a shutdown request through the tunnel. A setup error is logged to the
-// console and powers off as well, so the host always sees the VMM exit.
+// a shutdown request through the tunnel or on ShutdownPort. A setup error is
+// logged to the console and powers off as well, so the host always sees the
+// VMM exit.
 func RunInit(self string) {
 	in := &initState{
 		log:  slog.New(slog.NewTextHandler(os.Stderr, nil)).With("component", "sandboxd-init"),
@@ -435,6 +436,13 @@ func initNetwork(ipc IPConfig) error {
 func (in *initState) loop() {
 	sigs := make(chan os.Signal, 32)
 	signal.Notify(sigs, unix.SIGCHLD, unix.SIGTERM, unix.SIGINT, unix.SIGPWR, unix.SIGHUP)
+	asked := make(chan struct{}, 1)
+	go serveShutdown(in.log, func() {
+		select {
+		case asked <- struct{}{}:
+		default:
+		}
+	})
 	in.startChild()
 	tick := time.NewTicker(time.Second)
 	for {
@@ -448,6 +456,8 @@ func (in *initState) loop() {
 				continue
 			}
 			in.shutdown("signal " + s.String())
+		case <-asked:
+			in.shutdown("host request")
 		case <-tick.C:
 			in.reap()
 			if in.childPid == 0 && !in.restartAt.IsZero() && time.Now().After(in.restartAt) {

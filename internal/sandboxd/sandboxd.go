@@ -95,6 +95,8 @@ type Daemon struct {
 	redial context.CancelFunc
 	// kick wakes the reconnect loop from its backoff after a resume.
 	kick chan struct{}
+	// refreshes are the new work trees whose git index is to be refreshed.
+	refreshes chan indexRefresh
 }
 
 type account struct {
@@ -116,7 +118,7 @@ func New(cfg Config) (*Daemon, error) {
 	if err != nil {
 		return nil, err
 	}
-	d := &Daemon{cfg: cfg, log: cfg.Logger, acct: acct, boot: cfg.Boot, kick: make(chan struct{}, 1)}
+	d := &Daemon{cfg: cfg, log: cfg.Logger, acct: acct, boot: cfg.Boot, kick: make(chan struct{}, 1), refreshes: make(chan indexRefresh, 64)}
 	d.services = newSupervisor(d, cfg.ServicesFile)
 	d.browserCtl = newBrowserCtl(d, cfg.Browser)
 	d.prepareHome()
@@ -182,6 +184,7 @@ func (d *Daemon) Run(ctx context.Context) error {
 	defer d.services.stopAll()
 	defer d.browserCtl.close()
 	bg.Go(func() { d.servePlatform(ctx) })
+	bg.Go(func() { d.runIndexRefreshes(ctx) })
 	// Not waited for: a sweep can be deleting gigabytes of caches, and the
 	// resume listener sits in an accept that ctx does not interrupt.
 	go d.runJanitor(ctx)
@@ -189,6 +192,7 @@ func (d *Daemon) Run(ctx context.Context) error {
 		go d.listenResume(ctx, d.cfg.ResumePort)
 	}
 	backoff := 250 * time.Millisecond
+	var warned time.Time
 	for {
 		start := time.Now()
 		dctx, cancel := context.WithCancel(ctx)
@@ -211,7 +215,14 @@ func (d *Daemon) Run(ctx context.Context) error {
 			continue
 		default:
 		}
-		d.log.Warn("tunnel ended, reconnecting", "err", err, "in", backoff)
+		limit := redialLimit(err)
+		backoff = min(backoff, limit)
+		// Not at every attempt: a line on a machine's serial console costs its
+		// host far more than the dial.
+		if backoff < limit || time.Since(warned) >= 10*time.Second {
+			d.log.Warn("tunnel ended, reconnecting", "err", err, "in", backoff)
+			warned = time.Now()
+		}
 		select {
 		case <-ctx.Done():
 			return nil
@@ -220,8 +231,19 @@ func (d *Daemon) Run(ctx context.Context) error {
 			continue
 		case <-time.After(backoff):
 		}
-		backoff = min(backoff*2, 10*time.Second)
+		backoff *= 2
 	}
+}
+
+// redialLimit is the longest wait after a dial that ended with err. While
+// nobody listens (the server restarts) asking again is cheap, and messages,
+// terminals and previews wait for the answer. A server that did answer is
+// asked less and less often.
+func redialLimit(err error) time.Duration {
+	if tunnel.Unreachable(err) {
+		return 500 * time.Millisecond
+	}
+	return 10 * time.Second
 }
 
 // setToken replaces the tunnel token ("" keeps it) and ends the current connection, so

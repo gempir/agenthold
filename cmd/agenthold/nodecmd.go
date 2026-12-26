@@ -24,7 +24,7 @@ import (
 
 // runNode runs this host as an edge node of a controller: it dials the
 // controller (and nothing else but the internet for its agents), serves the
-// node protocol over that one connection and reconnects with backoff.
+// node protocol over that one connection and reconnects when it is lost.
 func runNode(args []string) error {
 	fs := flag.NewFlagSet("node", flag.ContinueOnError)
 	join := fs.String("join", "", "join token from the controller (Settings → Nodes); only needed once")
@@ -117,6 +117,7 @@ func runNode(args []string) error {
 	}}
 	logger.Info("edge node starting", "version", version.Version, "driver", driverName, "controller", state.Endpoint)
 	backoff := time.Second
+	var warned time.Time
 	for {
 		before := *state
 		if conn == nil {
@@ -128,16 +129,22 @@ func runNode(args []string) error {
 				if enrollment.IsDenied(err) {
 					return fmt.Errorf("the controller refused this node (was it removed?): delete %s and join again with a new token: %w", cfg.Node.StateFile, err)
 				}
+				limit := redialLimit(err)
+				backoff = min(backoff, limit)
 				wait := jitter(backoff)
-				logger.Warn("controller unreachable, retrying", "controller", state.Endpoint, "in", wait.String(), "err", err)
+				// Quick retries are not all logged: a controller can be down for hours.
+				if limit == maxBackoff || time.Since(warned) >= maxBackoff {
+					logger.Warn("controller unreachable, retrying", "controller", state.Endpoint, "in", wait.String(), "err", err)
+					warned = time.Now()
+				}
 				if !sleepCtx(ctx, wait) {
 					return nil
 				}
-				backoff = min(backoff*2, 30*time.Second)
+				backoff *= 2
 				continue
 			}
 		}
-		backoff = time.Second
+		backoff, warned = time.Second, time.Time{}
 		saveController(cfg.Node.StateFile, state, before, logger)
 		logger.Info("connected to controller", "controller", state.Endpoint)
 		err = node.ServeRemote(ctx, conn, host.node, opts)
@@ -175,6 +182,19 @@ func saveController(path string, state *enrollment.State, before enrollment.Stat
 	if err := state.Save(path); err != nil {
 		logger.Warn("save node state", "err", err)
 	}
+}
+
+const maxBackoff = 30 * time.Second
+
+// redialLimit is the longest wait (before jitter) after a failed connection
+// attempt. While nobody answers (the controller restarts) asking again is
+// cheap, and every machine on this node is unusable until it does. A
+// controller that did answer is asked less and less often.
+func redialLimit(err error) time.Duration {
+	if enrollment.IsUnanswered(err) {
+		return 500 * time.Millisecond
+	}
+	return maxBackoff
 }
 
 func jitter(d time.Duration) time.Duration {

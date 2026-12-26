@@ -56,6 +56,11 @@ type Driver struct {
 	hugeWatching map[sandbox.ID]process
 
 	exitWatching sync.Map // process -> struct{}, the VMMs watchExit watches
+
+	// reading are the turns of the machines whose files are read ahead of
+	// their wake, reads their last start until it is noted (see readAhead).
+	reading turns
+	reads   sync.Map // sandbox.ID -> *wakeReads
 }
 
 var (
@@ -548,7 +553,13 @@ func (d *Driver) Attach(ctx context.Context, id sandbox.ID) error {
 // resumed from it; if its guest does not reconnect within
 // ResumeConnectTimeout it is cold booted instead.
 func (d *Driver) Start(ctx context.Context, id sandbox.ID, boot sandbox.Boot) error {
+	reads := d.readAhead(ctx, id)
 	resumed, err := d.start(ctx, id, boot, true)
+	if err == nil && resumed == nil {
+		d.noteLater(reads)
+	} else {
+		d.stopReadAhead(id)
+	}
 	if err != nil || resumed == nil {
 		return err
 	}
@@ -726,6 +737,7 @@ func (d *Driver) start(ctx context.Context, id sandbox.ID, boot sandbox.Boot, al
 
 // Stop implements sandbox.Driver.
 func (d *Driver) Stop(ctx context.Context, id sandbox.ID) error {
+	d.stopReadAhead(id)
 	unlock, err := d.lockIdle(ctx, id)
 	if err != nil {
 		return err
@@ -802,6 +814,7 @@ func (d *Driver) stop(ctx context.Context, id sandbox.ID, m *manifest) error {
 
 // Destroy implements sandbox.Driver.
 func (d *Driver) Destroy(ctx context.Context, id sandbox.ID, opts sandbox.DestroyOpts) error {
+	d.stopReadAhead(id)
 	unlock, err := d.lockIdle(ctx, id)
 	if err != nil {
 		return err
@@ -831,7 +844,7 @@ func (d *Driver) Destroy(ctx context.Context, id sandbox.ID, opts sandbox.Destro
 	if err = d.discardSnapshot(id); err != nil {
 		return err
 	}
-	for _, name := range []string{"overlay.ext4", "serial.log", "state.json"} {
+	for _, name := range []string{"overlay.ext4", "serial.log", wakeNoteName, "state.json"} {
 		if err = os.Remove(filepath.Join(d.dir(id), name)); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
 		}

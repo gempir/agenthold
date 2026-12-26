@@ -122,9 +122,37 @@ func IsDenied(err error) bool { return errors.Is(err, ErrDenied) || errors.Is(er
 var errNoReply = errors.New("the controller closed the connection during the handshake; " +
 	"it is probably an older release than this node, upgrade the controller first")
 
+// connectTimeout bounds setting up the TCP connection only. TCP repeats an
+// unanswered request less and less often, so a new attempt notices a returning
+// controller sooner. It leaves time for two lost packets on a slow link.
+const connectTimeout = 5 * time.Second
+
+// unansweredError is an attempt that no controller answered.
+type unansweredError struct{ error }
+
+func (e unansweredError) Unwrap() error { return e.error }
+
+// IsUnanswered reports whether Connect failed because no controller answered:
+// nobody took the connection, or it was closed before TLS was set up, which is
+// what a port forwarder in front of a stopped controller does. A controller
+// that turns a node down answers first.
+func IsUnanswered(err error) bool {
+	var u unansweredError
+	return errors.As(err, &u)
+}
+
+func closedEarly(err error) bool {
+	return errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, syscall.ECONNRESET)
+}
+
 func handshake(ctx context.Context, s *State, id *Identity, h hello) (net.Conn, welcome, error) {
 	var w welcome
+	host, _, err := net.SplitHostPort(s.Endpoint)
+	if err != nil {
+		return nil, w, err
+	}
 	cfg := &tls.Config{
+		ServerName:   host, // for proxies that route by it
 		MinVersion:   tls.VersionTLS13,
 		Certificates: []tls.Certificate{id.Certificate},
 		// The controller certificate is self-signed; it is verified against
@@ -137,15 +165,24 @@ func handshake(ctx context.Context, s *State, id *Identity, h hello) (net.Conn, 
 			return nil
 		},
 	}
-	dialer := &tls.Dialer{NetDialer: &net.Dialer{Timeout: handshakeTimeout, KeepAlive: 30 * time.Second}, Config: cfg}
+	dialer := &net.Dialer{Timeout: connectTimeout, KeepAlive: 30 * time.Second}
 	raw, err := dialer.DialContext(ctx, "tcp", s.Endpoint)
 	if err != nil {
+		return nil, w, unansweredError{err}
+	}
+	conn := tls.Client(raw, cfg)
+	hctx, cancel := context.WithTimeout(ctx, handshakeTimeout)
+	defer cancel()
+	if err := conn.HandshakeContext(hctx); err != nil {
+		_ = raw.Close()
 		if errors.Is(err, errPinMismatch) {
 			return nil, w, errPinMismatch
 		}
+		if closedEarly(err) {
+			return nil, w, unansweredError{err}
+		}
 		return nil, w, err
 	}
-	conn := raw.(*tls.Conn)
 	_ = conn.SetDeadline(time.Now().Add(handshakeTimeout))
 	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
 	defer stop()
@@ -155,7 +192,7 @@ func handshake(ctx context.Context, s *State, id *Identity, h hello) (net.Conn, 
 	}
 	if err := readFrame(conn, &w); err != nil {
 		_ = conn.Close()
-		if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, syscall.ECONNRESET) {
+		if closedEarly(err) {
 			return nil, w, fmt.Errorf("%w: %w", errNoReply, err)
 		}
 		return nil, w, err

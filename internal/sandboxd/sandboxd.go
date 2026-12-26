@@ -85,6 +85,8 @@ type Daemon struct {
 	services *supervisor
 	// browserCtl runs the sandbox's headless browser.
 	browserCtl *browserCtl
+	// listenResume is serveResume, except in tests.
+	listenResume func(ctx context.Context, port uint32)
 
 	// bootMu guards boot (its token changes when the VM is resumed from a
 	// snapshot) and redial, which ends the current tunnel connection.
@@ -121,6 +123,7 @@ func New(cfg Config) (*Daemon, error) {
 	d.browserCtl = newBrowserCtl(d, cfg.Browser)
 	d.prepareHome()
 	d.installCA()
+	d.listenResume = d.serveResume
 	return d, nil
 }
 
@@ -172,17 +175,22 @@ func (d *Daemon) Run(ctx context.Context) error {
 			d.log.Warn("services file", "err", err)
 		}
 	}
+	// A machine is off only when Run has returned, and init kills whatever is
+	// left after shutdownGrace. So bg holds only what ends at once with ctx,
+	// and is waited for last: nothing may keep the services from stopping.
+	var bg sync.WaitGroup
+	defer bg.Wait()
 	d.services.start(ctx, specs)
 	defer d.services.stopAll()
 	defer d.browserCtl.close()
-	var bg sync.WaitGroup
 	bg.Go(func() { d.servePlatform(ctx) })
-	bg.Go(func() { d.runJanitor(ctx) })
 	bg.Go(func() { d.runIndexRefreshes(ctx) })
+	// Not waited for: a sweep can be deleting gigabytes of caches, and the
+	// resume listener sits in an accept that ctx does not interrupt.
+	go d.runJanitor(ctx)
 	if d.cfg.ResumePort != 0 {
-		bg.Go(func() { d.serveResume(ctx, d.cfg.ResumePort) })
+		go d.listenResume(ctx, d.cfg.ResumePort)
 	}
-	defer bg.Wait()
 	backoff := 250 * time.Millisecond
 	var warned time.Time
 	for {

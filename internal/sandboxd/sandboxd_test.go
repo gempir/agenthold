@@ -184,3 +184,37 @@ func TestListLargeDirectory(t *testing.T) {
 		t.Fatalf("%d entries, err = %v", len(ls.Entries), err)
 	}
 }
+
+// The resume listener sits in a blocking accept, so it must not hold up a
+// stop: init would wait out its grace, then kill the services' supervisor
+// after it had started them again.
+func TestRunEndsPromptly(t *testing.T) {
+	t.Parallel()
+	home := t.TempDir()
+	d, err := sandboxd.New(sandboxd.Config{
+		Boot: sandboxd.Boot{AgentID: "ag_1", Token: "secret", TunnelURL: "ws://127.0.0.1:1"}, // the tunnel is down
+		Home: home, ResumePort: sandboxd.ResumePort,
+		Services: []tunnel.ServiceSpec{{Name: "web", Command: "trap 'echo clean > ended; exit 0' TERM; echo > up; while :; do sleep 0.05; done", Enabled: true}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	listening, release := make(chan struct{}), make(chan struct{})
+	t.Cleanup(func() { close(release) })
+	d.SetResumeListener(func(context.Context, uint32) { close(listening); <-release })
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	done := make(chan struct{})
+	go func() { _ = d.Run(ctx); close(done) }()
+	<-listening
+	waitFor(t, "the service", func() bool { _, err := os.Stat(filepath.Join(home, "up")); return err == nil })
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("Run waits for the resume listener")
+	}
+	if b, err := os.ReadFile(filepath.Join(home, "ended")); err != nil || string(b) != "clean\n" {
+		t.Fatalf("service was not stopped cleanly: %q %v", b, err)
+	}
+}

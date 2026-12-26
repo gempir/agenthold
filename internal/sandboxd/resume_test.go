@@ -2,6 +2,7 @@ package sandboxd
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"log/slog"
 	"os"
@@ -11,6 +12,9 @@ import (
 
 	"github.com/gempir/agenthold/internal/tunnel"
 )
+
+// SetResumeListener replaces the vsock resume listener.
+func (d *Daemon) SetResumeListener(f func(ctx context.Context, port uint32)) { d.listenResume = f }
 
 func TestReadResume(t *testing.T) {
 	ok := ResumeMessage{Version: ResumeVersion, AgentID: "ag_1", Token: "t", TimeUnixNano: time.Now().UnixNano()}

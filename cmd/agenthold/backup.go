@@ -148,11 +148,18 @@ func runRestore(args []string) error {
 	if err != nil {
 		return err
 	}
+	defer gz.Close()
 	tr := tar.NewReader(gz)
-	allowed := map[string]bool{"agenthold.db": true, "master.key": true}
-	for _, n := range backupFiles {
-		allowed[n] = true
+	targets := map[string]string{"agenthold.db": databasePath, "master.key": cfg.Secrets.MasterKeyFile}
+	for _, name := range backupFiles {
+		targets[name] = filepath.Join(cfg.DataDir, name)
 	}
+	staged := map[string]string{}
+	defer func() {
+		for _, tmp := range staged {
+			_ = os.Remove(tmp)
+		}
+	}()
 	for {
 		h, err := tr.Next()
 		if errors.Is(err, io.EOF) {
@@ -161,41 +168,102 @@ func runRestore(args []string) error {
 		if err != nil {
 			return err
 		}
-		if !allowed[h.Name] {
-			return fmt.Errorf("unexpected file in backup: %s", h.Name)
+		dst, ok := targets[h.Name]
+		if !ok || h.Typeflag != tar.TypeReg || h.Size == 0 {
+			return fmt.Errorf("invalid backup entry %q", h.Name)
 		}
-		dst := filepath.Join(cfg.DataDir, h.Name)
-		if h.Name == "master.key" {
-			dst = cfg.Secrets.MasterKeyFile
-		}
-		if h.Name == "agenthold.db" {
-			dst = databasePath
-		}
-		if err := os.MkdirAll(filepath.Dir(dst), 0o700); err != nil {
-			return err
-		}
-		if _, err := os.Stat(dst); err == nil {
-			if err := os.Rename(dst, dst+".before-restore"); err != nil {
-				return err
-			}
-		}
-		if h.Name == "agenthold.db" {
-			for _, ext := range []string{"-wal", "-shm"} {
-				_ = os.Rename(dst+ext, dst+ext+".before-restore")
-			}
-		}
-		w, err := os.OpenFile(dst, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+		delete(targets, h.Name)
+		dst, err = filepath.Abs(dst)
 		if err != nil {
 			return err
 		}
-		if _, err := io.Copy(w, tr); err != nil {
-			_ = w.Close()
+		if staged[dst] != "" || dst == databasePath+"-wal" || dst == databasePath+"-shm" {
+			return fmt.Errorf("conflicting restore path %s", dst)
+		}
+		if err := os.MkdirAll(filepath.Dir(dst), 0700); err != nil {
 			return err
 		}
-		if err := w.Close(); err != nil {
+		w, err := os.CreateTemp(filepath.Dir(dst), ".restore-*")
+		if err != nil {
 			return err
 		}
-		fmt.Println("restored", h.Name)
+		staged[dst] = w.Name()
+		_, copyErr := io.Copy(w, tr)
+		if err := errors.Join(copyErr, w.Close()); err != nil {
+			return err
+		}
+	}
+	// tar EOF can precede the gzip checksum.
+	if _, err := io.Copy(io.Discard, gz); err != nil {
+		return err
+	}
+	if staged[databasePath] == "" {
+		return errors.New("backup lacks agenthold.db")
+	}
+	source := url.URL{Scheme: "file", Path: staged[databasePath], RawQuery: "immutable=1&mode=ro"}
+	db, err := sql.Open("sqlite", source.String())
+	if err != nil {
+		return err
+	}
+	var result string
+	err = db.QueryRow("PRAGMA quick_check").Scan(&result)
+	if err == nil {
+		_, err = db.Exec("SELECT 1 FROM agents LIMIT 0")
+	}
+	if err := errors.Join(err, db.Close()); err != nil {
+		return fmt.Errorf("invalid backup database: %w", err)
+	}
+	if result != "ok" {
+		return fmt.Errorf("invalid backup database: %s", result)
+	}
+	return installRestore(databasePath, staged)
+}
+
+func installRestore(database string, staged map[string]string) (err error) {
+	var moved, installed []string
+	defer func() {
+		if err == nil {
+			return
+		}
+		for _, dst := range installed {
+			err = errors.Join(err, os.Remove(dst))
+		}
+		for _, dst := range moved {
+			err = errors.Join(err, os.Rename(dst+".before-restore", dst))
+		}
+	}()
+	paths := []string{database + "-wal", database + "-shm"}
+	for dst := range staged {
+		paths = append(paths, dst)
+	}
+	for _, dst := range paths {
+		old := dst + ".before-restore"
+		if staged[old] != "" {
+			return fmt.Errorf("conflicting restore path %s", old)
+		}
+		info, statErr := os.Lstat(dst)
+		if errors.Is(statErr, os.ErrNotExist) {
+			continue
+		}
+		if statErr != nil {
+			return statErr
+		}
+		if info.IsDir() {
+			return fmt.Errorf("restore destination is a directory: %s", dst)
+		}
+		if err := os.Rename(dst, old); err != nil {
+			return err
+		}
+		moved = append(moved, dst)
+	}
+	for dst, tmp := range staged {
+		if err := os.Rename(tmp, dst); err != nil {
+			return err
+		}
+		installed = append(installed, dst)
+	}
+	for _, dst := range installed {
+		fmt.Println("restored", dst)
 	}
 	return nil
 }

@@ -63,3 +63,61 @@ func TestBackupExistingDatabase(t *testing.T) {
 		t.Fatalf("restored key %q: %v", got, err)
 	}
 }
+
+func TestRestoreRejectsDamagedArchive(t *testing.T) {
+	dir := backupDir(t)
+	path := filepath.Join(dir, "agenthold.db")
+	st, err := store.Open(t.Context(), path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Close(); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("AGENTHOLD_MASTER_KEY", "external")
+	archive := filepath.Join(dir, "backup.gz")
+	if err := runBackup([]string{"--out", archive}); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(archive)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(archive, data[:len(data)-4], 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("live"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := runRestore([]string{archive}); err == nil {
+		t.Fatal("accepted truncated gzip")
+	}
+	if got, err := os.ReadFile(path); err != nil || string(got) != "live" {
+		t.Fatalf("database changed: %q %v", got, err)
+	}
+}
+
+func TestRestoreSidecarFailureRollsBack(t *testing.T) {
+	dir := t.TempDir()
+	db := filepath.Join(dir, "agenthold.db")
+	for _, path := range []string{db, db + "-wal", db + "-shm"} {
+		if err := os.WriteFile(path, []byte("live"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Mkdir(db+"-shm.before-restore", 0700); err != nil {
+		t.Fatal(err)
+	}
+	tmp := filepath.Join(dir, "staged")
+	if err := os.WriteFile(tmp, []byte("new"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := installRestore(db, map[string]string{db: tmp}); err == nil {
+		t.Fatal("ignored sidecar failure")
+	}
+	for _, path := range []string{db, db + "-wal", db + "-shm"} {
+		if got, err := os.ReadFile(path); err != nil || string(got) != "live" {
+			t.Fatalf("%s changed: %q %v", path, got, err)
+		}
+	}
+}

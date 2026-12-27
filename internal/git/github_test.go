@@ -21,15 +21,16 @@ type fakeGitHub struct {
 	t   *testing.T
 	srv *httptest.Server
 
-	mu        sync.Mutex
-	approved  bool
-	denied    bool
-	slowDown  bool
-	expiring  bool // GitHub App: tokens expire and come with refresh tokens
-	issued    int
-	refreshed []string // refresh tokens presented
-	revoked   []string
-	scope     string
+	mu         sync.Mutex
+	onApproval func()
+	approved   bool
+	denied     bool
+	slowDown   bool
+	expiring   bool // GitHub App: tokens expire and come with refresh tokens
+	issued     int
+	refreshed  []string // refresh tokens presented
+	revoked    []string
+	scope      string
 }
 
 func newFakeGitHub(t *testing.T) *fakeGitHub {
@@ -68,6 +69,9 @@ func newFakeGitHub(t *testing.T) *fakeGitHub {
 			case !g.approved:
 				writeJSON(w, map[string]any{"error": "authorization_pending"})
 			default:
+				if g.onApproval != nil {
+					g.onApproval()
+				}
 				writeJSON(w, g.token())
 			}
 		case "refresh_token":
@@ -321,5 +325,24 @@ func TestGitHubAppTokenRefresh(t *testing.T) {
 	f.svc.RefreshDue(ctx)
 	if len(gh.refreshed) != 2 || gh.refreshed[1] != "ghr_b" {
 		t.Fatalf("second refresh = %v", gh.refreshed)
+	}
+}
+
+func TestGitHubCancelDuringApproval(t *testing.T) {
+	t.Parallel()
+	f := setup(t)
+	gh := newFakeGitHub(t)
+	clock := withGitHub(t, f, gh, "shh")
+	flow, err := f.svc.StartGitHub(t.Context(), "usr_1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	gh.mu.Lock()
+	gh.approved = true
+	gh.onApproval = func() { f.svc.CancelGitHub("usr_1", flow.ID) }
+	gh.mu.Unlock()
+	clock.Add(time.Minute)
+	if _, err := f.svc.PollGitHub(t.Context(), "usr_1", flow.ID); !errors.Is(err, git.ErrFlowNotFound) {
+		t.Fatalf("cancelled flow: %v", err)
 	}
 }

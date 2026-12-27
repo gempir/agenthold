@@ -353,8 +353,17 @@ func (s *Service) PollGitHub(ctx context.Context, userID, flowID string) (PollRe
 	if r.AccessToken == "" {
 		return PollResult{}, errors.New("github: no access token in the response")
 	}
-	g.drop(flowID)
 	login, err := g.user(ctx, r.AccessToken)
+	// Claim only a still-live flow after both network calls. Cancellation or
+	// replacement while either request was in flight must win.
+	nowTime := s.now()
+	g.mu.Lock()
+	live := g.flows[flowID] == f && !nowTime.After(f.expires)
+	delete(g.flows, flowID)
+	g.mu.Unlock()
+	if !live {
+		return PollResult{}, ErrFlowNotFound
+	}
 	if err != nil {
 		return PollResult{}, err
 	}

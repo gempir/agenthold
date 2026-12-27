@@ -283,17 +283,29 @@ func (l *log) rewind(ctx context.Context, sessionID string, fromSeq int64) (int6
 	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	deleted, err := l.store.DeleteSessionEventsFrom(ctx, db.DeleteSessionEventsFromParams{
-		SessionID: sessionID,
-		Seq:       fromSeq,
+	var deleted, maxSeq int64
+	err := l.store.Tx(ctx, func(q *db.Queries) error {
+		var err error
+		deleted, err = q.DeleteSessionEventsFrom(ctx, db.DeleteSessionEventsFromParams{SessionID: sessionID, Seq: fromSeq})
+		if err != nil {
+			return err
+		}
+		if err = q.SetSessionNative(ctx, db.SetSessionNativeParams{ID: sessionID}); err != nil {
+			return err
+		}
+		maxSeq, err = q.MaxSessionSeq(ctx, sessionID)
+		if err != nil {
+			return err
+		}
+		// Rebuild native context from retained history on the next prompt.
+		var handoff int64
+		if maxSeq > 0 {
+			handoff = -1
+		}
+		return q.SetSessionHandoffSeq(ctx, db.SetSessionHandoffSeqParams{ID: sessionID, HandoffSeq: handoff})
 	})
 	if err != nil {
 		return 0, err
-	}
-	maxSeq, err := l.store.MaxSessionSeq(ctx, sessionID)
-	if err != nil {
-		delete(l.seq, sessionID)
-		return deleted, err
 	}
 	l.seq[sessionID] = maxSeq
 	return deleted, nil

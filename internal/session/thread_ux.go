@@ -155,26 +155,6 @@ func (m *Manager) Rewind(ctx context.Context, sessionID string, seq int64, userI
 	if sess.AcpSessionID != "" {
 		m.forgetHarnessSession(sess.AgentID, sess.Harness, sess.AcpHarness, sess.AcpSessionID)
 	}
-	if err := m.store.SetSessionNative(ctx, db.SetSessionNativeParams{
-		AcpSessionID: "",
-		AcpHarness:   "",
-		ID:           sessionID,
-	}); err != nil {
-		return RewindResult{}, err
-	}
-
-	// If earlier events remain before the rewind point, force Context Handoff
-	// on the next prompt so the fresh harness session receives only history < seq.
-	remainingSeq, _ := m.store.MaxSessionSeq(ctx, sessionID)
-	handoffSeq := int64(0)
-	if remainingSeq > 0 {
-		handoffSeq = -1
-	}
-	_ = m.store.SetSessionHandoffSeq(ctx, db.SetSessionHandoffSeqParams{
-		HandoffSeq: handoffSeq,
-		ID:         sessionID,
-	})
-
 	_ = m.log.append(ctx, sessionID, EventNotice, userID, map[string]any{
 		"message":   fmt.Sprintf("Rewound conversation to event #%d.", seq),
 		"rewoundTo": seq,

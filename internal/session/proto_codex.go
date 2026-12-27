@@ -954,12 +954,13 @@ func (p *codexProtoClient) handleNotification(method string, params json.RawMess
 				default:
 					res.stopReason = acp.StopReasonEndTurn
 				}
-				if act.turnID == "" {
+				switch act.turnID {
+				case "":
 					if act.pending == nil {
 						act.pending = make(map[string]codexTurnResult)
 					}
 					act.pending[n.Turn.ID] = res
-				} else if act.turnID == n.Turn.ID {
+				case n.Turn.ID:
 					act.complete(res)
 				}
 			}

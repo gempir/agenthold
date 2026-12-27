@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useEffectEvent, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import {
@@ -15,7 +15,7 @@ import {
   Trash2,
   Unplug,
 } from 'lucide-react';
-import { api, unwrap } from '@/api/client';
+import { api, ApiError, unwrap } from '@/api/client';
 import {
   cliToolsQuery,
   meQuery,
@@ -837,11 +837,15 @@ function OAuthDeviceFlowPanel({
     },
   });
 
+  const finish = useEffectEvent(onDone);
   useEffect(() => {
     if (!flow?.flowId) return;
     let active = true;
+    let polling = false;
     const ms = Math.max(2, flow.interval ?? 5) * 1000;
     const timer = window.setInterval(async () => {
+      if (polling || !active) return;
+      polling = true;
       try {
         const res = await unwrap(
           api.POST('/me/clis/{toolId}/oauth/poll', {
@@ -852,7 +856,7 @@ function OAuthDeviceFlowPanel({
         if (!active) return;
         if (res.status === 'connected') {
           window.clearInterval(timer);
-          await onDone();
+          await finish();
         } else if (res.status === 'expired' || res.status === 'denied') {
           window.clearInterval(timer);
           setStatusMsg(res.message ?? `Sign-in ${res.status}.`);
@@ -860,14 +864,20 @@ function OAuthDeviceFlowPanel({
         }
       } catch (err) {
         if (!active) return;
+        if (err instanceof ApiError && [404, 410].includes(err.status)) {
+          window.clearInterval(timer);
+          setFlow(null);
+        }
         setStatusMsg(err instanceof Error ? err.message : 'Poll failed');
+      } finally {
+        polling = false;
       }
     }, ms);
     return () => {
       active = false;
       window.clearInterval(timer);
     };
-  }, [cli.id, flow?.flowId, flow?.interval, onDone]);
+  }, [cli.id, flow?.flowId, flow?.interval]);
 
   return (
     <div className="grid gap-3 rounded-md border border-border/70 bg-muted/30 p-3">

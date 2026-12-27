@@ -220,3 +220,39 @@ it('shows an error alert and retry button when the CLI login terminal exits with
   );
   await waitFor(() => expect(MockWebSocket.instances.length).toBe(2));
 });
+
+it('allows a new device sign-in after the server forgets the flow', async () => {
+  const { calls } = mockApi({
+    'GET /me': user,
+    'GET /me/clis': [
+      { ...cliLoginCLI, authMode: 'oauth2', oauthFlow: 'device' },
+    ],
+    'POST /me/clis/cli_ops/oauth/start': {
+      flowId: 'flow',
+      userCode: 'ABC',
+      interval: 2,
+      verificationUri: 'https://example.org',
+    },
+    'POST /me/clis/cli_ops/oauth/poll': () => ({
+      status: 404,
+      body: { error: 'Sign-in expired' },
+    }),
+  });
+  renderApp('/settings/clis');
+  const section = await screen.findByRole('region', { name: 'Ops CLI' });
+  await userEvent.click(
+    within(section).getByRole('button', { name: 'Sign in' }),
+  );
+  await userEvent.click(
+    within(section).getByRole('button', { name: 'Start device sign-in' }),
+  );
+  expect(await screen.findByText('ABC')).toBeVisible();
+  expect(
+    await screen.findByRole(
+      'button',
+      { name: 'Start device sign-in' },
+      { timeout: 10000 },
+    ),
+  ).toBeVisible();
+  expect(calls.filter((c) => c.key.endsWith('/oauth/poll'))).toHaveLength(1);
+});

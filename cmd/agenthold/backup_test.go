@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -31,7 +32,34 @@ func TestBackupExistingDatabase(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer st.Close()
-	if err := runBackup(nil); err != nil {
+	key := filepath.Join(t.TempDir(), "custom.key")
+	config := filepath.Join(dir, "config.yaml")
+	if err := os.WriteFile(config, []byte(fmt.Sprintf("secrets:\n  master_key_file: %q\n", key)), 0600); err != nil {
 		t.Fatal(err)
+	}
+	t.Setenv("AGENTHOLD_CONFIG", config)
+	archive := filepath.Join(dir, "backup.tar.gz")
+	args := []string{"--out", archive}
+	if err := runBackup(args); err == nil {
+		t.Fatal("missing key silently skipped")
+	}
+	if err := os.WriteFile(key, []byte("original"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := runBackup(args); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := st.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(key); err != nil {
+		t.Fatal(err)
+	}
+	if err := runRestore([]string{archive}); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := os.ReadFile(key); err != nil || string(got) != "original" {
+		t.Fatalf("restored key %q: %v", got, err)
 	}
 }

@@ -11,7 +11,9 @@ busy timeout. Keep `data_dir` on persistent local storage.
 ## Backups
 
 `agenthold backup` writes a consistent snapshot of the database and includes the master key and egress
-CA. `agenthold restore <archive>` requires the server to be stopped and writes the database back to
+CA. File-based keys follow `secrets.master_key_file` on backup and restore. If you use
+`AGENTHOLD_MASTER_KEY`, preserve it separately and supply it when restarting the server.
+`agenthold restore <archive>` requires the server to be stopped and writes the database back to
 `<data_dir>/agenthold.db`.
 
 The archive does not include agent disks. Stop the server before copying disks under

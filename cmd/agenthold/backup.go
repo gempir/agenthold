@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/gempir/agenthold/internal/config"
@@ -19,7 +20,7 @@ import (
 
 // backupFiles are the files of the data directory besides the database that a
 // restore needs. Without master.key, secrets cannot be decrypted.
-var backupFiles = []string{"master.key", "egress/ca.crt", "egress/ca.key"}
+var backupFiles = []string{"egress/ca.crt", "egress/ca.key"}
 
 // runBackup writes a .tar.gz with a consistent database snapshot, the master
 // key and the egress CA. It works while the server is running.
@@ -65,6 +66,13 @@ func runBackup(args []string) error {
 	if err != nil {
 		return err
 	}
+	complete := false
+	defer func() {
+		if !complete {
+			_ = f.Close()
+			_ = os.Remove(*out)
+		}
+	}()
 	gz := gzip.NewWriter(f)
 	tw := tar.NewWriter(gz)
 	add := func(src, name string) error {
@@ -91,6 +99,11 @@ func runBackup(args []string) error {
 	if err := add(snap, "agenthold.db"); err != nil {
 		return err
 	}
+	if strings.TrimSpace(os.Getenv("AGENTHOLD_MASTER_KEY")) != "" {
+		fmt.Fprintln(os.Stderr, "Back up AGENTHOLD_MASTER_KEY separately. It is not in this archive.")
+	} else if err := add(cfg.Secrets.MasterKeyFile, "master.key"); err != nil {
+		return fmt.Errorf("backup master key: %w", err)
+	}
 	for _, name := range backupFiles {
 		if err := add(filepath.Join(cfg.DataDir, name), name); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
@@ -105,6 +118,7 @@ func runBackup(args []string) error {
 	if err := f.Close(); err != nil {
 		return err
 	}
+	complete = true
 	fmt.Println(*out)
 	return nil
 }
@@ -135,7 +149,7 @@ func runRestore(args []string) error {
 		return err
 	}
 	tr := tar.NewReader(gz)
-	allowed := map[string]bool{"agenthold.db": true}
+	allowed := map[string]bool{"agenthold.db": true, "master.key": true}
 	for _, n := range backupFiles {
 		allowed[n] = true
 	}
@@ -151,6 +165,9 @@ func runRestore(args []string) error {
 			return fmt.Errorf("unexpected file in backup: %s", h.Name)
 		}
 		dst := filepath.Join(cfg.DataDir, h.Name)
+		if h.Name == "master.key" {
+			dst = cfg.Secrets.MasterKeyFile
+		}
 		if h.Name == "agenthold.db" {
 			dst = databasePath
 		}

@@ -7,6 +7,7 @@ import (
 	"slices"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/gempir/agenthold/internal/harness"
 	"github.com/gempir/agenthold/internal/harnessupdate"
@@ -67,6 +68,55 @@ func TestHarnessVersionChangedRetiresOutdatedProcesses(t *testing.T) {
 	if !m.restartable(outdated) {
 		t.Error("an idle outdated harness is not restartable")
 	}
+}
+
+// An installation slows the disk down for the harness, so it must not run while
+// a turn of the agent waits for its first answer, but it must run in the end.
+func TestInstallWaitsForTheFirstAnswer(t *testing.T) {
+	t.Parallel()
+	m := NewManager(nil, nil, nil)
+	defer m.cancel()
+	c := newHarnessConn(m, "a1", &harness.Adapter{ID: "h", Name: "H"}, nil)
+	tn := &turn{sessionID: "s1", agentID: "a1", conn: c}
+	m.turns["s1"] = tn
+	set := func(f func()) {
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		f()
+	}
+	for _, step := range []struct {
+		name string
+		do   func()
+		want bool
+	}{
+		{"opening the session", func() {}, true},
+		{"prompt sent", func() { c.promptAt.Store(1); tn.prompting = true }, true},
+		{"answering", func() { c.promptAt.Store(0) }, false},
+		{"set up again by a retry", func() { tn.prompting = false }, true},
+		{"cancelled", func() { tn.cancelled = true }, false},
+	} {
+		set(step.do)
+		if got := m.awaitingAnswer("a1"); got != step.want {
+			t.Errorf("%s: awaiting %v, want %v", step.name, got, step.want)
+		}
+	}
+	set(func() { tn.cancelled = false })
+	if m.awaitingAnswer("a2") {
+		t.Error("another agent's turn counts")
+	}
+
+	// A turn that never gets an answer holds it back for the limit only.
+	m.holdInstall("a1", 20*time.Millisecond, time.Millisecond)
+
+	held := make(chan struct{})
+	go func() { m.holdInstall("a1", time.Hour, time.Millisecond); close(held) }()
+	select {
+	case <-held:
+		t.Fatal("not held while the turn starts")
+	case <-time.After(20 * time.Millisecond):
+	}
+	set(func() { delete(m.turns, "s1") })
+	<-held
 }
 
 // A thread of Claude Code gets a process of its own. It must run the version

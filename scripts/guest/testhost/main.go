@@ -234,7 +234,7 @@ func runCmd(sess *tunnel.Session, c string, timeout time.Duration) (r result) {
 	}
 	defer p.Close()
 	go func() { <-ctx.Done(); _ = p.Close() }()
-	stdout, _ := io.ReadAll(io.LimitReader(p.Stdout, 1<<20))
+	stdout := captureStdout(p.Stdout)
 	<-p.Done()
 	code, err := p.ExitCode()
 	r.Code, r.Stdout, r.Stderr = code, string(stdout), stderr.String()
@@ -288,4 +288,11 @@ func forwardDNS(addr string, log *slog.Logger) (func(), error) {
 		}
 	}()
 	return func() { _ = pc.Close() }, nil
+}
+
+// Process.read cannot deliver the exit frame while its stdout pipe is blocked.
+func captureStdout(r io.Reader) []byte {
+	data, _ := io.ReadAll(io.LimitReader(r, 1<<20))
+	_, _ = io.Copy(io.Discard, r)
+	return data
 }

@@ -289,6 +289,7 @@ func TestOAuth2AuthCodeDeviceAndRefresh(t *testing.T) {
 		t.Fatalf("unexpected finish result: tool=%s label=%s", gotToolID, label)
 	}
 
+	svc.Invalidate = func() { t.Fatal("egress refresh re-entered config push") }
 	// Egress should trigger on-demand refresh because expires_in=120 < 10m horizon.
 	injs, _, err := svc.Egress(ctx, ag)
 	if err != nil || len(injs) != 1 {
@@ -298,6 +299,7 @@ func TestOAuth2AuthCodeDeviceAndRefresh(t *testing.T) {
 		t.Fatalf("expected refreshed token access-v2, got %q", injs[0].Value)
 	}
 
+	svc.Invalidate = nil
 	// Test device flow on a second tool.
 	devTool, err := svc.CreateTool(ctx, "usr_admin", clis.ToolInput{
 		Slug: "work-dev",

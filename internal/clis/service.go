@@ -1384,7 +1384,7 @@ func (s *Service) Egress(ctx context.Context, ag db.Agent) ([]secrets.Injection,
 				continue
 			}
 			if payload.ExpiresAt > 0 && time.Unix(payload.ExpiresAt, 0).Before(s.now().Add(oauthRefreshHorizon)) && payload.RefreshToken != "" {
-				if refreshed, rerr := s.refreshOAuthCredential(ctx, c, r); rerr == nil && refreshed.AccessToken != "" {
+				if refreshed, _, rerr := s.refreshOAuthCredential(ctx, c, r); rerr == nil && refreshed.AccessToken != "" {
 					payload = refreshed
 				}
 			}

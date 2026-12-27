@@ -603,42 +603,42 @@ func (s *Service) saveOAuthCredential(ctx context.Context, userID string, row db
 }
 
 // refreshOAuthCredential refreshes one expiring OAuth2 credential with a per-credential lock.
-func (s *Service) refreshOAuthCredential(ctx context.Context, cred db.UserCliCredential, tool db.CliTool) (OAuth2Payload, error) {
+func (s *Service) refreshOAuthCredential(ctx context.Context, cred db.UserCliCredential, tool db.CliTool) (OAuth2Payload, bool, error) {
 	unlock := s.lock(cred.ID)
 	defer unlock()
 
 	// Re-read in case another goroutine already refreshed it.
 	latest, err := s.Store.GetUserCLICredentialByID(ctx, cred.ID)
 	if err != nil {
-		return OAuth2Payload{}, err
+		return OAuth2Payload{}, false, err
 	}
 	raw, err := s.Box.Open(latest.Ciphertext, userCredAAD(latest.ID))
 	if err != nil {
-		return OAuth2Payload{}, err
+		return OAuth2Payload{}, false, err
 	}
 	var payload OAuth2Payload
 	if err := json.Unmarshal(raw, &payload); err != nil {
-		return OAuth2Payload{}, err
+		return OAuth2Payload{}, false, err
 	}
 	if latest.ExpiresAt == 0 || time.Unix(latest.ExpiresAt, 0).After(s.now().Add(oauthRefreshHorizon)) {
-		return payload, nil
+		return payload, false, nil
 	}
 	if payload.RefreshToken == "" {
-		return payload, nil
+		return payload, false, nil
 	}
 
 	cfg, _, err := ParseToolConfig(tool)
 	cfg = cfg.ForMode(AuthModeOAuth2)
 	if err != nil || cfg.Auth.OAuth == nil {
-		return payload, nil
+		return payload, false, nil
 	}
 	ep, err := s.resolveOAuthEndpoints(ctx, tool.OwnerID, *cfg.Auth.OAuth)
 	if err != nil || ep.TokenURL == "" {
-		return payload, err
+		return payload, false, err
 	}
 	secret, err := s.oauthClientSecret(tool)
 	if err != nil {
-		return payload, err
+		return payload, false, err
 	}
 	form := url.Values{
 		"grant_type":    {"refresh_token"},
@@ -650,7 +650,7 @@ func (s *Service) refreshOAuthCredential(ctx context.Context, cred db.UserCliCre
 	}
 	tok, err := s.postOAuthTokenRaw(ctx, tool.OwnerID, ep.TokenURL, form)
 	if err != nil {
-		return payload, err
+		return payload, false, err
 	}
 	now := s.now().Unix()
 	if tok.Error != "" {
@@ -665,10 +665,10 @@ func (s *Service) refreshOAuthCredential(ctx context.Context, cred db.UserCliCre
 			UserID: latest.UserID, Action: audit.CLICredRefreshError, Target: tool.Slug,
 			Details: map[string]any{"error": msg},
 		})
-		return payload, fmt.Errorf("refresh %s: %s", tool.Slug, msg)
+		return payload, false, fmt.Errorf("refresh %s: %s", tool.Slug, msg)
 	}
 	if tok.AccessToken == "" {
-		return payload, errors.New("refresh response returned empty access_token")
+		return payload, false, errors.New("refresh response returned empty access_token")
 	}
 
 	next := OAuth2Payload{
@@ -688,11 +688,11 @@ func (s *Service) refreshOAuthCredential(ctx context.Context, cred db.UserCliCre
 	}
 	encoded, err := json.Marshal(next)
 	if err != nil {
-		return next, err
+		return next, false, err
 	}
 	ct, err := s.Box.Seal(encoded, userCredAAD(latest.ID))
 	if err != nil {
-		return next, err
+		return next, false, err
 	}
 	n, err := s.Store.RefreshUserCLICredential(ctx, db.RefreshUserCLICredentialParams{
 		Ciphertext:    ct,
@@ -703,12 +703,9 @@ func (s *Service) refreshOAuthCredential(ctx context.Context, cred db.UserCliCre
 		PrevUpdatedAt: latest.UpdatedAt,
 	})
 	if err != nil {
-		return next, err
+		return next, false, err
 	}
-	if n > 0 && s.Invalidate != nil {
-		s.Invalidate()
-	}
-	return next, nil
+	return next, n > 0, nil
 }
 
 // RefreshDue refreshes all OAuth2 CLI credentials expiring within oauthRefreshHorizon.
@@ -719,14 +716,22 @@ func (s *Service) RefreshDue(ctx context.Context) {
 		s.log().Warn("clis: list refreshable credentials", "err", err)
 		return
 	}
+	changed := false
 	for _, c := range creds {
 		tool, err := s.Store.GetCLITool(ctx, c.CliToolID)
 		if err != nil {
 			continue
 		}
-		if _, err := s.refreshOAuthCredential(ctx, c, tool); err != nil {
+		_, updated, err := s.refreshOAuthCredential(ctx, c, tool)
+		changed = changed || updated
+		if err != nil {
 			s.log().Warn("clis: refresh oauth credential", "tool", tool.Slug, "user", c.UserID, "err", err)
 		}
+	}
+	// Invalidation synchronously rebuilds egress, which can itself refresh a
+	// credential. Only the background sweep should trigger that rebuild.
+	if changed && s.Invalidate != nil {
+		s.Invalidate()
 	}
 }
 

@@ -710,6 +710,13 @@ func (s *Service) refresh(ctx context.Context, loginID string, minAge time.Durat
 	if l.Status == "error" {
 		return l, cred, harness.ErrLoginRevoked
 	}
+	if err := ctx.Err(); err != nil {
+		return l, cred, err
+	}
+	// Once the provider spends the refresh token, a disconnected caller
+	// must not prevent persisting its replacement.
+	ctx, cancelStore := context.WithTimeout(context.WithoutCancel(ctx), 45*time.Second)
+	defer cancelStore()
 	rctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	next, err := rf.Refresh(rctx, s.client(), cred)

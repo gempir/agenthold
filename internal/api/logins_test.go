@@ -2,6 +2,7 @@ package api_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -294,6 +295,8 @@ func TestRotatingLoginRefreshedCentrally(t *testing.T) {
 	t.Parallel()
 	var calls atomic.Int32
 	var mu sync.Mutex
+	refreshCtx, disconnect := context.WithCancel(t.Context())
+	defer disconnect()
 	current := "R1"
 	tokens := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls.Add(1)
@@ -306,6 +309,7 @@ func TestRotatingLoginRefreshedCentrally(t *testing.T) {
 		}
 		n := calls.Load()
 		current = "R" + strconv.Itoa(int(n)+1)
+		disconnect() // provider spent the token before the caller disconnected
 		_ = json.NewEncoder(w).Encode(map[string]any{"access": "A" + strconv.Itoa(int(n)+1), "refresh": current, "expires": time.Now().Add(2 * time.Hour).Unix()})
 	}))
 	defer tokens.Close()
@@ -331,7 +335,7 @@ func TestRotatingLoginRefreshedCentrally(t *testing.T) {
 	}
 
 	// Due for refresh: the server refreshes once, and the proxy injects the new token.
-	e.logins.RefreshDue(t.Context())
+	e.logins.RefreshDue(refreshCtx)
 	if calls.Load() != 1 {
 		t.Fatalf("calls %d", calls.Load())
 	}

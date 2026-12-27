@@ -635,6 +635,9 @@ func (m *Manager) step(ctx context.Context, conn *harnessConn, method string, fn
 	done := make(chan error, 1)
 	start := time.Now()
 	go func() { done <- fn(sctx) }()
+	if conn.ts != nil {
+		go m.logSlowSetup(sctx, conn, method, slowSetupAfter, slowSetupEvery)
+	}
 	idleLimit, capLimit := m.setupIdleDur(), m.setupCapDur()
 	timer := time.NewTimer(idleLimit)
 	defer timer.Stop()

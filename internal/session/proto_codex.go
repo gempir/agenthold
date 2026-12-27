@@ -50,7 +50,8 @@ type codexThreadCfg struct {
 
 type codexActiveTurn struct {
 	turnID  string
-	compact bool // a manual /compact (thread/compact/start), not a prompt
+	compact bool                       // a manual /compact (thread/compact/start), not a prompt
+	pending map[string]codexTurnResult // completions racing the turn/start response
 	done    chan codexTurnResult
 }
 
@@ -664,7 +665,7 @@ func (p *codexProtoClient) Prompt(ctx context.Context, sessionID, text string, i
 	}
 	if json.Unmarshal(raw, &started) == nil && started.Turn.ID != "" {
 		p.mu.Lock()
-		active.turnID = started.Turn.ID
+		active.bindTurn(started.Turn.ID)
 		if p.state[sessionID] != nil {
 			p.state[sessionID].turnID = started.Turn.ID
 		}
@@ -745,7 +746,7 @@ func (p *codexProtoClient) handleNotification(method string, params json.RawMess
 		if json.Unmarshal(params, &n) == nil && n.Turn.ID != "" {
 			p.mu.Lock()
 			if act := p.turns[n.ThreadID]; act != nil && act.turnID == "" {
-				act.turnID = n.Turn.ID
+				act.bindTurn(n.Turn.ID)
 			}
 			p.mu.Unlock()
 		}
@@ -935,10 +936,10 @@ func (p *codexProtoClient) handleNotification(method string, params json.RawMess
 				} `json:"error"`
 			} `json:"turn"`
 		}
-		if json.Unmarshal(params, &n) == nil {
+		if json.Unmarshal(params, &n) == nil && n.Turn.ID != "" {
 			p.mu.Lock()
 			act := p.turns[n.ThreadID]
-			p.mu.Unlock()
+			defer p.mu.Unlock()
 			if act != nil {
 				var res codexTurnResult
 				switch n.Turn.Status {
@@ -953,9 +954,13 @@ func (p *codexProtoClient) handleNotification(method string, params json.RawMess
 				default:
 					res.stopReason = acp.StopReasonEndTurn
 				}
-				select {
-				case act.done <- res:
-				default:
+				if act.turnID == "" {
+					if act.pending == nil {
+						act.pending = make(map[string]codexTurnResult)
+					}
+					act.pending[n.Turn.ID] = res
+				} else if act.turnID == n.Turn.ID {
+					act.complete(res)
 				}
 			}
 		}
@@ -1070,3 +1075,19 @@ func capitalize(s string) string {
 }
 
 func ptr[T any](v T) *T { return &v }
+
+// Called under p.mu. The reader can process completion before Prompt wakes up.
+func (a *codexActiveTurn) bindTurn(id string) {
+	a.turnID = id
+	if res, ok := a.pending[id]; ok {
+		a.complete(res)
+	}
+	a.pending = nil
+}
+
+func (a *codexActiveTurn) complete(res codexTurnResult) {
+	select {
+	case a.done <- res:
+	default:
+	}
+}

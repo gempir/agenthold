@@ -661,3 +661,24 @@ func TestRebindNativeTurn(t *testing.T) {
 		t.Fatalf("cancel would still target %q", got)
 	}
 }
+
+func TestCodexCompletionMatchesActiveTurn(t *testing.T) {
+	a := &codexActiveTurn{done: make(chan codexTurnResult, 1)}
+	p := &codexProtoClient{turns: map[string]*codexActiveTurn{"thread": a}}
+	stale := json.RawMessage(`{"threadId":"thread","turn":{"id":"old","status":"failed"}}`)
+	p.handleNotification("turn/completed", stale)
+	p.handleNotification("turn/completed", json.RawMessage(`{"threadId":"thread","turn":{"id":"new","status":"completed"}}`))
+	a.bindTurn("new")
+	select {
+	case r := <-a.done:
+		if r.stopReason != acp.StopReasonEndTurn {
+			t.Fatal(r)
+		}
+	default:
+		t.Fatal("lost early completion")
+	}
+	p.handleNotification("turn/completed", stale)
+	if len(a.done) != 0 {
+		t.Fatal("stale completion reached active turn")
+	}
+}

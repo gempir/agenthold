@@ -241,28 +241,13 @@ export function buildSandboxedHtml(
     `<script data-agenthold-bridge="true">\n${buildBridgeScript(opts.frameId, Boolean(opts.enableMcpBridge))}\n</script>`,
   ].join('\n');
 
-  const trimmed = html.trim();
-  const headMatch = /<head\b[^>]*>/i.exec(trimmed);
-  if (headMatch) {
-    const idx = headMatch.index + headMatch[0].length;
-    return `${trimmed.slice(0, idx)}\n${headInjection}\n${trimmed.slice(idx)}`;
-  }
-
-  const htmlMatch = /<html\b[^>]*>/i.exec(trimmed);
-  if (htmlMatch) {
-    const idx = htmlMatch.index + htmlMatch[0].length;
-    return `${trimmed.slice(0, idx)}\n<head>\n${headInjection}\n</head>\n${trimmed.slice(idx)}`;
-  }
-
+  // Establish the policy before parsing any supplied markup. The HTML parser
+  // closes the head implicitly when a fragment starts with body content.
   return `<!doctype html>
 <html data-theme="${opts.theme}">
 <head>
 ${headInjection}
-</head>
-<body>
-${html}
-</body>
-</html>`;
+${html}`;
 }
 
 export function slugifyFilename(title?: string, fallback = 'visual'): string {

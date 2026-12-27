@@ -49,12 +49,13 @@ func init() {
 		TerminalLogins: map[string][]string{
 			"claude-login": {"claude", "auth", "login"},
 		},
+		// Aliases without versions: what they stand for changes with Claude Code.
 		FallbackModels: []harness.Model{
 			{ID: "default", Name: "Default (recommended)", Description: "The recommended model for the account", Group: "Claude"},
-			{ID: "fable", Name: "Fable 5.2", Description: "Newest Fable", Group: "Claude"},
-			{ID: "opus", Name: "Opus 5.5", Description: "Newest Opus", Group: "Claude"},
-			{ID: "sonnet", Name: "Sonnet 5.5", Description: "Newest Sonnet", Group: "Claude"},
-			{ID: "haiku", Name: "Haiku 5.5", Description: "Newest Haiku", Group: "Claude"},
+			{ID: "fable", Name: "Fable", Description: "Newest Fable", Group: "Claude"},
+			{ID: "opus", Name: "Opus", Description: "Newest Opus", Group: "Claude"},
+			{ID: "sonnet", Name: "Sonnet", Description: "Newest Sonnet", Group: "Claude"},
+			{ID: "haiku", Name: "Haiku", Description: "Newest Haiku", Group: "Claude"},
 		},
 		Login: logins{},
 	})

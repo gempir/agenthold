@@ -11,7 +11,6 @@ import (
 
 	"github.com/gempir/agenthold/internal/api/gen"
 	"github.com/gempir/agenthold/internal/authz"
-	"github.com/gempir/agenthold/internal/harness"
 	"github.com/gempir/agenthold/internal/session"
 	"github.com/gempir/agenthold/internal/store/db"
 )
@@ -62,7 +61,7 @@ func (a *API) catalog(ctx context.Context, agent db.Agent) (catalog, error) {
 		defaultModel, defaults := rep.DefaultModelOptions()
 		c.api.DefaultModel = opt(cmp.Or(defaultModel, mo.Current))
 		for _, v := range mo.Values {
-			m := gen.CatalogModel{Id: v.Value, Name: fullName(ad, v), Description: opt(v.Description), Group: opt(v.Group)}
+			m := gen.CatalogModel{Id: v.Value, Name: fullName(v), Description: opt(v.Description), Group: opt(v.Group)}
 			if opts, ok := rep.ByModel[v.Value]; ok {
 				list := apiModelOptions(opts)
 				if v.Value == defaultModel {
@@ -100,18 +99,25 @@ func (a *API) catalog(ctx context.Context, agent db.Agent) (catalog, error) {
 	return c, nil
 }
 
-// fullName is the name the picker shows for a reported model: harnesses report
-// aliases ("Opus") where agenthold's list knows the version ("Opus 5.5").
-func fullName(ad *harness.Adapter, v session.ConfigValue) string {
-	hasDigit := func(s string) bool { return strings.ContainsAny(s, "0123456789") }
-	if !hasDigit(v.Name) {
-		for _, f := range ad.FallbackModels {
-			if f.ID == v.Value && f.ID != "default" && hasDigit(f.Name) && strings.HasPrefix(f.Name, v.Name) {
-				return f.Name
-			}
-		}
+// fullName is the name the picker shows for a reported model. Claude Code names
+// its models by alias ("Opus") and has the version at the start of the
+// description ("Opus 5.6 · For complex work"). The version only ever comes from
+// the report: an alias moves to a new model without agenthold changing.
+func fullName(v session.ConfigValue) string {
+	const digits = "0123456789"
+	if v.Name == "" || strings.ContainsAny(v.Name, digits) {
+		return v.Name
 	}
-	return v.Name
+	rest, ok := strings.CutPrefix(v.Description, v.Name+" ")
+	if !ok {
+		return v.Name
+	}
+	version, _, _ := strings.Cut(rest, " ")
+	version = strings.TrimRight(version, ".,:;")
+	if version == "" || strings.Trim(version, digits+".") != "" {
+		return v.Name
+	}
+	return v.Name + " " + version
 }
 
 // provisionalEfforts merges the effort options the harness reported for

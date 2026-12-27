@@ -394,3 +394,21 @@ func TestRewindAndSideChatHandoff(t *testing.T) {
 		t.Fatalf("snooze should be cleared on prompt/error, got %+v", afterErr.SnoozedUntil)
 	}
 }
+
+func TestQueueSurvivesFailedAdmission(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	ctx := t.Context()
+	row := db.EnqueueSessionMessageParams{ID: "qm_pending", SessionID: e.sid, UserID: "u_1", UserName: "U", Text: "keep me", ImagesJson: "[]", CreatedAt: 123, Steer: 1}
+	if err := e.st.EnqueueSessionMessage(ctx, row); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.st.DB.Exec("CREATE TRIGGER reject_turn BEFORE UPDATE OF status ON agent_sessions WHEN NEW.status='running' BEGIN SELECT RAISE(ABORT,'cannot start'); END"); err != nil {
+		t.Fatal(err)
+	}
+	e.m.drainQueue(ctx, e.sid)
+	got, err := e.st.GetSessionQueuedMessage(ctx, db.GetSessionQueuedMessageParams{ID: row.ID, SessionID: e.sid})
+	if err != nil || db.EnqueueSessionMessageParams(got) != row {
+		t.Fatalf("queued message changed: %+v %v", got, err)
+	}
+}

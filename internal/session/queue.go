@@ -225,12 +225,15 @@ func (m *Manager) SendQueuedMessageNow(ctx context.Context, sessionID, messageID
 	}
 
 	if !m.Running(sessionID) {
-		if _, err := m.store.DeleteSessionQueuedMessage(ctx, db.DeleteSessionQueuedMessageParams{
+		if n, err := m.store.DeleteSessionQueuedMessage(ctx, db.DeleteSessionQueuedMessageParams{
 			ID:        messageID,
 			SessionID: sessionID,
 		}); err != nil {
 			m.qmu.Unlock()
 			return false, false, err
+		} else if n == 0 {
+			m.qmu.Unlock()
+			return false, false, ErrQueueMessageNotFound
 		}
 		m.qmu.Unlock()
 		qm := queuedMessageFromRow(row)
@@ -239,16 +242,17 @@ func (m *Manager) SendQueuedMessageNow(ctx context.Context, sessionID, messageID
 			m.broadcastQueue(ctx, sessionID)
 			return true, false, nil
 		}
-		if !errors.Is(err, ErrBusy) {
-			// Restore message on non-busy error.
-			_ = m.store.EnqueueSessionMessage(context.WithoutCancel(ctx), db.EnqueueSessionMessageParams(row))
+		// A busy turn won the race. Only interrupt it after restoring the message.
+		busy := errors.Is(err, ErrBusy)
+		if busy {
+			row.Steer = 1
+		}
+		if restoreErr := m.store.EnqueueSessionMessage(context.WithoutCancel(ctx), db.EnqueueSessionMessageParams(row)); restoreErr != nil {
+			return false, false, errors.Join(restoreErr, err)
+		}
+		if !busy {
 			return false, false, err
 		}
-		// Lost race: re-insert as steer and interrupt the turn that beat us.
-		_ = m.store.EnqueueSessionMessage(context.WithoutCancel(ctx), db.EnqueueSessionMessageParams{
-			ID: row.ID, SessionID: row.SessionID, UserID: row.UserID, UserName: row.UserName,
-			Text: row.Text, ImagesJson: row.ImagesJson, Steer: 1, CreatedAt: row.CreatedAt,
-		})
 		m.broadcastQueue(ctx, sessionID)
 		m.triggerSteer(ctx, sessionID)
 		return false, true, nil
@@ -317,10 +321,15 @@ func (m *Manager) drainQueue(ctx context.Context, sessionID string) {
 
 	qm := queuedMessageFromRow(first)
 	if err := m.PromptWith(ctx, sessionID, qm.UserID, qm.UserName, qm.Text, nil, PromptOpts{Images: qm.Images}); err != nil {
+		// PromptWith returns an error before a turn starts. Preserve the original
+		// position and attachments, but do not spin retrying a failed admission.
+		restoreCtx := context.WithoutCancel(ctx)
+		if restoreErr := m.store.EnqueueSessionMessage(restoreCtx, db.EnqueueSessionMessageParams(first)); restoreErr != nil {
+			m.lg.Error("drain queue: restore failed", "session", sessionID, "message", first.ID, "err", restoreErr)
+		} else {
+			m.broadcastQueue(restoreCtx, sessionID)
+		}
 		if errors.Is(err, ErrBusy) {
-			// Another prompt beat us; restore so it runs after that turn.
-			_ = m.store.EnqueueSessionMessage(ctx, db.EnqueueSessionMessageParams(first))
-			m.broadcastQueue(ctx, sessionID)
 			return
 		}
 		m.lg.Warn("drain queue: start turn failed", "session", sessionID, "message", first.ID, "err", err)

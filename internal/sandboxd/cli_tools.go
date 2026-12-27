@@ -150,17 +150,18 @@ func RunToolsCLI(args []string, stdin io.Reader, stdout, stderr io.Writer) error
 		fs := flag.NewFlagSet("get", flag.ContinueOnError)
 		fs.SetOutput(stderr)
 		org := fs.Bool("org", false, "fetch organization-wide tool")
-		if err := fs.Parse(rest); err != nil {
+		operand, err := parseOperand(fs, rest)
+		if err != nil {
 			return err
 		}
-		if fs.NArg() != 1 {
+		if operand == "" {
 			return errors.New("usage: agenthold tools get <slug> [--org]")
 		}
 		scope := ""
 		if *org {
 			scope = "org"
 		}
-		res, err := callPlatformSocket("_cli_tools_get", map[string]any{"slug": fs.Arg(0), "scope": scope})
+		res, err := callPlatformSocket("_cli_tools_get", map[string]any{"slug": operand, "scope": scope})
 		if err != nil {
 			return err
 		}
@@ -205,17 +206,18 @@ func RunToolsCLI(args []string, stdin io.Reader, stdout, stderr io.Writer) error
 		fs := flag.NewFlagSet("delete", flag.ContinueOnError)
 		fs.SetOutput(stderr)
 		org := fs.Bool("org", false, "delete organization-wide tool (admin only)")
-		if err := fs.Parse(rest); err != nil {
+		operand, err := parseOperand(fs, rest)
+		if err != nil {
 			return err
 		}
-		if fs.NArg() != 1 {
+		if operand == "" {
 			return errors.New("usage: agenthold tools delete <slug> [--org]")
 		}
 		scope := "personal"
 		if *org {
 			scope = "org"
 		}
-		res, err := callPlatformSocket("_cli_tools_delete", map[string]any{"slug": fs.Arg(0), "scope": scope})
+		res, err := callPlatformSocket("_cli_tools_delete", map[string]any{"slug": operand, "scope": scope})
 		if err != nil {
 			return err
 		}
@@ -225,10 +227,11 @@ func RunToolsCLI(args []string, stdin io.Reader, stdout, stderr io.Writer) error
 		fs := flag.NewFlagSet(sub, flag.ContinueOnError)
 		fs.SetOutput(stderr)
 		org := fs.Bool("org", false, "target organization-wide tool")
-		if err := fs.Parse(rest); err != nil {
+		operand, err := parseOperand(fs, rest)
+		if err != nil {
 			return err
 		}
-		if fs.NArg() != 1 {
+		if operand == "" {
 			return fmt.Errorf("usage: agenthold tools %s <slug> [--org]", sub)
 		}
 		scope := ""
@@ -236,7 +239,7 @@ func RunToolsCLI(args []string, stdin io.Reader, stdout, stderr io.Writer) error
 			scope = "org"
 		}
 		res, err := callPlatformSocket("_cli_tools_toggle", map[string]any{
-			"slug":    fs.Arg(0),
+			"slug":    operand,
 			"scope":   scope,
 			"enabled": sub == "enable",
 		})
@@ -250,10 +253,11 @@ func RunToolsCLI(args []string, stdin io.Reader, stdout, stderr io.Writer) error
 		fs.SetOutput(stderr)
 		newSlug := fs.String("slug", "", "optional new slug for the org tool")
 		rolesCSV := fs.String("roles", "", "comma-separated allowed roles (admin,user)")
-		if err := fs.Parse(rest); err != nil {
+		operand, err := parseOperand(fs, rest)
+		if err != nil {
 			return err
 		}
-		if fs.NArg() != 1 {
+		if operand == "" {
 			return errors.New("usage: agenthold tools promote <tool-id> [--slug <new>] [--roles admin,user]")
 		}
 		var roles []string
@@ -265,7 +269,7 @@ func RunToolsCLI(args []string, stdin io.Reader, stdout, stderr io.Writer) error
 			}
 		}
 		res, err := callPlatformSocket("_cli_tools_promote", map[string]any{
-			"id":           fs.Arg(0),
+			"id":           operand,
 			"newSlug":      *newSlug,
 			"allowedRoles": roles,
 		})

@@ -119,17 +119,18 @@ func RunSkillsCLI(args []string, stdin io.Reader, stdout, stderr io.Writer) erro
 		fs.SetOutput(stderr)
 		global := fs.Bool("global", false, "fetch global organization skill")
 		org := fs.Bool("org", false, "alias for --global")
-		if err := fs.Parse(rest); err != nil {
+		operand, err := parseOperand(fs, rest)
+		if err != nil {
 			return err
 		}
-		if fs.NArg() != 1 {
+		if operand == "" {
 			return errors.New("usage: agenthold skills get <slug> [--global]")
 		}
 		scope := ""
 		if *global || *org {
 			scope = "global"
 		}
-		res, err := callPlatformSocket("_skills_get", map[string]any{"slug": fs.Arg(0), "scope": scope})
+		res, err := callPlatformSocket("_skills_get", map[string]any{"slug": operand, "scope": scope})
 		if err != nil {
 			return err
 		}
@@ -186,13 +187,14 @@ func RunSkillsCLI(args []string, stdin io.Reader, stdout, stderr io.Writer) erro
 		fs := flag.NewFlagSet("inspect", flag.ContinueOnError)
 		fs.SetOutput(stderr)
 		asJSON := fs.Bool("json", false, "output raw JSON")
-		if err := fs.Parse(rest); err != nil {
+		operand, err := parseOperand(fs, rest)
+		if err != nil {
 			return err
 		}
-		if fs.NArg() != 1 {
+		if operand == "" {
 			return errors.New("usage: agenthold skills inspect <repo-or-url> [--json]")
 		}
-		res, err := callPlatformSocket("_skills_inspect", map[string]any{"source": fs.Arg(0)})
+		res, err := callPlatformSocket("_skills_inspect", map[string]any{"source": operand})
 		if err != nil {
 			return err
 		}
@@ -230,15 +232,16 @@ func RunSkillsCLI(args []string, stdin io.Reader, stdout, stderr io.Writer) erro
 		overwrite := fs.Bool("overwrite", false, "overwrite existing skill with the same slug")
 		global := fs.Bool("global", false, "install globally for the organization (admin only)")
 		org := fs.Bool("org", false, "alias for --global")
-		if err := fs.Parse(rest); err != nil {
+		operand, err := parseOperand(fs, rest)
+		if err != nil {
 			return err
 		}
-		if fs.NArg() != 1 {
+		if operand == "" {
 			return errors.New("usage: agenthold skills install <source> [--skill <id>] [--path <p>] [--slug <s>] [--overwrite] [--global]")
 		}
 		res, err := callPlatformSocket("_skills_install", map[string]any{
 			"scope":     skillScopeFlag(*global, *org),
-			"source":    fs.Arg(0),
+			"source":    operand,
 			"skillId":   *skillID,
 			"path":      *skillPath,
 			"slug":      *slug,
@@ -286,15 +289,16 @@ func RunSkillsCLI(args []string, stdin io.Reader, stdout, stderr io.Writer) erro
 		fs.SetOutput(stderr)
 		global := fs.Bool("global", false, "refresh global organization skill (admin only)")
 		org := fs.Bool("org", false, "alias for --global")
-		if err := fs.Parse(rest); err != nil {
+		operand, err := parseOperand(fs, rest)
+		if err != nil {
 			return err
 		}
-		if fs.NArg() != 1 {
+		if operand == "" {
 			return errors.New("usage: agenthold skills refresh <slug> [--global]")
 		}
 		res, err := callPlatformSocket("_skills_refresh", map[string]any{
 			"scope": skillScopeFlag(*global, *org),
-			"slug":  fs.Arg(0),
+			"slug":  operand,
 		})
 		if err != nil {
 			return err
@@ -306,15 +310,16 @@ func RunSkillsCLI(args []string, stdin io.Reader, stdout, stderr io.Writer) erro
 		fs.SetOutput(stderr)
 		global := fs.Bool("global", false, "target global organization skill (admin only)")
 		org := fs.Bool("org", false, "alias for --global")
-		if err := fs.Parse(rest); err != nil {
+		operand, err := parseOperand(fs, rest)
+		if err != nil {
 			return err
 		}
-		if fs.NArg() != 1 {
+		if operand == "" {
 			return fmt.Errorf("usage: agenthold skills %s <slug> [--global]", sub)
 		}
 		res, err := callPlatformSocket("_skills_toggle", map[string]any{
 			"scope":   skillScopeFlag(*global, *org),
-			"slug":    fs.Arg(0),
+			"slug":    operand,
 			"enabled": sub == "enable",
 		})
 		if err != nil {
@@ -327,15 +332,16 @@ func RunSkillsCLI(args []string, stdin io.Reader, stdout, stderr io.Writer) erro
 		fs.SetOutput(stderr)
 		global := fs.Bool("global", false, "delete global organization skill (admin only)")
 		org := fs.Bool("org", false, "alias for --global")
-		if err := fs.Parse(rest); err != nil {
+		operand, err := parseOperand(fs, rest)
+		if err != nil {
 			return err
 		}
-		if fs.NArg() != 1 {
+		if operand == "" {
 			return errors.New("usage: agenthold skills delete <slug> [--global]")
 		}
 		res, err := callPlatformSocket("_skills_delete", map[string]any{
 			"scope": skillScopeFlag(*global, *org),
-			"slug":  fs.Arg(0),
+			"slug":  operand,
 		})
 		if err != nil {
 			return err
@@ -369,4 +375,29 @@ func printCatalogPage(w io.Writer, raw json.RawMessage) error {
 		_, _ = fmt.Fprintf(w, "  %-32s %-34s %d installs\n", sk.SkillID, sk.Source, sk.Installs)
 	}
 	return nil
+}
+
+// parseOperand accepts flags on either side of a single slug or source.
+func parseOperand(fs *flag.FlagSet, args []string) (string, error) {
+	if err := fs.Parse(args); err != nil {
+		return "", err
+	}
+	if fs.NArg() == 0 {
+		return "", nil
+	}
+	operand := fs.Arg(0)
+	if fs.NArg() > 1 {
+		tail := fs.Args()[1:]
+		consumed := len(args) - fs.NArg()
+		if consumed > 0 && args[consumed-1] == "--" {
+			return "", nil
+		}
+		if err := fs.Parse(tail); err != nil {
+			return "", err
+		}
+		if fs.NArg() != 0 {
+			return "", nil
+		}
+	}
+	return operand, nil
 }

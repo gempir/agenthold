@@ -59,10 +59,15 @@ func (a *API) Wake(ctx context.Context, agentID string, status func(string)) (*t
 		}
 		if ok, err := a.Node.Connected(ctx, agentID); err != nil {
 			return nil, err
+		} else if stopped() {
+			return nil, errStopped
 		} else if ok {
 			return node.Client(a.Node, agentID), nil
 		}
 		s, err := a.waitConnected(ctx, agentID, phase, stopped, status)
+		if stopped() {
+			return nil, errStopped
+		}
 		if !errors.Is(err, errHeldAgain) {
 			return s, err
 		}

@@ -328,6 +328,24 @@ export function useAttachments(draftKey: string, agentId?: string) {
     [files.length, agentId],
   );
 
+  function restoreImages(images: Pick<Attachment, 'mimeType' | 'data'>[]) {
+    const current = getDraftImages(draftKey);
+    if (current.length + images.length > MAX_IMAGES) {
+      setError('Remove draft images before editing this queued message.');
+      return false;
+    }
+    const restored = images.map(({ mimeType, data }, i) => ({
+      id: crypto.randomUUID(),
+      name: `Queued image ${i + 1}`,
+      mimeType,
+      data,
+      previewUrl: `data:${mimeType};base64,${data}`,
+    }));
+    updateDraftImages(draftKey, [...current, ...restored]);
+    setError(null);
+    return true;
+  }
+
   const remove = useCallback(
     (id: string) => {
       setError(null);
@@ -365,6 +383,7 @@ export function useAttachments(draftKey: string, agentId?: string) {
     files,
     error,
     add,
+    restoreImages,
     addLargePaste,
     remove,
     removeFile,

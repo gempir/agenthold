@@ -239,6 +239,7 @@ it('renders queued messages from live queue_updated frames with Send now, Edit, 
       userId: 'u1',
       userName: 'Alice',
       text: 'Finally clean up',
+      images: [{ mimeType: 'image/png' as const, data: 'YWJj' }],
       steer: false,
       createdAt: '2030-01-01T00:00:02Z',
     },
@@ -318,6 +319,11 @@ it('renders queued messages from live queue_updated frames with Send now, Edit, 
     altKey: true,
   });
   expect(screen.getByLabelText('Message')).toHaveValue('Finally clean up');
+  expect(screen.getByAltText('Queued image 1')).toHaveAttribute(
+    'src',
+    'data:image/png;base64,YWJj',
+  );
+  await userEvent.click(screen.getByLabelText('Remove Queued image 1'));
   await waitFor(() =>
     expect(calls.some((c) => c.key === 'DELETE /sessions/s1/queue/q3')).toBe(
       true,

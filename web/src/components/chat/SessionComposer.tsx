@@ -297,6 +297,7 @@ export function SessionComposer({
   };
 
   const handleEditQueued = (msg: QueuedMessage) => {
+    if (msg.images?.length && !att.restoreImages(msg.images)) return;
     if (text.trim()) pushStash(text, sessionId);
     setText(msg.text);
     deleteQueued.mutate(msg.id);

@@ -159,7 +159,7 @@ func (b *browserCtl) alive() bool {
 	}
 	select {
 	case <-b.page.Done():
-		b.page = nil
+		b.stopLocked()
 		return false
 	default:
 		return true

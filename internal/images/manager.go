@@ -37,6 +37,8 @@ const (
 	BuiltinBaseName = "agenthold Base"
 	// ManagedCLIImageID is the reserved image ID for the shared org CLI tools layer.
 	ManagedCLIImageID = "sys_cli_tools"
+	// ManagedHarnessImageID is the reserved image ID for the shared harness updates layer.
+	ManagedHarnessImageID = "sys_harness_updates"
 	// MaxBuildLogBytes bounds the persisted and live-buffered build log per build.
 	MaxBuildLogBytes = 2 << 20
 	// MaxSetupScriptBytes bounds the bash setup script stored in an image recipe.
@@ -48,7 +50,7 @@ const (
 // IsManagedImage reports whether imageID is an internal platform-managed layer
 // (not user-editable in Custom Images).
 func IsManagedImage(imageID string) bool {
-	return imageID == ManagedCLIImageID
+	return imageID == ManagedCLIImageID || imageID == ManagedHarnessImageID
 }
 
 // Sentinel errors returned by Manager.
@@ -709,9 +711,11 @@ func (m *Manager) PrepareLayers(ctx context.Context, nodeID string, agent db.Age
 			return err
 		}
 	}
-	if row, err := m.Store.GetImage(ctx, ManagedCLIImageID); err == nil && row.LatestRev > 0 {
-		if err := m.prepareOneLayer(ctx, nodeID, ManagedCLIImageID, row.LatestRev, false); err != nil {
-			m.Log.Warn("managed CLI layer unavailable on node", "node", nodeID, "rev", row.LatestRev, "err", err)
+	for _, managedID := range []string{ManagedCLIImageID, ManagedHarnessImageID} {
+		if row, err := m.Store.GetImage(ctx, managedID); err == nil && row.LatestRev > 0 {
+			if err := m.prepareOneLayer(ctx, nodeID, managedID, row.LatestRev, false); err != nil {
+				m.Log.Warn("managed layer unavailable on node", "image", managedID, "node", nodeID, "rev", row.LatestRev, "err", err)
+			}
 		}
 	}
 	return nil

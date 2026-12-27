@@ -54,6 +54,7 @@ type diskFullness func(path string) float64
 func (d *Daemon) runJanitor(ctx context.Context) {
 	sweep := func() {
 		if freed := tidyHome(d.acct.home, fsFullness); len(freed) > 0 {
+			trimFS(d.acct.home)
 			total, used := fsUsage(d.acct.home)
 			d.log.Info("home was nearly full: deleted caches", "caches", freed, "usedBytes", used, "totalBytes", total)
 		}

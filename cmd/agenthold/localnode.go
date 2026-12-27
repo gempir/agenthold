@@ -190,14 +190,19 @@ func newDriver(ctx context.Context, cfg *config.Config, name string, fw *egress.
 		if err != nil {
 			return nil, err
 		}
-		if fc.TransparentHugepages != "keep" {
+		nested := firecracker.NestedVirtualization()
+		// Aggressive THP=always + MADV_COLLAPSE is only needed under nested
+		// virtualization (where 4 KiB EPT/stage-2 faults cost tens of
+		// microseconds). On bare metal, leaving host THP untouched saves RAM
+		// and avoids fighting virtio-balloon / free-page-reporting reclamation.
+		wantHugePages := fc.TransparentHugepages == "always" || (fc.TransparentHugepages == "" && nested != "")
+		if wantHugePages {
 			if prev, err := firecracker.EnableHugePages(); err != nil {
 				logger.Warn("guest memory is faulted in 4 KiB pages: VMs boot and run slower", "err", err)
 			} else if prev != "always" {
 				logger.Info("switched transparent huge pages to always for guest memory", "was", prev)
 			}
 		}
-		nested := firecracker.NestedVirtualization()
 		snapshots := fc.SnapshotsEnabled(nested)
 		if nested != "" && fc.Snapshots == nil {
 			logger.Info("memory snapshots are off: this host is a virtual machine, where resumed guests run far slower than cold-booted ones; set sandbox.firecracker.snapshots to override", "hypervisor", nested)
@@ -215,6 +220,12 @@ func newDriver(ctx context.Context, cfg *config.Config, name string, fw *egress.
 			DataDir: dataDir, BaseImagePath: fc.BaseImage, KernelPath: fc.Kernel,
 			FirecrackerPath: fc.Binary, JailerPath: fc.Jailer, SandboxdPath: cfg.Sandbox.SandboxdPath,
 			DefaultLayers: defaultLayers, CheckImage: cb.checkImage,
+			ExtraDefaultLayers: func() []firecracker.LayerFile {
+				if p, sub, ok := layers.ResolveLatestRef("image:" + images.ManagedHarnessImageID + ":"); ok {
+					return []firecracker.LayerFile{{Path: p, Subdir: sub}}
+				}
+				return nil
+			},
 			ResolveLayer: func(_ context.Context, ref string) (firecracker.LayerFile, error) {
 				p, sub, err := layers.ResolveRef(ref)
 				if err != nil {
@@ -227,7 +238,7 @@ func newDriver(ctx context.Context, cfg *config.Config, name string, fw *egress.
 			Shutdown: cb.shutdown, RegisterNetwork: fw.Register, UnregisterNetwork: fw.Unregister,
 			Snapshots: snapshots, Suspend: cb.suspend, WaitConnected: cb.connected, Exited: cb.exited,
 			SnapshotMaxBytes: fc.SnapshotMaxGB << 30, SnapshotReserveBytes: fc.SnapshotReserveGB << 30,
-			Balloon: fc.BalloonEnabled(), KeepHugePages: fc.TransparentHugepages == "keep", Log: logger,
+			Balloon: fc.BalloonEnabled(), KeepHugePages: !wantHugePages, Log: logger,
 		})
 	default:
 		return nil, fmt.Errorf("unknown sandbox driver %q", name)

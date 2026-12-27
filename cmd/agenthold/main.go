@@ -18,6 +18,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -454,6 +455,11 @@ func run() error {
 	harnessVersions := &harnessupdate.Service{
 		Store: st, Log: logger.With("component", "harness-versions"), OnChange: sessions.HarnessVersionChanged,
 		Noter: cluster,
+		SyncLayer: func(sctx context.Context, setupScript string) {
+			if _, err := imageMgr.SyncManagedLayer(sctx, "system", images.ManagedHarnessImageID, "Managed Harness Updates", nil, setupScript); err != nil {
+				logger.Warn("harness versions: sync shared layer", "err", err)
+			}
+		},
 	}
 	sessions.SetHarnessVersions(harnessVersions)
 	go harnessVersions.Run(ctx)
@@ -465,7 +471,13 @@ func run() error {
 		Memories:    memorySvc,
 	}
 	sessions.SetWorkspaces(projects)
-	go (&threadsearch.Indexer{Store: st, Log: logger.With("component", "thread-search")}).Run(ctx)
+	searchIndexer := &threadsearch.Indexer{Store: st, Log: logger.With("component", "thread-search")}
+	sessions.Observe(func(_ string, ev session.Event) {
+		if ev.Type == session.EventPrompt || ev.Type == session.EventUpdate || ev.Type == session.EventError {
+			searchIndexer.Notify()
+		}
+	})
+	go searchIndexer.Run(ctx)
 	go (&session.AutoSettler{Store: st, Audit: auditLog, Log: logger}).Run(ctx)
 	loginSvc.Restart = sessions.Restart
 	go loginSvc.Run(ctx)
@@ -475,11 +487,14 @@ func run() error {
 	go (&trigger.Scheduler{Runner: runner, Log: logger.With("component", "trigger")}).Run(ctx)
 	platformTools := tools.Provider{
 		PlatformCommand: sandbox.SandboxdDir + "/sandboxd",
+		PlatformHTTPURL: sandboxd.MCPHTTPURL,
 		Store:           st,
 		CLIs:            cliSvc,
 	}
 	if driverName == "fake" {
-		// Runs on this machine: the server's own binary needs the explicit subcommand.
+		// Runs on this machine: the server's own binary needs the explicit subcommand,
+		// and multiple fake sandboxes share localhost so skip the fixed HTTP MCP port.
+		platformTools.PlatformHTTPURL = ""
 		platformTools.PlatformCommand = cfg.Sandbox.SandboxdPath
 		if filepath.Base(cfg.Sandbox.SandboxdPath) != "sandboxd" {
 			platformTools.PlatformArgs = []string{"sandboxd", "mcp"}
@@ -561,6 +576,8 @@ func run() error {
 	sessions.SetWaker(apiSrv.Wake)
 	if cfg.Sandbox.Resources.IsEnabled() {
 		rc := cfg.Sandbox.Resources
+		var reclaimMu sync.Mutex
+		lastSleep := map[string]time.Time{}
 		pressure := node.NewPressureMonitor(node.PressureConfig{
 			CheckInterval:        rc.CheckInterval,
 			CPUPausePercent:      *rc.CPUPausePercent,
@@ -570,7 +587,45 @@ func run() error {
 			MinAvailableMemoryMB: *rc.MinAvailableMemoryMB,
 			Nodes:                cluster.NodeIDs,
 			Capacity:             cluster.NodeCapacity,
-			Log:                  logger.With("component", "resources"),
+			OnSample: func(nodeID string, ps node.PressureStatus) {
+				if ps.MemoryTotalBytes == 0 || ps.MemoryUsedPercent < 80 {
+					return
+				}
+				// Proactive reclamation ladder before active turns hit the 90% pause wall.
+				go func() {
+					rctx, rcancel := context.WithTimeout(ctx, 15*time.Second)
+					defer rcancel()
+					rows, err := st.ListSandboxes(rctx)
+					if err != nil {
+						return
+					}
+					onNode := make(map[string]bool, len(rows))
+					for _, sb := range rows {
+						nid := sb.NodeID
+						if nid == "" {
+							nid = node.LocalID
+						}
+						if nid == nodeID {
+							onNode[sb.AgentID] = true
+						}
+					}
+					if ps.MemoryUsedPercent >= 80 {
+						sessions.ReclaimIdleHarnesses(time.Minute, func(agentID string) bool { return onNode[agentID] })
+					}
+					if ps.MemoryUsedPercent >= 85 {
+						reclaimMu.Lock()
+						canSleep := time.Since(lastSleep[nodeID]) >= 15*time.Second
+						if canSleep {
+							lastSleep[nodeID] = time.Now()
+						}
+						reclaimMu.Unlock()
+						if canSleep {
+							sleeper.SleepLRU(rctx, nodeID, 30*time.Second)
+						}
+					}
+				}()
+			},
+			Log: logger.With("component", "resources"),
 		})
 		go pressure.Run(ctx)
 		sessions.SetResourceTimings(rc.PreemptAfter, rc.ResumeStagger)
@@ -711,7 +766,8 @@ func (g nodeResourceGuard) Check(ctx context.Context, agentID string) (session.R
 		nodeID = sb.NodeID
 	}
 	st, ch := g.pressure.Status(nodeID)
-	return session.ResourceStatus{Low: st.Low, Reason: st.Reason, NodeID: nodeID}, ch
+	elevated := st.Low || (st.MemoryTotalBytes > 0 && st.MemoryUsedPercent >= 70)
+	return session.ResourceStatus{Low: st.Low, Elevated: elevated, Reason: st.Reason, NodeID: nodeID}, ch
 }
 
 // healthcheck is for container health checks (the image has no curl).

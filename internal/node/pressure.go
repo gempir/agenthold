@@ -46,6 +46,9 @@ type PressureConfig struct {
 	Nodes func() []string
 	// Capacity fetches the live capacity of nodeID.
 	Capacity func(ctx context.Context, nodeID string) (Capacity, error)
+	// OnSample, if set, is called after each node reading is recorded so the
+	// caller can run proactive memory reclamation before pausing active turns.
+	OnSample func(nodeID string, st PressureStatus)
 
 	Now func() time.Time
 	Log *slog.Logger
@@ -190,7 +193,6 @@ func (m *PressureMonitor) Record(nodeID string, c Capacity, at time.Time) Pressu
 		nodeID = LocalID
 	}
 	m.mu.Lock()
-	defer m.mu.Unlock()
 	st := m.nodes[nodeID]
 	if st == nil {
 		st = &nodePressureState{}
@@ -239,6 +241,11 @@ func (m *PressureMonitor) Record(nodeID string, c Capacity, at time.Time) Pressu
 		m.broadcastLocked()
 	} else if next.Low && next.Reason != prevReason {
 		m.broadcastLocked()
+	}
+	onSample := m.cfg.OnSample
+	m.mu.Unlock()
+	if onSample != nil {
+		onSample(nodeID, next)
 	}
 	return next
 }

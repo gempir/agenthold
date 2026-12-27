@@ -83,8 +83,10 @@ const (
 	vsockPath = "/v.sock"
 	guestCID  = 3
 	// balloonStatsSeconds is the balloon statistics interval (they can only
-	// be enabled before boot); inflation is watched through them.
-	balloonStatsSeconds = 1
+	// be enabled before boot); both live reclamation and suspend inflation
+	// read through them. 5s avoids unnecessary per-second virtio interrupts
+	// across many running VMs.
+	balloonStatsSeconds = 5
 	// balloonHeadroomMiB is guest memory left out of the balloon on top of
 	// what the guest uses.
 	balloonHeadroomMiB = 64
@@ -964,6 +966,9 @@ func (d *Driver) resume(ctx context.Context, id sandbox.ID, m *manifest, boot sa
 		if err = a.patch(ctx, "/balloon", map[string]int64{"amount_mib": 0}); err != nil {
 			return false, fmt.Errorf("balloon deflate: %w", err)
 		}
+	}
+	if s.Balloon {
+		d.watchBalloon(id, m.Process, s.MemoryMiB)
 	}
 	reply, err := d.sendResume(ctx, id, boot)
 	if err != nil {

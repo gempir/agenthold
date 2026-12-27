@@ -8,10 +8,12 @@ import (
 	"encoding/hex"
 	"errors"
 	"io"
+	"maps"
 	"net"
 	"net/netip"
 	"runtime"
 	"sync"
+	"time"
 
 	"github.com/gempir/agenthold/internal/egress"
 	"github.com/gempir/agenthold/internal/sandbox"
@@ -80,6 +82,10 @@ type Local struct {
 	dataDir      string
 	tunnelPort   int
 	layerBuilder LayerBuilder
+	diskCacheMu  sync.Mutex
+	diskCacheAt  time.Time
+	diskAlloc    uint64
+	diskPerBox   map[string]uint64
 }
 
 var (
@@ -123,7 +129,11 @@ func (n *Local) Name(ctx context.Context) (string, error) {
 
 // Create implements Node.
 func (n *Local) Create(ctx context.Context, s sandbox.Spec) (sandbox.ID, error) {
-	return n.driver.Create(ctx, s)
+	id, err := n.driver.Create(ctx, s)
+	if err == nil {
+		n.invalidateDiskCache()
+	}
+	return id, err
 }
 
 // Start implements Node.
@@ -151,7 +161,11 @@ func (n *Local) Stop(ctx context.Context, id sandbox.ID) error { return n.driver
 
 // Destroy implements Node.
 func (n *Local) Destroy(ctx context.Context, id sandbox.ID, o sandbox.DestroyOpts) error {
-	return n.driver.Destroy(ctx, id, o)
+	err := n.driver.Destroy(ctx, id, o)
+	if err == nil {
+		n.invalidateDiskCache()
+	}
+	return err
 }
 
 // Status implements Node.
@@ -161,12 +175,20 @@ func (n *Local) Status(ctx context.Context, id sandbox.ID) (sandbox.Status, erro
 
 // Rebuild implements Node.
 func (n *Local) Rebuild(ctx context.Context, id sandbox.ID, s sandbox.Spec) error {
-	return n.driver.Rebuild(ctx, id, s)
+	err := n.driver.Rebuild(ctx, id, s)
+	if err == nil {
+		n.invalidateDiskCache()
+	}
+	return err
 }
 
 // Clone implements Node.
 func (n *Local) Clone(ctx context.Context, src sandbox.ID, s sandbox.Spec) (sandbox.ID, error) {
-	return n.driver.Clone(ctx, src, s)
+	id, err := n.driver.Clone(ctx, src, s)
+	if err == nil {
+		n.invalidateDiskCache()
+	}
+	return id, err
 }
 
 // Attach implements Node.
@@ -425,6 +447,44 @@ func (n *Local) BuildLayer(ctx context.Context, req LayerBuildRequest, onLog fun
 	return n.layerBuilder(ctx, req, onLog)
 }
 
+const diskCacheTTL = 30 * time.Second
+
+func (n *Local) invalidateDiskCache() {
+	n.diskCacheMu.Lock()
+	n.diskCacheAt = time.Time{}
+	n.diskCacheMu.Unlock()
+}
+
+func (n *Local) diskAccounting(ctx context.Context, a sandbox.DiskAccounter) (uint64, map[string]uint64) {
+	n.diskCacheMu.Lock()
+	if !n.diskCacheAt.IsZero() && time.Since(n.diskCacheAt) < diskCacheTTL {
+		alloc := n.diskAlloc
+		per := maps.Clone(n.diskPerBox)
+		n.diskCacheMu.Unlock()
+		return alloc, per
+	}
+	n.diskCacheMu.Unlock()
+
+	per, err := a.SandboxDiskBytes(ctx)
+	if err != nil {
+		alloc, _ := a.AllocatedDiskBytes(ctx)
+		return alloc, nil
+	}
+	out := make(map[string]uint64, len(per))
+	var total uint64
+	for id, b := range per {
+		out[string(id)] = b
+		total += b
+	}
+	n.diskCacheMu.Lock()
+	n.diskAlloc = total
+	n.diskPerBox = out
+	n.diskCacheAt = time.Now()
+	cp := maps.Clone(out)
+	n.diskCacheMu.Unlock()
+	return total, cp
+}
+
 // Capacity implements Node.
 func (n *Local) Capacity(ctx context.Context) (Capacity, error) {
 	if err := ctx.Err(); err != nil {
@@ -447,14 +507,9 @@ func (n *Local) Capacity(ctx context.Context) (Capacity, error) {
 		c.NewSandboxDiskBytes = z.NewSandboxDiskBytes()
 	}
 	if a, ok := n.driver.(sandbox.DiskAccounter); ok {
-		// Best effort: a failure leaves the figure unreported.
-		c.DiskAllocatedBytes, _ = a.AllocatedDiskBytes(ctx)
-		if per, err := a.SandboxDiskBytes(ctx); err == nil {
-			c.SandboxDiskBytes = make(map[string]uint64, len(per))
-			for id, n := range per {
-				c.SandboxDiskBytes[string(id)] = n
-			}
-		}
+		// Single-pass cached disk accounting: PressureMonitor polls Capacity
+		// every 5s, so avoid re-walking agents/ twice on every poll.
+		c.DiskAllocatedBytes, c.SandboxDiskBytes = n.diskAccounting(ctx, a)
 	}
 	return c, nil
 }

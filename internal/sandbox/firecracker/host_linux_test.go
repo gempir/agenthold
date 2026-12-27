@@ -54,16 +54,21 @@ func TestCandidateCollapseChunks(t *testing.T) {
 	dir := t.TempDir()
 	const pageSize = 4096
 	const pagesPerHuge = hugePageSize / pageSize // 512
-	// Three 2 MiB chunks starting at address 0:
+	// Four 2 MiB chunks starting at address 0:
 	// chunk 0: untouched (not present) -> skipped
-	// chunk 1: partially present (4 KiB pages) -> candidate
-	// chunk 2: fully present with KPF_THP on PFN 10 -> skipped
-	pagemapData := make([]byte, 3*pagesPerHuge*8)
-	// Chunk 1: page 0 present with PFN 5 (not THP).
+	// chunk 1: sparsely present (1 of 512 4 KiB pages) -> skipped (avoids 512x amplification / fighting balloon)
+	// chunk 2: densely present (>= 75% 4 KiB pages, not THP) -> candidate
+	// chunk 3: fully present with KPF_THP on PFN 10 -> skipped
+	pagemapData := make([]byte, 4*pagesPerHuge*8)
+	// Chunk 1: only 1 page present.
 	binary.LittleEndian.PutUint64(pagemapData[pagesPerHuge*8:], pagemapPresent|5)
-	// Chunk 2: all 512 pages present starting at PFN 10 (marked THP).
+	// Chunk 2: 400 of 512 pages present (not THP).
+	for i := range 400 {
+		binary.LittleEndian.PutUint64(pagemapData[(2*pagesPerHuge+i)*8:], pagemapPresent|uint64(100+i))
+	}
+	// Chunk 3: all 512 pages present starting at PFN 10 (marked THP).
 	for i := range pagesPerHuge {
-		binary.LittleEndian.PutUint64(pagemapData[(2*pagesPerHuge+i)*8:], pagemapPresent|uint64(10+i))
+		binary.LittleEndian.PutUint64(pagemapData[(3*pagesPerHuge+i)*8:], pagemapPresent|uint64(10+i))
 	}
 	pmPath := filepath.Join(dir, "pagemap")
 	if err := os.WriteFile(pmPath, pagemapData, 0o600); err != nil {
@@ -86,12 +91,12 @@ func TestCandidateCollapseChunks(t *testing.T) {
 	}
 	defer kpf.Close()
 
-	chunks, err := candidateCollapseChunks(pm, kpf, addrRange{start: 0, end: 3 * hugePageSize}, pageSize)
+	chunks, err := candidateCollapseChunks(pm, kpf, addrRange{start: 0, end: 4 * hugePageSize}, pageSize)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(chunks) != 1 || chunks[0].start != hugePageSize || chunks[0].end != 2*hugePageSize {
-		t.Fatalf("chunks = %+v, want only chunk 1", chunks)
+	if len(chunks) != 1 || chunks[0].start != 2*hugePageSize || chunks[0].end != 3*hugePageSize {
+		t.Fatalf("chunks = %+v, want only chunk 2", chunks)
 	}
 }
 

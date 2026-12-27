@@ -31,7 +31,8 @@ const (
 	// pagemapPFNMask extracts the 55-bit PFN from a present pagemap entry.
 	pagemapPFNMask uint64 = (1 << 55) - 1
 
-	hugePageCheckInterval = 15 * time.Second
+	hugePageMinInterval = 15 * time.Second
+	hugePageMaxInterval = 2 * time.Minute
 )
 
 var hugePageCheckDelays = []time.Duration{1 * time.Second, 3 * time.Second}
@@ -79,41 +80,49 @@ func (d *Driver) watchHugePages(id sandbox.ID, p process, memMB int64, immediate
 			}
 			d.hugeMu.Unlock()
 		}()
-		check := func() bool {
+		check := func() (collapsed int, ok bool) {
 			d.hugeMu.Lock()
 			current := d.hugeWatching[id] == p
 			d.hugeMu.Unlock()
 			if !current {
-				return false
+				return 0, false
 			}
 			t0 := time.Now()
 			collapsed, unsupported, err := collapseGuestHugePages(p.PID, p.StartTime, memMB)
 			if unsupported || errors.Is(err, os.ErrNotExist) {
-				return false
+				return 0, false
 			}
 			if collapsed > 0 {
 				d.cfg.Log.Info("collapsed guest 4 KiB pages into 2 MiB huge pages",
 					"sandbox", id, "collapsed_mb", collapsed*2, "took", time.Since(t0).Round(time.Millisecond))
 			}
-			return true
+			return collapsed, true
 		}
 		if immediate {
-			if !check() {
+			if _, ok := check(); !ok {
 				return
 			}
 		}
 		for _, wait := range hugePageCheckDelays {
 			time.Sleep(wait)
-			if !check() {
+			if _, ok := check(); !ok {
 				return
 			}
 		}
-		t := time.NewTicker(hugePageCheckInterval)
+		interval := hugePageMinInterval
+		t := time.NewTimer(interval)
 		defer t.Stop()
 		for range t.C {
-			if !check() {
+			collapsed, ok := check()
+			if !ok {
 				return
 			}
+			if collapsed > 0 {
+				interval = hugePageMinInterval
+			} else {
+				interval = min(interval*2, hugePageMaxInterval)
+			}
+			t.Reset(interval)
 		}
 	}()
 }
@@ -277,10 +286,13 @@ func findGuestRAMRanges(pid int, minBytes uint64) ([]addrRange, error) {
 }
 
 // candidateCollapseChunks scans r in 2 MiB chunks via pagemap (and kpageflags
-// when available) and returns only chunks that have present pages not already
-// backed by a 2 MiB THP.
+// when available) and returns only densely populated chunks (>= 75% present)
+// not already backed by a 2 MiB THP. Skipping sparse chunks avoids inflating
+// partially populated or balloon-punched 2 MiB regions into full 2 MiB host
+// allocations (up to 512x memory amplification).
 func candidateCollapseChunks(pagemap, kpageflags *os.File, r addrRange, pageSize uint64) ([]addrRange, error) {
 	pagesPerHuge := hugePageSize / pageSize
+	minPresent := int((pagesPerHuge * 3) / 4)
 	buf := make([]byte, pagesPerHuge*8)
 	var kpfBuf [8]byte
 	var out []addrRange
@@ -304,7 +316,7 @@ func candidateCollapseChunks(pagemap, kpageflags *os.File, r addrRange, pageSize
 				presentCount++
 			}
 		}
-		if presentCount == 0 {
+		if presentCount < minPresent {
 			continue
 		}
 		// If all pages in the chunk are present and the first page already has

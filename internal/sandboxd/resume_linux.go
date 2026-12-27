@@ -75,5 +75,10 @@ func setClock(t time.Time) error {
 	return unix.Settimeofday(&tv)
 }
 
-// syncAll flushes every filesystem to its disk.
-func syncAll() { unix.Sync() }
+// syncAll flushes every filesystem to its disk and drops clean page cache and
+// reclaimable slab objects so Firecracker's subsequent balloon inflation
+// reclaims nearly all non-anonymous RAM quickly instead of stalling on cache.
+func syncAll() {
+	unix.Sync()
+	_ = os.WriteFile("/proc/sys/vm/drop_caches", []byte("3\n"), 0)
+}

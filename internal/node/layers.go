@@ -183,6 +183,39 @@ func (s *LayerStore) WriteRef(ref, sha, subdir string) error {
 	return writeAtomicFile(s.refPath(ref), data, 0o644)
 }
 
+// ResolveLatestRef returns the highest-revision cached layer whose ref file
+// starts with the sanitized prefix (for example "image:sys_harness_updates:").
+func (s *LayerStore) ResolveLatestRef(prefix string) (path, subdir string, ok bool) {
+	safePrefix := strings.NewReplacer(":", "_", "/", "_").Replace(prefix)
+	entries, err := os.ReadDir(filepath.Join(s.Dir, "refs"))
+	if err != nil {
+		return "", "", false
+	}
+	var bestRev int64 = -1
+	var bestRef string
+	for _, e := range entries {
+		name := e.Name()
+		if e.IsDir() || !strings.HasPrefix(name, safePrefix) || !strings.HasSuffix(name, ".json") {
+			continue
+		}
+		revStr := strings.TrimSuffix(strings.TrimPrefix(name, safePrefix), ".json")
+		var rev int64
+		if _, err := fmt.Sscanf(revStr, "%d", &rev); err != nil || rev < bestRev {
+			continue
+		}
+		bestRev = rev
+		bestRef = prefix + revStr
+	}
+	if bestRef == "" {
+		return "", "", false
+	}
+	p, sub, err := s.ResolveRef(bestRef)
+	if err != nil {
+		return "", "", false
+	}
+	return p, sub, true
+}
+
 // ResolveRef resolves a logical layer ref to a verified host ext4 path and subdir.
 func (s *LayerStore) ResolveRef(ref string) (path, subdir string, err error) {
 	if err := ValidateLayerRef(ref); err != nil {

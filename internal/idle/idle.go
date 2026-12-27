@@ -226,6 +226,66 @@ func (s *Sleeper) SleepsAt(agentID string, idleMinutes int64) time.Time {
 	return last.Add(time.Duration(idleMinutes) * time.Minute)
 }
 
+// SleepLRU puts the least-recently-active idle sandbox on nodeID to sleep
+// immediately (regardless of its remaining idle_minutes), provided it allows
+// sleeping (idle_minutes > 0), has no active turns/background tasks or open
+// terminals, and has been idle for at least minIdle. Returns the agent ID put
+// to sleep, or "" if no candidate was eligible.
+func (s *Sleeper) SleepLRU(ctx context.Context, nodeID string, minIdle time.Duration) string {
+	sbs, err := s.Store.ListSandboxes(ctx)
+	if err != nil {
+		return ""
+	}
+	now := s.now()
+	var bestID string
+	var bestLast time.Time
+	for _, sb := range sbs {
+		if sandbox.Phase(sb.State) != sandbox.PhaseRunning {
+			continue
+		}
+		sbNode := sb.NodeID
+		if sbNode == "" {
+			sbNode = node.LocalID
+		}
+		wantNode := nodeID
+		if wantNode == "" {
+			wantNode = node.LocalID
+		}
+		if sbNode != wantNode {
+			continue
+		}
+		id := sb.AgentID
+		a, err := s.Store.GetAgent(ctx, id)
+		if err != nil || a.IdleMinutes <= 0 {
+			continue
+		}
+		if (s.Busy != nil && s.Busy(id)) || s.Tracker.Terminals(id) > 0 {
+			continue
+		}
+		last := s.Tracker.Last(id)
+		if last.IsZero() {
+			last = time.Unix(sb.StateChangedAt, 0)
+		}
+		if minIdle > 0 && now.Sub(last) < minIdle {
+			continue
+		}
+		if bestID == "" || last.Before(bestLast) {
+			bestID = id
+			bestLast = last
+		}
+	}
+	if bestID == "" {
+		return ""
+	}
+	s.logger().Info("host memory pressure: sleeping least-recently-used idle agent",
+		"agent", bestID, "node", nodeID, "idle_for", now.Sub(bestLast).Round(time.Second))
+	if err := s.Sandboxes.Stop(ctx, bestID); err != nil && !errors.Is(err, sandbox.ErrConflict) {
+		s.logger().Warn("pressure sleep", "agent", bestID, "err", err)
+		return ""
+	}
+	return bestID
+}
+
 // SetClock replaces the tracker's clock (tests).
 func (t *Tracker) SetClock(now func() time.Time) {
 	t.mu.Lock()

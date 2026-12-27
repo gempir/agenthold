@@ -145,6 +145,7 @@ func clampHistoryLimit(limit int) int {
 // historyPage walks backwards from `before` (or the latest event when before <= 0)
 // and returns a compacted page in ascending order.
 func (l *log) historyPage(ctx context.Context, sessionID string, before int64, limit int) (HistoryPage, error) {
+	l.flushSession(ctx, sessionID)
 	limit = clampHistoryLimit(limit)
 	cursor := before
 	if cursor <= 0 {

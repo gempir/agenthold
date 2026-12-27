@@ -10,12 +10,12 @@ func init() {
 		Name:     "Codex",
 		Protocol: harness.ProtocolCodex,
 		Package:  "@openai/codex",
-		// thread_unload_delay_secs=0 matches T3 Code: session lifecycle is owned
-		// by the server rather than Codex's own unload timer. The microVM is the
+		// Unload idle thread state after 5 minutes inside Codex as a backstop
+		// alongside server-side session/harness idle reaping. The microVM is the
 		// safety boundary, so approvals and Codex's inner sandbox are disabled.
 		Command: []string{
 			"codex", "app-server",
-			"-c", "thread_unload_delay_secs=0",
+			"-c", "thread_unload_delay_secs=300",
 			"-c", `approval_policy="never"`,
 			"-c", `sandbox_mode="danger-full-access"`,
 		},

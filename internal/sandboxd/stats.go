@@ -17,6 +17,11 @@ import (
 func stats(home string) tunnel.Stats {
 	var st tunnel.Stats
 	addUsage(&st, home)
+	if ticks, procs, ok := cgroupNonServiceStats(); ok {
+		st.CPUTicks = ticks
+		st.Processes = procs
+		return st
+	}
 	self := os.Getpid()
 	entries, err := os.ReadDir("/proc")
 	if err != nil {
@@ -27,26 +32,32 @@ func stats(home string) tunnel.Stats {
 		if err != nil || pid == self || inServiceCgroup(e.Name()) {
 			continue
 		}
-		b, err := os.ReadFile("/proc/" + e.Name() + "/stat")
-		if err != nil {
-			continue
+		if t, ok := procCPUTicks("/proc/" + e.Name() + "/stat"); ok {
+			st.CPUTicks += t
+			st.Processes++
 		}
-		// Fields after the command (which may contain spaces) start after ')'.
-		i := bytes.LastIndexByte(b, ')')
-		if i < 0 {
-			continue
-		}
-		f := strings.Fields(string(b[i+1:]))
-		// f[0] is state (field 3); utime and stime are fields 14 and 15.
-		if len(f) < 13 {
-			continue
-		}
-		ut, _ := strconv.ParseUint(f[11], 10, 64)
-		stt, _ := strconv.ParseUint(f[12], 10, 64)
-		st.CPUTicks += ut + stt
-		st.Processes++
 	}
 	return st
+}
+
+func procCPUTicks(path string) (uint64, bool) {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return 0, false
+	}
+	// Fields after the command (which may contain spaces) start after ')'.
+	i := bytes.LastIndexByte(b, ')')
+	if i < 0 {
+		return 0, false
+	}
+	f := strings.Fields(string(b[i+1:]))
+	// f[0] is state (field 3); utime and stime are fields 14 and 15.
+	if len(f) < 13 {
+		return 0, false
+	}
+	ut, _ := strconv.ParseUint(f[11], 10, 64)
+	stt, _ := strconv.ParseUint(f[12], 10, 64)
+	return ut + stt, true
 }
 
 // inServiceCgroup reports whether the process runs in a service's cgroup.

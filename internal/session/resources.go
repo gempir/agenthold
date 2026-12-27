@@ -16,6 +16,9 @@ type ResourceStatus struct {
 	// Low is true when the node's CPU or memory is under pressure (or has not
 	// yet recovered below the hysteresis resume threshold).
 	Low bool
+	// Elevated is true when the node's memory usage is elevated (e.g. >= 70%)
+	// so optional background work like harness pre-warming should be skipped.
+	Elevated bool
 	// Reason is a short human-readable summary of why resources are low
 	// (e.g. "host CPU at 95%" or "host memory at 92% (320 MiB free)").
 	Reason string
@@ -114,6 +117,15 @@ func (m *Manager) resourcesLow(ctx context.Context, agentID string) bool {
 	}
 	st, _ := g.Check(ctx, agentID)
 	return st.Low
+}
+
+func (m *Manager) resourcesElevated(ctx context.Context, agentID string) bool {
+	g := m.resourceGuard()
+	if g == nil {
+		return false
+	}
+	st, _ := g.Check(ctx, agentID)
+	return st.Low || st.Elevated
 }
 
 func (m *Manager) notifyTurnAddedLocked() {

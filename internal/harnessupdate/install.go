@@ -21,6 +21,17 @@ import (
 // <Subdir>/<harness>/current naming the version installed last.
 const Subdir = ".agenthold/harnesses"
 
+// SharedDir is where the node-shared read-only harness updates layer
+// (sys_harness_updates) installs updated harness versions inside the guest:
+// <SharedDir>/<harness>/<version>/command. Every VM on the node shares one
+// host page cache copy of these binaries instead of duplicating 1-2 GiB into
+// each agent's private home.ext4.
+const SharedDir = "/opt/agenthold/harnesses"
+
+// ManagedImageID is the reserved images.id used to build and distribute the
+// shared read-only harness updates layer across nodes.
+const ManagedImageID = "sys_harness_updates"
+
 const installTimeout = 900 // seconds
 
 // Guest runs commands in a sandbox (a *tunnel.Session).
@@ -45,11 +56,28 @@ func harnessDir(home string, ad *harness.Adapter) string {
 	return path.Join(home, Subdir, ad.ID)
 }
 
-const resolveScript = `D="$1"; V="$2"
-cmd_of() { [ -f "$D/$1/command" ] && x="$(cat "$D/$1/command")" && [ -x "$x" ] && printf '%s' "$x"; }
-if x="$(cmd_of "$V")"; then printf 'ok %s %s' "$V" "$x"; exit 0; fi
-c="$(cat "$D/current" 2>/dev/null)"
-if [ -n "$c" ] && x="$(cmd_of "$c")"; then printf 'fallback %s %s' "$c" "$x"; exit 0; fi
+func sharedHarnessDir(ad *harness.Adapter) string {
+	return path.Join(SharedDir, ad.ID)
+}
+
+const resolveScript = `D="$1"; V="$2"; S="$3"
+cmd_of() { [ -f "$1/$2/command" ] && x="$(cat "$1/$2/command")" && [ -x "$x" ] && printf '%s' "$x"; }
+if [ -n "$S" ] && x="$(cmd_of "$S" "$V")"; then
+  # Shared read-only layer already provides the target version: prune stale
+  # private copies under ~/.agenthold/harnesses to reclaim home.ext4 space.
+  if [ -d "$D" ]; then
+    rm -rf "$D" 2>/dev/null || true
+  fi
+  printf 'shared %s %s' "$V" "$x"
+  exit 0
+fi
+if x="$(cmd_of "$D" "$V")"; then printf 'ok %s %s' "$V" "$x"; exit 0; fi
+if [ -n "$S" ]; then
+  sc="$(cat "$S/current" 2>/dev/null || true)"
+  if [ -n "$sc" ] && x="$(cmd_of "$S" "$sc")"; then printf 'fallback %s %s' "$sc" "$x"; exit 0; fi
+fi
+c="$(cat "$D/current" 2>/dev/null || true)"
+if [ -n "$c" ] && x="$(cmd_of "$D" "$c")"; then printf 'fallback %s %s' "$c" "$x"; exit 0; fi
 printf none
 `
 
@@ -104,23 +132,91 @@ func (s *Service) Resolve(ctx context.Context, ad *harness.Adapter, g Guest, hom
 		return image
 	}
 	image.Pending = true
-	res, err := g.Exec(ctx, []string{"bash", "-c", resolveScript, "_", harnessDir(home, ad), target.Version}, "", nil, 30, 8192)
+	res, err := g.Exec(ctx, []string{"bash", "-c", resolveScript, "_", harnessDir(home, ad), target.Version, sharedHarnessDir(ad)}, "", nil, 30, 8192)
 	if err != nil || res.ExitCode != 0 {
 		return image
 	}
 	kind, rest, _ := strings.Cut(strings.TrimSpace(res.Output), " ")
 	version, bin, _ := strings.Cut(rest, " ")
-	if bin == "" || !strings.HasPrefix(bin, harnessDir(home, ad)+"/") {
+	inHome := strings.HasPrefix(bin, harnessDir(home, ad)+"/")
+	inShared := strings.HasPrefix(bin, sharedHarnessDir(ad)+"/")
+	if bin == "" || (!inHome && !inShared) {
 		return image
 	}
 	cmd := append([]string{bin}, ad.Command[1:]...)
 	switch {
-	case kind == "ok":
+	case kind == "shared" || kind == "ok":
 		return Resolved{Command: cmd, Version: version}
 	case kind == "fallback" && Compare(version, image.Version) > 0:
 		return Resolved{Command: cmd, Version: version, Pending: true}
 	}
 	return image
+}
+
+// BuildSharedLayerScript returns a deterministic shell script that installs
+// every managed harness whose selected version is newer than the base image's
+// pin into SharedDir (/opt/agenthold/harnesses/<id>/<version>/). Returns ""
+// when all managed harnesses use their image-pinned versions.
+func (s *Service) BuildSharedLayerScript(ctx context.Context) (string, error) {
+	var parts []string
+	parts = append(parts, "set -euo pipefail", "umask 022", "mkdir -p "+SharedDir)
+	count := 0
+	for _, ad := range managed() {
+		if !updatable(ad) {
+			continue
+		}
+		rel, err := s.target(ctx, ad, s.ImageVersion(ad))
+		if err != nil {
+			return "", err
+		}
+		if rel == nil || len(ad.Command) == 0 {
+			continue
+		}
+		dir := sharedHarnessDir(ad)
+		ver := rel.Version
+		switch {
+		case ad.Package != "":
+			count++
+			parts = append(parts, fmt.Sprintf(`(
+  D=%q; V=%q; SPEC=%q; CMD=%q
+  mkdir -p "$D/$V"
+  cd "$D/$V"
+  printf '{"name":"agenthold-harness","private":true}\n' >package.json
+  bun add --exact --trust "$SPEC"
+  printf '%%s' "$D/$V/node_modules/.bin/$CMD" >"$D/$V/command"
+  printf '%%s' "$V" >"$D/current"
+)`, dir, ver, ad.Package+"@"+ver, ad.Command[0]))
+		case ad.Binary == agyBinary:
+			arm := rel.Artifacts["arm64"]
+			amd := rel.Artifacts["amd64"]
+			if arm.URL == "" && amd.URL == "" {
+				continue
+			}
+			count++
+			parts = append(parts, fmt.Sprintf(`(
+  D=%q; V=%q
+  case "$(uname -m)" in
+    aarch64|arm64) URL=%q; SHA=%q ;;
+    x86_64|amd64) URL=%q; SHA=%q ;;
+    *) exit 0 ;;
+  esac
+  [ -n "$URL" ] || exit 0
+  mkdir -p "$D/$V"
+  TMP="$(mktemp -d)"
+  trap 'rm -rf "$TMP"' EXIT
+  curl -fsSL --retry 3 --max-time 600 -o "$TMP/dl.tar.gz" "$URL"
+  echo "$SHA  $TMP/dl.tar.gz" | sha512sum -c --quiet -
+  tar -xzf "$TMP/dl.tar.gz" -C "$D/$V" --no-same-owner antigravity
+  chmod 0755 "$D/$V/antigravity"
+  printf '%%s' "$D/$V/antigravity" >"$D/$V/command"
+  printf '%%s' "$V" >"$D/current"
+)`, dir, ver, arm.URL, arm.SHA512, amd.URL, amd.SHA512))
+		}
+	}
+	if count == 0 {
+		return "", nil
+	}
+	return strings.Join(parts, "\n") + "\n", nil
 }
 
 // Install installs the selected version of ad into the sandbox (nothing when

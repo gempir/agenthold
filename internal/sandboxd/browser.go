@@ -43,7 +43,7 @@ var (
 	browserSettle = 250 * time.Millisecond
 	// browserIdle stops a browser nobody used for this long: it holds
 	// memory, and its timers keep the machine from looking idle.
-	browserIdle = 15 * time.Minute
+	browserIdle = 5 * time.Minute
 )
 
 // BrowserDriver starts the headless browser sandboxd drives. The default

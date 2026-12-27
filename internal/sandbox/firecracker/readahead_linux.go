@@ -130,6 +130,9 @@ type wakeReads struct {
 // it happens in the background, so that no slow disk can hold a start longer.
 // Without the driver lock held.
 func (d *Driver) readAhead(ctx context.Context, id sandbox.ID) *wakeReads {
+	if d.nonRotational {
+		return nil
+	}
 	hold := time.NewTimer(holdLimit)
 	defer hold.Stop()
 	d.stopReadAhead(id)
@@ -353,6 +356,9 @@ func (w *wakeReads) pagesRead() (n int64) {
 // noteLater notes the pages of this wake once the VM's harness has started, if
 // that VM still runs then: a stop or another start takes w out of d.reads.
 func (d *Driver) noteLater(w *wakeReads) {
+	if w == nil {
+		return
+	}
 	current := func() bool {
 		now, ok := d.reads.Load(w.id)
 		return ok && now == w
@@ -620,6 +626,28 @@ func (d *Driver) roomFor() int64 {
 		}
 	}
 	return 0
+}
+
+// isNonRotationalDir reports whether path lives on a block device whose
+// kernel queue/rotational attribute is "0" (SSD/NVMe). On non-rotational media,
+// HDD sequential readahead wastes host page cache and mincore CPU for no gain.
+func isNonRotationalDir(path string) bool {
+	var st unix.Stat_t
+	if err := unix.Stat(path, &st); err != nil {
+		return false
+	}
+	major := unix.Major(st.Dev)
+	minor := unix.Minor(st.Dev)
+	if major == 0 {
+		return false // virtual fs (tmpfs, overlay, etc.)
+	}
+	sysDev := filepath.Join(hostRoot, "sys/dev/block", fmt.Sprintf("%d:%d", major, minor))
+	for _, rel := range []string{"queue/rotational", "../queue/rotational"} {
+		if b, err := os.ReadFile(filepath.Join(sysDev, rel)); err == nil {
+			return strings.TrimSpace(string(b)) == "0"
+		}
+	}
+	return false
 }
 
 // residentFiles lists the pages of the files that are in the page cache.

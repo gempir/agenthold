@@ -111,8 +111,15 @@ type Proxy struct {
 	// localAddrs overrides net.InterfaceAddrs in tests.
 	localAddrs func() ([]netip.Addr, error)
 
+	localAddrMu    sync.RWMutex
+	localAddrCache []netip.Addr
+	localAddrAt    time.Time
+
 	transportOnce sync.Once
 	transport     *http.Transport
+
+	forwarderOnce sync.Once
+	forwarderH    http.Handler
 }
 
 // errBlocked marks destinations that are never reachable (private addresses).
@@ -165,6 +172,8 @@ func (p *Proxy) reachableFor(host string, ip netip.Addr) bool {
 	return true
 }
 
+const localAddrCacheTTL = 30 * time.Second
+
 func (p *Proxy) isLocalAddr(ip netip.Addr) bool {
 	if p.localAddrs != nil {
 		addrs, err := p.localAddrs()
@@ -178,12 +187,30 @@ func (p *Proxy) isLocalAddr(ip netip.Addr) bool {
 		}
 		return false
 	}
-	addrs, err := net.InterfaceAddrs()
-	if err != nil {
-		return true
+	now := time.Now()
+	p.localAddrMu.RLock()
+	cached := p.localAddrCache
+	fresh := !p.localAddrAt.IsZero() && now.Sub(p.localAddrAt) < localAddrCacheTTL
+	p.localAddrMu.RUnlock()
+	if !fresh {
+		ifAddrs, err := net.InterfaceAddrs()
+		if err != nil {
+			return true
+		}
+		next := make([]netip.Addr, 0, len(ifAddrs))
+		for _, addr := range ifAddrs {
+			if prefix, err := netip.ParsePrefix(addr.String()); err == nil {
+				next = append(next, prefix.Addr().Unmap())
+			}
+		}
+		p.localAddrMu.Lock()
+		p.localAddrCache = next
+		p.localAddrAt = now
+		p.localAddrMu.Unlock()
+		cached = next
 	}
-	for _, addr := range addrs {
-		if prefix, err := netip.ParsePrefix(addr.String()); err == nil && prefix.Addr().Unmap() == ip {
+	for _, a := range cached {
+		if a == ip {
 			return true
 		}
 	}
@@ -488,6 +515,13 @@ func (p *Proxy) upstreamTransport() *http.Transport {
 }
 
 func (p *Proxy) forwarder() http.Handler {
+	p.forwarderOnce.Do(func() {
+		p.forwarderH = p.newForwarder()
+	})
+	return p.forwarderH
+}
+
+func (p *Proxy) newForwarder() http.Handler {
 	rp := &httputil.ReverseProxy{
 		Transport:     p.upstreamTransport(),
 		FlushInterval: -1,

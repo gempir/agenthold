@@ -115,7 +115,10 @@ func (c *harnessConn) idleSince(since time.Time) time.Duration {
 // start attaches the protocol connection to proc. The connection closes when
 // the process ends or the protocol breaks.
 func (c *harnessConn) start(proc *tunnel.Process, env map[string]string) {
+	c.mu.Lock()
 	c.proc = proc
+	c.mu.Unlock()
+	isClaude := c.adapter.EffectiveProtocol() == harness.ProtocolClaude
 	switch c.adapter.EffectiveProtocol() {
 	case harness.ProtocolCodex:
 		c.proto = newCodexProtoClient(c, proc)
@@ -125,13 +128,17 @@ func (c *harnessConn) start(proc *tunnel.Process, env map[string]string) {
 		c.proto = newACPProtoClient(c, proc)
 	}
 	go func() {
+		var procDone <-chan struct{}
+		if !isClaude && proc != nil {
+			procDone = proc.Done()
+		}
 		select {
-		case <-proc.Done():
+		case <-procDone:
 		case <-c.proto.Done():
 			// The process usually ends right after its output: give its exit
 			// code a moment to arrive before calling it a protocol failure.
 			select {
-			case <-proc.Done():
+			case <-procDone:
 			case <-c.done:
 			case <-time.After(c.m.exitWaitDur()):
 				if c.adapter.EffectiveProtocol() == harness.ProtocolACP {
@@ -144,6 +151,37 @@ func (c *harnessConn) start(proc *tunnel.Process, env map[string]string) {
 		}
 		c.close("")
 	}()
+}
+
+// releaseInitProc closes and clears the initial tunnel process/stream once a
+// multi-process protocol (Claude) has finished initialize and no longer needs
+// the probe process.
+func (c *harnessConn) releaseInitProc() {
+	c.mu.Lock()
+	proc := c.proc
+	stop := c.stopStream
+	c.proc = nil
+	c.stopStream = nil
+	c.mu.Unlock()
+	if proc != nil {
+		_ = proc.Close()
+	}
+	if stop != nil {
+		stop()
+	}
+}
+
+// lastActivityAt returns the latest time this harness showed life or ran a turn.
+func (c *harnessConn) lastActivityAt() time.Time {
+	latest := time.Unix(0, c.lastActive.Load())
+	c.mu.Lock()
+	for _, t := range c.lastUsed {
+		if t.After(latest) {
+			latest = t
+		}
+	}
+	c.mu.Unlock()
+	return latest
 }
 
 // drainWait bounds how long a turn waits for the updates already read off a
@@ -591,11 +629,16 @@ func (c *harnessConn) closeWith(reason string, permanent bool) {
 		if c.proto != nil {
 			c.proto.Close()
 		}
-		if c.proc != nil {
-			_ = c.proc.Close()
+		c.mu.Lock()
+		proc := c.proc
+		stop := c.stopStream
+		c.stopStream = nil
+		c.mu.Unlock()
+		if proc != nil {
+			_ = proc.Close()
 		}
-		if c.stopStream != nil {
-			c.stopStream()
+		if stop != nil {
+			stop()
 		}
 		c.m.dropConn(c)
 	})
@@ -629,22 +672,25 @@ func (c *harnessConn) failure() error {
 // describeExit says how the harness process ended and whether an automatic
 // retry is worthwhile.
 func (c *harnessConn) describeExit() (string, bool) {
-	if c.proc == nil {
+	c.mu.Lock()
+	proc := c.proc
+	c.mu.Unlock()
+	if proc == nil {
 		return c.name + " did not start", true
 	}
 	select {
-	case <-c.proc.Done():
+	case <-proc.Done():
 	case <-time.After(c.m.exitWaitDur()):
 		return c.name + " stopped", true
 	}
-	code, err := c.proc.ExitCode()
+	code, err := proc.ExitCode()
 	var re *tunnel.RemoteError
 	switch {
 	case errors.As(err, &re):
 		return "could not run " + c.name + ": " + re.Msg, false
 	case err != nil:
 		return "lost the connection to the agent's sandbox while " + c.name + " was running", true
-	case c.proc.StoppedBySandbox():
+	case proc.StoppedBySandbox():
 		// The stderr tail carries sandboxd's reason.
 		return c.name + " was stopped by the sandbox", true
 	case code == 128+9:

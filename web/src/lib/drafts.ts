@@ -12,10 +12,12 @@ export const NEW_DRAFT_KEY = 'new';
 
 /** The persisted unsent text of one composer, outside React. */
 export function getDraft(key: string): string {
+  const pending = memory.get(key);
+  if (pending !== undefined) return pending;
   try {
     return localStorage.getItem(PREFIX + key) ?? '';
   } catch {
-    return memory.get(key) ?? '';
+    return '';
   }
 }
 
@@ -23,9 +25,10 @@ export function setDraft(key: string, text: string) {
   try {
     if (text) localStorage.setItem(PREFIX + key, text);
     else localStorage.removeItem(PREFIX + key);
+    memory.delete(key);
   } catch {
-    if (text) memory.set(key, text);
-    else memory.delete(key);
+    // An empty override also hides a stale draft when removal fails.
+    memory.set(key, text);
   }
   listeners.forEach((l) => l());
 }

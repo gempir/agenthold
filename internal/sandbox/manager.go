@@ -953,11 +953,10 @@ func (m *Manager) reconcile(ctx context.Context, sbs []db.Sandbox) error {
 			continue // the move job resolves its hold
 		}
 		phase := Phase(sb.State)
-		// The intent to boot again belongs to one stopped-for-clone episode:
-		// it is consumed here, on every path, and never fires later on an
-		// unrelated interrupted stop.
+		// Keep a stopped-for-clone marker until the driver reports the
+		// machine state. A disconnected node may need a later reconcile.
 		resume := sb.Resume == 1
-		if resume {
+		if resume && (phase != PhaseStopping || sb.DriverID == "") {
 			if err := m.store.SetSandboxResume(ctx, db.SetSandboxResumeParams{AgentID: sb.AgentID}); err != nil {
 				return err
 			}
@@ -1030,9 +1029,22 @@ func (m *Manager) resolve(ctx context.Context, sb *db.Sandbox, resume bool) erro
 		return attachErr // keep the error visible until someone acts on it
 	}
 	now := m.now().Unix()
-	n, err := m.store.TransitionSandbox(ctx, db.TransitionSandboxParams{
+	params := db.TransitionSandboxParams{
 		ToState: string(actual), Error: msg, Now: now, AgentID: sb.AgentID, FromStates: []string{sb.State},
-	})
+	}
+	var n int64
+	if resume && phase == PhaseStopping {
+		err = m.store.Tx(ctx, func(q *db.Queries) error {
+			var transitionErr error
+			n, transitionErr = q.TransitionSandbox(ctx, params)
+			if transitionErr != nil || n == 0 {
+				return transitionErr
+			}
+			return q.SetSandboxResume(ctx, db.SetSandboxResumeParams{AgentID: sb.AgentID})
+		})
+	} else {
+		n, err = m.store.TransitionSandbox(ctx, params)
+	}
 	if err != nil {
 		return errors.Join(attachErr, fmt.Errorf("persist state: %w", err))
 	}

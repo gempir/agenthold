@@ -416,3 +416,26 @@ func TestDisconnectedBootReconcilesOnReturn(t *testing.T) {
 	must(t, f.m.Reconcile(t.Context()))
 	f.expectPhase("ag_1", sandbox.PhaseRunning)
 }
+
+func TestCloneResumeSurvivesUnavailableStatus(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	ctx := t.Context()
+	f.createAgent("ag_1", "img")
+	must(t, f.m.Stop(ctx, "ag_1"))
+	f.m.Wait()
+	must(t, f.st.SetSandboxState(ctx, db.SetSandboxStateParams{State: "stopping", AgentID: "ag_1"}))
+	must(t, f.st.SetSandboxResume(ctx, db.SetSandboxResumeParams{AgentID: "ag_1", Resume: 1}))
+	n, _ := f.slowRestart()
+	n.unreach = true
+	must(t, f.m.Reconcile(ctx))
+	f.expectPhase("ag_1", sandbox.PhaseStopping)
+	n.unreach = false
+	must(t, f.m.Reconcile(ctx))
+	f.expectPhase("ag_1", sandbox.PhaseRunning)
+	row, err := f.st.GetSandbox(ctx, "ag_1")
+	must(t, err)
+	if row.Resume != 0 {
+		t.Fatal("resume marker survived successful reconcile")
+	}
+}

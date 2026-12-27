@@ -442,3 +442,26 @@ func TestReconnectAttachesEdgeMachineWhoseStatusFails(t *testing.T) {
 		t.Fatalf("phase %s", sb.State)
 	}
 }
+
+func TestRemovedNodeCannotFinishConnecting(t *testing.T) {
+	t.Parallel()
+	f := newClusterFixture(t, nil)
+	e := f.addEdge("retired", 1<<30)
+	f.disconnect(e)
+	if err := f.c.RemoveNode(t.Context(), e.id, false); err != nil {
+		t.Fatal(err)
+	}
+	// Authentication succeeded before removal, but setup only now finishes.
+	a, b := net.Pipe()
+	defer b.Close()
+	go func() { _ = ServeRemote(t.Context(), b, e.backend, ServeOptions{}) }()
+	done := make(chan struct{})
+	go func() { defer close(done); f.c.Serve(t.Context(), e.id, a) }()
+	select {
+	case <-done:
+	case <-f.connect:
+		t.Fatal("removed node registered again")
+	case <-time.After(10 * time.Second):
+		t.Fatal("removed node remained connected")
+	}
+}

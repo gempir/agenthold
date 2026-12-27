@@ -89,6 +89,7 @@ type Cluster struct {
 	log *slog.Logger
 	now func() time.Time
 
+	membership sync.Mutex // serializes connection publication, offline writes and removal without holding mu across SQL
 	mu         sync.Mutex
 	remotes    map[string]*Remote
 	disk       map[string]map[string]uint64 // node id -> sandbox id -> bytes
@@ -228,16 +229,24 @@ func (c *Cluster) Serve(ctx context.Context, nodeID string, conn net.Conn) {
 		c.log.Warn("node setup failed", "node", nodeID, "err", err)
 		return
 	}
+	c.membership.Lock()
+	if _, err := c.cfg.Store.GetNode(ctx, nodeID); err != nil {
+		c.membership.Unlock()
+		c.log.Warn("node unavailable after setup", "node", nodeID, "err", err)
+		return
+	}
 	c.mu.Lock()
 	old := c.remotes[nodeID]
 	c.remotes[nodeID] = r
 	hooks := slices.Clone(c.onConnect)
 	c.mu.Unlock()
+	_ = c.cfg.Store.SetNodeState(ctx, db.SetNodeStateParams{State: "online", LastSeenAt: c.now().Unix(), ID: nodeID})
+	c.membership.Unlock()
 	if old != nil {
 		_ = old.Close()
 	}
 	c.pump(ctx, nodeID, r)
-	_ = c.cfg.Store.SetNodeState(ctx, db.SetNodeStateParams{State: "online", LastSeenAt: c.now().Unix(), ID: nodeID})
+
 	c.refresh(ctx, nodeID, r)
 	c.log.Info("node connected", "node", nodeID, "remote", conn.RemoteAddr().String())
 	for _, fn := range hooks {
@@ -247,6 +256,8 @@ func (c *Cluster) Serve(ctx context.Context, nodeID string, conn net.Conn) {
 	case <-r.Done():
 	case <-ctx.Done():
 	}
+	c.membership.Lock()
+	defer c.membership.Unlock()
 	c.mu.Lock()
 	current := c.remotes[nodeID] == r
 	if current {
@@ -735,22 +746,26 @@ func (c *Cluster) RemoveNode(ctx context.Context, nodeID string, force bool) err
 	if nodeID == LocalID {
 		return errors.New("the built-in local node cannot be removed")
 	}
-	if _, err := c.cfg.Store.GetNode(ctx, nodeID); err != nil {
-		return err
-	}
-	sbs, err := c.cfg.Store.ListNodeSandboxes(ctx, nodeID)
-	if err != nil {
-		return err
-	}
-	if len(sbs) > 0 {
-		if !force {
-			return fmt.Errorf("%w (%d); delete them first", ErrNodeInUse, len(sbs))
+	c.membership.Lock()
+	defer c.membership.Unlock()
+	var forgotten int
+	err := c.cfg.Store.Tx(ctx, func(q *db.Queries) error {
+		if _, err := q.GetNode(ctx, nodeID); err != nil {
+			return err
 		}
-		if c.remote(nodeID) != nil {
-			return fmt.Errorf("%w (%d) and is online; delete them first", ErrNodeInUse, len(sbs))
+		sbs, err := q.ListNodeSandboxes(ctx, nodeID)
+		if err != nil {
+			return err
 		}
-	}
-	err = c.cfg.Store.Tx(ctx, func(q *db.Queries) error {
+		if len(sbs) > 0 {
+			if !force {
+				return fmt.Errorf("%w (%d); delete them first", ErrNodeInUse, len(sbs))
+			}
+			if c.remote(nodeID) != nil {
+				return fmt.Errorf("%w (%d) and is online; delete them first", ErrNodeInUse, len(sbs))
+			}
+		}
+		forgotten = len(sbs)
 		for _, sb := range sbs {
 			if err := store.RemoveAgent(ctx, q, sb.AgentID); err != nil {
 				return err
@@ -765,7 +780,7 @@ func (c *Cluster) RemoveNode(ctx context.Context, nodeID string, force bool) err
 	if r := c.remote(nodeID); r != nil {
 		_ = r.Close()
 	}
-	c.log.Info("node removed", "node", nodeID, "forgotten_agents", len(sbs))
+	c.log.Info("node removed", "node", nodeID, "forgotten_agents", forgotten)
 	return nil
 }
 

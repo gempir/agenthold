@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"context"
 	"encoding/binary"
-	"errors"
 	"io"
 	"net"
 	"net/netip"
@@ -176,27 +175,33 @@ func (d *DNS) record(agentID string, res []byte) {
 	if err != nil {
 		return
 	}
-	_ = p.SkipAllQuestions()
+	if err := p.SkipAllQuestions(); err != nil {
+		return
+	}
 	name := strings.ToLower(strings.TrimSuffix(q.Name.String(), "."))
 	for {
 		h, err := p.AnswerHeader()
-		if errors.Is(err, dnsmessage.ErrSectionDone) || err != nil {
+		if err != nil {
 			return
 		}
 		ttl := time.Duration(h.TTL) * time.Second
 		switch h.Type {
 		case dnsmessage.TypeA:
 			r, err := p.AResource()
-			if err == nil {
-				d.Names.Add(agentID, name, netip.AddrFrom4(r.A), ttl)
+			if err != nil {
+				return
 			}
+			d.Names.Add(agentID, name, netip.AddrFrom4(r.A), ttl)
 		case dnsmessage.TypeAAAA:
 			r, err := p.AAAAResource()
-			if err == nil {
-				d.Names.Add(agentID, name, netip.AddrFrom16(r.AAAA), ttl)
+			if err != nil {
+				return
 			}
+			d.Names.Add(agentID, name, netip.AddrFrom16(r.AAAA), ttl)
 		default:
-			_ = p.SkipAnswer()
+			if err := p.SkipAnswer(); err != nil {
+				return
+			}
 		}
 	}
 }

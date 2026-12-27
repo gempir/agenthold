@@ -476,3 +476,22 @@ func TestResponderAnswersWithoutUpstream(t *testing.T) {
 		t.Fatalf("auth %q", got)
 	}
 }
+
+func TestRecordTruncatedAnswers(t *testing.T) {
+	d := DNS{Names: NewNameCache()}
+	name := dnsmessage.MustNewName("example.org.")
+	for _, body := range []dnsmessage.ResourceBody{&dnsmessage.AResource{}, &dnsmessage.AAAAResource{}, &dnsmessage.TXTResource{TXT: []string{"test"}}} {
+		msg := dnsmessage.Message{Header: dnsmessage.Header{Response: true}, Questions: []dnsmessage.Question{{Name: name, Type: dnsmessage.TypeA, Class: dnsmessage.ClassINET}}, Answers: []dnsmessage.Resource{{Header: dnsmessage.ResourceHeader{Name: name, Class: dnsmessage.ClassINET}, Body: body}}}
+		data, err := msg.Pack()
+		if err != nil {
+			t.Fatal(err)
+		}
+		done := make(chan struct{})
+		go func() { d.record("agent", data[:len(data)-1]); close(done) }()
+		select {
+		case <-done:
+		case <-time.After(10 * time.Second):
+			t.Fatalf("parser stuck on truncated %T", body)
+		}
+	}
+}

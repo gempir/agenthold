@@ -240,7 +240,23 @@ func vmMemory(m *manifest) int64 {
 func (d *Driver) jailerArgs(id sandbox.ID, m *manifest) []string {
 	cpus, _, _ := resources(m)
 	memory := vmMemory(m)
-	return []string{"--id", d.jailID(id), "--exec-file", d.cfg.FirecrackerPath, "--uid", strconv.FormatUint(uint64(m.UID), 10), "--gid", strconv.FormatUint(uint64(m.GID), 10), "--chroot-base-dir", d.cfg.JailDir, "--cgroup-version", "2", "--parent-cgroup", "agenthold", "--cgroup", fmt.Sprintf("cpu.max=%d 100000", int64(math.Ceil(cpus*100000))), "--cgroup", fmt.Sprintf("memory.max=%d", (memory+d.cfg.MemoryOverheadMB)<<20), "--", "--api-sock", "/api.sock"}
+	return []string{"--id", d.jailID(id), "--exec-file", d.cfg.FirecrackerPath, "--uid", strconv.FormatUint(uint64(m.UID), 10), "--gid", strconv.FormatUint(uint64(m.GID), 10), "--chroot-base-dir", d.cfg.JailDir, "--cgroup-version", "2", "--parent-cgroup", "agenthold", "--cgroup", fmt.Sprintf("cpu.max=%d 100000", int64(math.Ceil(cpus*100000))), "--cgroup", fmt.Sprintf("memory.max=%d", (memory+d.cfg.MemoryOverheadMB+memoryHeadroomMB)<<20), "--", "--api-sock", "/api.sock"}
+}
+
+// memoryHeadroomMB is how far a VM's hard memory limit is above the soft one (memory.high: guest
+// RAM and MemoryOverheadMB), where the kernel starts dropping the host's page cache of its disks.
+// That cache fills any limit. At the hard limit the kernel does not make room for a 2 MiB page: it
+// backs the guest with 4 KiB pages instead, which under nested virtualization are 100 times slower
+// to take. The headroom is only ever used for moments, so it is not part of maxGuestMemoryMB.
+const memoryHeadroomMB = 256
+
+// softLimitMemory sets the VM's memory.high. The jailer does not, as it would fail the boot where
+// it cannot be set; without it the VM only has the hard limit.
+func (d *Driver) softLimitMemory(id sandbox.ID, m *manifest) {
+	high := strconv.FormatInt((vmMemory(m)+d.cfg.MemoryOverheadMB)<<20, 10)
+	if err := os.WriteFile(filepath.Join(d.cfg.CgroupRoot, d.jailID(id), "memory.high"), []byte(high), 0); err != nil {
+		d.cfg.Log.Warn("machine has no soft memory limit; it can become slow once its memory and disk cache reach the hard one", "sandbox", id, "err", err)
+	}
 }
 
 func (d *Driver) launch(ctx context.Context, id sandbox.ID, m *manifest) error {
@@ -361,6 +377,7 @@ func (d *Driver) startVMM(ctx context.Context, id sandbox.ID, m *manifest) (*api
 		}
 		err = a.request(bootCtx, "GET", "/", nil, &info)
 		if err == nil {
+			d.softLimitMemory(id, m)
 			return a, nil
 		}
 		alive, e := d.running(m)

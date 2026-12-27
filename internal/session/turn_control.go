@@ -212,8 +212,7 @@ func (m *Manager) Cancel(ctx context.Context, sessionID string) error {
 	t.cancelPermissions()
 	conn, acpID, prompting, stopSetup := t.conn, t.acpID, t.prompting, t.stopSetup
 	if prompting && !again && t.killTimer == nil {
-		grace := m.cancelGraceDur()
-		t.killTimer = time.AfterFunc(grace, func() { m.cancelExpired(t) })
+		m.armCancelTimer(t)
 	}
 	m.mu.Unlock()
 	if !prompting {
@@ -225,16 +224,24 @@ func (m *Manager) Cancel(ctx context.Context, sessionID string) error {
 	return conn.proto.Cancel(ctx, acpID)
 }
 
+// armCancelTimer runs under m.mu. A stopped callback can already be waiting
+// for the lock when a retry replaces the prompt and its connection.
+func (m *Manager) armCancelTimer(t *turn) {
+	t.cancelGeneration++
+	generation := t.cancelGeneration
+	t.killTimer = time.AfterFunc(m.cancelGraceDur(), func() { m.cancelExpired(t, generation) })
+}
+
 // cancelExpired ends a cancelled turn whose harness did not stop it. The
 // harness is stopped if no other turn uses it, and restarted once none does
 // otherwise.
-func (m *Manager) cancelExpired(t *turn) {
+func (m *Manager) cancelExpired(t *turn, generation uint64) {
 	m.mu.Lock()
-	if t.finished {
+	if t.finished || t.killTimer == nil || t.cancelGeneration != generation || t.conn == nil || !t.prompting {
 		m.mu.Unlock()
 		return
 	}
-	conn := t.conn
+	conn, stopPrompt := t.conn, t.stopPrompt
 	others := m.othersOn(conn, t)
 	if others {
 		conn.stale = true
@@ -243,7 +250,7 @@ func (m *Manager) cancelExpired(t *turn) {
 	m.mu.Unlock()
 	why := fmt.Sprintf("%s did not stop within %s after the turn was cancelled", conn.name, m.cancelGraceDur())
 	if others {
-		t.stopPrompt(&stoppedError{msg: why + "; the turn was ended, and the harness restarts once the agent's other conversations are done", retryable: false})
+		stopPrompt(&stoppedError{msg: why + "; the turn was ended, and the harness restarts once the agent's other conversations are done", retryable: false})
 		return
 	}
 	conn.closePermanent(why + ", so it was stopped")

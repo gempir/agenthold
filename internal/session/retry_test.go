@@ -336,3 +336,12 @@ func TestCancelAfterRetryRecoveryKeepsSucceededStatus(t *testing.T) {
 		t.Fatalf("cancelling after recovery should keep attempt 1 succeeded, got %+v", retries)
 	}
 }
+
+func TestExpiredCancelIgnoresReplacedPrompt(t *testing.T) {
+	t.Parallel()
+	m := &Manager{}
+	current := &turn{prompting: true, conn: &harnessConn{}, killTimer: &time.Timer{}, cancelGeneration: 2}
+	m.cancelExpired(current, 1)
+	current.conn = nil
+	m.cancelExpired(current, 2)
+}

@@ -472,7 +472,7 @@ func (m *Manager) preemptTurn(t *turn, reason string) {
 	t.pauseReason = reason
 	conn, acpID, prompting, stopSetup := t.conn, t.acpID, t.prompting, t.stopSetup
 	if prompting && t.killTimer == nil {
-		t.killTimer = time.AfterFunc(m.cancelGraceDur(), func() { m.cancelExpired(t) })
+		m.armCancelTimer(t)
 	}
 	m.mu.Unlock()
 

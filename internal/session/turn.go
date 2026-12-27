@@ -37,18 +37,19 @@ type turn struct {
 	finished       bool // run returned; nothing may act on the turn anymore
 	// touchedPath is the last file a tool call of the turn reported, or the
 	// last directory a shell command of it ran in (touchedDir).
-	touchedPath string
-	touchedDir  bool
-	killTimer   *time.Timer                            // armed by Cancel or preemptTurn
-	perms       map[string]chan acp.PermissionOptionId // pending permission requests
-	retry       *RetryState                            // active automatic retry, if any
-	recovered   int                                    // retry attempt already reported as succeeded
-	startedAt   time.Time                              // when the turn began executing (for LIFO preemption)
-	paused      *PauseState                            // active resource-pressure pause, if any
-	pauseNodeID string                                 // normalized node id for FIFO pause ordering
-	pauseSeq    uint64                                 // monotonic FIFO sequence among paused turns
-	pausedByMgr bool                                   // cancelled by resource guard to pause & resume later
-	pauseReason string                                 // reason for the in-flight preemptive pause
+	touchedPath      string
+	touchedDir       bool
+	cancelGeneration uint64
+	killTimer        *time.Timer                            // armed by Cancel or preemptTurn
+	perms            map[string]chan acp.PermissionOptionId // pending permission requests
+	retry            *RetryState                            // active automatic retry, if any
+	recovered        int                                    // retry attempt already reported as succeeded
+	startedAt        time.Time                              // when the turn began executing (for LIFO preemption)
+	paused           *PauseState                            // active resource-pressure pause, if any
+	pauseNodeID      string                                 // normalized node id for FIFO pause ordering
+	pauseSeq         uint64                                 // monotonic FIFO sequence among paused turns
+	pausedByMgr      bool                                   // cancelled by resource guard to pause & resume later
+	pauseReason      string                                 // reason for the in-flight preemptive pause
 }
 
 // PromptOpts are optional settings of a turn.

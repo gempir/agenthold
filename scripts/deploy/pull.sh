@@ -444,7 +444,7 @@ prune_bases() { # prune_bases <new-release-dir> <previous-release-dir>
     ref="$(jq -er '.baseImagePath | select(type == "string")' "$state" 2>/dev/null)" || { echo "prune: cannot read $state; skipping bases" >&2; return 0; }
     ref="$(basename -- "$ref")"
     [[ "$ref" =~ ^([0-9a-f]{64})\.ext4$ ]] && keep[${BASH_REMATCH[1]}]=1
-  done < <(find "$DATA_DIR" -maxdepth 5 -path '*/agents/*/state.json' -type f -not -path "$base_dir/*" -print0 2>/dev/null)
+  done < "$work/agent-states"
   for f in "$base_dir"/*.ext4 "$base_dir"/*.ext4.zst; do
     [[ -e "$f" || -L "$f" ]] || continue
     name="$(basename -- "$f")"
@@ -484,11 +484,16 @@ prune_harnesses() { # prune_harnesses <new-release-dir> <previous-release-dir>
     keep[$sha]=1
   done
   while IFS= read -r -d '' state; do
+    if ! jq -er 'if type != "object" or ((.layers // []) | type != "array") then error("invalid state") else
+      [(.layers // [])[] | .path | if type == "string" then . else error("invalid layer") end] | join("\n") end' "$state" > "$work/layer-paths" 2>/dev/null; then
+      echo "prune: cannot read $state; skipping harnesses" >&2
+      return 0
+    fi
     while IFS= read -r ref; do
-      ref="$(basename -- "$ref")"
+      ref="${ref##*/}"
       [[ "$ref" =~ ^([0-9a-f]{64})\.ext4$ ]] && keep[${BASH_REMATCH[1]}]=1
-    done < <(jq -r '(.layers // [])[] | .path // empty' "$state" 2>/dev/null || { echo "prune: cannot read $state; skipping harnesses" >&2; return 0; })
-  done < <(find "$DATA_DIR" -maxdepth 5 -path '*/agents/*/state.json' -type f -not -path "$harnesses_dir/*" -print0 2>/dev/null)
+    done < "$work/layer-paths"
+  done < "$work/agent-states"
   for f in "$harnesses_dir"/*.ext4 "$harnesses_dir"/*.ext4.zst; do
     [[ -e "$f" || -L "$f" ]] || continue
     name="$(basename -- "$f")"
@@ -571,6 +576,10 @@ prune() {
     fi
   fi
   prune_bytes=0
+  if ! find "$DATA_DIR" -maxdepth 5 -path '*/agents/*/state.json' -type f -print0 > "$work/agent-states"; then
+    echo 'prune: cannot enumerate agent states; skipping cleanup' >&2
+    return 0
+  fi
   prune_bases "$1" "$2"
   prune_harnesses "$1" "$2"
   prune_kernels "$1" "$2"

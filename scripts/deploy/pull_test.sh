@@ -325,7 +325,10 @@ AGENTHOLD_DEPLOY_SOURCE=https://dl.example/dl/ run success || fail 'https prune 
 [[ -d "$work/src/sha-$(rel 3)" ]] || fail 'https source pruned'
 # An unreadable agent state means nothing can be proven unused: no base is pruned.
 seed_prune; printf 'not json' > "$work/data/agents/ag1/state.json"
+mkdir -p "$work/data/harnesses"
+printf 'keep' > "$work/data/harnesses/$anc1.ext4"
 run success || fail 'unreadable state deploy'
+[[ -f "$work/data/harnesses/$anc1.ext4" ]] || fail 'unreadable state pruned harnesses'
 [[ -f "$work/data/base/$anc1.ext4" && -f "$work/data/base/$anc2.ext4.zst" ]] || fail 'unreadable state pruned'
 # Rollback and failed switches never prune.
 for mode in healthfail restartfail; do

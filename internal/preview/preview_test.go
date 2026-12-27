@@ -390,3 +390,30 @@ func TestLateLookupCannotRestorePublicAccess(t *testing.T) {
 		t.Fatalf("stale access: %+v %v", got, err)
 	}
 }
+
+func TestStalePreviewWrites(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	ctx := t.Context()
+	e, err := f.svc.Create(ctx, CreateParams{Agent: f.agent, Port: 3000, Name: "old", Access: Public, CreatedBy: f.user})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.svc.Update(ctx, e, f.user, Patch{Name: "current", Access: Private}); err != nil {
+		t.Fatal(err)
+	}
+	wake := true
+	got, err := f.svc.Update(ctx, e, f.user, Patch{WakeOnRequest: &wake})
+	if err != nil || got.Access != "private" || got.Name != "current" || got.WakeOnRequest != 1 {
+		t.Fatalf("stale update: %+v %v", got, err)
+	}
+	if err := f.svc.Delete(ctx, e, f.user); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.svc.Update(ctx, e, f.user, Patch{Name: "another"}); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("update after delete: %v", err)
+	}
+	if _, err := f.svc.Create(ctx, CreateParams{Agent: f.other, Port: 3000, Name: "current", CreatedBy: "usr_2"}); !errors.Is(err, ErrNameTaken) {
+		t.Fatalf("cooldown lost: %v", err)
+	}
+}

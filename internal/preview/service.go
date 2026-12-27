@@ -154,8 +154,8 @@ type CreateParams struct {
 // nameFree reports whether ownerID may use name now: nobody else released
 // it within the cooldown. (A live exposure with the name is caught by the
 // unique constraint.)
-func (s *Service) nameFree(ctx context.Context, name, ownerID string) (bool, error) {
-	r, err := s.Store.GetReleasedExposureName(ctx, name)
+func (s *Service) nameFree(ctx context.Context, q *db.Queries, name, ownerID string) (bool, error) {
+	r, err := q.GetReleasedExposureName(ctx, name)
 	if errors.Is(err, sql.ErrNoRows) {
 		return true, nil
 	}
@@ -179,16 +179,6 @@ func (s *Service) Create(ctx context.Context, p CreateParams) (db.Exposure, erro
 	if !p.Access.Valid() {
 		return db.Exposure{}, Invalid("access must be private, authenticated or public")
 	}
-	if _, err := s.ByPort(ctx, p.Agent.ID, p.Port); err == nil {
-		return db.Exposure{}, ErrPortTaken
-	} else if !errors.Is(err, ErrNotFound) {
-		return db.Exposure{}, err
-	}
-	if n, err := s.Store.CountExposures(ctx, p.Agent.ID); err != nil {
-		return db.Exposure{}, err
-	} else if n >= MaxPerAgent {
-		return db.Exposure{}, ErrTooMany
-	}
 	explicit := p.Name != ""
 	name := strings.TrimSpace(p.Name)
 	if !explicit {
@@ -207,32 +197,34 @@ func (s *Service) Create(ctx context.Context, p CreateParams) (db.Exposure, erro
 			r := "-" + id.Random(3)[:4]
 			e.Name = trimSlug(name, config.MaxExposureName-len(r)) + r
 		}
-		free, err := s.nameFree(ctx, e.Name, p.Agent.OwnerID)
-		if err != nil {
+		err := s.Store.Tx(ctx, func(q *db.Queries) error {
+			if _, err := q.GetExposureByPort(ctx, db.GetExposureByPortParams{AgentID: e.AgentID, Port: e.Port}); err == nil {
+				return ErrPortTaken
+			} else if !errors.Is(err, sql.ErrNoRows) {
+				return err
+			}
+			if n, err := q.CountExposures(ctx, e.AgentID); err != nil {
+				return err
+			} else if n >= MaxPerAgent {
+				return ErrTooMany
+			}
+			if free, err := s.nameFree(ctx, q, e.Name, p.Agent.OwnerID); err != nil {
+				return err
+			} else if !free {
+				return ErrNameTaken
+			}
+			if err := q.CreateExposure(ctx, db.CreateExposureParams(e)); err != nil {
+				return err
+			}
+			return q.ClaimExposureName(ctx, e.Name)
+		})
+		if err == nil {
+			return e, nil
+		}
+		if !errors.Is(err, ErrNameTaken) && !store.IsUniqueViolation(err) {
 			return db.Exposure{}, err
 		}
-		if free {
-			err = s.Store.Tx(ctx, func(q *db.Queries) error {
-				if err := q.CreateExposure(ctx, db.CreateExposureParams(e)); err != nil {
-					return err
-				}
-				return q.ClaimExposureName(ctx, e.Name)
-			})
-			switch {
-			case err == nil:
-				return e, nil
-			case !store.IsUniqueViolation(err):
-				return db.Exposure{}, err
-			}
-			// The port raced with another request, or the name is taken.
-			if _, perr := s.ByPort(ctx, p.Agent.ID, p.Port); perr == nil {
-				return db.Exposure{}, ErrPortTaken
-			}
-		}
-		if explicit {
-			return db.Exposure{}, ErrNameTaken
-		}
-		if attempt >= 5 {
+		if explicit || attempt >= 5 {
 			return db.Exposure{}, ErrNameTaken
 		}
 	}
@@ -247,29 +239,37 @@ type Patch struct {
 
 // Update renames an exposure or changes its settings. ownerID owns its machine.
 func (s *Service) Update(ctx context.Context, e db.Exposure, ownerID string, p Patch) (db.Exposure, error) {
-	old := e.Name
-	if p.Name != "" && p.Name != e.Name {
-		if err := ValidName(p.Name); err != nil {
-			return e, err
-		}
-		if free, err := s.nameFree(ctx, p.Name, ownerID); err != nil {
-			return e, err
-		} else if !free {
-			return e, ErrNameTaken
-		}
-		e.Name = p.Name
-	}
-	if p.Access != "" {
-		if !p.Access.Valid() {
-			return e, Invalid("access must be private, authenticated or public")
-		}
-		e.Access = string(p.Access)
-	}
-	if p.WakeOnRequest != nil {
-		e.WakeOnRequest = b2i(*p.WakeOnRequest)
-	}
 	defer s.Invalidate()
 	err := s.Store.Tx(ctx, func(q *db.Queries) error {
+		current, err := q.GetExposure(ctx, db.GetExposureParams{ID: e.ID, AgentID: e.AgentID})
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		e = current
+		old := e.Name
+		if p.Name != "" && p.Name != e.Name {
+			if err := ValidName(p.Name); err != nil {
+				return err
+			}
+			if free, err := s.nameFree(ctx, q, p.Name, ownerID); err != nil {
+				return err
+			} else if !free {
+				return ErrNameTaken
+			}
+			e.Name = p.Name
+		}
+		if p.Access != "" {
+			if !p.Access.Valid() {
+				return Invalid("access must be private, authenticated or public")
+			}
+			e.Access = string(p.Access)
+		}
+		if p.WakeOnRequest != nil {
+			e.WakeOnRequest = b2i(*p.WakeOnRequest)
+		}
 		if err := q.UpdateExposure(ctx, db.UpdateExposureParams{Name: e.Name, Access: e.Access, WakeOnRequest: e.WakeOnRequest, ID: e.ID}); err != nil {
 			return err
 		}
@@ -291,6 +291,13 @@ func (s *Service) Update(ctx context.Context, e db.Exposure, ownerID string, p P
 func (s *Service) Delete(ctx context.Context, e db.Exposure, ownerID string) error {
 	defer s.Invalidate()
 	return s.Store.Tx(ctx, func(q *db.Queries) error {
+		current, err := q.GetExposure(ctx, db.GetExposureParams{ID: e.ID, AgentID: e.AgentID})
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
 		n, err := q.DeleteExposure(ctx, e.ID)
 		if err != nil {
 			return err
@@ -298,7 +305,7 @@ func (s *Service) Delete(ctx context.Context, e db.Exposure, ownerID string) err
 		if n == 0 {
 			return ErrNotFound
 		}
-		return q.ReleaseExposureName(ctx, db.ReleaseExposureNameParams{Name: e.Name, OwnerID: ownerID, ReleasedAt: s.now().Unix()})
+		return q.ReleaseExposureName(ctx, db.ReleaseExposureNameParams{Name: current.Name, OwnerID: ownerID, ReleasedAt: s.now().Unix()})
 	})
 }
 

@@ -565,7 +565,12 @@ func (p *claudeProtoClient) Prompt(ctx context.Context, sessionID, text string, 
 			cwd, mcp = cfg.cwd, cfg.mcp
 		}
 		var err error
-		cp, err = p.openSessionProc(ctx, sessionID, "", cwd, mcp)
+		resumeID := sessionID
+		// A temporary ID has no Claude transcript until the first native binding.
+		if strings.HasPrefix(sessionID, "cl_") {
+			resumeID = ""
+		}
+		cp, err = p.openSessionProc(ctx, sessionID, resumeID, cwd, mcp)
 		if err != nil {
 			return acp.PromptResponse{}, err
 		}

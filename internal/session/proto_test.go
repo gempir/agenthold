@@ -619,3 +619,25 @@ func TestManagerSelfTurnRunningAndCancel(t *testing.T) {
 	}
 	cp.close()
 }
+
+func TestClaudeRespawnResumesDurableSession(t *testing.T) {
+	t.Parallel()
+	for _, sid := range []string{"cl_pending", "ae671758-3940-48f9-8c26-d59dbfc7a260"} {
+		var args []string
+		client := claudeProtoClient{spawn: func(_ context.Context, _ string, argv []string) (io.ReadWriteCloser, error) {
+			args = argv
+			return nil, io.EOF
+		}}
+		_, err := client.Prompt(t.Context(), sid, "continue", nil)
+		if err == nil {
+			t.Fatal("expected spawn failure")
+		}
+		want := "--resume " + sid
+		if sid == "cl_pending" {
+			want = ""
+		}
+		if strings.Join(args, " ") != want {
+			t.Fatalf("respawn %s: %v", sid, args)
+		}
+	}
+}

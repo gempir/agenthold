@@ -204,3 +204,8 @@ func (m *Manager) SessionDepth(agentID, sessionID string) int {
 	}
 	return d
 }
+
+// HasBackgroundTasks reports whether a workspace is still needed after the turn.
+func (m *Manager) HasBackgroundTasks(sessionID string) bool {
+	return len(m.BackgroundTasks(sessionID)) > 0
+}

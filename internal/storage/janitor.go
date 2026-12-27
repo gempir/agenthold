@@ -27,6 +27,7 @@ const DefaultGrace = 30 * time.Minute
 type Sessions interface {
 	// Running reports whether a turn of the session is in progress.
 	Running(sessionID string) bool
+	HasBackgroundTasks(sessionID string) bool
 	// WorkspaceRemoved makes the session prepare its workspace again.
 	WorkspaceRemoved(sess db.AgentSession)
 }
@@ -223,6 +224,8 @@ func InUse(owners []db.AgentSession, sessions Sessions, now time.Time, grace tim
 		switch {
 		case sessions != nil && sessions.Running(o.ID):
 			return "a turn is running in it"
+		case sessions != nil && sessions.HasBackgroundTasks(o.ID):
+			return "background tasks are running in it"
 		case !o.SettledAt.Valid:
 			return "its thread is active"
 		case grace > 0 && now.Sub(time.Unix(o.SettledAt.Int64, 0)) < grace:

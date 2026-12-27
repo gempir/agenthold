@@ -35,3 +35,15 @@ func TestOwnersAndInUse(t *testing.T) {
 		t.Fatalf("active: %q", why)
 	}
 }
+
+type backgroundSession struct{ Sessions }
+
+func (backgroundSession) Running(string) bool               { return false }
+func (backgroundSession) HasBackgroundTasks(id string) bool { return id == "busy" }
+
+func TestBackgroundTaskKeepsSettledWorkspace(t *testing.T) {
+	owners := []db.AgentSession{{ID: "busy", SettledAt: sql.NullInt64{Valid: true}}}
+	if InUse(owners, backgroundSession{}, time.Now(), 0) == "" {
+		t.Fatal("background work ignored")
+	}
+}

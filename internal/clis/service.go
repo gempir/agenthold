@@ -1742,22 +1742,37 @@ func (s *Service) Prepare(ctx context.Context, ag db.Agent, ts *tunnel.Session) 
 
 	var prevManaged []string
 	var manifestBuf bytes.Buffer
-	if err := ts.ReadFile(ctx, managedManifestPath, nil, &manifestBuf); err == nil {
-		_ = json.Unmarshal(manifestBuf.Bytes(), &prevManaged)
+	if err := ts.ReadFile(ctx, managedManifestPath, nil, &manifestBuf); err != nil {
+		if !tunnel.IsMissingFile(err) {
+			return fmt.Errorf("read %s: %w", managedManifestPath, err)
+		}
+	} else {
+		if err := json.Unmarshal(manifestBuf.Bytes(), &prevManaged); err != nil {
+			return fmt.Errorf("decode %s: %w", managedManifestPath, err)
+		}
 	}
 	prevSet := make(map[string]bool, len(prevManaged))
 	for _, p := range prevManaged {
+		if clean, err := CleanRelPath(p); err != nil || clean != p {
+			return fmt.Errorf("invalid managed CLI path %q", p)
+		}
 		prevSet[p] = true
 	}
 
 	for p, content := range desired {
 		var cur bytes.Buffer
-		exists := ts.ReadFile(ctx, p, nil, &cur) == nil
+		readErr := ts.ReadFile(ctx, p, nil, &cur)
+		if readErr != nil && !tunnel.IsMissingFile(readErr) {
+			return fmt.Errorf("read CLI file %s: %w", p, readErr)
+		}
+		exists := readErr == nil
 		if exists && bytes.Equal(cur.Bytes(), content) {
 			continue
 		}
 		if exists && !prevSet[p] {
-			_ = ts.WriteFile(ctx, p+".agenthold-backup", 0o600, bytes.NewReader(cur.Bytes()))
+			if err := ts.WriteFile(ctx, p+".agenthold-backup", 0o600, bytes.NewReader(cur.Bytes())); err != nil {
+				return fmt.Errorf("write %s: %w", p+".agenthold-backup", err)
+			}
 		}
 		if err := ts.WriteFile(ctx, p, 0o600, bytes.NewReader(content)); err != nil {
 			return fmt.Errorf("write cli file %s: %w", p, err)
@@ -1769,7 +1784,9 @@ func (s *Service) Prepare(ctx context.Context, ag db.Agent, ts *tunnel.Session) 
 		if _, keep := desired[p]; keep {
 			continue
 		}
-		_ = ts.Remove(ctx, p, false)
+		if err := ts.RemoveIfExists(ctx, p, false); err != nil {
+			return err
+		}
 	}
 
 	if len(desired) > 0 || len(prevManaged) > 0 {
@@ -1779,7 +1796,9 @@ func (s *Service) Prepare(ctx context.Context, ag db.Agent, ts *tunnel.Session) 
 		}
 		slices.Sort(nextManaged)
 		rawManifest, _ := json.Marshal(nextManaged)
-		_ = ts.WriteFile(ctx, managedManifestPath, 0o600, bytes.NewReader(rawManifest))
+		if err := ts.WriteFile(ctx, managedManifestPath, 0o600, bytes.NewReader(rawManifest)); err != nil {
+			return fmt.Errorf("write %s: %w", managedManifestPath, err)
+		}
 	}
 
 	// Run personal tool install scripts (in user-space, never the shared org layer),

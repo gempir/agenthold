@@ -95,11 +95,12 @@ type Manager struct {
 	cancel context.CancelFunc
 	wg     sync.WaitGroup
 
-	mu      sync.Mutex
-	closing bool                     // Close was called: no new turns or connections
-	resumed bool                     // ResumeInterrupted already ran
-	conns   map[connKey]*harnessConn // by agent + harness id
-	turns   map[string]*turn         // by session id
+	mu         sync.Mutex
+	closing    bool                     // Close was called: no new turns or connections
+	resumed    bool                     // ResumeInterrupted already ran
+	conns      map[connKey]*harnessConn // by agent + harness id
+	publishing map[string]chan struct{} // previous turn released but turn_end still being written
+	turns      map[string]*turn         // by session id
 	// starting serializes harness startup per agent+harness (a size-1 channel,
 	// so a waiting turn can be cancelled).
 	starting map[connKey]chan struct{}

@@ -92,6 +92,16 @@ func (m *Manager) PromptWith(ctx context.Context, sessionID, userID, userName, t
 		return ErrBusy
 	}
 	m.mu.Lock()
+	for m.publishing[sessionID] != nil {
+		done := m.publishing[sessionID]
+		m.mu.Unlock()
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-done:
+		}
+		m.mu.Lock()
+	}
 	if _, busy := m.turns[sessionID]; busy {
 		m.mu.Unlock()
 		return ErrBusy
@@ -135,8 +145,7 @@ func (m *Manager) PromptWith(ctx context.Context, sessionID, userID, userName, t
 	// A new turn is activity: it unsettles a settled session.
 	if err := m.store.MarkSessionRunning(lctx, db.MarkSessionRunningParams{UpdatedAt: time.Now().Unix(), ID: sessionID}); err != nil {
 		_ = m.log.append(lctx, sessionID, EventError, "", map[string]string{"message": "Could not start the turn: " + err.Error()})
-		m.releaseTurn(t)
-		_ = m.log.append(lctx, sessionID, EventTurnEnd, "", map[string]any{"stopReason": "error"})
+		m.publishTurnEnd(lctx, t, map[string]any{"stopReason": "error"})
 		m.notifySession(lctx, sessionID, "Turn failed", false)
 		m.wg.Done()
 		return err
@@ -162,6 +171,24 @@ func (m *Manager) PromptWith(ctx context.Context, sessionID, userID, userName, t
 	}
 	go m.executeTurn(lctx, t, spec)
 	return nil
+}
+
+// Observers must see an idle session at turn_end, but a new prompt must
+// never reach the log before that event.
+func (m *Manager) publishTurnEnd(ctx context.Context, t *turn, end any) {
+	done := make(chan struct{})
+	m.mu.Lock()
+	if m.publishing == nil {
+		m.publishing = make(map[string]chan struct{})
+	}
+	m.publishing[t.sessionID] = done
+	m.mu.Unlock()
+	m.releaseTurn(t)
+	_ = m.log.append(ctx, t.sessionID, EventTurnEnd, "", end)
+	m.mu.Lock()
+	delete(m.publishing, t.sessionID)
+	close(done)
+	m.mu.Unlock()
 }
 
 func (m *Manager) releaseTurn(t *turn) {
@@ -499,8 +526,7 @@ func (m *Manager) finishTurn(lctx context.Context, t *turn, end map[string]any, 
 			m.lg.Warn("session turn failed flag", "session", sessionID, "err", err)
 		}
 	}
-	m.releaseTurn(t)
-	_ = m.log.append(lctx, sessionID, EventTurnEnd, "", end)
+	m.publishTurnEnd(lctx, t, end)
 	if !cancelled {
 		title := "Turn completed"
 		if err != nil {

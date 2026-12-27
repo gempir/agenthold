@@ -166,6 +166,14 @@ func TestProjects(t *testing.T) {
 	if out := runGit(t, filepath.Join(home, "projects/web-shop/demo"), "branch", "--list", *two.Project.Branch); out != "" {
 		t.Fatalf("branch kept: %q", out)
 	}
+	hidden := filepath.Join(ws1, ".env")
+	if err := os.WriteFile(hidden, []byte("keep"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	expect(t, "protect hidden file", alice.do("POST", "/sessions/"+one.Id+"/project/close", map[string]any{}, nil), 400)
+	if err := os.Remove(hidden); err != nil {
+		t.Fatal(err)
+	}
 	expect(t, "close one", alice.do("POST", "/sessions/"+one.Id+"/project/close", map[string]any{}, nil), 200)
 
 	// A direct thread works in the main checkouts.

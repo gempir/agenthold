@@ -43,8 +43,7 @@ type Workspace struct {
 	// Worktrees and Extra are filled by Inspect.
 	Worktrees []WorktreeState
 	// Extra are entries of a thread workspace that belong to none of its
-	// repositories (besides its AGENTS.md and MEMORY.md and dot entries such as a
-	// harness's settings): work that removing it loses.
+	// repositories (besides its AGENTS.md and MEMORY.md): work that removing it loses.
 	Extra []string
 }
 
@@ -169,7 +168,7 @@ func Inspect(ctx context.Context, ts *tunnel.Session, ws *Workspace) error {
 	}
 	for _, e := range r.Entries {
 		switch {
-		case e.Name == "AGENTS.md" || e.Name == memory.FileName || strings.HasPrefix(e.Name, "."):
+		case e.Name == "AGENTS.md" || e.Name == memory.FileName:
 		case e.IsDir && !e.IsLink:
 			ws.Worktrees = append(ws.Worktrees, inspectWorktree(ctx, ts, path.Join(ws.Path, e.Name)))
 		default:
@@ -217,7 +216,7 @@ func RemoveWorkspace(ctx context.Context, ts *tunnel.Session, ws Workspace, forc
 		if w.Main == "" {
 			continue
 		}
-		if _, err := gitDo(ctx, ts, tunnel.GitRequest{Action: tunnel.GitWorktreeRemove, Path: w.Path, Force: true}); err != nil && !notExist(err) {
+		if _, err := gitDo(ctx, ts, tunnel.GitRequest{Action: tunnel.GitWorktreeRemove, Path: w.Path, Force: force}); err != nil && !notExist(err) {
 			return fmt.Errorf("%s: %w", path.Base(w.Path), err)
 		}
 		if w.Branch == "" {

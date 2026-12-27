@@ -15,7 +15,13 @@ import { ErrorText, Loading } from '@/components/Spinner';
 
 /** Only same-origin absolute paths are allowed as post-login targets. */
 export function safeRedirect(r: string | undefined): string {
-  if (!r || !r.startsWith('/') || r.startsWith('//') || r.startsWith('/\\'))
+  if (
+    !r ||
+    /[\t\n\r]/.test(r) ||
+    !r.startsWith('/') ||
+    r.startsWith('//') ||
+    r.startsWith('/\\')
+  )
     return '/';
   return r;
 }

@@ -4,6 +4,15 @@ import userEvent from '@testing-library/user-event';
 import { expect, it, vi } from 'bun:test';
 import { mockApi, renderApp } from '@/test-utils';
 
+import { safeRedirect } from './LoginPage';
+
+it('rejects redirects that URL parsing would turn into external destinations', () => {
+  for (const control of ['\t', '\n', '\r']) {
+    expect(safeRedirect('/' + control + '/other.example')).toBe('/');
+  }
+  expect(safeRedirect('/agents?tab=files#top')).toBe('/agents?tab=files#top');
+});
+
 const providers = [
   { id: 'github', name: 'GitHub', type: 'github' },
   { id: 'kc', name: 'Keycloak', type: 'oidc' },

@@ -854,19 +854,18 @@ func (d *Driver) deflate(ctx context.Context, a *api, balloon int64) {
 // The guest then gets a resume message: the host clock (it lagged while the
 // VM was paused) and boot's token if it has one. Without (Status), sandboxd
 // keeps its token, which the node still accepts, and redials at once.
-func (d *Driver) unpause(ctx context.Context, id sandbox.ID, m *manifest, boot sandbox.Boot) {
+func (d *Driver) unpause(ctx context.Context, id sandbox.ID, m *manifest, boot sandbox.Boot) error {
 	d.cfg.Log.Warn("found a paused VM (interrupted sleep); resuming it", "sandbox", id)
 	a := newAPI(d.socket(id))
 	defer a.close()
 	if err := a.patch(ctx, "/vm", map[string]string{"state": "Resumed"}); err != nil {
-		d.cfg.Log.Warn("resume paused VM", "sandbox", id, "err", err)
-		return
+		return fmt.Errorf("resume paused VM: %w", err)
 	}
 	if m.Balloon {
 		d.deflate(ctx, a, 1)
 	}
 	if !m.Resumable {
-		return
+		return nil
 	}
 	if boot.AgentID == "" {
 		boot = sandbox.Boot{AgentID: m.Spec.AgentID}
@@ -874,6 +873,7 @@ func (d *Driver) unpause(ctx context.Context, id sandbox.ID, m *manifest, boot s
 	if _, err := d.sendResume(ctx, id, boot); err != nil {
 		d.cfg.Log.Warn("resume message to a VM that was left paused", "sandbox", id, "err", err)
 	}
+	return nil
 }
 
 // resume tries to wake m from its snapshot. It returns false without error

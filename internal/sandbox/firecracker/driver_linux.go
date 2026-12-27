@@ -496,7 +496,9 @@ func (d *Driver) Status(ctx context.Context, id sandbox.ID) (sandbox.Status, err
 			return sandbox.Status{}, e
 		}
 		if state == "Paused" {
-			d.unpause(ctx, id, m, sandbox.Boot{})
+			if err := d.unpause(ctx, id, m, sandbox.Boot{}); err != nil {
+				return sandbox.Status{}, err
+			}
 		}
 		if state != "Running" && state != "Paused" {
 			if e = d.kill(m); e != nil {
@@ -652,8 +654,7 @@ func (d *Driver) start(ctx context.Context, id sandbox.ID, boot sandbox.Boot, al
 			return nil, e
 		}
 		if state == "Paused" {
-			d.unpause(ctx, id, m, boot)
-			return nil, nil
+			return nil, d.unpause(ctx, id, m, boot)
 		}
 		if state == "Running" {
 			// The VM outlived an earlier start (the controller stopped waiting

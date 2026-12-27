@@ -49,8 +49,9 @@ type Service struct {
 	Hosts Hosts
 	Now   func() time.Time
 
-	mu    sync.Mutex
-	cache map[string]cached // positive lookups only
+	mu         sync.Mutex
+	generation uint64
+	cache      map[string]cached // positive lookups only
 }
 
 type cached struct {
@@ -77,6 +78,7 @@ func (s *Service) URL(e db.Exposure) string { return s.Hosts.URL(e.Name) }
 func (s *Service) Lookup(ctx context.Context, name string) (db.Exposure, error) {
 	now := s.now()
 	s.mu.Lock()
+	generation := s.generation
 	c, ok := s.cache[name]
 	s.mu.Unlock()
 	if ok && now.Sub(c.at) < cacheTTL {
@@ -89,18 +91,27 @@ func (s *Service) Lookup(ctx context.Context, name string) (db.Exposure, error) 
 	if err != nil {
 		return db.Exposure{}, err
 	}
+	s.cacheLookup(name, cached{e: e, at: now}, generation)
+	return e, nil
+}
+
+func (s *Service) cacheLookup(name string, result cached, generation uint64) {
 	s.mu.Lock()
+	defer s.mu.Unlock()
+	// A write may have invalidated this lookup while SQLite was returning it.
+	if generation != s.generation {
+		return
+	}
 	if s.cache == nil || len(s.cache) >= cacheMax {
 		s.cache = map[string]cached{}
 	}
-	s.cache[name] = cached{e: e, at: now}
-	s.mu.Unlock()
-	return e, nil
+	s.cache[name] = result
 }
 
 // Invalidate drops cached lookups (after writes, or an agent's deletion).
 func (s *Service) Invalidate() {
 	s.mu.Lock()
+	s.generation++
 	clear(s.cache)
 	s.mu.Unlock()
 }

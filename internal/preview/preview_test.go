@@ -372,3 +372,21 @@ func TestKeyFileModesAndRotation(t *testing.T) {
 		t.Fatalf("token of the previous key: %v", err)
 	}
 }
+
+func TestLateLookupCannotRestorePublicAccess(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	ctx := t.Context()
+	e, err := f.svc.Create(ctx, CreateParams{Agent: f.agent, Port: 3000, Access: Public, CreatedBy: f.user})
+	if err != nil {
+		t.Fatal(err)
+	}
+	generation := f.svc.generation
+	if _, err := f.svc.Update(ctx, e, f.user, Patch{Access: Private}); err != nil {
+		t.Fatal(err)
+	}
+	f.svc.cacheLookup(e.Name, cached{e: e, at: f.svc.now()}, generation)
+	if got, err := f.svc.Lookup(ctx, e.Name); err != nil || got.Access != "private" {
+		t.Fatalf("stale access: %+v %v", got, err)
+	}
+}

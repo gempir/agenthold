@@ -229,9 +229,15 @@ func NewManager(st *store.Store, wake Waker, lg *slog.Logger) *Manager {
 // a process of about 220 MiB per session, which also works for about a
 // minute after it starts: without this, every chat an agent ever had stays
 // in its machine's memory until the harness restarts.
-var sessionIdleClose = 10 * time.Minute
+var sessionIdleClose = 3 * time.Minute
 
-// idleCheckEvery is how often idle sessions are looked for.
+// harnessIdleClose is how long a completely idle harness process (no active
+// turns, no background tasks, no self-turns) may stay resident before it is
+// stopped to free its 200-500 MiB RAM inside the VM. The next prompt restarts
+// it and resumes the session from disk.
+var harnessIdleClose = 6 * time.Minute
+
+// idleCheckEvery is how often idle sessions and harnesses are looked for.
 var idleCheckEvery = time.Minute
 
 func (m *Manager) closeIdleSessionsLoop() {
@@ -242,9 +248,53 @@ func (m *Manager) closeIdleSessionsLoop() {
 		case <-m.ctx.Done():
 			return
 		case <-t.C:
-			m.closeIdleSessions(time.Now())
+			now := time.Now()
+			m.closeIdleSessions(now)
+			m.closeIdleHarnesses(now, harnessIdleClose, nil)
 		}
 	}
+}
+
+// ReclaimIdleHarnesses immediately stops idle harness processes belonging to
+// agents matching filter (nil matches all agents) that have been idle for at
+// least minIdle. Used by the host memory-pressure reclamation ladder before
+// pausing active turns. Returns the number of harness processes stopped.
+func (m *Manager) ReclaimIdleHarnesses(minIdle time.Duration, match func(agentID string) bool) int {
+	return m.closeIdleHarnesses(time.Now(), minIdle, match)
+}
+
+func (m *Manager) closeIdleHarnesses(now time.Time, minIdle time.Duration, match func(agentID string) bool) int {
+	if minIdle <= 0 {
+		return 0
+	}
+	cutoff := now.Add(-minIdle)
+	var idle []*harnessConn
+	m.mu.Lock()
+	if m.closing {
+		m.mu.Unlock()
+		return 0
+	}
+	for _, c := range m.conns {
+		if c.closed() || m.inUse(c) || c.probing.Load() {
+			continue
+		}
+		if match != nil && !match(c.agentID) {
+			continue
+		}
+		if c.lastActivityAt().After(cutoff) {
+			continue
+		}
+		if c.working() {
+			continue
+		}
+		idle = append(idle, c)
+	}
+	m.mu.Unlock()
+	for _, c := range idle {
+		c.close("the idle harness was stopped to free memory; the next message restarts it")
+		m.lg.Info("harness: stopped idle harness process", "agent", c.agentID, "harness", c.adapter.ID, "idleFor", minIdle)
+	}
+	return len(idle)
 }
 
 // closeIdleSessions closes the sessions without a turn since sessionIdleClose
@@ -344,6 +394,7 @@ func (m *Manager) Close() {
 	}
 	m.cancel()
 	m.wg.Wait()
+	m.log.flushAll(context.Background())
 }
 
 // Wait blocks until running turns have finished (tests).

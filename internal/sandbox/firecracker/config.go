@@ -51,6 +51,10 @@ type Config struct {
 	// resolved dynamically at boot so platform layers (such as harnesses) can
 	// update on restart without resetting a machine's overlay.
 	DefaultLayers []LayerFile
+	// ExtraDefaultLayers, if set, returns additional dynamic node-wide
+	// read-only layers (such as the shared harness updates layer) stacked
+	// directly above DefaultLayers without changing Spec.Layers.
+	ExtraDefaultLayers func() []LayerFile
 	// CheckImage, if set, says why no machine may start from the base image or
 	// layer at a path (it turned out to be corrupt). Running VMs keep theirs.
 	CheckImage func(path string) error

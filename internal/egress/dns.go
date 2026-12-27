@@ -9,10 +9,27 @@ import (
 	"net/netip"
 	"os"
 	"strings"
+	"sync"
 	"time"
 
 	"golang.org/x/net/dns/dnsmessage"
 )
+
+const (
+	dnsCacheMaxEntries = 2048
+	dnsCacheMaxTTL     = 5 * time.Minute
+)
+
+type dnsCacheKey struct {
+	name  string
+	qtype dnsmessage.Type
+	class dnsmessage.Class
+}
+
+type dnsCacheEntry struct {
+	wire    []byte
+	expires time.Time
+}
 
 // DNS answers sandboxes' DNS queries: queries from known agents are
 // forwarded upstream, and the answers are recorded so the proxy knows which
@@ -21,6 +38,9 @@ type DNS struct {
 	Agents   Agents
 	Names    *NameCache
 	Upstream string // host:port
+
+	cacheMu sync.RWMutex
+	cache   map[dnsCacheKey]dnsCacheEntry
 }
 
 // UpstreamFromResolvConf returns the first nameserver of /etc/resolv.conf.
@@ -120,12 +140,91 @@ func (d *DNS) Handle(ctx context.Context, q []byte, src netip.Addr, network stri
 	if err != nil || agent == nil {
 		return reply(hdr, &question, dnsmessage.RCodeRefused)
 	}
+	cacheKey := dnsCacheKey{
+		name:  strings.ToLower(question.Name.String()),
+		qtype: question.Type,
+		class: question.Class,
+	}
+	if cached := d.cacheGet(cacheKey, hdr.ID); cached != nil {
+		d.record(agent.ID, cached)
+		return cached
+	}
 	res, err := d.forward(ctx, q, network)
 	if err != nil {
 		return reply(hdr, &question, dnsmessage.RCodeServerFailure)
 	}
+	d.cachePut(cacheKey, res)
 	d.record(agent.ID, res)
 	return res
+}
+
+func (d *DNS) cacheGet(key dnsCacheKey, txID uint16) []byte {
+	d.cacheMu.RLock()
+	e, ok := d.cache[key]
+	d.cacheMu.RUnlock()
+	if !ok || time.Now().After(e.expires) || len(e.wire) < 2 {
+		return nil
+	}
+	out := append([]byte(nil), e.wire...)
+	binary.BigEndian.PutUint16(out[0:2], txID)
+	return out
+}
+
+func (d *DNS) cachePut(key dnsCacheKey, wire []byte) {
+	if len(wire) < 12 {
+		return
+	}
+	var p dnsmessage.Parser
+	hdr, err := p.Start(wire)
+	if err != nil || hdr.RCode != dnsmessage.RCodeSuccess || hdr.Truncated {
+		return
+	}
+	if err := p.SkipAllQuestions(); err != nil {
+		return
+	}
+	var minTTL uint32
+	hasAnswer := false
+	for {
+		h, err := p.AnswerHeader()
+		if err != nil {
+			break
+		}
+		if !hasAnswer || h.TTL < minTTL {
+			minTTL = h.TTL
+			hasAnswer = true
+		}
+		if err := p.SkipAnswer(); err != nil {
+			return
+		}
+	}
+	if !hasAnswer || minTTL == 0 {
+		return
+	}
+	ttl := min(time.Duration(minTTL)*time.Second, dnsCacheMaxTTL)
+	now := time.Now()
+	d.cacheMu.Lock()
+	if d.cache == nil {
+		d.cache = make(map[dnsCacheKey]dnsCacheEntry, 128)
+	}
+	if len(d.cache) >= dnsCacheMaxEntries {
+		for k, v := range d.cache {
+			if now.After(v.expires) {
+				delete(d.cache, k)
+			}
+		}
+		if len(d.cache) >= dnsCacheMaxEntries {
+			// Evict one arbitrary entry to stay bounded.
+			for k := range d.cache {
+				delete(d.cache, k)
+				break
+			}
+		}
+	}
+	d.cache[key] = dnsCacheEntry{
+		wire:    append([]byte(nil), wire...),
+		expires: now.Add(ttl),
+	}
+	d.cacheMu.Unlock()
 }
 
 func (d *DNS) forward(ctx context.Context, q []byte, network string) ([]byte, error) {

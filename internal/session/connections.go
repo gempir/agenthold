@@ -176,7 +176,7 @@ func (m *Manager) Warm(agentID string) {
 		if err != nil || sb.State != "running" {
 			return
 		}
-		if m.resourcesLow(ctx, agentID) {
+		if m.resourcesElevated(ctx, agentID) {
 			return
 		}
 		if _, err := m.connectionFor(ctx, agentID, ag.Harness, nil); err != nil && m.ctx.Err() == nil {
@@ -202,7 +202,7 @@ func (m *Manager) connectionFor(ctx context.Context, agentID, harnessID string, 
 		m.mu.Unlock()
 		return nil, errShuttingDown
 	}
-	if c := m.conns[key]; c != nil && !c.closed() && !m.restartable(c) {
+	if c := m.conns[key]; c != nil && !c.closed() && (c.ts == nil || !c.ts.Closed()) && !m.restartable(c) {
 		m.mu.Unlock()
 		return c, nil
 	}
@@ -221,7 +221,7 @@ func (m *Manager) connectionFor(ctx context.Context, agentID, harnessID string, 
 	m.mu.Lock()
 	var stale *harnessConn
 	why := ""
-	if c := m.conns[key]; c != nil && !c.closed() {
+	if c := m.conns[key]; c != nil && !c.closed() && (c.ts == nil || !c.ts.Closed()) {
 		if !m.restartable(c) {
 			m.mu.Unlock()
 			return c, nil
@@ -416,7 +416,9 @@ func (m *Manager) open(ctx context.Context, hc *harnessConn, ts *tunnel.Session,
 		}
 		return nil, fmt.Errorf("could not start %s: %w", hc.name, err)
 	}
+	hc.mu.Lock()
 	hc.stopStream = scancel
+	hc.mu.Unlock()
 	return proc, nil
 }
 

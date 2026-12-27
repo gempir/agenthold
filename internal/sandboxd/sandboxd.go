@@ -56,6 +56,10 @@ type Config struct {
 	// PlatformSocket overrides the platform socket path (default
 	// <home>/.agenthold/platform.sock).
 	PlatformSocket string
+	// MCPListen, when non-empty (e.g. MCPHTTPAddr inside a microVM), runs an
+	// in-process Streamable HTTP MCP server on loopback so HTTP-capable
+	// harnesses do not spawn a separate `sandboxd mcp` Go process per session.
+	MCPListen string
 	// OnShutdown handles a shutdown request from the server (after it was
 	// acknowledged). Nil means shutdown requests are refused.
 	OnShutdown func()
@@ -184,6 +188,9 @@ func (d *Daemon) Run(ctx context.Context) error {
 	defer d.services.stopAll()
 	defer d.browserCtl.close()
 	bg.Go(func() { d.servePlatform(ctx) })
+	if d.cfg.MCPListen != "" {
+		bg.Go(func() { d.serveMCPHTTP(ctx, d.cfg.MCPListen) })
+	}
 	bg.Go(func() { d.runIndexRefreshes(ctx) })
 	// Not waited for: a sweep can be deleting gigabytes of caches, and the
 	// resume listener sits in an accept that ctx does not interrupt.

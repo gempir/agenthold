@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime/debug"
 	"syscall"
 
 	"github.com/gempir/agenthold/internal/sandboxd"
@@ -50,6 +51,8 @@ func roleOf(pid int, args []string) (role, []string) {
 
 // runInit becomes the guest's init and never returns.
 func runInit() {
+	debug.SetGCPercent(25)
+	debug.SetMemoryLimit(16 << 20)
 	self, err := os.Executable()
 	if err != nil {
 		self = os.Args[0]
@@ -61,8 +64,10 @@ func runInit() {
 // init, a shutdown request powers the VM off; otherwise (tests, development) it only ends the
 // daemon.
 func runSandboxd(args []string) error {
+	debug.SetGCPercent(25)
 	logger := slog.New(slog.NewJSONHandler(os.Stderr, nil))
 	if len(args) > 0 && args[0] == "mcp" {
+		debug.SetMemoryLimit(16 << 20)
 		return sandboxd.ServeMCP(os.Stdin, os.Stdout)
 	}
 	if len(args) > 0 && args[0] == "tools" {
@@ -101,6 +106,7 @@ func runSandboxd(args []string) error {
 		cfg.ServicesFile = sandboxd.ServicesFile
 		cfg.BootPath = *bootPath
 		cfg.ResumePort = sandboxd.ResumePort
+		cfg.MCPListen = sandboxd.MCPHTTPAddr
 		cfg.OnShutdown = func() {
 			if err := sandboxd.RequestShutdown(); err != nil {
 				logger.Error("shutdown", "err", err)

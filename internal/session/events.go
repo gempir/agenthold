@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"log/slog"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -43,25 +44,166 @@ type Event struct {
 	Truncated []string `json:"truncated,omitempty"`
 }
 
+const (
+	// chunkFlushInterval coalesces high-frequency streaming text/thought deltas
+	// (50-150 tokens/sec per agent) into ~10 SQLite writes/sec while keeping
+	// live UI streaming smooth and preserving strict 1:1 seq ordering.
+	chunkFlushInterval = 100 * time.Millisecond
+	// chunkFlushMaxBytes flushes early when a single coalesced chunk grows large.
+	chunkFlushMaxBytes = 4096
+)
+
+type sessionLog struct {
+	mu          sync.Mutex
+	seq         int64
+	hasSeq      bool
+	kind        string
+	userID      string
+	text        strings.Builder
+	timer       *time.Timer
+	pending     bool
+	lastChunkAt time.Time
+}
+
 // log appends events and fans them out.
 type log struct {
 	store *store.Store
 	lg    *slog.Logger
 
-	mu   sync.Mutex
-	seq  map[string]int64
-	subs map[string]map[*Subscription]struct{}
+	mu       sync.Mutex
+	sessions map[string]*sessionLog
+	subs     map[string]map[*Subscription]struct{}
 	// observers see every appended event (Manager.Observe).
 	observers []func(sessionID string, ev Event)
 }
 
 func newLog(st *store.Store) *log {
-	return &log{store: st, lg: slog.Default(), seq: map[string]int64{}, subs: map[string]map[*Subscription]struct{}{}}
+	return &log{
+		store:    st,
+		lg:       slog.Default(),
+		sessions: map[string]*sessionLog{},
+		subs:     map[string]map[*Subscription]struct{}{},
+	}
 }
 
-// append stores an event and notifies subscribers.
+func (l *log) session(sessionID string) *sessionLog {
+	l.mu.Lock()
+	sl := l.sessions[sessionID]
+	if sl == nil {
+		sl = &sessionLog{}
+		l.sessions[sessionID] = sl
+	}
+	l.mu.Unlock()
+	return sl
+}
+
+// flushAll flushes all pending coalesced chunk buffers across sessions.
+func (l *log) flushAll(ctx context.Context) {
+	l.mu.Lock()
+	ids := make([]string, 0, len(l.sessions))
+	for id := range l.sessions {
+		ids = append(ids, id)
+	}
+	l.mu.Unlock()
+	for _, id := range ids {
+		sl := l.session(id)
+		sl.mu.Lock()
+		_ = l.flushLocked(ctx, id, sl)
+		sl.mu.Unlock()
+	}
+}
+
+// flushSession flushes any pending coalesced chunk for sessionID.
+func (l *log) flushSession(ctx context.Context, sessionID string) {
+	l.mu.Lock()
+	sl := l.sessions[sessionID]
+	l.mu.Unlock()
+	if sl == nil {
+		return
+	}
+	sl.mu.Lock()
+	_ = l.flushLocked(ctx, sessionID, sl)
+	sl.mu.Unlock()
+}
+
+// append stores an event and notifies subscribers. Streaming text/thought
+// chunks are coalesced briefly per session to reduce SQLite write amplification.
 func (l *log) append(ctx context.Context, sessionID, typ, userID string, data any) error {
+	if typ == EventUpdate {
+		raw, err := json.Marshal(data)
+		if err != nil {
+			return err
+		}
+		if kind, text, ok := parseTextChunk(raw); ok && (kind == "agent_message_chunk" || kind == "agent_thought_chunk") {
+			sl := l.session(sessionID)
+			sl.mu.Lock()
+			defer sl.mu.Unlock()
+			// Leading-edge write: if no chunk was written recently, persist
+			// immediately for 0ms time-to-first-token; coalesce subsequent
+			// rapid deltas arriving within chunkFlushInterval.
+			if !sl.pending && time.Since(sl.lastChunkAt) >= chunkFlushInterval {
+				sl.lastChunkAt = time.Now()
+				_, err := l.writeLocked(ctx, sessionID, sl, EventUpdate, userID, raw)
+				return err
+			}
+			if sl.pending && (sl.kind != kind || sl.userID != userID) {
+				if err := l.flushLocked(ctx, sessionID, sl); err != nil {
+					return err
+				}
+			}
+			sl.kind = kind
+			sl.userID = userID
+			sl.text.WriteString(text)
+			sl.pending = true
+			if sl.text.Len() >= chunkFlushMaxBytes {
+				return l.flushLocked(ctx, sessionID, sl)
+			}
+			if sl.timer == nil {
+				sl.timer = time.AfterFunc(chunkFlushInterval, func() {
+					sl.mu.Lock()
+					_ = l.flushLocked(context.Background(), sessionID, sl)
+					sl.mu.Unlock()
+				})
+			}
+			return nil
+		}
+		// Already marshaled: avoid double-marshaling below.
+		data = json.RawMessage(raw)
+	}
 	_, err := l.appendSeq(ctx, sessionID, typ, userID, data)
+	return err
+}
+
+func (l *log) flushLocked(ctx context.Context, sessionID string, sl *sessionLog) error {
+	if sl.timer != nil {
+		sl.timer.Stop()
+		sl.timer = nil
+	}
+	if !sl.pending {
+		return nil
+	}
+	payload := struct {
+		SessionUpdate string `json:"sessionUpdate"`
+		Content       struct {
+			Type string `json:"type"`
+			Text string `json:"text"`
+		} `json:"content"`
+	}{
+		SessionUpdate: sl.kind,
+	}
+	payload.Content.Type = "text"
+	payload.Content.Text = sl.text.String()
+	userID := sl.userID
+	sl.pending = false
+	sl.kind = ""
+	sl.userID = ""
+	sl.text.Reset()
+	sl.lastChunkAt = time.Now()
+	raw, err := json.Marshal(payload)
+	if err != nil {
+		return err
+	}
+	_, err = l.writeLocked(ctx, sessionID, sl, EventUpdate, userID, raw)
 	return err
 }
 
@@ -71,15 +213,28 @@ func (l *log) appendSeq(ctx context.Context, sessionID, typ, userID string, data
 	if err != nil {
 		return 0, err
 	}
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	seq, ok := l.seq[sessionID]
-	if !ok {
-		if seq, err = l.store.MaxSessionSeq(ctx, sessionID); err != nil {
+	sl := l.session(sessionID)
+	sl.mu.Lock()
+	defer sl.mu.Unlock()
+	if sl.pending {
+		if err := l.flushLocked(ctx, sessionID, sl); err != nil {
 			return 0, err
 		}
 	}
-	seq++
+	sl.lastChunkAt = time.Time{}
+	return l.writeLocked(ctx, sessionID, sl, typ, userID, raw)
+}
+
+func (l *log) writeLocked(ctx context.Context, sessionID string, sl *sessionLog, typ, userID string, raw json.RawMessage) (int64, error) {
+	if !sl.hasSeq {
+		seq, err := l.store.MaxSessionSeq(ctx, sessionID)
+		if err != nil {
+			return 0, err
+		}
+		sl.seq = seq
+		sl.hasSeq = true
+	}
+	seq := sl.seq + 1
 	ev := Event{Seq: seq, At: time.Now().UTC(), Type: typ, UserID: userID, Data: raw}
 	if err := l.insert(ctx, db.InsertSessionEventParams{
 		SessionID: sessionID, Seq: seq, At: ev.At.UnixMilli(), Type: typ, UserID: userID, Data: string(raw),
@@ -88,11 +243,18 @@ func (l *log) appendSeq(ctx context.Context, sessionID, typ, userID string, data
 		l.lg.Error("session event lost", "session", sessionID, "type", typ, "err", err)
 		return 0, err
 	}
-	l.seq[sessionID] = seq
+	sl.seq = seq
+	l.mu.Lock()
+	subs := make([]*Subscription, 0, len(l.subs[sessionID]))
 	for s := range l.subs[sessionID] {
+		subs = append(subs, s)
+	}
+	observers := append([]func(string, Event){}, l.observers...)
+	l.mu.Unlock()
+	for _, s := range subs {
 		s.push(ev)
 	}
-	for _, fn := range l.observers {
+	for _, fn := range observers {
 		fn(sessionID, ev)
 	}
 	return seq, nil
@@ -274,6 +436,10 @@ func (l *log) broadcastNotice(sessionID string, notice StreamNotice) {
 
 // rewind deletes stored events with seq >= fromSeq and updates the cached seq.
 func (l *log) rewind(ctx context.Context, sessionID string, fromSeq int64) (int64, error) {
+	sl := l.session(sessionID)
+	sl.mu.Lock()
+	defer sl.mu.Unlock()
+	_ = l.flushLocked(ctx, sessionID, sl)
 	// Deleting reads every event. Off a cold disk that takes long: do it now,
 	// while others can still write.
 	var size int64
@@ -281,8 +447,6 @@ func (l *log) rewind(ctx context.Context, sessionID string, fromSeq int64) (int6
 		WHERE session_id = ? AND seq >= ?`, sessionID, fromSeq).Scan(&size); err != nil {
 		return 0, err
 	}
-	l.mu.Lock()
-	defer l.mu.Unlock()
 	var deleted, maxSeq int64
 	err := l.store.Tx(ctx, func(q *db.Queries) error {
 		var err error
@@ -307,7 +471,8 @@ func (l *log) rewind(ctx context.Context, sessionID string, fromSeq int64) (int6
 	if err != nil {
 		return 0, err
 	}
-	l.seq[sessionID] = maxSeq
+	sl.seq = maxSeq
+	sl.hasSeq = true
 	return deleted, nil
 }
 
@@ -320,8 +485,10 @@ func (l *log) subscribe(ctx context.Context, sessionID string, after int64, view
 		viewer = &v
 	}
 	s := &Subscription{C: make(chan Event, 1024), Presence: make(chan []Viewer, 1), Queue: make(chan QueueUpdate, 1), Notice: make(chan StreamNotice, 32), viewer: viewer, l: l, session: sessionID, lost: make(chan struct{})}
-	l.mu.Lock()
-	defer l.mu.Unlock()
+	sl := l.session(sessionID)
+	sl.mu.Lock()
+	defer sl.mu.Unlock()
+	_ = l.flushLocked(ctx, sessionID, sl)
 	var backlog []Event
 	for {
 		rows, err := l.store.ListSessionEvents(ctx, db.ListSessionEventsParams{SessionID: sessionID, Seq: after, Limit: 1000})
@@ -336,11 +503,13 @@ func (l *log) subscribe(ctx context.Context, sessionID string, after int64, view
 			break
 		}
 	}
+	l.mu.Lock()
 	if l.subs[sessionID] == nil {
 		l.subs[sessionID] = map[*Subscription]struct{}{}
 	}
 	l.subs[sessionID][s] = struct{}{}
 	l.broadcastPresence(sessionID)
+	l.mu.Unlock()
 	return backlog, s, nil
 }
 

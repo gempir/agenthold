@@ -8,13 +8,20 @@ import (
 	"math"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/gempir/agenthold/internal/store"
 	"github.com/gempir/agenthold/internal/store/db"
 )
 
-const indexInterval = 10 * time.Second
+const (
+	// indexFallbackInterval is the safety-net polling interval when no Notify
+	// signal arrived (e.g. after a restart or migration backfill).
+	indexFallbackInterval = 60 * time.Second
+	// indexDebounce coalesces bursts of streamed events before indexing.
+	indexDebounce = 2 * time.Second
+)
 
 var (
 	// A batch ends at whichever comes first. The text decides how long other
@@ -33,17 +40,52 @@ type Indexer struct {
 	Store *store.Store
 	Log   *slog.Logger
 
-	rebuilt bool // at most once per start, should that not help
+	rebuilt  bool // at most once per start, should that not help
+	wakeOnce sync.Once
+	wake     chan struct{}
 }
 
-// Run indexes until ctx ends.
+func (x *Indexer) wakeCh() chan struct{} {
+	x.wakeOnce.Do(func() { x.wake = make(chan struct{}, 1) })
+	return x.wake
+}
+
+// Notify signals that new searchable events were appended so the indexer
+// wakes promptly instead of polling SQLite while idle. Non-blocking.
+func (x *Indexer) Notify() {
+	select {
+	case x.wakeCh() <- struct{}{}:
+	default:
+	}
+}
+
+// Run indexes until ctx ends. It runs once at startup (for any backlog), then
+// wakes on Notify() with a short debounce or on the fallback interval.
 func (x *Indexer) Run(ctx context.Context) {
-	t := time.NewTicker(indexInterval)
+	if err := x.passOrRebuild(ctx); err != nil && ctx.Err() == nil {
+		x.Log.Warn("indexing threads for search", "err", err)
+	}
+	t := time.NewTicker(indexFallbackInterval)
 	defer t.Stop()
+	wake := x.wakeCh()
 	for {
 		select {
 		case <-ctx.Done():
 			return
+		case <-wake:
+			// Short debounce so a burst of streaming events indexes in one pass.
+			dt := time.NewTimer(indexDebounce)
+			select {
+			case <-ctx.Done():
+				dt.Stop()
+				return
+			case <-dt.C:
+			}
+			// Drain any notification that arrived during the debounce window.
+			select {
+			case <-wake:
+			default:
+			}
 		case <-t.C:
 		}
 		if err := x.passOrRebuild(ctx); err != nil && ctx.Err() == nil {

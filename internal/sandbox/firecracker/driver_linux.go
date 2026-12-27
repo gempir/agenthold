@@ -57,13 +57,18 @@ type Driver struct {
 	hugeMu       sync.Mutex
 	hugeWatching map[sandbox.ID]process
 
+	// balloonWatching tracks live watchBalloon goroutines per sandbox.
+	balloonMu       sync.Mutex
+	balloonWatching map[sandbox.ID]process
+
 	exitWatching sync.Map // process -> struct{}, the VMMs watchExit watches
 
 	// reading are the turns of the machines whose files are read ahead of
 	// their wake, reads their last start until it is noted (see readAhead).
-	reading   turns
-	reads     sync.Map // sandbox.ID -> *wakeReads
-	noteLocks sync.Map // sandbox.ID -> *sync.Mutex, held to replace a note
+	reading       turns
+	reads         sync.Map // sandbox.ID -> *wakeReads
+	noteLocks     sync.Map // sandbox.ID -> *sync.Mutex, held to replace a note
+	nonRotational bool     // DataDir sits on SSD/NVMe: skip HDD readahead
 }
 
 var (
@@ -140,6 +145,7 @@ func New(ctx context.Context, cfg Config) (*Driver, error) {
 	} else {
 		d.maxGuestMB = maxGuestMemoryMB(total, cfg.MemoryOverheadMB)
 	}
+	d.nonRotational = isNonRotationalDir(cfg.DataDir)
 	// Fail closed on corrupt/foreign manifests: never reuse a potentially live
 	// VM's addresses or uid. New performs no destructive reconciliation.
 	if _, err = d.manifests(); err != nil {
@@ -197,13 +203,27 @@ func checkLayerFile(name string, l LayerFile) error {
 }
 
 // activeLayers returns all read-only layers attached to m in overlayfs
-// precedence order: m's pinned custom layers first, then node default layers.
+// precedence order: m's pinned custom layers first, then dynamic node layers,
+// then static node default layers.
 func (d *Driver) activeLayers(m *manifest) []LayerFile {
-	if len(m.Layers) == 0 && len(d.cfg.DefaultLayers) == 0 {
+	var extra []LayerFile
+	if d.cfg.ExtraDefaultLayers != nil {
+		for _, l := range d.cfg.ExtraDefaultLayers() {
+			if checkLayerFile("extra default layer", l) == nil {
+				extra = append(extra, l)
+			}
+		}
+	}
+	if len(m.Layers) == 0 && len(extra) == 0 && len(d.cfg.DefaultLayers) == 0 {
 		return nil
 	}
-	out := make([]LayerFile, 0, len(m.Layers)+len(d.cfg.DefaultLayers))
+	out := make([]LayerFile, 0, len(m.Layers)+len(extra)+len(d.cfg.DefaultLayers))
 	out = append(out, m.Layers...)
+	for _, l := range extra {
+		if len(out)+len(d.cfg.DefaultLayers) < sandboxd.MaxGuestLayers {
+			out = append(out, l)
+		}
+	}
 	out = append(out, d.cfg.DefaultLayers...)
 	return out
 }
@@ -552,6 +572,9 @@ func (d *Driver) Attach(ctx context.Context, id sandbox.ID) error {
 		}
 	}
 	d.watchHugePages(id, m.Process, vmMemory(m), true)
+	if m.Balloon {
+		d.watchBalloon(id, m.Process, vmMemory(m))
+	}
 	return nil
 }
 

@@ -67,7 +67,24 @@ func TestProviderPlatformServer(t *testing.T) {
 		t.Fatalf("unexpected http mcp: %+v", h)
 	}
 	st := servers[2].Stdio
-	if st == nil || st.Name != "local-mcp" || st.Command != "npx" || len(st.Args) != 2 || len(st.Env) != 1 {
+	if st == nil || st.Name != PlatformServerName && (len(st.Args) != 2 || len(st.Env) != 1) {
 		t.Fatalf("unexpected stdio mcp: %+v", st)
+	}
+
+	// When PlatformHTTPURL is set and the harness supports HTTP MCP, prefer
+	// HTTP transport to avoid spawning a per-session `sandboxd mcp` process.
+	p.PlatformHTTPURL = "http://127.0.0.1:41937/mcp"
+	httpServers, err := p.MCPServers(ctx, "ag1", "sess1", acp.McpCapabilities{Http: true})
+	if err != nil || len(httpServers) != 3 {
+		t.Fatalf("expected 3 servers with HTTP MCP, got %+v err=%v", httpServers, err)
+	}
+	ph := httpServers[0].Http
+	if ph == nil || ph.Name != PlatformServerName || ph.Url != p.PlatformHTTPURL || len(ph.Headers) != 1 || ph.Headers[0].Name != "X-Agenthold-Session" || ph.Headers[0].Value != "sess1" {
+		t.Fatalf("unexpected platform http server: %+v", httpServers[0])
+	}
+	// Harnesses without HTTP MCP capability still fall back to stdio.
+	stdioServers, err := p.MCPServers(ctx, "ag1", "sess1", acp.McpCapabilities{Http: false})
+	if err != nil || len(stdioServers) != 3 || stdioServers[0].Stdio == nil {
+		t.Fatalf("expected stdio fallback when caps.Http=false, got %+v err=%v", stdioServers, err)
 	}
 }

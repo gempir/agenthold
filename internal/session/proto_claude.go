@@ -23,10 +23,10 @@ import (
 // matching T3 Code's ClaudeAgentSdkQueryRunner without needing claude-agent-acp.
 //
 // Because each `claude -p` process serves one conversation thread,
-// claudeProtoClient owns an initial control process (used for initialize/model
-// discovery and the first fresh session) and spawns additional per-session
-// processes over the sandbox tunnel as needed (with `--resume <id>`,
-// `--mcp-config <json>`, and the thread's `cwd`).
+// claudeProtoClient uses a short-lived control process only for initialize/model
+// discovery (closed immediately afterward) and spawns per-session processes
+// over the sandbox tunnel as needed (with `--resume <id>`, `--mcp-config <json>`,
+// and the thread's `cwd`).
 type claudeProtoClient struct {
 	conn *harnessConn
 	env  map[string]string
@@ -193,7 +193,8 @@ func (p *claudeProtoClient) Initialize(ctx context.Context) (acp.InitializeRespo
 	initResp := acp.InitializeResponse{
 		AgentInfo: &acp.Implementation{Name: "claude-code", Version: ver},
 		AgentCapabilities: acp.AgentCapabilities{
-			LoadSession: true,
+			LoadSession:     true,
+			McpCapabilities: acp.McpCapabilities{Http: true},
 			SessionCapabilities: acp.SessionCapabilities{
 				Resume: &acp.SessionResumeCapabilities{},
 				Close:  &acp.SessionCloseCapabilities{},
@@ -214,7 +215,17 @@ func (p *claudeProtoClient) Initialize(ctx context.Context) (acp.InitializeRespo
 	p.byModel = byModel
 	p.commands = cmds
 	p.initResp = initResp
+	if p.initProc == cp {
+		p.initProc = nil
+	}
 	p.mu.Unlock()
+	// Every session spawns its own `claude -p` process (with cwd, --mcp-config,
+	// and --resume). Close the temporary initialize process immediately so it
+	// does not sit idle in the VM consuming ~220 MiB for the connection's life.
+	cp.close()
+	if p.conn != nil {
+		p.conn.releaseInitProc()
+	}
 
 	return initResp, opts, byModel, nil
 }

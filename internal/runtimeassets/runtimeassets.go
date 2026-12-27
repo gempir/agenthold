@@ -161,7 +161,11 @@ func prepare(ctx context.Context, dataDir string, assets fs.FS, client *http.Cli
 			return paths, err
 		}
 	}
-	for _, name := range bundledNames {
+	extractNames := append([]string(nil), bundledNames...)
+	if _, hasSandboxd := m.Files["sandboxd"]; hasSandboxd {
+		extractNames = append(extractNames, "sandboxd")
+	}
+	for _, name := range extractNames {
 		path := filepath.Join(versionDir, name)
 		want := m.Files[name]
 		ok, err := verifyFile(ctx, path, want)
@@ -200,14 +204,18 @@ func prepare(ctx context.Context, dataDir string, assets fs.FS, client *http.Cli
 			return paths, fmt.Errorf("harnesses image: %w", err)
 		}
 	}
-	self, err := executable()
-	if err != nil {
-		return paths, fmt.Errorf("sandboxd (this executable): %w", err)
+	sandboxdPath := filepath.Join(versionDir, "sandboxd")
+	if _, hasSandboxd := m.Files["sandboxd"]; !hasSandboxd {
+		self, err := executable()
+		if err != nil {
+			return paths, fmt.Errorf("sandboxd (this executable): %w", err)
+		}
+		sandboxdPath = self
 	}
 	return Paths{
 		Bundled: true, Version: m.Version,
 		Firecracker: filepath.Join(versionDir, "firecracker"), Jailer: filepath.Join(versionDir, "jailer"),
-		Kernel: kernel, Sandboxd: self, BaseImage: base, HarnessesImage: harnesses, Check: check,
+		Kernel: kernel, Sandboxd: sandboxdPath, BaseImage: base, HarnessesImage: harnesses, Check: check,
 	}, nil
 }
 
@@ -226,12 +234,21 @@ func readManifest(assets fs.FS) (manifest, error) {
 	if err := d.Decode(new(any)); !errors.Is(err, io.EOF) {
 		return m, errors.New("runtime manifest has trailing data")
 	}
-	if m.Format != 2 || m.Arch != runtime.GOARCH || !safeVersion(m.Version) || len(m.Files) != len(bundledNames) {
+	allowedExtra := 0
+	if _, ok := m.Files["sandboxd"]; ok {
+		allowedExtra = 1
+	}
+	if m.Format != 2 || m.Arch != runtime.GOARCH || !safeVersion(m.Version) || len(m.Files) != len(bundledNames)+allowedExtra {
 		return m, errors.New("runtime manifest has invalid format, architecture, release or file list")
 	}
 	for _, name := range bundledNames {
 		if err := validateArtifact(m.Files[name], 256<<20); err != nil {
 			return m, fmt.Errorf("runtime manifest %s: %w", name, err)
+		}
+	}
+	if sb, ok := m.Files["sandboxd"]; ok {
+		if err := validateArtifact(sb, 256<<20); err != nil {
+			return m, fmt.Errorf("runtime manifest sandboxd: %w", err)
 		}
 	}
 	if !validKey(m.Kernel.Key) || !validKey(m.Base.Key) || (m.Harnesses != nil && !validKey(m.Harnesses.Key)) {

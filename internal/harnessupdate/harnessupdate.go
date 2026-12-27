@@ -94,6 +94,10 @@ type Service struct {
 	// OnChange is called after the version new processes of a harness run
 	// changed (the session manager updates running harnesses).
 	OnChange func(harnessID string)
+	// SyncLayer, if set, builds/updates the shared read-only harness updates
+	// layer whenever selected harness versions change so booting VMs share one
+	// host page-cache copy instead of duplicating updates in every home.ext4.
+	SyncLayer func(ctx context.Context, setupScript string)
 	// Noter is told before and after a version is installed in a sandbox, whose
 	// id is Install's key (nil: nobody wants to know).
 	Noter sandbox.HarnessNoter
@@ -336,6 +340,20 @@ func (s *Service) selectLatest(ad *harness.Adapter, r *db.HarnessVersion) bool {
 func (s *Service) changed(harnessID string) {
 	if s.OnChange != nil {
 		s.OnChange(harnessID)
+	}
+	if s.SyncLayer != nil {
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			defer cancel()
+			script, err := s.BuildSharedLayerScript(ctx)
+			if err != nil {
+				s.log().Warn("harness versions: build shared layer script", "err", err)
+				return
+			}
+			if script != "" {
+				s.SyncLayer(ctx, script)
+			}
+		}()
 	}
 }
 

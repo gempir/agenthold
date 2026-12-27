@@ -21,6 +21,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unsafe"
 
 	"github.com/vishvananda/netlink"
 	"golang.org/x/sys/unix"
@@ -153,6 +154,7 @@ func (in *initState) setup() error {
 		_ = os.Symlink(SandboxdPath, "/usr/local/bin/agenthold")
 	}
 	enableControllers()
+	in.tuneVM()
 
 	in.growIfNeeded(in.layout.Overlay, InitDisk)
 	in.growIfNeeded(in.layout.Home, AgentHome)
@@ -399,6 +401,95 @@ func enableControllers() {
 	_ = os.WriteFile("/sys/fs/cgroup/cgroup.subtree_control", []byte(strings.Join(ctl, " ")), 0)
 }
 
+// tuneVM configures guest kernel memory-reclaim sysctls to avoid hoarding
+// duplicate file page cache (which is already cached by the host) and enables
+// zram compressed swap when the guest kernel provides /dev/zram0.
+func (in *initState) tuneVM() {
+	for path, val := range map[string]string{
+		"/proc/sys/vm/vfs_cache_pressure":     "200\n",
+		"/proc/sys/vm/dirty_background_ratio": "5\n",
+		"/proc/sys/vm/dirty_ratio":            "10\n",
+	} {
+		_ = os.WriteFile(path, []byte(val), 0)
+	}
+	in.enableZram()
+}
+
+// enableZram configures /dev/zram0 as compressed swap (25% of guest RAM,
+// capped at 1 GiB) when the kernel exposes it. Best-effort: silently skipped
+// on older kernels without CONFIG_ZRAM.
+func (in *initState) enableZram() {
+	const zramDev = "/dev/zram0"
+	const zramSizeSys = "/sys/block/zram0/disksize"
+	if _, err := os.Stat(zramSizeSys); err != nil {
+		return
+	}
+	var si unix.Sysinfo_t
+	if err := unix.Sysinfo(&si); err != nil || si.Totalram == 0 {
+		return
+	}
+	totalBytes := si.Totalram * uint64(si.Unit)
+	pageSize := uint64(os.Getpagesize())
+	if pageSize == 0 {
+		pageSize = 4096
+	}
+	sizeBytes := min(totalBytes/4, 1<<30)
+	sizeBytes = (sizeBytes / pageSize) * pageSize
+	if sizeBytes < 16<<20 {
+		return
+	}
+	if err := os.WriteFile(zramSizeSys, []byte(strconv.FormatUint(sizeBytes, 10)+"\n"), 0); err != nil {
+		return
+	}
+	if err := writeSwapHeader(zramDev, sizeBytes, pageSize); err != nil {
+		in.log.Debug("zram swap header", "err", err)
+		return
+	}
+	if err := swapon(zramDev, 0); err != nil {
+		in.log.Debug("zram swapon", "err", err)
+		return
+	}
+	_ = os.WriteFile("/proc/sys/vm/swappiness", []byte("100\n"), 0)
+	in.log.Info("zram swap enabled", "size_mib", sizeBytes>>20)
+}
+
+func swapon(path string, flags int) error {
+	p, err := unix.BytePtrFromString(path)
+	if err != nil {
+		return err
+	}
+	_, _, errno := unix.Syscall(unix.SYS_SWAPON, uintptr(unsafe.Pointer(p)), uintptr(flags), 0)
+	if errno != 0 {
+		return errno
+	}
+	return nil
+}
+
+// writeSwapHeader writes a minimal Linux v1 swap header to dev so swapon(2)
+// works without shelling out to mkswap.
+func writeSwapHeader(dev string, sizeBytes, pageSize uint64) error {
+	pages := sizeBytes / pageSize
+	if pages < 10 {
+		return errors.New("swap device too small")
+	}
+	f, err := os.OpenFile(dev, os.O_RDWR, 0)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	hdr := make([]byte, pageSize)
+	// struct swap_header_v1_2: version (offset 1024) = 1, last_page (offset 1028) = pages-1.
+	hdr[1024] = 1
+	lastPage := uint32(pages - 1)
+	hdr[1028] = byte(lastPage)
+	hdr[1029] = byte(lastPage >> 8)
+	hdr[1030] = byte(lastPage >> 16)
+	hdr[1031] = byte(lastPage >> 24)
+	copy(hdr[pageSize-10:], "SWAPSPACE2")
+	_, err = f.WriteAt(hdr, 0)
+	return err
+}
+
 func initNetwork(ipc IPConfig) error {
 	if lo, err := netlink.LinkByName("lo"); err == nil {
 		_ = netlink.LinkSetUp(lo)
@@ -444,12 +535,30 @@ func (in *initState) loop() {
 		}
 	})
 	in.startChild()
-	tick := time.NewTicker(time.Second)
+	// Event-driven supervision: SIGCHLD wakes reap() immediately without a
+	// 1-second polling ticker causing periodic VM exits on every idle guest.
+	// A one-shot timer is only armed when waiting to restart a crashed daemon.
+	var restartTimer *time.Timer
+	var restartC <-chan time.Time
+	armRestart := func() {
+		if restartTimer != nil {
+			restartTimer.Stop()
+			restartTimer = nil
+			restartC = nil
+		}
+		if in.childPid == 0 && !in.restartAt.IsZero() {
+			d := max(time.Until(in.restartAt), time.Millisecond)
+			restartTimer = time.NewTimer(d)
+			restartC = restartTimer.C
+		}
+	}
+	armRestart()
 	for {
 		select {
 		case s := <-sigs:
 			if s == unix.SIGCHLD {
 				in.reap()
+				armRestart()
 				continue
 			}
 			if s == unix.SIGHUP {
@@ -458,11 +567,14 @@ func (in *initState) loop() {
 			in.shutdown("signal " + s.String())
 		case <-asked:
 			in.shutdown("host request")
-		case <-tick.C:
+		case <-restartC:
+			restartTimer = nil
+			restartC = nil
 			in.reap()
-			if in.childPid == 0 && !in.restartAt.IsZero() && time.Now().After(in.restartAt) {
+			if in.childPid == 0 && !in.restartAt.IsZero() && !time.Now().Before(in.restartAt) {
 				in.startChild()
 			}
+			armRestart()
 		}
 	}
 }

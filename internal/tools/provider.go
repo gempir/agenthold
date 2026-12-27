@@ -31,6 +31,11 @@ type Provider struct {
 	PlatformCommand string
 	// PlatformArgs are its arguments. Default ["mcp"].
 	PlatformArgs []string
+	// PlatformHTTPURL, when non-empty and the harness advertises HTTP MCP
+	// support (caps.Http), connects directly to sandboxd's in-process loopback
+	// MCP endpoint instead of spawning a separate `sandboxd mcp` process per
+	// session (~18 MiB RSS saved per session).
+	PlatformHTTPURL string
 	// Store looks up the calling agent so CLIs can resolve its owner's MCP tools.
 	Store AgentLookup
 	// CLIs resolves org and personal MCP servers for the agent's owner.
@@ -42,9 +47,17 @@ const PlatformServerName = "agenthold"
 
 // MCPServers returns the platform server plus any active org/personal MCP servers
 // configured for agentID's owner.
-func (p Provider) MCPServers(ctx context.Context, agentID, sessionID string, _ acp.McpCapabilities) ([]acp.McpServer, error) {
+func (p Provider) MCPServers(ctx context.Context, agentID, sessionID string, caps acp.McpCapabilities) ([]acp.McpServer, error) {
 	out := []acp.McpServer{}
-	if p.PlatformCommand != "" {
+	switch {
+	case p.PlatformHTTPURL != "" && caps.Http:
+		out = append(out, acp.McpServer{Http: &acp.McpServerHttpInline{
+			Type:    "http",
+			Name:    PlatformServerName,
+			Url:     p.PlatformHTTPURL,
+			Headers: []acp.HttpHeader{{Name: "X-Agenthold-Session", Value: sessionID}},
+		}})
+	case p.PlatformCommand != "":
 		args := p.PlatformArgs
 		if args == nil {
 			args = []string{"mcp"}

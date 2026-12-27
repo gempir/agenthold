@@ -53,6 +53,9 @@ func (s *State) Save(path string) error { return s.save(path) }
 
 // learn records what the controller said about itself in its welcome.
 func (s *State) learn(w welcome) {
+	if w.NodeID != "" {
+		s.NodeID, s.Name = w.NodeID, w.Name
+	}
 	if w.ControllerVersion != "" || w.DownloadURL != "" {
 		s.ControllerVersion, s.DownloadURL = w.ControllerVersion, w.DownloadURL
 	}
@@ -85,10 +88,13 @@ func Join(ctx context.Context, statePath string, token Token, name string) (net.
 	}
 	conn, w, err := handshake(ctx, s, id, hello{Version: protocolVersion, Kind: "join", Secret: token.Secret, Name: name, NodeVersion: version.Version})
 	if err != nil {
-		_ = os.Remove(statePath)
+		// After sending hello the controller may have pinned this identity
+		// even if its welcome never arrived. Reconnect with the saved key.
+		if !errors.Is(err, errWelcomeLost) {
+			_ = os.Remove(statePath)
+		}
 		return nil, nil, err
 	}
-	s.NodeID, s.Name = w.NodeID, w.Name
 	s.learn(w)
 	if err := s.save(statePath); err != nil {
 		_ = conn.Close()
@@ -116,6 +122,8 @@ var errPinMismatch = errors.New("controller certificate does not match the pinne
 
 // IsDenied reports errors after which retrying the same credentials is useless.
 func IsDenied(err error) bool { return errors.Is(err, ErrDenied) || errors.Is(err, errPinMismatch) }
+
+var errWelcomeLost = errors.New("controller welcome lost")
 
 // errNoReply means the controller closed the connection without answering the hello. A controller
 // that predates NodeVersion does so: it rejects hellos with fields it does not know.
@@ -188,14 +196,14 @@ func handshake(ctx context.Context, s *State, id *Identity, h hello) (net.Conn, 
 	defer stop()
 	if err := writeFrame(conn, h); err != nil {
 		_ = conn.Close()
-		return nil, w, err
+		return nil, w, fmt.Errorf("%w: %w", errWelcomeLost, err)
 	}
 	if err := readFrame(conn, &w); err != nil {
 		_ = conn.Close()
 		if closedEarly(err) {
-			return nil, w, fmt.Errorf("%w: %w", errNoReply, err)
+			return nil, w, fmt.Errorf("%w: %w: %w", errWelcomeLost, errNoReply, err)
 		}
-		return nil, w, err
+		return nil, w, fmt.Errorf("%w: %w", errWelcomeLost, err)
 	}
 	if !w.OK || w.Version != protocolVersion {
 		_ = conn.Close()
@@ -203,7 +211,7 @@ func handshake(ctx context.Context, s *State, id *Identity, h hello) (net.Conn, 
 	}
 	if err := ctx.Err(); err != nil {
 		_ = conn.Close()
-		return nil, w, err
+		return nil, w, fmt.Errorf("%w: %w", errWelcomeLost, err)
 	}
 	_ = conn.SetDeadline(time.Time{})
 	return conn, w, nil

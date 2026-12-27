@@ -94,8 +94,12 @@ func TestJoinThenReconnectWithPinnedIdentity(t *testing.T) {
 	if loaded.ControllerVersion != "v9.9.9" || loaded.DownloadURL != "https://controller.example/dl/" {
 		t.Fatalf("download location not persisted: %+v", loaded)
 	}
+	loaded.NodeID, loaded.Name = "", "" // saved before the welcome arrived
 	loaded.DownloadURL, loaded.ControllerVersion = "https://old.example/dl/", "v0"
 	conn, err = enrollment.Connect(t.Context(), loaded)
+	if err == nil && (loaded.NodeID != state.NodeID || loaded.Name != state.Name) {
+		t.Fatal("reconnect did not recover joined identity")
+	}
 	if err == nil && loaded.DownloadURL != "https://controller.example/dl/" {
 		t.Fatalf("connecting must refresh the download location: %+v", loaded)
 	}

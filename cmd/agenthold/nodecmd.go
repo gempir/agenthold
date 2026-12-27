@@ -177,7 +177,7 @@ func askController(ctx context.Context, path string, state *enrollment.State, lo
 
 // saveController persists what the controller said about itself when it changed.
 func saveController(path string, state *enrollment.State, before enrollment.State, logger *slog.Logger) {
-	if state.DownloadURL == before.DownloadURL && state.ControllerVersion == before.ControllerVersion {
+	if *state == before {
 		return
 	}
 	if err := state.Save(path); err != nil {

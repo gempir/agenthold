@@ -54,38 +54,41 @@ func (m *Manager) CreateWith(ctx context.Context, agentID, userID, title string,
 	if s.Title == "" {
 		s.Title = PlaceholderTitle
 	}
-	if err := m.store.CreateAgentSession(ctx, db.CreateAgentSessionParams{ID: s.ID, AgentID: agentID, Title: s.Title, CreatedBy: userID, CreatedAt: now, UpdatedAt: now}); err != nil {
-		return s, err
-	}
-	if opts.Cwd != "" || opts.GitProject != "" || opts.GitBranch != "" || opts.GitRepoPath != "" {
-		if err := m.store.SetSessionGit(ctx, db.SetSessionGitParams{
-			Cwd: opts.Cwd, GitProject: opts.GitProject, GitBranch: opts.GitBranch, GitRepoPath: opts.GitRepoPath, ID: s.ID,
-		}); err != nil {
-			return s, err
+	err := m.store.Tx(ctx, func(q *db.Queries) error {
+		if err := q.CreateAgentSession(ctx, db.CreateAgentSessionParams{ID: s.ID, AgentID: agentID, Title: s.Title, CreatedBy: userID, CreatedAt: now, UpdatedAt: now}); err != nil {
+			return err
 		}
-		s.Cwd, s.GitProject, s.GitBranch, s.GitRepoPath = opts.Cwd, opts.GitProject, opts.GitBranch, opts.GitRepoPath
-	}
-	if opts.Harness != "" {
-		if err := m.store.SetSessionHarness(ctx, db.SetSessionHarnessParams{Harness: opts.Harness, ID: s.ID}); err != nil {
-			return s, err
+		if opts.Cwd != "" || opts.GitProject != "" || opts.GitBranch != "" || opts.GitRepoPath != "" {
+			if err := q.SetSessionGit(ctx, db.SetSessionGitParams{
+				Cwd: opts.Cwd, GitProject: opts.GitProject, GitBranch: opts.GitBranch, GitRepoPath: opts.GitRepoPath, ID: s.ID,
+			}); err != nil {
+				return err
+			}
+			s.Cwd, s.GitProject, s.GitBranch, s.GitRepoPath = opts.Cwd, opts.GitProject, opts.GitBranch, opts.GitRepoPath
 		}
-		s.Harness = opts.Harness
-	}
-	if permMode != PermissionFullAccess {
-		if err := m.store.SetSessionPermissionMode(ctx, db.SetSessionPermissionModeParams{
-			PermissionMode: permMode, UpdatedAt: now, ID: s.ID,
-		}); err != nil {
-			return s, err
+		if opts.Harness != "" {
+			if err := q.SetSessionHarness(ctx, db.SetSessionHarnessParams{Harness: opts.Harness, ID: s.ID}); err != nil {
+				return err
+			}
+			s.Harness = opts.Harness
 		}
-	}
-	if opts.ParentKind != "" {
-		if err := m.store.SetSessionParentKind(ctx, db.SetSessionParentKindParams{
-			ParentKind: opts.ParentKind, ID: s.ID,
-		}); err != nil {
-			return s, err
+		if permMode != PermissionFullAccess {
+			if err := q.SetSessionPermissionMode(ctx, db.SetSessionPermissionModeParams{
+				PermissionMode: permMode, UpdatedAt: now, ID: s.ID,
+			}); err != nil {
+				return err
+			}
 		}
-	}
-	return s, nil
+		if opts.ParentKind != "" {
+			if err := q.SetSessionParentKind(ctx, db.SetSessionParentKindParams{
+				ParentKind: opts.ParentKind, ID: s.ID,
+			}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	return s, err
 }
 
 // RecordSubthread appends a subthread status event to parentSessionID's log so

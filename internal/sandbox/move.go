@@ -260,9 +260,11 @@ func (m *Manager) runMove(ctx context.Context, mover Mover, sb db.Sandbox, place
 				m.set(agentID, PhaseError, fmt.Sprintf("start failed after moving: %v", err))
 				warnings = append(warnings, fmt.Sprintf("the machine did not start on its new node: %v", err))
 			}
+		} else {
+			warnings = append(warnings, fmt.Sprintf("the machine moved but could not enter the starting phase: %v", err))
 		}
-	} else {
-		_ = m.transition(cctx, agentID, []Phase{PhaseStopping}, PhaseSleeping)
+	} else if err := m.transition(cctx, agentID, []Phase{PhaseStopping}, PhaseSleeping); err != nil {
+		warnings = append(warnings, fmt.Sprintf("the machine moved but could not enter the sleeping phase: %v", err))
 	}
 	m.log.Info("machine moved", "agent", agentID, "from", from, "to", to, "took", time.Since(job.StartedAt).Round(time.Second))
 	m.setMove(agentID, func(mv *Move) {
@@ -340,9 +342,12 @@ func (m *Manager) releaseMoved(agentID string, srcID ID, wasRunning, stuck bool)
 	case stuck:
 		m.set(agentID, PhaseError, errStopForMove.Error())
 	case !wasRunning:
-		_ = m.transition(ctx, agentID, []Phase{PhaseStopping}, PhaseSleeping)
+		if err := m.transition(ctx, agentID, []Phase{PhaseStopping}, PhaseSleeping); err != nil {
+			m.log.Warn("restore sleeping phase after failed move", "agent", agentID, "err", err)
+		}
 	default:
 		if err := m.transition(ctx, agentID, []Phase{PhaseStopping}, PhaseStarting); err != nil {
+			m.log.Warn("restore starting phase after failed move", "agent", agentID, "err", err)
 			return
 		}
 		if err := m.boot(ctx, agentID, srcID); err != nil && !errors.Is(err, ErrUnreachable) {

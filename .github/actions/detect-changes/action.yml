@@ -83,7 +83,7 @@ runs:
           const go = any(ciCfg) || any(/(\.go$|^go\.(mod|sum)$|^Makefile$|^\.golangci\.yml$|^api\/openapi\.yaml$|^sqlc\.yaml$|^internal\/|^cmd\/|^images\/)/);
           const web = any(ciCfg) || any(/(^web\/|^api\/openapi\.yaml$|^Makefile$)/);
           const generated = any(ciCfg) || any(/(^sqlc\.yaml$|^api\/openapi\.yaml$|^internal\/store\/(migrations|queries|db)\/|^internal\/api\/gen\/|^web\/src\/api\/schema\.d\.ts$|^Makefile$)/);
-          const deployScripts = any(ciCfg) || any(/^scripts\/deploy\//);
+          const deployScripts = any(ciCfg) || any(/^scripts\/(deploy|release)\//);
           core.setOutput('go', String(go));
           core.setOutput('web', String(web));
           core.setOutput('generated', String(generated));

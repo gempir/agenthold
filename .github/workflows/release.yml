@@ -1,12 +1,14 @@
 name: release
 
 # Pushing a semver tag v* (v0.1.0, v0.1.1, v0.2.0-rc.1, ...) publishes a GitHub release with the
-# agenthold binary for linux/amd64 and linux/arm64 (static, embedding Firecracker and the jailer;
-# it is also the guests' sandboxd), their runtime manifests and SHA256SUMS. Semver tags with a
-# prerelease suffix (containing '-') are marked as GitHub pre-releases. Guest kernels, base images
-# and harness layers are never published here: hosts of each architecture build them and serve them
-# under /dl/assets/ (see the deployment docs). Main commits are not published as GitHub releases;
-# CI uploads their binaries as workflow artifacts (ci.yml) and the demo builders build main locally.
+# agenthold binary and Debian (.deb) package for linux/amd64 and linux/arm64 (static, embedding
+# Firecracker and the jailer; it is also the guests' sandboxd), their runtime manifests and
+# SHA256SUMS. Semver tags with a prerelease suffix (containing '-') are marked as GitHub
+# pre-releases; stable semver tags also rebuild and deploy the signed APT repository on GitHub Pages
+# via apt-repo.yml. Guest kernels, base images and harness layers are never published here: hosts of
+# each architecture build them and serve them under /dl/assets/ (see the deployment docs). Main
+# commits are not published as GitHub releases; CI uploads their binaries as workflow artifacts
+# (ci.yml) and the demo builders build main locally.
 
 on:
   push:
@@ -19,6 +21,8 @@ on:
 
 permissions:
   contents: write
+  pages: write
+  id-token: write
 
 concurrency:
   group: release-${{ inputs.tag || github.ref_name }}
@@ -122,6 +126,28 @@ jobs:
           sv="$(/tmp/sandboxd --version)"
           [[ "$sv" == "sandboxd $VERSION ("* ]] || { echo "unexpected sandboxd version: $sv" >&2; exit 1; }
           file "out/agenthold-linux-$ARCH" | grep -q 'statically linked'
+      - name: Build Debian package
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          scripts/release/build-deb.sh \
+            --version "$VERSION" \
+            --arch "$ARCH" \
+            --binary "out/agenthold-linux-$ARCH" \
+            --manifest "out/runtime-linux-$ARCH.manifest.json" \
+            --out out
+          deb_ver="${VERSION#v}"
+          if [[ "$deb_ver" == *-* ]]; then
+            base="${deb_ver%%-*}"
+            pre="${deb_ver#*-}"
+            deb_ver="${base}~${pre//-/.}"
+          fi
+          deb="out/agenthold_${deb_ver}_${ARCH}.deb"
+          ar t "$deb" | grep -qx 'data.tar.xz'
+          dpkg-deb -c "$deb" | grep -qF './usr/bin/agenthold'
+          (cd out && sha256sum "agenthold_${deb_ver}_${ARCH}.deb" >> SHA256SUMS)
       - uses: actions/upload-artifact@v7
         with:
           name: release-${{ matrix.arch }}
@@ -131,11 +157,15 @@ jobs:
   publish:
     needs: [build]
     runs-on: ${{ vars.USE_BLACKSMITH == 'true' && 'blacksmith-2vcpu-ubuntu-2404' || 'ubuntu-24.04' }}
+    outputs:
+      version: ${{ steps.release.outputs.version }}
+      prerelease: ${{ steps.release.outputs.prerelease }}
     steps:
       - uses: actions/download-artifact@v7
         with:
           path: dist
       - name: Release
+        id: release
         env:
           GH_TOKEN: ${{ github.token }}
           INPUT_TAG: ${{ inputs.tag }}
@@ -152,17 +182,37 @@ jobs:
           fi
           PRE=false
           [[ "$VERSION" == *-* ]] && PRE=true
+          deb_ver="${VERSION#v}"
+          if [[ "$deb_ver" == *-* ]]; then
+            base="${deb_ver%%-*}"
+            pre="${deb_ver#*-}"
+            deb_ver="${base}~${pre//-/.}"
+          fi
           mkdir files
           for a in amd64 arm64; do
             (cd "dist/release-$a" && sha256sum --check --quiet SHA256SUMS)
-            cp "dist/release-$a/agenthold-linux-$a" "dist/release-$a/runtime-linux-$a.manifest.json" files/
+            cp "dist/release-$a/agenthold-linux-$a" \
+               "dist/release-$a/runtime-linux-$a.manifest.json" \
+               "dist/release-$a/agenthold_${deb_ver}_${a}.deb" \
+               files/
           done
-          (cd files && sha256sum agenthold-linux-amd64 agenthold-linux-arm64 runtime-linux-amd64.manifest.json runtime-linux-arm64.manifest.json > SHA256SUMS)
+          (cd files && sha256sum \
+            agenthold-linux-amd64 agenthold-linux-arm64 \
+            runtime-linux-amd64.manifest.json runtime-linux-arm64.manifest.json \
+            "agenthold_${deb_ver}_amd64.deb" "agenthold_${deb_ver}_arm64.deb" \
+            > SHA256SUMS)
           flags=(--repo "$GITHUB_REPOSITORY" --verify-tag --title "$VERSION" --generate-notes
-            --notes "Release binaries of $VERSION ($SHA) for linux/amd64 and linux/arm64. Guest kernels, base images and harness layers are served by the hosts that build them; see https://agenthold.dev/install/.")
+            --notes "Release binaries and Debian packages of $VERSION ($SHA) for linux/amd64 and linux/arm64. Guest kernels, base images and harness layers are served by the hosts that build them; see https://agenthold.dev/install/.")
           [[ "$PRE" == true ]] && flags+=(--prerelease --latest=false)
           if gh release view "$VERSION" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$VERSION" files/* --clobber --repo "$GITHUB_REPOSITORY"
           else
             gh release create "$VERSION" "${flags[@]}" files/*
           fi
+          { echo "version=$VERSION"; echo "prerelease=$PRE"; } >> "$GITHUB_OUTPUT"
+
+  apt-repo:
+    needs: [publish]
+    if: needs.publish.outputs.prerelease != 'true'
+    uses: ./.github/workflows/apt-repo.yml
+    secrets: inherit

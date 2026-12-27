@@ -1,0 +1,205 @@
+name: apt-repo
+
+# Builds and publishes the GPG-signed Debian/Ubuntu APT repository to GitHub Pages.
+# Called automatically by release.yml for stable semver releases (vX.Y.Z), and can be
+# triggered manually via workflow_dispatch to rebuild, backfill releases, or rotate keys.
+
+on:
+  workflow_call:
+    inputs:
+      max_releases:
+        description: Maximum number of recent stable releases to keep in the APT repository
+        type: number
+        default: 5
+  workflow_dispatch:
+    inputs:
+      max_releases:
+        description: Maximum number of recent stable releases to keep in the APT repository
+        type: string
+        default: "5"
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build signed APT repository
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Configure GitHub Pages
+        id: pages
+        uses: actions/configure-pages@v5
+
+      - name: Ensure packaging tools are installed
+        run: |
+          set -euo pipefail
+          if ! command -v dpkg-scanpackages >/dev/null; then
+            sudo apt-get update -qq
+            sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq dpkg-dev
+          fi
+
+      - name: Collect .deb packages from stable GitHub releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MAX_RELEASES: ${{ inputs.max_releases || '5' }}
+        run: |
+          set -euo pipefail
+          [[ "$MAX_RELEASES" =~ ^[1-9][0-9]*$ ]] || { echo "max_releases must be a positive integer" >&2; exit 2; }
+          mkdir -p debs work
+
+          # List recent non-draft, non-prerelease stable semver tags (vMAJOR.MINOR.PATCH).
+          mapfile -t tags < <(
+            gh api "repos/$GITHUB_REPOSITORY/releases?per_page=50" --jq '
+              [.[] | select(.draft == false and .prerelease == false)
+                   | .tag_name
+                   | select(test("^v(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$"))]
+              | .[]
+            ' | head -n "$MAX_RELEASES"
+          )
+
+          if ((${#tags[@]} == 0)); then
+            echo "No stable semver releases found" >&2
+            exit 1
+          fi
+          echo "Selected stable releases: ${tags[*]}"
+
+          for tag in "${tags[@]}"; do
+            deb_ver="${tag#v}"
+            assets_json="$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" --jq '[.assets[].name]')"
+            has_asset() { jq -e --arg name "$1" 'index($name) != null' <<<"$assets_json" >/dev/null; }
+
+            rel_work="work/$tag"
+            mkdir -p "$rel_work"
+            if has_asset "SHA256SUMS"; then
+              gh release download "$tag" --repo "$GITHUB_REPOSITORY" -p "SHA256SUMS" -D "$rel_work"
+            fi
+
+            for arch in amd64 arm64; do
+              deb_name="agenthold_${deb_ver}_${arch}.deb"
+              if has_asset "$deb_name"; then
+                echo "Downloading $deb_name from $tag"
+                gh release download "$tag" --repo "$GITHUB_REPOSITORY" -p "$deb_name" -D "$rel_work"
+                if [[ -f "$rel_work/SHA256SUMS" ]] && grep -qE "  ${deb_name}\$" "$rel_work/SHA256SUMS"; then
+                  (cd "$rel_work" && grep -E "  ${deb_name}\$" SHA256SUMS | sha256sum --check --strict --quiet)
+                fi
+                cp "$rel_work/$deb_name" "debs/$deb_name"
+              elif has_asset "agenthold-linux-$arch"; then
+                # Backfill .deb for existing releases published before .deb assets were added.
+                echo "Building $deb_name from $tag release binary"
+                gh release download "$tag" --repo "$GITHUB_REPOSITORY" -p "agenthold-linux-$arch" -D "$rel_work"
+                manifest_args=()
+                if has_asset "runtime-linux-$arch.manifest.json"; then
+                  gh release download "$tag" --repo "$GITHUB_REPOSITORY" -p "runtime-linux-$arch.manifest.json" -D "$rel_work"
+                  manifest_args=(--manifest "$rel_work/runtime-linux-$arch.manifest.json")
+                fi
+                if [[ -f "$rel_work/SHA256SUMS" ]]; then
+                  (cd "$rel_work" && grep -E "  (agenthold-linux-$arch|runtime-linux-$arch\.manifest\.json)\$" SHA256SUMS | sha256sum --check --strict --quiet)
+                fi
+                scripts/release/build-deb.sh \
+                  --version "$tag" \
+                  --arch "$arch" \
+                  --binary "$rel_work/agenthold-linux-$arch" \
+                  "${manifest_args[@]}" \
+                  --out debs
+              else
+                echo "Warning: $tag has neither $deb_name nor agenthold-linux-$arch; skipping $arch" >&2
+              fi
+            done
+          done
+
+          ls -lh debs/
+
+      - name: Build and GPG-sign APT repository
+        env:
+          APT_GPG_PRIVATE_KEY: ${{ secrets.APT_GPG_PRIVATE_KEY }}
+          APT_GPG_PASSPHRASE: ${{ secrets.APT_GPG_PASSPHRASE }}
+          PAGES_URL: ${{ steps.pages.outputs.base_url }}
+        run: |
+          set -euo pipefail
+          [[ -n "$APT_GPG_PRIVATE_KEY" ]] || { echo "APT_GPG_PRIVATE_KEY secret is not configured" >&2; exit 1; }
+
+          export GNUPGHOME="$RUNNER_TEMP/gnupg"
+          mkdir -p "$GNUPGHOME"
+          chmod 0700 "$GNUPGHOME"
+          PASS_FILE="$RUNNER_TEMP/gpg-passphrase"
+          cleanup() { rm -rf -- "$GNUPGHOME" "$PASS_FILE"; }
+          trap cleanup EXIT
+
+          pass_args=()
+          if [[ -n "${APT_GPG_PASSPHRASE:-}" ]]; then
+            printf '%s' "$APT_GPG_PASSPHRASE" > "$PASS_FILE"
+            chmod 0600 "$PASS_FILE"
+            pass_args=(--gpg-passphrase-file "$PASS_FILE")
+            gpg --batch --pinentry-mode loopback --passphrase-file "$PASS_FILE" --import <<<"$APT_GPG_PRIVATE_KEY"
+          else
+            gpg --batch --import <<<"$APT_GPG_PRIVATE_KEY"
+          fi
+
+          KEY_ID="$(gpg --batch --with-colons --list-secret-keys | awk -F: '$1 == "fpr" {print $10; exit}')"
+          [[ -n "$KEY_ID" ]] || { echo "failed to import secret key from APT_GPG_PRIVATE_KEY" >&2; exit 1; }
+
+          repo_url="${PAGES_URL:-https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}}"
+          scripts/release/build-apt-repo.sh \
+            --debs-dir debs \
+            --out site \
+            --gpg-key-id "$KEY_ID" \
+            "${pass_args[@]}" \
+            --repo-url "$repo_url"
+
+      - name: Smoke test generated APT repository
+        run: |
+          set -euo pipefail
+          APT_DIR="$(mktemp -d)"
+          trap 'rm -rf -- "$APT_DIR"' EXIT
+          mkdir -p "$APT_DIR/lists/partial" "$APT_DIR/cache/archives/partial" "$APT_DIR/sources.list.d" "$APT_DIR/keyrings" "$APT_DIR/preferences.d" "$APT_DIR/apt.conf.d"
+          : > "$APT_DIR/status"
+          cp site/gpg.key "$APT_DIR/keyrings/agenthold.asc"
+
+          cat > "$APT_DIR/sources.list.d/agenthold.sources" <<EOF
+          Types: deb
+          URIs: file://$PWD/site
+          Suites: stable
+          Components: main
+          Signed-By: $APT_DIR/keyrings/agenthold.asc
+          EOF
+
+          apt_opts=(
+            -o "Dir::Etc::sourcelist=/dev/null"
+            -o "Dir::Etc::sourceparts=$APT_DIR/sources.list.d"
+            -o "Dir::Etc::parts=$APT_DIR/apt.conf.d"
+            -o "Dir::Etc::preferences=/dev/null"
+            -o "Dir::Etc::preferencesparts=$APT_DIR/preferences.d"
+            -o "Dir::State::lists=$APT_DIR/lists"
+            -o "Dir::State::status=$APT_DIR/status"
+            -o "Dir::Cache=$APT_DIR/cache"
+            -o "APT::Sandbox::User=root"
+          )
+
+          apt-get "${apt_opts[@]}" update
+          apt-cache "${apt_opts[@]}" policy agenthold
+          apt-cache "${apt_opts[@]}" policy agenthold | grep -q 'Candidate: [0-9]'
+
+      - name: Upload GitHub Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    name: Deploy APT repository to GitHub Pages
+    needs: [build]
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

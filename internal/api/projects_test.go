@@ -140,6 +140,21 @@ func TestProjects(t *testing.T) {
 	// Merge: uncommitted work is refused; committed work lands in the main checkouts.
 	expect(t, "merge dirty", alice.do("POST", "/sessions/"+two.Id+"/project/merge", nil, nil), 400)
 	var res []gen.ProjectSourceResult
+	notes := filepath.Join(home, "projects/web-shop/notes")
+
+	dirty := filepath.Join(notes, "draft.md")
+	if err := os.WriteFile(dirty, []byte("draft"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	runGit(t, notes, "add", "draft.md")
+	expect(t, "reject dirty second checkout", alice.do("POST", "/sessions/"+one.Id+"/project/merge", nil, nil), 400)
+	if b, err := os.ReadFile(filepath.Join(home, "projects/web-shop/demo/README.md")); err != nil || string(b) == "one\n" {
+		t.Fatalf("first source changed: %q %v", b, err)
+	}
+	runGit(t, notes, "reset", "-q", "HEAD", "--", "draft.md")
+	if err := os.Remove(dirty); err != nil {
+		t.Fatal(err)
+	}
 	expect(t, "merge one", alice.do("POST", "/sessions/"+one.Id+"/project/merge", nil, &res), 200)
 	if len(res) != 2 || !res[0].Done || !res[1].Done || res[0].Commits != 1 {
 		t.Fatalf("merge %+v", res)

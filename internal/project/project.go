@@ -555,6 +555,8 @@ func (s *Service) Merge(ctx context.Context, ts *tunnel.Session, sess db.AgentSe
 			switch {
 			case !ok:
 				problems = append(problems, c.Source+": no main checkout")
+			case r.Repo.Dirty:
+				problems = append(problems, c.Source+": the main checkout has uncommitted changes")
 			case r.Repo.Branch != c.Base || r.Repo.Detached:
 				problems = append(problems, fmt.Sprintf("%s: the main checkout is on %s, not %s", c.Source, r.Repo.Branch, c.Base))
 			}

@@ -640,13 +640,37 @@ func (s *Service) Prepare(ctx context.Context, ag db.Agent, ts *tunnel.Session) 
 
 	prev := managedSkillsManifest{Skills: map[string]managedSkillRecord{}}
 	var manifestBuf bytes.Buffer
-	if err := ts.ReadFile(ctx, ManagedManifestPath, nil, &manifestBuf); err == nil {
-		_ = json.Unmarshal(manifestBuf.Bytes(), &prev)
+	if err := ts.ReadFile(ctx, ManagedManifestPath, nil, &manifestBuf); err != nil {
+		if !tunnel.IsMissingFile(err) {
+			return fmt.Errorf("read %s: %w", ManagedManifestPath, err)
+		}
+	} else {
+		if err := json.Unmarshal(manifestBuf.Bytes(), &prev); err != nil {
+			return fmt.Errorf("decode %s: %w", ManagedManifestPath, err)
+		}
 		if prev.Skills == nil {
 			prev.Skills = map[string]managedSkillRecord{}
 		}
 	}
 
+	for slug, rec := range prev.Skills {
+		if err := ValidateSlug(slug); err != nil {
+			return err
+		}
+		for _, f := range rec.Files {
+			if f == "SKILL.md" {
+				continue
+			}
+			if clean, err := ValidateSkillFilePath(f); err != nil || clean != f {
+				return fmt.Errorf("invalid managed skill file %q", f)
+			}
+		}
+		for _, link := range rec.Links {
+			if path.Base(link) != slug || !slices.Contains(linkDirs, path.Dir(link)) || path.Clean(link) != link {
+				return fmt.Errorf("invalid managed skill link %q", link)
+			}
+		}
+	}
 	desired := make(map[string]DeliveredSkill, len(delivered))
 	for _, sk := range delivered {
 		desired[sk.Slug] = sk
@@ -661,9 +685,13 @@ func (s *Service) Prepare(ctx context.Context, ag db.Agent, ts *tunnel.Session) 
 			continue
 		}
 		for _, link := range rec.Links {
-			_ = ts.Remove(ctx, link, false)
+			if err := ts.RemoveIfExists(ctx, link, false); err != nil {
+				return err
+			}
 		}
-		_ = ts.Remove(ctx, path.Join(CanonicalSkillsDir, slug), true)
+		if err := ts.RemoveIfExists(ctx, path.Join(CanonicalSkillsDir, slug), true); err != nil {
+			return err
+		}
 		changed = true
 	}
 
@@ -683,7 +711,7 @@ func (s *Service) Prepare(ctx context.Context, ag db.Agent, ts *tunnel.Session) 
 		hash := skillHash(renderedMD, sk.Files, links)
 
 		prevRec, wasManaged := prev.Skills[sk.Slug]
-		if wasManaged && prevRec.Hash == hash {
+		if wasManaged && prevRec.Hash == hash && slices.Equal(prevRec.Links, links) {
 			next.Skills[sk.Slug] = prevRec
 			continue
 		}
@@ -701,7 +729,9 @@ func (s *Service) Prepare(ctx context.Context, ag db.Agent, ts *tunnel.Session) 
 			}
 			for _, oldFile := range prevRec.Files {
 				if !desiredSet[oldFile] {
-					_ = ts.Remove(ctx, path.Join(baseDir, oldFile), false)
+					if err := ts.RemoveIfExists(ctx, path.Join(baseDir, oldFile), false); err != nil {
+						return err
+					}
 				}
 			}
 			linkSet := make(map[string]bool, len(links))
@@ -710,7 +740,9 @@ func (s *Service) Prepare(ctx context.Context, ag db.Agent, ts *tunnel.Session) 
 			}
 			for _, oldLink := range prevRec.Links {
 				if !linkSet[oldLink] {
-					_ = ts.Remove(ctx, oldLink, false)
+					if err := ts.RemoveIfExists(ctx, oldLink, false); err != nil {
+						return err
+					}
 				}
 			}
 		}
@@ -759,7 +791,9 @@ func (s *Service) Prepare(ctx context.Context, ag db.Agent, ts *tunnel.Session) 
 	if changed || (len(next.Skills) == 0 && len(prev.Skills) > 0) {
 		raw, err := json.Marshal(next)
 		if err == nil {
-			_ = ts.WriteFile(ctx, ManagedManifestPath, 0o600, bytes.NewReader(raw))
+			if err := ts.WriteFile(ctx, ManagedManifestPath, 0o600, bytes.NewReader(raw)); err != nil {
+				return fmt.Errorf("write %s: %w", ManagedManifestPath, err)
+			}
 		}
 	}
 	return nil

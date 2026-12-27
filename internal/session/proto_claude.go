@@ -585,7 +585,9 @@ func (p *claudeProtoClient) Prompt(ctx context.Context, sessionID, text string, 
 	case PermissionPlan:
 		claudeMode = "plan"
 	}
-	_, _ = cp.controlRequest(ctx, map[string]any{"subtype": "set_permission_mode", "mode": claudeMode})
+	if _, err := cp.controlRequest(ctx, map[string]any{"subtype": "set_permission_mode", "mode": claudeMode}); err != nil {
+		return acp.PromptResponse{}, fmt.Errorf("set Claude permission mode: %w", err)
+	}
 
 	turnCh := make(chan claudeTurnOutcome, 1)
 	cp.mu.Lock()

@@ -284,6 +284,10 @@ func TestClaudeProtoClientLifecycle(t *testing.T) {
 							},
 						})
 					case "set_permission_mode":
+						if permMode != "" {
+							write(map[string]any{"type": "control_response", "response": map[string]any{"subtype": "error", "request_id": msg.RequestID, "error": "mode refused"}})
+							continue
+						}
 						permMode = msg.Request.Mode
 						write(map[string]any{
 							"type": "control_response",
@@ -382,6 +386,9 @@ func TestClaudeProtoClientLifecycle(t *testing.T) {
 		}
 	case <-ctx.Done():
 		t.Fatalf("waiting for can_use_tool response: %v", ctx.Err())
+	}
+	if _, err := client.Prompt(ctx, sid, "must not start", nil); err == nil || !strings.Contains(err.Error(), "mode refused") {
+		t.Fatalf("permission rejection ignored: %v", err)
 	}
 }
 

@@ -32,6 +32,7 @@ type slowNode struct {
 	attaches   map[sandbox.ID]int
 	onStatus   func(sandbox.ID) // called before a status is answered
 	unreach    bool
+	waitErr    error
 }
 
 func newSlowNode(d *fake.Driver) *slowNode {
@@ -50,7 +51,7 @@ func take(m map[sandbox.ID]int, id sandbox.ID) bool {
 }
 
 func (n *slowNode) Name(context.Context) (string, error)                 { return "fake", nil }
-func (n *slowNode) WaitConnected(context.Context, string) error          { return nil }
+func (n *slowNode) WaitConnected(context.Context, string) error          { return n.waitErr }
 func (n *slowNode) Disconnect(context.Context, string) error             { return nil }
 func (n *slowNode) SetTunnelToken(context.Context, string, string) error { return nil }
 func (n *slowNode) DestroyOn(ctx context.Context, _ string, id sandbox.ID) error {
@@ -398,4 +399,20 @@ func TestReconcileManyMachinesFewSlow(t *testing.T) {
 			t.Errorf("%s: %d status calls, want %d", id, got, want)
 		}
 	}
+}
+
+func TestDisconnectedBootReconcilesOnReturn(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.createAgent("ag_1", "img")
+	must(t, f.m.Stop(t.Context(), "ag_1"))
+	f.m.Wait()
+	n, _ := f.slowRestart()
+	n.waitErr = sandbox.ErrUnreachable
+	must(t, f.m.Start(t.Context(), "ag_1"))
+	f.m.Wait()
+	f.expectPhase("ag_1", sandbox.PhaseStarting)
+	n.waitErr = nil
+	must(t, f.m.Reconcile(t.Context()))
+	f.expectPhase("ag_1", sandbox.PhaseRunning)
 }

@@ -250,7 +250,7 @@ func (m *Manager) boot(ctx context.Context, agentID string, id ID) error {
 					detail += "; last: " + last
 				}
 			}
-			return fmt.Errorf("sandboxd did not connect within %s%s", m.opts.ConnectTimeout, detail)
+			return fmt.Errorf("sandboxd did not connect within %s%s: %w", m.opts.ConnectTimeout, detail, err)
 		}
 	}
 	m.log.Info("wake: sandboxd connected", "agent", agentID, "took", time.Since(began))

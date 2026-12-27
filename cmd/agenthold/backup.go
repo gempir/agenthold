@@ -3,6 +3,7 @@ package main
 import (
 	"archive/tar"
 	"compress/gzip"
+	"context"
 	"database/sql"
 	"errors"
 	"flag"
@@ -14,8 +15,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gempir/agenthold/internal/config"
 	_ "modernc.org/sqlite"
+
+	"github.com/gempir/agenthold/internal/config"
 )
 
 // backupFiles are the files of the data directory besides the database that a
@@ -49,7 +51,7 @@ func runBackup(args []string) error {
 		return err
 	}
 	defer db.Close()
-	if _, err := db.Exec("SELECT 1 FROM agents LIMIT 0"); err != nil {
+	if _, err := db.ExecContext(context.Background(), "SELECT 1 FROM agents LIMIT 0"); err != nil {
 		return fmt.Errorf("check backup source %s: %w", path, err)
 	}
 	tmp, err := os.MkdirTemp(filepath.Dir(*out), ".snapshot-")
@@ -58,7 +60,7 @@ func runBackup(args []string) error {
 	}
 	defer os.RemoveAll(tmp)
 	snap := filepath.Join(tmp, "agenthold.db")
-	if _, err := db.Exec("VACUUM INTO ?", snap); err != nil {
+	if _, err := db.ExecContext(context.Background(), "VACUUM INTO ?", snap); err != nil {
 		return fmt.Errorf("snapshot: %w", err)
 	}
 
@@ -180,7 +182,7 @@ func runRestore(args []string) error {
 		if staged[dst] != "" || dst == databasePath+"-wal" || dst == databasePath+"-shm" {
 			return fmt.Errorf("conflicting restore path %s", dst)
 		}
-		if err := os.MkdirAll(filepath.Dir(dst), 0700); err != nil {
+		if err := os.MkdirAll(filepath.Dir(dst), 0o700); err != nil {
 			return err
 		}
 		w, err := os.CreateTemp(filepath.Dir(dst), ".restore-*")
@@ -206,9 +208,9 @@ func runRestore(args []string) error {
 		return err
 	}
 	var result string
-	err = db.QueryRow("PRAGMA quick_check").Scan(&result)
+	err = db.QueryRowContext(context.Background(), "PRAGMA quick_check").Scan(&result)
 	if err == nil {
-		_, err = db.Exec("SELECT 1 FROM agents LIMIT 0")
+		_, err = db.ExecContext(context.Background(), "SELECT 1 FROM agents LIMIT 0")
 	}
 	if err := errors.Join(err, db.Close()); err != nil {
 		return fmt.Errorf("invalid backup database: %w", err)

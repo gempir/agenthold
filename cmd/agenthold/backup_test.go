@@ -34,7 +34,7 @@ func TestBackupExistingDatabase(t *testing.T) {
 	defer st.Close()
 	key := filepath.Join(t.TempDir(), "custom.key")
 	config := filepath.Join(dir, "config.yaml")
-	if err := os.WriteFile(config, []byte(fmt.Sprintf("secrets:\n  master_key_file: %q\n", key)), 0600); err != nil {
+	if err := os.WriteFile(config, []byte(fmt.Sprintf("secrets:\n  master_key_file: %q\n", key)), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("AGENTHOLD_CONFIG", config)
@@ -43,7 +43,7 @@ func TestBackupExistingDatabase(t *testing.T) {
 	if err := runBackup(args); err == nil {
 		t.Fatal("missing key silently skipped")
 	}
-	if err := os.WriteFile(key, []byte("original"), 0600); err != nil {
+	if err := os.WriteFile(key, []byte("original"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := runBackup(args); err != nil {
@@ -83,10 +83,10 @@ func TestRestoreRejectsDamagedArchive(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(archive, data[:len(data)-4], 0600); err != nil {
+	if err := os.WriteFile(archive, data[:len(data)-4], 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(path, []byte("live"), 0600); err != nil {
+	if err := os.WriteFile(path, []byte("live"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := runRestore([]string{archive}); err == nil {
@@ -101,15 +101,15 @@ func TestRestoreSidecarFailureRollsBack(t *testing.T) {
 	dir := t.TempDir()
 	db := filepath.Join(dir, "agenthold.db")
 	for _, path := range []string{db, db + "-wal", db + "-shm"} {
-		if err := os.WriteFile(path, []byte("live"), 0600); err != nil {
+		if err := os.WriteFile(path, []byte("live"), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := os.Mkdir(db+"-shm.before-restore", 0700); err != nil {
+	if err := os.Mkdir(db+"-shm.before-restore", 0o700); err != nil {
 		t.Fatal(err)
 	}
 	tmp := filepath.Join(dir, "staged")
-	if err := os.WriteFile(tmp, []byte("new"), 0600); err != nil {
+	if err := os.WriteFile(tmp, []byte("new"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := installRestore(db, map[string]string{db: tmp}); err == nil {

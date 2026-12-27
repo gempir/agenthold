@@ -1213,7 +1213,10 @@ func (cp *claudeProc) handleControlRequest(reqID string, raw json.RawMessage) {
 		return
 	}
 
-	if cp.parent.conn != nil && cp.parent.conn.m != nil {
+	if cp.parent.conn == nil || cp.parent.conn.m == nil {
+		reply(map[string]any{"behavior": "deny", "message": "No active session"})
+		return
+	} else {
 		allowed, _ := cp.parent.conn.requestToolApproval(
 			cp.parent.conn.m.ctx,
 			cp.sessionID,

@@ -120,7 +120,7 @@ func TestCodexProtoClientLifecycleAndNativeHandoff(t *testing.T) {
 					"jsonrpc": "2.0", "id": msg.ID,
 					"result": map[string]any{"turn": map[string]any{"id": "turn_1"}},
 				})
-				// Verify any unexpected approval request is auto-approved immediately.
+				// A disconnected client cannot authorize a command.
 				write(map[string]any{
 					"jsonrpc": "2.0", "id": 9001, "method": "item/commandExecution/requestApproval",
 					"params": map[string]any{"threadId": "thr_codex_1", "itemId": "it_1", "command": "rm -rf /tmp/x"},
@@ -211,8 +211,8 @@ func TestCodexProtoClientLifecycleAndNativeHandoff(t *testing.T) {
 	}
 	select {
 	case decision := <-approvalDecisions:
-		if decision != "acceptForSession" {
-			t.Fatalf("approvalDecision = %q, want acceptForSession", decision)
+		if decision != "decline" {
+			t.Fatalf("approvalDecision = %q, want decline", decision)
 		}
 	case <-ctx.Done():
 		t.Fatalf("waiting for approval decision: %v", ctx.Err())
@@ -383,8 +383,8 @@ func TestClaudeProtoClientLifecycle(t *testing.T) {
 	}
 	select {
 	case behavior := <-canUseToolBehavior:
-		if behavior != "allow" {
-			t.Fatalf("can_use_tool behavior = %q, want allow", behavior)
+		if behavior != "deny" {
+			t.Fatalf("can_use_tool behavior = %q, want deny", behavior)
 		}
 	case <-ctx.Done():
 		t.Fatalf("waiting for can_use_tool response: %v", ctx.Err())

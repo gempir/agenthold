@@ -1021,7 +1021,10 @@ func (p *codexProtoClient) handleServerRequest(msg jsonRPCMessage) {
 		} else if meta.Reason != "" {
 			title = meta.Reason
 		}
-		if p.conn != nil && p.conn.m != nil && meta.ThreadID != "" {
+		if p.conn == nil || p.conn.m == nil || meta.ThreadID == "" {
+			reply(map[string]any{"decision": "decline"}, "")
+			return
+		} else {
 			allowed, allowAlways := p.conn.requestToolApproval(p.conn.m.ctx, meta.ThreadID, meta.ItemID, title, kind, msg.Params)
 			if !allowed {
 				reply(map[string]any{"decision": "decline"}, "")

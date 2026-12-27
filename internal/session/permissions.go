@@ -81,25 +81,22 @@ func (c *harnessConn) sessionPermissionMode(nativeID string) string {
 	}
 	sessionID, ok := c.sessionFor(acp.SessionId(nativeID))
 	if !ok {
-		return PermissionFullAccess
+		return PermissionSupervised
 	}
 	c.m.mu.Lock()
 	defer c.m.mu.Unlock()
-	if t := c.m.turns[sessionID]; t != nil && t.permissionMode != "" {
+	if t := c.m.turns[sessionID]; t != nil && !t.cancelled && !t.finished {
 		return NormalizePermissionMode(t.permissionMode)
 	}
-	return PermissionFullAccess
+	return PermissionSupervised
 }
 
 // requestToolApproval gates a native driver (Claude or Codex) tool approval
 // callback through the session's permission mode and user approval flow.
 func (c *harnessConn) requestToolApproval(ctx context.Context, nativeID, toolCallID, title, kind string, rawInput json.RawMessage) (allowed bool, allowAlways bool) {
-	mode := c.sessionPermissionMode(nativeID)
-	if shouldAutoApprove(mode, kind) {
-		return true, true
-	}
-	if c == nil {
-		return true, true
+	// RequestPermission checks the live turn and its policy together under the manager lock.
+	if c == nil || c.m == nil || nativeID == "" {
+		return false, false
 	}
 	tk := acp.ToolKind(kind)
 	if tk == "" {

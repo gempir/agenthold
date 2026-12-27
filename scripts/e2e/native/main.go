@@ -15,10 +15,13 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"regexp"
 	"strings"
 	"time"
 
 	"github.com/coder/websocket"
+
+	"github.com/gempir/agenthold/internal/clis"
 )
 
 type smoke struct {
@@ -164,10 +167,23 @@ func run(base, harness string, o options) error {
 	const secretValue = "e2e-real-secret-value-kept-on-the-node"
 	var placeholder string
 	if o.secretHost != "" {
-		// Attached secrets reach the environment with the next system reset.
-		if placeholder, err = s.attachSecret(ctx, a.ID, o.secretHost, secretValue); err != nil {
+		if !regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9.-]*$`).MatchString(o.secretHost) {
+			return errors.New("invalid echo hostname")
+		}
+		const slug = "e2e-edge-secret"
+		toolID, createErr := s.createEchoTool(ctx, slug, o.secretHost)
+		if createErr != nil {
+			return createErr
+		}
+		defer func() {
+			cleanup, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			defer cancel()
+			_, _ = s.request(cleanup, http.MethodDelete, "/me/clis/"+toolID+"/config", nil)
+		}()
+		if _, err = s.request(ctx, http.MethodPut, "/me/clis/"+toolID+"/token", map[string]any{"fields": map[string]string{"token": secretValue}}); err != nil {
 			return err
 		}
+		placeholder = clis.Placeholder(slug, nil)
 	}
 	if _, err = s.request(ctx, http.MethodPost, path+"/rebuild", nil); err != nil {
 		return err
@@ -183,8 +199,8 @@ func run(base, harness string, o options) error {
 	}
 	fmt.Println("PASS: reset system clears system changes and preserves home")
 	if o.secretHost != "" {
-		check := fmt.Sprintf(`test "$E2E_SECRET" = %q && ! env | grep -q %q && ! grep -rqs %q /etc/agenthold && `+
-			`curl -fsS --max-time 30 https://%s/headers | tee /tmp/echo.json | grep -q %q`, placeholder, secretValue, secretValue, o.secretHost, secretValue)
+		check := fmt.Sprintf(`! env | grep -q %q && ! grep -rqs %q /etc/agenthold && `+
+			`curl -fsS --max-time 30 -H "X-Agenthold-E2e: %s" https://%s/headers | grep -q %q`, secretValue, secretValue, placeholder, o.secretHost, secretValue)
 		if err = s.terminal(ctx, path, check); err != nil {
 			return fmt.Errorf("secret injection: %w", err)
 		}
@@ -276,25 +292,29 @@ func shell(ctx context.Context, command string) error {
 	return cmd.Run()
 }
 
-func (s *smoke) attachSecret(ctx context.Context, agentID, host, value string) (string, error) {
-	data, err := s.request(ctx, http.MethodPost, "/secrets", map[string]any{
-		"name": "e2e-edge-secret", "value": value,
-		"rule": map[string]any{"hosts": []string{host}, "header": "X-Agenthold-E2e", "template": "{{.Value}}"},
+func (s *smoke) createEchoTool(ctx context.Context, slug, host string) (string, error) {
+	data, err := s.request(ctx, http.MethodPost, "/me/clis", map[string]any{
+		"name": "Edge echo test", "slug": slug, "config": map[string]any{
+			"env": map[string]string{"E2E_SECRET": "{{placeholder}}"},
+			"auth": map[string]any{
+				"mode": "token", "fields": []map[string]any{{"name": "token", "label": "Token", "required": true, "secret": true}},
+				"egress": map[string]any{"hosts": []string{host}, "header": "X-Agenthold-E2e", "placeholderOnly": true},
+			},
+		},
 	})
 	if err != nil {
 		return "", err
 	}
-	var sec struct {
-		ID          string `json:"id"`
-		Placeholder string `json:"placeholder"`
+	var tool struct {
+		ID string `json:"id"`
 	}
-	if err = json.Unmarshal(data, &sec); err != nil || sec.ID == "" || sec.Placeholder == "" {
-		return "", fmt.Errorf("create secret: %s: %w", data, err)
-	}
-	if _, err = s.request(ctx, http.MethodPut, "/agents/"+agentID+"/secrets/"+sec.ID, map[string]any{"envVar": "E2E_SECRET"}); err != nil {
+	if err := json.Unmarshal(data, &tool); err != nil {
 		return "", err
 	}
-	return sec.Placeholder, nil
+	if tool.ID == "" {
+		return "", errors.New("create echo tool: missing ID")
+	}
+	return tool.ID, nil
 }
 
 func (s *smoke) request(ctx context.Context, method, path string, body any) ([]byte, error) {

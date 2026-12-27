@@ -28,7 +28,9 @@ import (
 // VMMs survive controller restarts; persisted PID start times prevent signaling
 // unrelated processes after PID reuse. No boot token is stored in a manifest.
 type Driver struct {
-	cfg Config
+	snapshotMu      sync.Mutex
+	snapshotPending int64 // bytes reserved for in-flight snapshots
+	cfg             Config
 	// initrd is the initramfs carrying cfg.SandboxdPath (see initrd_linux.go).
 	initrd string
 	// host is what snapshots are checked against (see snapshot_linux.go).

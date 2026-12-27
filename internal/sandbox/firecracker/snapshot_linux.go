@@ -435,14 +435,16 @@ func (d *Driver) SnapshotBytes() (int64, error) {
 	return total, nil
 }
 
-// snapshotRoom fails when a snapshot of memMiB would break the node's cap or
+// reserveSnapshot fails when a snapshot of memMiB would break the node's cap or
 // its free-space reserve. It is deliberately conservative: it asks for the
 // full memory size although the stored file ends up sparse (Firecracker writes
 // it fully allocated before the zero pages are punched, so that much must be
 // free for a moment), and the node's total counts the memory files backing
 // resumed VMs, including the one this snapshot will replace.
-func (d *Driver) snapshotRoom(memMiB int64) error {
-	need := memMiB << 20
+func (d *Driver) reserveSnapshot(memMiB int64) error {
+	d.snapshotMu.Lock()
+	defer d.snapshotMu.Unlock()
+	need := (memMiB << 20) + d.snapshotPending
 	if d.cfg.SnapshotMaxBytes > 0 {
 		used, err := d.SnapshotBytes()
 		if err != nil {
@@ -459,7 +461,14 @@ func (d *Driver) snapshotRoom(memMiB int64) error {
 	if free := int64(fs.Bavail) * fs.Bsize; free-need < d.cfg.SnapshotReserveBytes {
 		return fmt.Errorf("%d MiB free on the data filesystem", free>>20)
 	}
+	d.snapshotPending = need
 	return nil
+}
+
+func (d *Driver) releaseSnapshot(memMiB int64) {
+	d.snapshotMu.Lock()
+	d.snapshotPending -= memMiB << 20
+	d.snapshotMu.Unlock()
 }
 
 // canSnapshot reports whether Stop should try a snapshot of m.
@@ -475,9 +484,10 @@ func (d *Driver) suspend(ctx context.Context, id sandbox.ID, m *manifest) (err e
 	started := time.Now()
 	_, _, vcpus := resources(m)
 	mem := vmMemory(m)
-	if err = d.snapshotRoom(mem); err != nil {
+	if err = d.reserveSnapshot(mem); err != nil {
 		return err
 	}
+	defer d.releaseSnapshot(mem)
 	state, err := d.guestState(ctx, id)
 	if err != nil {
 		return err

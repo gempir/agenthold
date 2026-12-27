@@ -433,3 +433,21 @@ func TestSuspendingMachineDoesNotHoldTheDriver(t *testing.T) {
 		t.Fatal("destroy did not go on after the sleep")
 	}
 }
+
+func TestSnapshotReservationsShareCap(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(dir, "agents"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	d := &Driver{cfg: Config{DataDir: dir, SnapshotMaxBytes: 3 << 20}}
+	if err := d.reserveSnapshot(2); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.reserveSnapshot(2); err == nil {
+		t.Fatal("overcommitted snapshot cap")
+	}
+	d.releaseSnapshot(2)
+	if err := d.reserveSnapshot(3); err != nil {
+		t.Fatal(err)
+	}
+}

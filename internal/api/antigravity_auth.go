@@ -326,7 +326,7 @@ func (a *API) StartProviderSignIn(ctx context.Context, req gen.StartProviderSign
 	// agent's own home, and the home is removed when the flow ends.
 	finish := func(ctx context.Context, f *signInFlow) (string, error) {
 		var buf bytes.Buffer
-		if err := ts.ReadFile(ctx, f.home+"/"+antigravity.TokenFile, nil, &limitedWriter{w: &buf, n: 64 * 1024}); err != nil {
+		if err := ts.ReadFile(ctx, f.home+"/"+antigravity.TokenFile, nil, tunnel.LimitWriter(&buf, 64*1024)); err != nil {
 			return "", &logins.InputError{Err: errors.New("the Antigravity login finished without storing a Google sign-in")}
 		}
 		l, err := a.Logins.Connect(ctx, u.ID, ad.ID, kind.ID, buf.String())

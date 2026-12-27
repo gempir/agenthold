@@ -3,7 +3,6 @@ package api
 import (
 	"bufio"
 	"context"
-	"errors"
 	"io"
 	"strings"
 	"sync"
@@ -316,18 +315,4 @@ func (m *signInManager) cancel(key, flowID string) {
 	if f := m.take(key, flowID); f != nil {
 		f.close()
 	}
-}
-
-// limitedWriter fails once more than n bytes were written.
-type limitedWriter struct {
-	w interface{ Write([]byte) (int, error) }
-	n int
-}
-
-func (l *limitedWriter) Write(p []byte) (int, error) {
-	if len(p) > l.n {
-		return 0, errors.New("file too large")
-	}
-	l.n -= len(p)
-	return l.w.Write(p)
 }

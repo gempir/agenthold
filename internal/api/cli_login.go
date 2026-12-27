@@ -315,7 +315,7 @@ func (a *API) captureCLILoginFilesFromHome(ctx context.Context, ts *tunnel.Sessi
 	captured := make(map[string][]byte, len(credPaths))
 	for _, rel := range credPaths {
 		var buf bytes.Buffer
-		if err := ts.ReadFile(ctx, home+"/"+rel, nil, &limitedWriter{w: &buf, n: clis.MaxCapturedFileBytes}); err != nil {
+		if err := ts.ReadFile(ctx, home+"/"+rel, nil, tunnel.LimitWriter(&buf, clis.MaxCapturedFileBytes)); err != nil {
 			continue
 		}
 		if buf.Len() > 0 {

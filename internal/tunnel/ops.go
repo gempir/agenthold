@@ -326,3 +326,21 @@ func (s *Session) Shutdown(ctx context.Context) error {
 func (s *Session) Suspend(ctx context.Context) error {
 	return s.simple(ctx, Open{Op: OpSuspend})
 }
+
+// LimitWriter rejects data beyond the byte budget, independent of the file
+// size announced by the guest.
+func LimitWriter(w io.Writer, n int) io.Writer { return &limitedWriter{w, n} }
+
+type limitedWriter struct {
+	w io.Writer
+	n int
+}
+
+func (l *limitedWriter) Write(p []byte) (int, error) {
+	if len(p) > l.n {
+		return 0, errors.New("file too large")
+	}
+	n, err := l.w.Write(p)
+	l.n -= n
+	return n, err
+}

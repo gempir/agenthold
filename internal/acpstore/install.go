@@ -144,7 +144,7 @@ func selectDistribution(a Agent, pref, platformTarget string) (string, BinaryTar
 
 func readReceipt(ctx context.Context, ts *tunnel.Session, p string) (receipt, bool) {
 	var buf bytes.Buffer
-	if err := ts.ReadFile(ctx, p, nil, &buf); err != nil {
+	if err := ts.ReadFile(ctx, p, nil, tunnel.LimitWriter(&buf, 64<<10)); err != nil {
 		return receipt{}, false
 	}
 	var r receipt

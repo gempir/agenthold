@@ -9,6 +9,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -127,7 +128,7 @@ func TestBootMemoryStaysWithinTheHost(t *testing.T) {
 	}
 	// The cgroup limit follows the RAM the VM booted with, not the configured size.
 	m.MemoryMB = d.bootMemory(m)
-	if args := strings.Join(d.jailerArgs("ag_test", m), " "); !strings.Contains(args, fmt.Sprintf("memory.max=%d", (5813+d.cfg.MemoryOverheadMB)<<20)) {
+	if args := strings.Join(d.jailerArgs("ag_test", m), " "); !strings.Contains(args, fmt.Sprintf("memory.max=%d", (5813+d.cfg.MemoryOverheadMB+memoryHeadroomMB)<<20)) {
 		t.Fatal(args)
 	}
 	m.Spec.Resources.MemoryMB = 4096
@@ -140,6 +141,31 @@ func TestBootMemoryStaysWithinTheHost(t *testing.T) {
 	m.MemoryMB = 0 // booted by a version that did not record it
 	if got := vmMemory(m); got != 4096 {
 		t.Fatalf("an older VM has %d MiB", got)
+	}
+}
+
+func TestSoftMemoryLimit(t *testing.T) {
+	d := unitDriver(t)
+	m := &manifest{MemoryMB: 2048, Spec: sandbox.Spec{Resources: sandbox.Resources{CPUs: 1, MemoryMB: 4096}}}
+	high := filepath.Join(d.cfg.CgroupRoot, d.jailID("ag_test"), "memory.high")
+	d.softLimitMemory("ag_test", m) // cannot be set: the VM must still start
+	if _, err := os.Stat(high); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Dir(high), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(high, []byte("max"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	d.softLimitMemory("ag_test", m)
+	got, err := os.ReadFile(high)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// What the VM booted with, not what is configured.
+	if want := strconv.FormatInt((2048+d.cfg.MemoryOverheadMB)<<20, 10); string(got) != want {
+		t.Fatalf("memory.high = %s, want %s", got, want)
 	}
 }
 

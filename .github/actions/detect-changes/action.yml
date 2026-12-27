@@ -33,6 +33,7 @@ runs:
               core.setOutput(k, 'true');
             }
           };
+          const paths = (f) => f.previous_filename ? [f.previous_filename, f.filename] : [f.filename];
           let files = [];
           try {
             if (context.eventName === 'pull_request') {
@@ -47,7 +48,7 @@ runs:
                 allTrue();
                 return;
               }
-              files = res.data.map((f) => f.filename);
+              files = res.data.flatMap(paths);
             } else if (context.eventName === 'push') {
               const before = context.payload.before;
               if (!before || /^0+$/.test(before)) {
@@ -63,7 +64,7 @@ runs:
                 allTrue();
                 return;
               }
-              files = res.data.files.map((f) => f.filename);
+              files = res.data.files.flatMap(paths);
             } else {
               allTrue();
               return;

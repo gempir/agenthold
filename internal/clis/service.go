@@ -1785,11 +1785,11 @@ func (s *Service) Prepare(ctx context.Context, ag db.Agent, ts *tunnel.Session) 
 	// Run personal tool install scripts (in user-space, never the shared org layer),
 	// cached by script hash so each script only runs when added or changed.
 	if len(personalInstalls) > 0 {
-		installed := map[string]string{}
 		var instBuf bytes.Buffer
-		if err := ts.ReadFile(ctx, personalInstallsPath, nil, &instBuf); err == nil {
-			_ = json.Unmarshal(instBuf.Bytes(), &installed)
+		if err := ts.ReadFile(ctx, personalInstallsPath, nil, &instBuf); err != nil {
+			instBuf.Reset()
 		}
+		installed := installHashes(instBuf.Bytes())
 		changed := false
 		for _, pi := range personalInstalls {
 			if installed[pi.toolID] == pi.hash {
@@ -1879,4 +1879,13 @@ func (s *Service) userRoles(ctx context.Context, u db.User) []string {
 		return nil
 	}
 	return acc.Roles
+}
+
+// A missing or malformed cache must neither skip installs nor leave a nil map.
+func installHashes(raw []byte) map[string]string {
+	var hashes map[string]string
+	if err := json.Unmarshal(raw, &hashes); err != nil || hashes == nil {
+		return map[string]string{}
+	}
+	return hashes
 }

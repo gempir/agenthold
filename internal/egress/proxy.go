@@ -61,21 +61,29 @@ type Agents interface {
 // Event describes one proxied connection or request, for an optional
 // observer (Proxy.Log). Nothing stores events.
 type Event struct {
-	AgentID   string
-	At        time.Time
-	Kind      string // https, http, tls, tcp, dns
-	Host      string
-	IP        string
-	Port      int
-	Method    string
-	Path      string
-	Status    int
-	Allowed   bool
-	Reason    string
-	Injected  bool
-	BytesUp   int64
-	BytesDown int64
-	Duration  time.Duration
+	AgentID     string
+	At          time.Time
+	Kind        string // https, http, tls, tcp, dns
+	Host        string
+	IP          string
+	Port        int
+	Method      string
+	Path        string
+	Status      int
+	Allowed     bool
+	Reason      string
+	Injected    bool
+	CacheStatus string
+	BytesUp     int64
+	BytesDown   int64
+	Duration    time.Duration
+}
+
+// HTTPCache optionally serves and populates a node-local shared cache for
+// eligible HTTP/HTTPS package and registry requests.
+type HTTPCache interface {
+	HandlesHost(host string) bool
+	ServeHTTP(w http.ResponseWriter, r *http.Request, scheme, host string, port int, transport http.RoundTripper) (handled bool, status int, cacheResult string)
 }
 
 // Proxy intercepts sandbox traffic.
@@ -83,6 +91,9 @@ type Proxy struct {
 	CA     *CA
 	Agents Agents
 	Names  *NameCache
+	// Cache, if set, transparently caches eligible public package/registry
+	// downloads (Go, Docker/OCI, PyPI/pip/uv, npm/bun/pnpm) on this node.
+	Cache HTTPCache
 	// GuestPool is never reachable upstream, including when an operator uses
 	// public addresses for the VM network.
 	GuestPool netip.Prefix
@@ -428,8 +439,9 @@ func (p *Proxy) injectionsFor(agent *Agent, host string) []secrets.Injection {
 func (p *Proxy) handleTLS(ctx context.Context, c net.Conn, agent *Agent, dst netip.AddrPort, sni string) {
 	sni = strings.ToLower(strings.TrimSuffix(sni, "."))
 	port := int(dst.Port())
-	if (len(p.injectionsFor(agent, sni)) == 0 && len(agent.respondersFor(sni)) == 0) || p.CA == nil {
-		// Nothing to inject: pass the TLS session through untouched.
+	cacheHost := p.Cache != nil && p.Cache.HandlesHost(sni)
+	if (len(p.injectionsFor(agent, sni)) == 0 && len(agent.respondersFor(sni)) == 0 && !cacheHost) || p.CA == nil {
+		// Nothing to inject or cache: pass the TLS session through untouched.
 		up, addr, err := p.dialUpstream(ctx, sni, netip.Addr{}, port)
 		ev := Event{AgentID: agent.ID, Kind: "tls", Host: sni, IP: addr.String(), Port: port}
 		if err != nil {
@@ -599,6 +611,13 @@ func (p *Proxy) newForwarder() http.Handler {
 					ev.Status, ev.Reason = sw.status, "answered by agenthold"
 					return
 				}
+			}
+		}
+		if p.Cache != nil && len(p.injectionsFor(base.agent, host)) == 0 && p.Cache.HandlesHost(host) {
+			if handled, status, cacheRes := p.Cache.ServeHTTP(w, r, base.scheme, host, base.port, p.upstreamTransport()); handled {
+				ev.Status = status
+				ev.CacheStatus = cacheRes
+				return
 			}
 		}
 		info := *base

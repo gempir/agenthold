@@ -14,6 +14,7 @@ import (
 
 	"github.com/hashicorp/yamux"
 
+	"github.com/gempir/agenthold/internal/nodecache"
 	"github.com/gempir/agenthold/internal/sandbox"
 	"github.com/gempir/agenthold/internal/tunnel"
 )
@@ -21,37 +22,40 @@ import (
 const nodeWireLimit = 64 << 20
 
 type wireRequest struct {
-	Version    int                   `json:"version"`
-	Method     string                `json:"method"`
-	AgentID    string                `json:"agentId,omitempty"`
-	ID         sandbox.ID            `json:"id,omitempty"`
-	Spec       sandbox.Spec          `json:"spec,omitempty"`
-	Boot       sandbox.Boot          `json:"boot,omitempty"`
-	Destroy    sandbox.DestroyOpts   `json:"destroy,omitempty"`
-	Open       tunnel.Open           `json:"open,omitempty"`
-	Configs    []AgentConfig         `json:"configs,omitempty"`
-	Hash       string                `json:"hash,omitempty"`
-	Intercept  InterceptRequest      `json:"intercept,omitempty"`
-	CACert     []byte                `json:"caCert,omitempty"`
-	CAKey      []byte                `json:"caKey,omitempty"`
-	LayerRef   string                `json:"layerRef,omitempty"`
-	LayerSHA   string                `json:"layerSha,omitempty"`
-	Layer      *LayerArtifact        `json:"layer,omitempty"`
-	LayerBuild *LayerBuildRequest    `json:"layerBuild,omitempty"`
-	Home       *sandbox.HomeExport   `json:"home,omitempty"`
-	Harness    *sandbox.HarnessPages `json:"harness,omitempty"`
+	Version        int                   `json:"version"`
+	Method         string                `json:"method"`
+	AgentID        string                `json:"agentId,omitempty"`
+	ID             sandbox.ID            `json:"id,omitempty"`
+	Spec           sandbox.Spec          `json:"spec,omitempty"`
+	Boot           sandbox.Boot          `json:"boot,omitempty"`
+	Destroy        sandbox.DestroyOpts   `json:"destroy,omitempty"`
+	Open           tunnel.Open           `json:"open,omitempty"`
+	Configs        []AgentConfig         `json:"configs,omitempty"`
+	Hash           string                `json:"hash,omitempty"`
+	Intercept      InterceptRequest      `json:"intercept,omitempty"`
+	CACert         []byte                `json:"caCert,omitempty"`
+	CAKey          []byte                `json:"caKey,omitempty"`
+	LayerRef       string                `json:"layerRef,omitempty"`
+	LayerSHA       string                `json:"layerSha,omitempty"`
+	Layer          *LayerArtifact        `json:"layer,omitempty"`
+	LayerBuild     *LayerBuildRequest    `json:"layerBuild,omitempty"`
+	Home           *sandbox.HomeExport   `json:"home,omitempty"`
+	Harness        *sandbox.HarnessPages `json:"harness,omitempty"`
+	CacheEcosystem string                `json:"cacheEcosystem,omitempty"`
 }
 type wireResponse struct {
-	Error       string              `json:"error,omitempty"`
-	Code        string              `json:"code,omitempty"`
-	Name        string              `json:"name,omitempty"`
-	ID          sandbox.ID          `json:"id,omitempty"`
-	Status      sandbox.Status      `json:"status,omitempty"`
-	Connected   bool                `json:"connected,omitempty"`
-	Certificate []byte              `json:"certificate,omitempty"`
-	Capacity    Capacity            `json:"capacity,omitempty"`
-	HasLayer    bool                `json:"hasLayer,omitempty"`
-	Home        *sandbox.HomeExport `json:"home,omitempty"`
+	Error       string                 `json:"error,omitempty"`
+	Code        string                 `json:"code,omitempty"`
+	Name        string                 `json:"name,omitempty"`
+	ID          sandbox.ID             `json:"id,omitempty"`
+	Status      sandbox.Status         `json:"status,omitempty"`
+	Connected   bool                   `json:"connected,omitempty"`
+	Certificate []byte                 `json:"certificate,omitempty"`
+	Capacity    Capacity               `json:"capacity,omitempty"`
+	HasLayer    bool                   `json:"hasLayer,omitempty"`
+	Home        *sandbox.HomeExport    `json:"home,omitempty"`
+	CacheStats  *nodecache.Stats       `json:"cacheStats,omitempty"`
+	CacheClear  *nodecache.ClearResult `json:"cacheClear,omitempty"`
 }
 type buildEvent struct {
 	Type   string            `json:"type"` // "log", "result", "error"
@@ -86,6 +90,7 @@ var (
 	_ Node      = (*Remote)(nil)
 	_ LayerHost = (*Remote)(nil)
 	_ HomeMover = (*Remote)(nil)
+	_ CacheHost = (*Remote)(nil)
 
 	_ sandbox.HarnessNoter = (*Remote)(nil)
 )
@@ -439,6 +444,26 @@ func serveWire(parent context.Context, stream *yamux.Stream, backend Node, opts 
 		out.Certificate, err = backend.CACertificate(ctx)
 	case "capacity":
 		out.Capacity, err = backend.Capacity(ctx)
+	case "cache_stats":
+		if ch, ok := backend.(CacheHost); !ok {
+			err = ErrCacheUnsupported
+		} else {
+			var st nodecache.Stats
+			st, err = ch.CacheStats(ctx)
+			if err == nil {
+				out.CacheStats = &st
+			}
+		}
+	case "clear_cache":
+		if ch, ok := backend.(CacheHost); !ok {
+			err = ErrCacheUnsupported
+		} else {
+			var res nodecache.ClearResult
+			res, err = ch.ClearCache(ctx, req.CacheEcosystem)
+			if err == nil {
+				out.CacheClear = &res
+			}
+		}
 	case "egress_ca":
 		if opts.SetEgressCA == nil {
 			err = errors.New("node does not accept an egress CA")
@@ -706,6 +731,24 @@ func (r *Remote) SetEgressCA(ctx context.Context, certPEM, keyPEM []byte) error 
 func (r *Remote) Capacity(ctx context.Context) (Capacity, error) {
 	v, _, e := r.call(ctx, wireRequest{Method: "capacity"}, false)
 	return v.Capacity, e
+}
+
+// CacheStats implements CacheHost.
+func (r *Remote) CacheStats(ctx context.Context) (nodecache.Stats, error) {
+	v, _, e := r.call(ctx, wireRequest{Method: "cache_stats"}, false)
+	if e != nil || v.CacheStats == nil {
+		return nodecache.Stats{}, e
+	}
+	return *v.CacheStats, nil
+}
+
+// ClearCache implements CacheHost.
+func (r *Remote) ClearCache(ctx context.Context, ecosystem string) (nodecache.ClearResult, error) {
+	v, _, e := r.call(ctx, wireRequest{Method: "clear_cache", CacheEcosystem: ecosystem}, false)
+	if e != nil || v.CacheClear == nil {
+		return nodecache.ClearResult{}, e
+	}
+	return *v.CacheClear, nil
 }
 
 // HasLayer implements LayerHost.

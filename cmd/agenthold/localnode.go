@@ -12,6 +12,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"strconv"
 	"sync"
 	"time"
 
@@ -20,6 +21,7 @@ import (
 	fakeharness "github.com/gempir/agenthold/internal/harness/fake"
 	"github.com/gempir/agenthold/internal/images"
 	"github.com/gempir/agenthold/internal/node"
+	"github.com/gempir/agenthold/internal/nodecache"
 	"github.com/gempir/agenthold/internal/runtimeassets"
 	"github.com/gempir/agenthold/internal/sandbox"
 	"github.com/gempir/agenthold/internal/sandbox/fake"
@@ -31,11 +33,12 @@ import (
 // guest firewall, tunnel endpoint and egress proxy. The all-in-one server and
 // `agenthold node` both run one.
 type localHost struct {
-	node   *node.Local
-	driver string
-	cfg    *config.Config
-	log    *slog.Logger
-	images *runtimeassets.ImageCheck
+	node       *node.Local
+	driver     string
+	cfg        *config.Config
+	log        *slog.Logger
+	images     *runtimeassets.ImageCheck
+	cacheStore *nodecache.Store
 
 	mu sync.Mutex
 	ca *egress.CA
@@ -89,12 +92,20 @@ func startLocalHost(ctx context.Context, cfg *config.Config, driverName string, 
 	if err != nil {
 		return nil, fmt.Errorf("sandbox.tunnel_listen: %w", err)
 	}
+	cacheStore, err := nodecache.NewStore(cfg.Sandbox.Cache.Dir, cfg.Sandbox.Cache.BudgetBytes(), logger.With("component", "nodecache"))
+	if err != nil {
+		return nil, fmt.Errorf("shared cache: %w", err)
+	}
+	openPorts := []int{tunnelPort, cfg.Egress.ExplicitPort}
+	if cacheStore.Enabled() {
+		openPorts = append(openPorts, cfg.Sandbox.Cache.Port)
+	}
 	fw := &egress.Firewall{
 		Pool:      netip.MustParsePrefix(cfg.Sandbox.NetworkPool),
 		ProxyPort: cfg.Egress.ProxyPort, DNSPort: cfg.Egress.DNSPort,
-		OpenPorts: []int{tunnelPort, cfg.Egress.ExplicitPort},
+		OpenPorts: openPorts,
 	}
-	h := &localHost{driver: driverName, cfg: cfg, log: logger, images: imageCheck}
+	h := &localHost{driver: driverName, cfg: cfg, log: logger, images: imageCheck, cacheStore: cacheStore}
 	driver, err := newDriver(ctx, cfg, driverName, fw, driverCallbacks{
 		checkImage: imageCheck.Err,
 		shutdown:   func(ctx context.Context, id sandbox.ID) error { return node.Client(h.node, string(id)).Shutdown(ctx) },
@@ -113,6 +124,37 @@ func startLocalHost(ctx context.Context, cfg *config.Config, driverName string, 
 	h.node = node.NewLocal(driver, hub)
 	h.node.SetDataDir(cfg.DataDir)
 	h.node.SetTunnelPort(tunnelPort)
+	goCacheProg := ""
+	if driverName == "firecracker" {
+		goCacheProg = sandbox.SandboxdDir + "/sandboxd gocacheprog"
+	}
+	h.node.SetCache(cacheStore, cfg.Sandbox.Cache.Port, goCacheProg)
+	if cacheStore.Enabled() {
+		agents := h.node.ProxyAgents()
+		cacheSrv := &nodecache.Server{
+			Store: cacheStore,
+			AllowSource: func(ctx context.Context, ip netip.Addr) bool {
+				if driverName == "fake" && ip.IsLoopback() {
+					return true
+				}
+				a, err := agents.AgentForSource(ctx, ip)
+				return err == nil && a != nil
+			},
+			Logger: logger.With("component", "nodecache"),
+		}
+		cacheHTTP := &http.Server{Handler: cacheSrv.Handler(), ReadHeaderTimeout: 30 * time.Second}
+		cacheLn, err := (&net.ListenConfig{}).Listen(ctx, "tcp", ":"+strconv.Itoa(cfg.Sandbox.Cache.Port))
+		if err != nil {
+			return nil, fmt.Errorf("shared cache listener: %w", err)
+		}
+		go func() {
+			if err := cacheHTTP.Serve(cacheLn); err != nil && !errors.Is(err, http.ErrServerClosed) {
+				logger.Error("shared cache listener", "err", err)
+			}
+		}()
+		go func() { <-ctx.Done(); _ = cacheHTTP.Close() }()
+		logger.Info("shared node cache enabled", "dir", cacheStore.Dir(), "budget_gb", cfg.Sandbox.Cache.BudgetBytes()>>30, "port", cfg.Sandbox.Cache.Port)
+	}
 	switch d := driver.(type) {
 	case *firecracker.Driver:
 		h.node.SetLayerBuilder(h.firecrackerLayerBuilder(d, hub, tunnelPort))
@@ -154,7 +196,7 @@ func (h *localHost) useCA(ctx context.Context, ca *egress.CA) error {
 	}
 	h.node.SetCA(ca)
 	if !h.cfg.Egress.Disabled {
-		if err := startEgress(ctx, h.cfg, ca, h.node.ProxyAgents(), h.log); err != nil {
+		if err := startEgress(ctx, h.cfg, ca, h.node.ProxyAgents(), h.cacheStore, h.log); err != nil {
 			return fmt.Errorf("egress proxy: %w", err)
 		}
 	}

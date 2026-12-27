@@ -19,6 +19,7 @@ import (
 	"github.com/gempir/agenthold/internal/egress"
 	"github.com/gempir/agenthold/internal/id"
 	"github.com/gempir/agenthold/internal/node/enrollment"
+	"github.com/gempir/agenthold/internal/nodecache"
 	"github.com/gempir/agenthold/internal/sandbox"
 	"github.com/gempir/agenthold/internal/store"
 	"github.com/gempir/agenthold/internal/store/db"
@@ -49,6 +50,8 @@ type Info struct {
 	// SandboxDisk is the disk each machine's files occupy on the node, by
 	// sandbox (driver) id, as of the last capacity report while connected.
 	SandboxDisk map[string]uint64
+	// Cache is the node's shared cache budget, usage, and hit/miss stats.
+	Cache *nodecache.Stats
 }
 
 // JoinToken is a newly created join token. Token is shown once.
@@ -93,6 +96,7 @@ type Cluster struct {
 	mu         sync.Mutex
 	remotes    map[string]*Remote
 	disk       map[string]map[string]uint64 // node id -> sandbox id -> bytes
+	cache      map[string]*nodecache.Stats  // node id -> last reported cache stats
 	onConnect  []func(ctx context.Context, nodeID string)
 	incoming   chan incomingItem
 	intercepts chan interceptItem
@@ -350,6 +354,15 @@ func (c *Cluster) refresh(ctx context.Context, nodeID string, n Node) {
 			c.disk = map[string]map[string]uint64{}
 		}
 		c.disk[nodeID] = capacity.SandboxDiskBytes
+		c.mu.Unlock()
+	}
+	if capacity.Cache != nil {
+		st := *capacity.Cache
+		c.mu.Lock()
+		if c.cache == nil {
+			c.cache = map[string]*nodecache.Stats{}
+		}
+		c.cache[nodeID] = &st
 		c.mu.Unlock()
 	}
 }
@@ -643,10 +656,48 @@ func (c *Cluster) Nodes(ctx context.Context) ([]Info, error) {
 		agents[nodeID]++
 	}
 	live := c.connected()
+	// Fetch live cache stats concurrently from connected nodes (short timeout so
+	// a slow edge node never stalls GET /nodes) and fall back to last heartbeat.
+	liveCache := make(map[string]*nodecache.Stats, len(live))
+	var cacheMu sync.Mutex
+	var wg sync.WaitGroup
+	for id, n := range live {
+		ch, ok := n.(CacheHost)
+		if !ok {
+			continue
+		}
+		wg.Add(1)
+		go func(nodeID string, host CacheHost) {
+			defer wg.Done()
+			cctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+			defer cancel()
+			if st, err := host.CacheStats(cctx); err == nil {
+				stCopy := st
+				cacheMu.Lock()
+				liveCache[nodeID] = &stCopy
+				cacheMu.Unlock()
+			}
+		}(id, ch)
+	}
+	wg.Wait()
+
 	c.mu.Lock()
 	disk := make(map[string]map[string]uint64, len(c.disk))
 	for id, m := range c.disk {
 		disk[id] = m // replaced, never mutated, by refresh
+	}
+	if c.cache == nil && len(liveCache) > 0 {
+		c.cache = map[string]*nodecache.Stats{}
+	}
+	for id, st := range liveCache {
+		c.cache[id] = st
+	}
+	cacheSnap := make(map[string]*nodecache.Stats, len(c.cache))
+	for id, st := range c.cache {
+		if st != nil {
+			cp := *st
+			cacheSnap[id] = &cp
+		}
 	}
 	c.mu.Unlock()
 	out := make([]Info, 0, len(rows))
@@ -661,6 +712,7 @@ func (c *Cluster) Nodes(ctx context.Context) ([]Info, error) {
 			Version:     r.Version,
 			Arch:        r.Arch,
 			SandboxDisk: disk[r.ID],
+			Cache:       cacheSnap[r.ID],
 		}
 		if r.LastSeenAt > 0 {
 			info.LastSeen = time.Unix(r.LastSeenAt, 0).UTC()
@@ -782,6 +834,34 @@ func (c *Cluster) RemoveNode(ctx context.Context, nodeID string, force bool) err
 	}
 	c.log.Info("node removed", "node", nodeID, "forgotten_agents", forgotten)
 	return nil
+}
+
+// ClearNodeCache clears the shared cache (all or one ecosystem) on nodeID.
+func (c *Cluster) ClearNodeCache(ctx context.Context, nodeID, ecosystem string) (nodecache.ClearResult, error) {
+	if _, err := c.cfg.Store.GetNode(ctx, nodeID); err != nil {
+		return nodecache.ClearResult{}, err
+	}
+	n, err := c.byNode(ctx, nodeID)
+	if err != nil {
+		return nodecache.ClearResult{}, err
+	}
+	ch, ok := n.(CacheHost)
+	if !ok {
+		return nodecache.ClearResult{}, ErrCacheUnsupported
+	}
+	res, err := ch.ClearCache(ctx, ecosystem)
+	if err != nil {
+		return nodecache.ClearResult{}, err
+	}
+	st := res.Cache
+	c.mu.Lock()
+	if c.cache == nil {
+		c.cache = map[string]*nodecache.Stats{}
+	}
+	c.cache[nodeID] = &st
+	c.mu.Unlock()
+	c.log.Info("node shared cache cleared", "node", nodeID, "ecosystem", ecosystem, "freed_bytes", res.FreedBytes, "removed_entries", res.RemovedEntries)
+	return res, nil
 }
 
 // Name implements Node. The cluster has no single driver; see Place.

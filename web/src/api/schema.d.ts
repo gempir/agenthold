@@ -481,6 +481,25 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/nodes/{nodeId}/cache": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                nodeId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** @description Clears the shared artifact and build cache on a node (all entries by default, or only one ecosystem when `ecosystem` is specified). Admins only. */
+        delete: operations["clearNodeCache"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/images": {
         parameters: {
             query?: never;
@@ -4166,6 +4185,37 @@ export interface components {
              * @description Last successful node contact.
              */
             lastSeen?: string;
+            cache?: components["schemas"]["NodeCacheStats"];
+        };
+        NodeCacheEcosystem: {
+            /** Format: int64 */
+            usedBytes: number;
+            /** Format: int64 */
+            entryCount: number;
+        };
+        /** @description Live usage, budget and hit/miss metrics of a node's shared cache. */
+        NodeCacheStats: {
+            enabled: boolean;
+            /** Format: int64 */
+            budgetBytes: number;
+            /** Format: int64 */
+            usedBytes: number;
+            /** Format: int64 */
+            entryCount: number;
+            /** Format: int64 */
+            hits: number;
+            /** Format: int64 */
+            misses: number;
+            byEcosystem?: {
+                [key: string]: components["schemas"]["NodeCacheEcosystem"];
+            };
+        };
+        ClearNodeCacheResponse: {
+            /** Format: int64 */
+            freedBytes: number;
+            /** Format: int64 */
+            removedEntries: number;
+            cache: components["schemas"]["NodeCacheStats"];
         };
         /** @description Configured size (not usage) summed over a set of machines. */
         OverviewAllocation: {
@@ -7249,6 +7299,37 @@ export interface operations {
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
+        };
+    };
+    clearNodeCache: {
+        parameters: {
+            query?: {
+                /** @description Optional ecosystem to clear (`go`, `docker`, `python`, `js`). Omit to clear all. */
+                ecosystem?: "go" | "docker" | "python" | "js";
+            };
+            header?: never;
+            path: {
+                nodeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cache cleared. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClearNodeCacheResponse"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            503: components["responses"]["Error"];
         };
     };
     listImages: {

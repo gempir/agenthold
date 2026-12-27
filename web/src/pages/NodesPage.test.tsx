@@ -61,3 +61,115 @@ it('forgets an offline node with agents only after confirmation', async () => {
     expect(api.calls.some((c) => c.key === 'DELETE /nodes/node_1')).toBe(true),
   );
 });
+
+it('shows shared node cache usage and clears full or single ecosystem cache', async () => {
+  stubGlobal('confirm', () => true);
+  const gib = 1024 ** 3;
+  const api = mockApi({
+    'GET /me': admin,
+    'GET /nodes': [
+      {
+        id: 'local',
+        name: 'main',
+        online: true,
+        local: true,
+        agents: 2,
+        cache: {
+          enabled: true,
+          budgetBytes: 20 * gib,
+          usedBytes: 3 * gib,
+          entryCount: 120,
+          hits: 80,
+          misses: 20,
+          byEcosystem: {
+            go: { usedBytes: 2 * gib, entryCount: 80 },
+            python: { usedBytes: 1 * gib, entryCount: 40 },
+          },
+        },
+      },
+      {
+        id: 'node_off',
+        name: 'offline-box',
+        online: false,
+        local: false,
+        agents: 0,
+        cache: {
+          enabled: true,
+          budgetBytes: 20 * gib,
+          usedBytes: 1 * gib,
+          entryCount: 10,
+          hits: 5,
+          misses: 5,
+        },
+      },
+    ],
+    'DELETE /nodes/local/cache?ecosystem=go': () => ({
+      status: 200,
+      body: {
+        freedBytes: 2 * gib,
+        removedEntries: 80,
+        cache: {
+          enabled: true,
+          budgetBytes: 20 * gib,
+          usedBytes: 1 * gib,
+          entryCount: 40,
+          hits: 80,
+          misses: 20,
+          byEcosystem: {
+            python: { usedBytes: 1 * gib, entryCount: 40 },
+          },
+        },
+      },
+    }),
+    'DELETE /nodes/local/cache': () => ({
+      status: 200,
+      body: {
+        freedBytes: 3 * gib,
+        removedEntries: 120,
+        cache: {
+          enabled: true,
+          budgetBytes: 20 * gib,
+          usedBytes: 0,
+          entryCount: 0,
+          hits: 0,
+          misses: 0,
+        },
+      },
+    }),
+  });
+
+  renderApp('/settings/nodes');
+  const list = await screen.findByRole('list', { name: 'Nodes' });
+  const [mainItem, offlineItem] = within(list).getAllByRole('listitem');
+
+  expect(within(mainItem).getByText(/3\.0 GiB of 20 GiB/)).toBeVisible();
+  expect(within(mainItem).getByText(/80% hit rate/)).toBeVisible();
+  expect(
+    within(offlineItem).getByRole('button', { name: 'Clear cache' }),
+  ).toBeDisabled();
+
+  // Clear just Go cache.
+  await userEvent.click(
+    within(mainItem).getByRole('button', { name: 'Clear Go cache on main' }),
+  );
+  await waitFor(() =>
+    expect(
+      api.calls.some((c) => c.key === 'DELETE /nodes/local/cache?ecosystem=go'),
+    ).toBe(true),
+  );
+  expect(
+    await screen.findByText(
+      /Cleared 2\.0 GiB \(80 entries\) from main's Go cache/,
+    ),
+  ).toBeVisible();
+
+  // Clear entire node cache.
+  await userEvent.click(
+    within(mainItem).getByRole('button', { name: 'Clear cache' }),
+  );
+  await waitFor(() =>
+    expect(api.calls.some((c) => c.key === 'DELETE /nodes/local/cache')).toBe(
+      true,
+    ),
+  );
+});

@@ -259,6 +259,34 @@ machines on the node are not held up meanwhile.
 Each node decides on its own: an [edge node](/edge-nodes/) uses its own configuration, and the controller only
 sees sleep and wake as before.
 
+## Shared node cache
+
+Agents placed on the same node share a node-local artifact and build cache bounded by a single LRU disk budget
+(default **20 GiB** per node). The cache lives on the host node and accelerates:
+
+- **Go**: Go module downloads (`proxy.golang.org`, `sum.golang.org`, toolchains) plus compiled package and test
+  build artifacts shared via `GOCACHEPROG`.
+- **Docker / OCI**: Content-addressed image layer blobs and digest manifests from Docker Hub, GHCR, GCR / Artifact
+  Registry, Quay, MCR, `registry.k8s.io`, and ECR Public (registry authorization checks always reach upstream, and
+  cached blobs are SHA-256 verified before storing).
+- **Python (`pip`, `uv`, `python`)**: PyPI wheels and source distributions (`files.pythonhosted.org`), conditionally
+  revalidated simple indexes (`pypi.org`), CPython archives, and `uv` standalone Python builds.
+- **JavaScript (`bun`, `npm`, `pnpm`)**: Registry tarballs (`registry.npmjs.org`, `registry.yarnpkg.com`,
+  `npm.jsr.io`), conditionally revalidated package metadata, and Node.js / Bun downloads.
+
+Authenticated requests and requests carrying injected credentials bypass the shared cache.
+
+**Configuration** (`sandbox.cache`):
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `budget_gb` | `20` | Disk space (in GiB) this node's shared cache may occupy before LRU eviction. Set to `0` to disable. Can also be overridden with `AGENTHOLD_CACHE_BUDGET_GB`. |
+| `port` | `15003` | Node-local HTTP port used by guests for direct cache endpoints (`GOCACHEPROG` and `uv` Python mirror). |
+| `dir` | `<data_dir>/shared-cache` | Directory on the node where cached objects are stored. |
+
+Admins can inspect live cache usage, hit rate, and per-ecosystem breakdown—and clear either a single ecosystem or
+the entire node cache—from **Settings → Nodes** (or `DELETE /api/v1/nodes/{nodeId}/cache`).
+
 ## sandboxd and the tunnel
 
 The guest runs `sandboxd`, which connects to the node using a per-boot token. A sandbox counts as `running`

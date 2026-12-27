@@ -1812,6 +1812,30 @@ func (e GetAgentGitDiffParamsMode) Valid() bool {
 	}
 }
 
+// Defines values for ClearNodeCacheParamsEcosystem.
+const (
+	Docker ClearNodeCacheParamsEcosystem = "docker"
+	Go     ClearNodeCacheParamsEcosystem = "go"
+	Js     ClearNodeCacheParamsEcosystem = "js"
+	Python ClearNodeCacheParamsEcosystem = "python"
+)
+
+// Valid indicates whether the value is a known member of the ClearNodeCacheParamsEcosystem enum.
+func (e ClearNodeCacheParamsEcosystem) Valid() bool {
+	switch e {
+	case Docker:
+		return true
+	case Go:
+		return true
+	case Js:
+		return true
+	case Python:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for PromptSessionJSONBodyImagesMimeType.
 const (
 	PromptSessionJSONBodyImagesMimeTypeImagegif  PromptSessionJSONBodyImagesMimeType = "image/gif"
@@ -2663,6 +2687,14 @@ type CatalogModel struct {
 	Options *[]ModelOption `json:"options,omitempty"`
 }
 
+// ClearNodeCacheResponse defines model for ClearNodeCacheResponse.
+type ClearNodeCacheResponse struct {
+	// Cache Live usage, budget and hit/miss metrics of a node's shared cache.
+	Cache          NodeCacheStats `json:"cache"`
+	FreedBytes     int64          `json:"freedBytes"`
+	RemovedEntries int64          `json:"removedEntries"`
+}
+
 // CloneInput defines model for CloneInput.
 type CloneInput struct {
 	// AsTemplate Create the clone as a template instead of a machine.
@@ -3451,6 +3483,23 @@ type MoveAgentInput struct {
 	NodeId string `json:"nodeId"`
 }
 
+// NodeCacheEcosystem defines model for NodeCacheEcosystem.
+type NodeCacheEcosystem struct {
+	EntryCount int64 `json:"entryCount"`
+	UsedBytes  int64 `json:"usedBytes"`
+}
+
+// NodeCacheStats Live usage, budget and hit/miss metrics of a node's shared cache.
+type NodeCacheStats struct {
+	BudgetBytes int64                          `json:"budgetBytes"`
+	ByEcosystem *map[string]NodeCacheEcosystem `json:"byEcosystem,omitempty"`
+	Enabled     bool                           `json:"enabled"`
+	EntryCount  int64                          `json:"entryCount"`
+	Hits        int64                          `json:"hits"`
+	Misses      int64                          `json:"misses"`
+	UsedBytes   int64                          `json:"usedBytes"`
+}
+
 // NodeInfo defines model for NodeInfo.
 type NodeInfo struct {
 	// Agents Agents placed on this node.
@@ -3461,6 +3510,9 @@ type NodeInfo struct {
 
 	// AvailableMemoryBytes Available memory at the last report.
 	AvailableMemoryBytes *int64 `json:"availableMemoryBytes,omitempty"`
+
+	// Cache Live usage, budget and hit/miss metrics of a node's shared cache.
+	Cache *NodeCacheStats `json:"cache,omitempty"`
 
 	// Cpus Logical CPUs reported by the node.
 	Cpus *int `json:"cpus,omitempty"`
@@ -5230,6 +5282,15 @@ type DeleteNodeParams struct {
 	Force *bool `form:"force,omitempty" json:"force,omitempty"`
 }
 
+// ClearNodeCacheParams defines parameters for ClearNodeCache.
+type ClearNodeCacheParams struct {
+	// Ecosystem Optional ecosystem to clear (`go`, `docker`, `python`, `js`). Omit to clear all.
+	Ecosystem *ClearNodeCacheParamsEcosystem `form:"ecosystem,omitempty" json:"ecosystem,omitempty"`
+}
+
+// ClearNodeCacheParamsEcosystem defines parameters for ClearNodeCache.
+type ClearNodeCacheParamsEcosystem string
+
 // ListProjectMemoriesParams defines parameters for ListProjectMemories.
 type ListProjectMemoriesParams struct {
 	// Q Optional keyword filter against title, content, and tags.
@@ -6203,6 +6264,9 @@ type ServerInterface interface {
 
 	// (DELETE /nodes/{nodeId})
 	DeleteNode(w http.ResponseWriter, r *http.Request, nodeId string, params DeleteNodeParams)
+
+	// (DELETE /nodes/{nodeId}/cache)
+	ClearNodeCache(w http.ResponseWriter, r *http.Request, nodeId string, params ClearNodeCacheParams)
 
 	// (GET /org/providers)
 	ListOrgProviders(w http.ResponseWriter, r *http.Request)
@@ -7314,6 +7378,11 @@ func (_ Unimplemented) CreateNodeJoinToken(w http.ResponseWriter, r *http.Reques
 
 // (DELETE /nodes/{nodeId})
 func (_ Unimplemented) DeleteNode(w http.ResponseWriter, r *http.Request, nodeId string, params DeleteNodeParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (DELETE /nodes/{nodeId}/cache)
+func (_ Unimplemented) ClearNodeCache(w http.ResponseWriter, r *http.Request, nodeId string, params ClearNodeCacheParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -12551,6 +12620,48 @@ func (siw *ServerInterfaceWrapper) DeleteNode(w http.ResponseWriter, r *http.Req
 	handler.ServeHTTP(w, r)
 }
 
+// ClearNodeCache operation middleware
+func (siw *ServerInterfaceWrapper) ClearNodeCache(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "nodeId" -------------
+	var nodeId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "nodeId", chi.URLParam(r, "nodeId"), &nodeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "nodeId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ClearNodeCacheParams
+
+	// ------------- Optional query parameter "ecosystem" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "ecosystem", r.URL.Query(), &params.Ecosystem, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "ecosystem"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "ecosystem", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ClearNodeCache(w, r, nodeId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListOrgProviders operation middleware
 func (siw *ServerInterfaceWrapper) ListOrgProviders(w http.ResponseWriter, r *http.Request) {
 
@@ -14939,6 +15050,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Delete(options.BaseURL+"/nodes/{nodeId}", wrapper.DeleteNode)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/nodes/{nodeId}/cache", wrapper.ClearNodeCache)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/images", wrapper.ListImages)
@@ -25894,6 +26008,113 @@ func (response DeleteNode409JSONResponse) VisitDeleteNodeResponse(w http.Respons
 	return err
 }
 
+type ClearNodeCacheRequestObject struct {
+	NodeId string `json:"nodeId"`
+	Params ClearNodeCacheParams
+}
+
+type ClearNodeCacheResponseObject interface {
+	VisitClearNodeCacheResponse(w http.ResponseWriter) error
+}
+
+type ClearNodeCache200JSONResponse ClearNodeCacheResponse
+
+func (response ClearNodeCache200JSONResponse) VisitClearNodeCacheResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ClearNodeCache400JSONResponse struct{ ErrorJSONResponse }
+
+func (response ClearNodeCache400JSONResponse) VisitClearNodeCacheResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ClearNodeCache401JSONResponse Error
+
+func (response ClearNodeCache401JSONResponse) VisitClearNodeCacheResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ClearNodeCache403JSONResponse Error
+
+func (response ClearNodeCache403JSONResponse) VisitClearNodeCacheResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ClearNodeCache404JSONResponse Error
+
+func (response ClearNodeCache404JSONResponse) VisitClearNodeCacheResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ClearNodeCache409JSONResponse Error
+
+func (response ClearNodeCache409JSONResponse) VisitClearNodeCacheResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ClearNodeCache503JSONResponse Error
+
+func (response ClearNodeCache503JSONResponse) VisitClearNodeCacheResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListOrgProvidersRequestObject struct {
 }
 
@@ -30566,6 +30787,9 @@ type StrictServerInterface interface {
 
 	// (DELETE /nodes/{nodeId})
 	DeleteNode(ctx context.Context, request DeleteNodeRequestObject) (DeleteNodeResponseObject, error)
+
+	// (DELETE /nodes/{nodeId}/cache)
+	ClearNodeCache(ctx context.Context, request ClearNodeCacheRequestObject) (ClearNodeCacheResponseObject, error)
 
 	// (GET /org/providers)
 	ListOrgProviders(ctx context.Context, request ListOrgProvidersRequestObject) (ListOrgProvidersResponseObject, error)
@@ -35863,6 +36087,33 @@ func (sh *strictHandler) DeleteNode(w http.ResponseWriter, r *http.Request, node
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(DeleteNodeResponseObject); ok {
 		if err := validResponse.VisitDeleteNodeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ClearNodeCache operation middleware
+func (sh *strictHandler) ClearNodeCache(w http.ResponseWriter, r *http.Request, nodeId string, params ClearNodeCacheParams) {
+	var request ClearNodeCacheRequestObject
+
+	request.NodeId = nodeId
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ClearNodeCache(ctx, request.(ClearNodeCacheRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ClearNodeCache")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ClearNodeCacheResponseObject); ok {
+		if err := validResponse.VisitClearNodeCacheResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

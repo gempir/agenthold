@@ -12,10 +12,12 @@ import (
 	"net"
 	"net/netip"
 	"runtime"
+	"strconv"
 	"sync"
 	"time"
 
 	"github.com/gempir/agenthold/internal/egress"
+	"github.com/gempir/agenthold/internal/nodecache"
 	"github.com/gempir/agenthold/internal/sandbox"
 	"github.com/gempir/agenthold/internal/tunnel"
 )
@@ -86,11 +88,16 @@ type Local struct {
 	diskCacheAt  time.Time
 	diskAlloc    uint64
 	diskPerBox   map[string]uint64
+	cacheMu      sync.RWMutex
+	cacheStore   *nodecache.Store
+	cachePort    int
+	goCacheProg  string
 }
 
 var (
 	_ LayerHost = (*Local)(nil)
 	_ HomeMover = (*Local)(nil)
+	_ CacheHost = (*Local)(nil)
 
 	_ sandbox.HarnessNoter = (*Local)(nil)
 )
@@ -152,6 +159,12 @@ func (n *Local) Start(ctx context.Context, id sandbox.ID, b sandbox.Boot) error 
 			files[path] = append([]byte(nil), data...)
 		}
 		b.Files = files
+	}
+	if env := n.cacheBootEnv(); len(env) > 0 {
+		merged := make(map[string]string, len(env)+len(b.Env))
+		maps.Copy(merged, env)
+		maps.Copy(merged, b.Env)
+		b.Env = merged
 	}
 	return n.driver.Start(ctx, id, b)
 }
@@ -367,6 +380,77 @@ type Capacity struct {
 	// NewSandboxDiskBytes is the size of a new machine's disks: the space it
 	// can grow to take (zero when the driver does not tell).
 	NewSandboxDiskBytes uint64 `json:",omitempty"`
+	// Cache reports the node's shared cache budget, usage, and hit/miss stats.
+	Cache *nodecache.Stats `json:",omitempty"`
+}
+
+// CacheHost is implemented by nodes (Local and Remote) that manage a shared
+// node-local artifact and build cache.
+type CacheHost interface {
+	CacheStats(ctx context.Context) (nodecache.Stats, error)
+	ClearCache(ctx context.Context, ecosystem string) (nodecache.ClearResult, error)
+}
+
+// ErrCacheUnsupported is returned when a node does not support shared caches.
+var ErrCacheUnsupported = errors.New("this node does not support shared caches")
+
+// SetCache attaches the node-local shared cache store and its direct HTTP
+// endpoint port (used for Go GOCACHEPROG and uv Python standalone mirror).
+func (n *Local) SetCache(store *nodecache.Store, port int, goCacheProg string) {
+	n.cacheMu.Lock()
+	defer n.cacheMu.Unlock()
+	n.cacheStore = store
+	n.cachePort = port
+	n.goCacheProg = goCacheProg
+}
+
+func (n *Local) cacheBootEnv() map[string]string {
+	n.cacheMu.RLock()
+	store := n.cacheStore
+	port := n.cachePort
+	goProg := n.goCacheProg
+	n.cacheMu.RUnlock()
+	if store == nil || !store.Enabled() || port <= 0 {
+		return nil
+	}
+	baseURL := "http://" + sandbox.ServerPlaceholder + ":" + strconv.Itoa(port)
+	env := map[string]string{
+		"AGENTHOLD_CACHE_URL":      baseURL,
+		"UV_NATIVE_TLS":            "true",
+		"UV_PYTHON_INSTALL_MIRROR": baseURL + "/v1/mirror/python-build-standalone",
+	}
+	if goProg != "" {
+		env["GOCACHEPROG"] = goProg
+	}
+	return env
+}
+
+// CacheStats implements CacheHost.
+func (n *Local) CacheStats(ctx context.Context) (nodecache.Stats, error) {
+	if err := ctx.Err(); err != nil {
+		return nodecache.Stats{}, err
+	}
+	n.cacheMu.RLock()
+	store := n.cacheStore
+	n.cacheMu.RUnlock()
+	if store == nil {
+		return nodecache.Stats{}, nil
+	}
+	return store.Stats(), nil
+}
+
+// ClearCache implements CacheHost.
+func (n *Local) ClearCache(ctx context.Context, ecosystem string) (nodecache.ClearResult, error) {
+	if err := ctx.Err(); err != nil {
+		return nodecache.ClearResult{}, err
+	}
+	n.cacheMu.RLock()
+	store := n.cacheStore
+	n.cacheMu.RUnlock()
+	if store == nil {
+		return nodecache.ClearResult{}, nil
+	}
+	return store.Clear(ecosystem), nil
 }
 
 // minFreeDisk is the free disk a node needs to take a new machine when it
@@ -510,6 +594,13 @@ func (n *Local) Capacity(ctx context.Context) (Capacity, error) {
 		// Single-pass cached disk accounting: PressureMonitor polls Capacity
 		// every 5s, so avoid re-walking agents/ twice on every poll.
 		c.DiskAllocatedBytes, c.SandboxDiskBytes = n.diskAccounting(ctx, a)
+	}
+	n.cacheMu.RLock()
+	cs := n.cacheStore
+	n.cacheMu.RUnlock()
+	if cs != nil {
+		st := cs.Stats()
+		c.Cache = &st
 	}
 	return c, nil
 }

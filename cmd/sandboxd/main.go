@@ -53,6 +53,8 @@ func runSandboxd(args []string) error {
 		case "mcp":
 			debug.SetMemoryLimit(16 << 20)
 			return sandboxd.ServeMCP(os.Stdin, os.Stdout)
+		case "gocacheprog":
+			return sandboxd.RunGoCacheProg(os.Stdin, os.Stdout)
 		case "tools":
 			return sandboxd.RunToolsCLI(args[1:], os.Stdin, os.Stdout, os.Stderr)
 		case "skills":

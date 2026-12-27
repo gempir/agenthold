@@ -608,6 +608,36 @@ paths:
         "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
 
+  /nodes/{nodeId}/cache:
+    parameters:
+      - { name: nodeId, in: path, required: true, schema: { type: string } }
+    delete:
+      operationId: clearNodeCache
+      tags: [nodes]
+      description: >-
+        Clears the shared artifact and build cache on a node (all entries by default, or only
+        one ecosystem when `ecosystem` is specified). Admins only.
+      parameters:
+        - name: ecosystem
+          in: query
+          required: false
+          description: Optional ecosystem to clear (`go`, `docker`, `python`, `js`). Omit to clear all.
+          schema:
+            type: string
+            enum: [go, docker, python, js]
+      responses:
+        "200":
+          description: Cache cleared.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ClearNodeCacheResponse" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
+
   /images:
     get:
       operationId: listImages
@@ -5276,6 +5306,37 @@ components:
         availableMemoryBytes: { type: integer, format: int64, description: Available memory at the last report. }
         freeDiskBytes: { type: integer, format: int64, description: Free data filesystem space at the last report. }
         lastSeen: { type: string, format: date-time, description: Last successful node contact. }
+        cache: { $ref: "#/components/schemas/NodeCacheStats" }
+
+    NodeCacheEcosystem:
+      type: object
+      required: [usedBytes, entryCount]
+      properties:
+        usedBytes: { type: integer, format: int64 }
+        entryCount: { type: integer, format: int64 }
+
+    NodeCacheStats:
+      type: object
+      description: Live usage, budget and hit/miss metrics of a node's shared cache.
+      required: [enabled, budgetBytes, usedBytes, entryCount, hits, misses]
+      properties:
+        enabled: { type: boolean }
+        budgetBytes: { type: integer, format: int64 }
+        usedBytes: { type: integer, format: int64 }
+        entryCount: { type: integer, format: int64 }
+        hits: { type: integer, format: int64 }
+        misses: { type: integer, format: int64 }
+        byEcosystem:
+          type: object
+          additionalProperties: { $ref: "#/components/schemas/NodeCacheEcosystem" }
+
+    ClearNodeCacheResponse:
+      type: object
+      required: [freedBytes, removedEntries, cache]
+      properties:
+        freedBytes: { type: integer, format: int64 }
+        removedEntries: { type: integer, format: int64 }
+        cache: { $ref: "#/components/schemas/NodeCacheStats" }
 
     OverviewAllocation:
       type: object

@@ -695,6 +695,11 @@ func (c *harnessConn) rebindNativeID(oldID, newID string) {
 	}
 	c.mu.Unlock()
 	if ok && sid != "" {
+		c.m.mu.Lock()
+		if t := c.m.turns[sid]; t != nil && t.conn == c && t.acpID == oldID {
+			t.acpID = newID
+		}
+		c.m.mu.Unlock()
 		_ = c.m.store.SetSessionNative(context.WithoutCancel(c.m.ctx), db.SetSessionNativeParams{
 			AcpSessionID: newID,
 			AcpHarness:   c.adapter.ID,

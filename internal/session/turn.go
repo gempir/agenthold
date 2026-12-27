@@ -585,6 +585,10 @@ func (m *Manager) run(t *turn, sess db.AgentSession, text string, images []Promp
 	// Not the setup context: a cancel is session/cancel, answered by the
 	// harness with stopReason "cancelled".
 	res, err := conn.proto.Prompt(t.prompt, acpID, promptText, images)
+	// Claude may bind the temporary ID to its durable session during Prompt.
+	m.mu.Lock()
+	acpID = t.acpID
+	m.mu.Unlock()
 	conn.used(acpID)
 	if err == nil && handoffToSeq > 0 {
 		_ = m.store.SetSessionHandoffSeq(context.WithoutCancel(ctx), db.SetSessionHandoffSeqParams{

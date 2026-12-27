@@ -12,6 +12,8 @@ import (
 	"time"
 
 	acp "github.com/coder/acp-go-sdk"
+
+	"github.com/gempir/agenthold/internal/harness"
 )
 
 func TestCodexProtoClientLifecycleAndNativeHandoff(t *testing.T) {
@@ -639,5 +641,23 @@ func TestClaudeRespawnResumesDurableSession(t *testing.T) {
 		if strings.Join(args, " ") != want {
 			t.Fatalf("respawn %s: %v", sid, args)
 		}
+	}
+}
+
+func TestRebindNativeTurn(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	c := &harnessConn{m: e.m, adapter: &harness.Adapter{ID: "claude-code"}, sessions: map[string]string{"cl_temp": e.sid}}
+	e.m.mu.Lock()
+	active := &turn{conn: c, acpID: "cl_temp"}
+	e.m.turns[e.sid] = active
+	e.m.mu.Unlock()
+	c.rebindNativeID("cl_temp", "durable")
+	e.m.mu.Lock()
+	got := active.acpID
+	delete(e.m.turns, e.sid)
+	e.m.mu.Unlock()
+	if got != "durable" {
+		t.Fatalf("cancel would still target %q", got)
 	}
 }

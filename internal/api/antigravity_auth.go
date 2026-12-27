@@ -190,8 +190,11 @@ func (a *API) StartHarnessAuth(ctx context.Context, req gen.StartHarnessAuthRequ
 		return nil, err
 	}
 	finish := func(ctx context.Context, _ *signInFlow) (string, error) {
-		_ = a.Store.MarkCredentialsInSandbox(ctx, ag.ID)
+		err := a.Store.MarkCredentialsInSandbox(context.WithoutCancel(ctx), ag.ID)
 		a.Sessions.Disconnect(ag.ID)
+		if err != nil {
+			return "", fmt.Errorf("record sandbox credentials: %w", err)
+		}
 		a.record(ctx, ag, audit.HarnessLogin, "oauth-personal", nil)
 		return "Signed in to Antigravity.", nil
 	}

@@ -524,10 +524,23 @@ func (s *Service) Prepare(ctx context.Context, ag db.Agent, ts *tunnel.Session) 
 	}
 	for p := range managed {
 		var cur bytes.Buffer
-		exists := ts.ReadFile(ctx, p, nil, &cur) == nil
+		readErr := ts.ReadFile(ctx, p, nil, &cur)
+		if readErr != nil && !tunnel.IsMissingFile(readErr) {
+			return nil, fmt.Errorf("read %s: %w", p, readErr)
+		}
+		exists := readErr == nil
 		// A delivered file holding a real credential (InSandbox) has no
 		// placeholder; a marker file next to it says it is the platform's.
-		marked := ts.ReadFile(ctx, p+DeliveredSuffix, nil, io.Discard) == nil
+		markErr := ts.ReadFile(ctx, p+DeliveredSuffix, nil, io.Discard)
+		if markErr != nil && !tunnel.IsMissingFile(markErr) {
+			return nil, fmt.Errorf("read marker for %s: %w", p, markErr)
+		}
+		marked := markErr == nil
+		if team {
+			if err := ts.RemoveIfExists(ctx, p+".agenthold-backup", false); err != nil {
+				return nil, err
+			}
+		}
 		ours := marked || bytes.Contains(cur.Bytes(), []byte(harness.PlaceholderMarker))
 		content, deliver := d.Files[p]
 		switch {
@@ -538,15 +551,14 @@ func (s *Service) Prepare(ctx context.Context, ag db.Agent, ts *tunnel.Session) 
 					return nil, fmt.Errorf("back up %s: %w", p, err)
 				}
 			}
-			if team {
-				_ = ts.Remove(ctx, p+".agenthold-backup", false)
-			}
 			if err := ts.WriteFile(ctx, p, 0o600, bytes.NewReader(content)); err != nil {
 				return nil, fmt.Errorf("write %s: %w", p, err)
 			}
 			if bytes.Contains(content, []byte(harness.PlaceholderMarker)) {
 				if marked {
-					_ = ts.Remove(ctx, p+DeliveredSuffix, false)
+					if err := ts.RemoveIfExists(ctx, p+DeliveredSuffix, false); err != nil {
+						return nil, err
+					}
 				}
 			} else if !marked {
 				if err := ts.WriteFile(ctx, p+DeliveredSuffix, 0o600, strings.NewReader(deliveredNote)); err != nil {
@@ -554,15 +566,18 @@ func (s *Service) Prepare(ctx context.Context, ag db.Agent, ts *tunnel.Session) 
 				}
 			}
 		case exists && (ours || team):
-			_ = ts.Remove(ctx, p, false)
-			if marked {
-				_ = ts.Remove(ctx, p+DeliveredSuffix, false)
+			if err := ts.RemoveIfExists(ctx, p, false); err != nil {
+				return nil, err
 			}
-			if team {
-				_ = ts.Remove(ctx, p+".agenthold-backup", false)
+			if marked {
+				if err := ts.RemoveIfExists(ctx, p+DeliveredSuffix, false); err != nil {
+					return nil, err
+				}
 			}
 		case marked:
-			_ = ts.Remove(ctx, p+DeliveredSuffix, false)
+			if err := ts.RemoveIfExists(ctx, p+DeliveredSuffix, false); err != nil {
+				return nil, err
+			}
 		}
 	}
 	if d.InSandbox {

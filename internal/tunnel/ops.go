@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 	"sync"
 )
 
@@ -343,4 +344,18 @@ func (l *limitedWriter) Write(p []byte) (int, error) {
 	n, err := l.w.Write(p)
 	l.n -= n
 	return n, err
+}
+
+// IsMissingFile recognizes sandboxd's serialized filesystem errors.
+func IsMissingFile(err error) bool {
+	var remote *RemoteError
+	return errors.As(err, &remote) && (remote.Msg == "no such file or directory" || strings.HasSuffix(remote.Msg, ": no such file or directory"))
+}
+
+// RemoveIfExists lets reconciliation retry after a partially completed cleanup.
+func (s *Session) RemoveIfExists(ctx context.Context, path string, recursive bool) error {
+	if err := s.Remove(ctx, path, recursive); err != nil && !IsMissingFile(err) {
+		return fmt.Errorf("remove %s: %w", path, err)
+	}
+	return nil
 }

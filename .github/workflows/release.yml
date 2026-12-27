@@ -145,8 +145,8 @@ jobs:
             deb_ver="${base}~${pre//-/.}"
           fi
           deb="out/agenthold_${deb_ver}_${ARCH}.deb"
-          ar t "$deb" | grep -qx 'data.tar.xz'
-          dpkg-deb -c "$deb" | grep -qF './usr/bin/agenthold'
+          ar t "$deb" | grep -x 'data.tar.xz' >/dev/null
+          dpkg-deb -c "$deb" | grep -F ' ./usr/bin/agenthold' >/dev/null
           (cd out && sha256sum "agenthold_${deb_ver}_${ARCH}.deb" >> SHA256SUMS)
       - uses: actions/upload-artifact@v7
         with:

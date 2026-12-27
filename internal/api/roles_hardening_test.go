@@ -161,7 +161,7 @@ func TestRoleMappingChangeSignsOut(t *testing.T) {
 	if !isOnly(alice.meFull(), "admin") {
 		t.Fatal("not admin before")
 	}
-	restart := func(path string) {
+	restart := func(path string) error {
 		cfg := &config.Config{PublicURL: e.srv.URL, Auth: config.Auth{Providers: []config.Provider{
 			{ID: "oidc", Type: config.ProviderOIDC, Issuer: e.idp.URL, ClientID: e.idp.ClientID, RoleAttributePath: path, DefaultRole: config.RoleUser},
 			{ID: "github", Type: config.ProviderGitHub, ClientID: e.github.ClientID},
@@ -171,17 +171,29 @@ func TestRoleMappingChangeSignsOut(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := svc.ReconcileRoles(t.Context()); err != nil {
-			t.Fatal(err)
-		}
+		return svc.ReconcileRoles(t.Context())
 	}
 	// The same mapping: the stored result stands, the session too.
-	restart("contains(roles[*], 'x') && 'Admin'")
+	if err := restart("contains(roles[*], 'x') && 'Admin'"); err != nil {
+		t.Fatal(err)
+	}
 	if !isOnly(alice.meFull(), "admin") {
 		t.Fatal("an unchanged mapping changed the role")
 	}
 	// Another mapping: the old result is void and the user signs in again.
-	restart("contains(roles[*], 'y') && 'Admin'")
+	const next = "contains(roles[*], 'y') && 'Admin'"
+	if _, err := e.store.DB.Exec("CREATE TRIGGER fail_signout BEFORE DELETE ON sessions BEGIN SELECT RAISE(ABORT,'sign-out failed'); END"); err != nil {
+		t.Fatal(err)
+	}
+	if err := restart(next); err == nil {
+		t.Fatal("expected sign-out failure")
+	}
+	if _, err := e.store.DB.Exec("DROP TRIGGER fail_signout"); err != nil {
+		t.Fatal(err)
+	}
+	if err := restart(next); err != nil {
+		t.Fatal(err)
+	}
 	expect(t, "me after the mapping changed", alice.do("GET", "/me", nil, nil), 401)
 	// Until then the old result no longer counts: the user has the default.
 	var role string

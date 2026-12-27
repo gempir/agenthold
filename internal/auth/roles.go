@@ -282,7 +282,7 @@ func (s *Service) ReconcileRoles(ctx context.Context) error {
 	}
 	type user struct {
 		roles   []config.Role
-		signOut bool
+		updates []db.SetIdentityProviderRoleParams
 	}
 	users := map[string]*user{}
 	var order []string
@@ -295,13 +295,9 @@ func (s *Service) ReconcileRoles(ctx context.Context) error {
 		}
 		if p, ok := s.providers[r.Provider]; ok && p.Info().Type == config.ProviderOIDC {
 			if h := roleConfigHash(p.Info()); h != r.RoleConfig {
-				if err := s.store.SetIdentityProviderRole(ctx, db.SetIdentityProviderRoleParams{
-					ProviderRole: "", RoleConfig: h, Provider: r.Provider, Subject: r.Subject,
-				}); err != nil {
-					return err
-				}
+				u.updates = append(u.updates, db.SetIdentityProviderRoleParams{RoleConfig: h, Provider: r.Provider, Subject: r.Subject})
 				r.ProviderRole, r.RoleConfig = "", h
-				u.signOut = true
+
 			}
 		}
 		u.roles = append(u.roles, s.identityRoles(r)...)
@@ -309,19 +305,36 @@ func (s *Service) ReconcileRoles(ctx context.Context) error {
 	changed, signedOut := 0, 0
 	for _, id := range order {
 		u := users[id]
-		if u.signOut {
-			if err := s.store.DeleteUserSessions(ctx, id); err != nil {
-				return err
-			}
-			signedOut++
-		}
-		roles := normalizeRoles(u.roles) // identityRoles never yields disabled
+		roles := normalizeRoles(u.roles)
 		old := normalizeRoles(current[id])
-		if slices.Equal(roles, old) {
+		changedRoles := !slices.Equal(roles, old)
+		if len(u.updates) == 0 && !changedRoles {
 			continue
 		}
-		if err := s.store.Tx(ctx, func(q *db.Queries) error { return setConfigRoles(ctx, q, id, roles) }); err != nil {
+		// Persist the mapping hash and sign-out together so a failed restart can retry.
+		if err := s.store.Tx(ctx, func(q *db.Queries) error {
+			for _, update := range u.updates {
+				if err := q.SetIdentityProviderRole(ctx, update); err != nil {
+					return err
+				}
+			}
+			if len(u.updates) > 0 {
+				if err := q.DeleteUserSessions(ctx, id); err != nil {
+					return err
+				}
+			}
+			if changedRoles {
+				return setConfigRoles(ctx, q, id, roles)
+			}
+			return nil
+		}); err != nil {
 			return err
+		}
+		if len(u.updates) > 0 {
+			signedOut++
+		}
+		if !changedRoles {
+			continue
 		}
 		changed++
 		slog.Info("user roles changed by configuration", "user", id, "from", encodeRoles(old), "to", encodeRoles(roles))

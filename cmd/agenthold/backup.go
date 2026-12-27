@@ -3,17 +3,18 @@ package main
 import (
 	"archive/tar"
 	"compress/gzip"
-	"context"
+	"database/sql"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
 	"path/filepath"
 	"time"
 
 	"github.com/gempir/agenthold/internal/config"
-	"github.com/gempir/agenthold/internal/store"
+	_ "modernc.org/sqlite"
 )
 
 // backupFiles are the files of the data directory besides the database that a
@@ -36,19 +37,27 @@ func runBackup(args []string) error {
 	if err := os.MkdirAll(filepath.Dir(*out), 0o700); err != nil {
 		return err
 	}
-	ctx := context.Background()
-	st, err := store.Open(ctx, cfg.DatabasePath())
+	// Opening the application store here would create and migrate a missing database.
+	path, err := filepath.Abs(cfg.DatabasePath())
 	if err != nil {
 		return err
 	}
-	defer st.Close()
+	source := url.URL{Scheme: "file", Path: path, RawQuery: "mode=ro&_pragma=busy_timeout(10000)"}
+	db, err := sql.Open("sqlite", source.String())
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	if _, err := db.Exec("SELECT 1 FROM agents LIMIT 0"); err != nil {
+		return fmt.Errorf("check backup source %s: %w", path, err)
+	}
 	tmp, err := os.MkdirTemp(filepath.Dir(*out), ".snapshot-")
 	if err != nil {
 		return err
 	}
 	defer os.RemoveAll(tmp)
 	snap := filepath.Join(tmp, "agenthold.db")
-	if err := st.Snapshot(ctx, snap); err != nil {
+	if _, err := db.Exec("VACUUM INTO ?", snap); err != nil {
 		return fmt.Errorf("snapshot: %w", err)
 	}
 

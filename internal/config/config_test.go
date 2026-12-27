@@ -185,3 +185,50 @@ egress:
 		}
 	}
 }
+
+func TestSharedCacheConfig(t *testing.T) {
+	// Default budget is 20 GiB.
+	cfg := &Config{}
+	ApplyDefaults(cfg)
+	if err := cfg.Validate(); err != nil {
+		t.Fatalf("default validate: %v", err)
+	}
+	if !cfg.Sandbox.Cache.Enabled() || cfg.Sandbox.Cache.BudgetBytes() != 20<<30 || cfg.Sandbox.Cache.Port != DefaultCachePort {
+		t.Fatalf("unexpected cache defaults: %+v", cfg.Sandbox.Cache)
+	}
+
+	// budget_gb: 0 disables the shared cache cleanly.
+	cfg = &Config{}
+	if err := Parse([]byte("sandbox:\n  cache:\n    budget_gb: 0\n"), cfg); err != nil {
+		t.Fatal(err)
+	}
+	ApplyDefaults(cfg)
+	if err := cfg.Validate(); err != nil {
+		t.Fatalf("disabled cache validate: %v", err)
+	}
+	if cfg.Sandbox.Cache.Enabled() || cfg.Sandbox.Cache.BudgetBytes() != 0 {
+		t.Fatalf("expected disabled cache, got %+v", cfg.Sandbox.Cache)
+	}
+
+	// Negative budget fails validation.
+	cfg = &Config{}
+	if err := Parse([]byte("sandbox:\n  cache:\n    budget_gb: -5\n"), cfg); err != nil {
+		t.Fatal(err)
+	}
+	ApplyDefaults(cfg)
+	if err := cfg.Validate(); err == nil || !strings.Contains(err.Error(), "sandbox.cache.budget_gb") {
+		t.Fatalf("expected budget_gb validation error, got %v", err)
+	}
+
+	// AGENTHOLD_CACHE_BUDGET_GB env override.
+	t.Setenv("AGENTHOLD_CACHE_BUDGET_GB", "50")
+	cfg = &Config{}
+	applyEnv(cfg)
+	ApplyDefaults(cfg)
+	if err := cfg.Validate(); err != nil {
+		t.Fatalf("env override validate: %v", err)
+	}
+	if cfg.Sandbox.Cache.BudgetBytes() != 50<<30 {
+		t.Fatalf("expected 50 GiB from env, got %d", cfg.Sandbox.Cache.BudgetBytes())
+	}
+}

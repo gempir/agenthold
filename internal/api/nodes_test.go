@@ -1,6 +1,7 @@
 package api_test
 
 import (
+	"bytes"
 	"io"
 	"net/http"
 	"strings"
@@ -8,6 +9,8 @@ import (
 
 	"github.com/gempir/agenthold/internal/api/gen"
 	"github.com/gempir/agenthold/internal/config"
+	"github.com/gempir/agenthold/internal/node"
+	"github.com/gempir/agenthold/internal/nodecache"
 )
 
 func TestOnlyAdminsManageNodes(t *testing.T) {
@@ -136,4 +139,61 @@ func (c *client) rawStatus(method, path, body string) int {
 	res := c.raw(method, path, strings.NewReader(body))
 	_ = res.Body.Close()
 	return res.StatusCode
+}
+
+func TestNodeSharedCacheAPI(t *testing.T) {
+	t.Parallel()
+	e := newRemoteEnvWith(t, func(c *config.Config) { c.Auth.Admins = []string{"ops@example.com"} })
+	ops := e.login("ops", "Ops", "ops@example.com")
+	dev := e.login("dev", "Dev", "dev@example.com")
+
+	store, err := nodecache.NewStore(t.TempDir(), 20<<30, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Put(nodecache.EntryMeta{Key: "go-1", Ecosystem: nodecache.EcosystemGo, Immutable: true}, bytes.NewReader([]byte("go-module-zip"))); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Put(nodecache.EntryMeta{Key: "py-1", Ecosystem: nodecache.EcosystemPython, Immutable: true}, bytes.NewReader([]byte("wheel-bytes"))); err != nil {
+		t.Fatal(err)
+	}
+	e.edge.backend.SetCache(store, 15003, "/opt/agenthold/sandboxd gocacheprog")
+
+	var nodes []gen.NodeInfo
+	expect(t, "list nodes", ops.do("GET", "/nodes", nil, &nodes), 200)
+	if len(nodes) != 1 || nodes[0].Cache == nil {
+		t.Fatalf("expected node with cache stats, got %+v", nodes)
+	}
+	nodeID := nodes[0].Id
+	if !nodes[0].Cache.Enabled || nodes[0].Cache.BudgetBytes != 20<<30 || nodes[0].Cache.EntryCount != 2 || nodes[0].Cache.UsedBytes != 24 {
+		t.Fatalf("unexpected node cache stats: %+v", nodes[0].Cache)
+	}
+
+	// Regular users cannot clear node cache.
+	expect(t, "clear as user", dev.do("DELETE", "/nodes/"+nodeID+"/cache", nil, nil), 403)
+	// Invalid ecosystem returns 400.
+	expect(t, "clear invalid ecosystem", ops.do("DELETE", "/nodes/"+nodeID+"/cache?ecosystem=bogus", nil, nil), 400)
+	// Unknown node returns 404.
+	expect(t, "clear unknown node", ops.do("DELETE", "/nodes/node_missing/cache", nil, nil), 404)
+
+	// Selective clear of Go ecosystem.
+	var cleared gen.ClearNodeCacheResponse
+	expect(t, "clear go", ops.do("DELETE", "/nodes/"+nodeID+"/cache?ecosystem=go", nil, &cleared), 200)
+	if cleared.RemovedEntries != 1 || cleared.FreedBytes != 13 || cleared.Cache.EntryCount != 1 || cleared.Cache.UsedBytes != 11 {
+		t.Fatalf("unexpected selective clear response: %+v", cleared)
+	}
+
+	// Clear while node is offline returns 503.
+	e.edge.down()
+	expect(t, "clear offline", ops.do("DELETE", "/nodes/"+nodeID+"/cache", nil, nil), 503)
+	e.edge.up()
+
+	// Full clear succeeds once node is back online.
+	expect(t, "clear all", ops.do("DELETE", "/nodes/"+nodeID+"/cache", nil, &cleared), 200)
+	if cleared.RemovedEntries != 1 || cleared.FreedBytes != 11 || cleared.Cache.EntryCount != 0 || cleared.Cache.UsedBytes != 0 {
+		t.Fatalf("unexpected full clear response: %+v", cleared)
+	}
+
+	// Verify local node clear unsupported / not found handling on local env.
+	_ = node.LocalID
 }

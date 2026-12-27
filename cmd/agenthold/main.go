@@ -44,6 +44,7 @@ import (
 	"github.com/gempir/agenthold/internal/memory"
 	"github.com/gempir/agenthold/internal/node"
 	"github.com/gempir/agenthold/internal/node/enrollment"
+	"github.com/gempir/agenthold/internal/nodecache"
 	"github.com/gempir/agenthold/internal/platform"
 	"github.com/gempir/agenthold/internal/preview"
 	"github.com/gempir/agenthold/internal/project"
@@ -672,17 +673,22 @@ func run() error {
 
 // startEgress starts node-local proxy and DNS listeners. The firewall is
 // installed independently, including when egress is disabled (fail closed).
-func startEgress(ctx context.Context, cfg *config.Config, ca *egress.CA, dir egress.Agents, logger *slog.Logger) (err error) {
+func startEgress(ctx context.Context, cfg *config.Config, ca *egress.CA, dir egress.Agents, cacheStore *nodecache.Store, logger *slog.Logger) (err error) {
 	eg := cfg.Egress
 	allowPrivate, err := egress.ParsePrivateAllowlist(eg.AllowPrivate)
 	if err != nil {
 		return err
 	}
 	names := egress.NewNameCache()
+	var httpCache egress.HTTPCache
+	if cacheStore != nil && cacheStore.Enabled() {
+		httpCache = nodecache.NewHTTPCache(cacheStore)
+	}
 	proxy := &egress.Proxy{
 		CA:           ca,
 		Agents:       dir,
 		Names:        names,
+		Cache:        httpCache,
 		OriginalDst:  egress.OriginalDst,
 		Logger:       logger,
 		GuestPool:    netip.MustParsePrefix(cfg.Sandbox.NetworkPool),

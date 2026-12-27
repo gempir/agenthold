@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gempir/agenthold/internal/nodecache"
 	"github.com/gempir/agenthold/internal/sandbox"
 	"github.com/gempir/agenthold/internal/sandbox/fake"
 
@@ -192,5 +193,53 @@ func TestRemoteHarnessNoter(t *testing.T) {
 	tell()
 	if d.installing != "a1" || d.installed != "a2" || !reflect.DeepEqual(d.pages, want) {
 		t.Errorf("the driver got %+v", d)
+	}
+}
+
+func TestRemoteCacheHostAndBootEnv(t *testing.T) {
+	remote, backend, _ := remoteFixture(t)
+	store, err := nodecache.NewStore(t.TempDir(), 20<<30, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Put(nodecache.EntryMeta{Key: "k1", Ecosystem: nodecache.EcosystemGo, Immutable: true}, bytes.NewReader([]byte("go-obj"))); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Put(nodecache.EntryMeta{Key: "k2", Ecosystem: nodecache.EcosystemJS, Immutable: true}, bytes.NewReader([]byte("js-tarball"))); err != nil {
+		t.Fatal(err)
+	}
+	backend.SetCache(store, 15003, "/opt/agenthold/sandboxd gocacheprog")
+
+	// Boot env contains cache endpoints without touching Spec.Env.
+	env := backend.cacheBootEnv()
+	if env["AGENTHOLD_CACHE_URL"] != "http://{{server}}:15003" ||
+		env["GOCACHEPROG"] != "/opt/agenthold/sandboxd gocacheprog" ||
+		env["UV_NATIVE_TLS"] != "true" ||
+		env["UV_PYTHON_INSTALL_MIRROR"] != "http://{{server}}:15003/v1/mirror/python-build-standalone" {
+		t.Fatalf("unexpected cache boot env: %+v", env)
+	}
+
+	// Capacity includes cache stats over wire.
+	cap, err := remote.Capacity(t.Context())
+	if err != nil || cap.Cache == nil || cap.Cache.EntryCount != 2 || cap.Cache.BudgetBytes != 20<<30 {
+		t.Fatalf("remote capacity cache: cap=%+v err=%v", cap.Cache, err)
+	}
+
+	// CacheStats over wire.
+	st, err := remote.CacheStats(t.Context())
+	if err != nil || !st.Enabled || st.UsedBytes != 16 || st.EntryCount != 2 {
+		t.Fatalf("remote CacheStats: %+v err=%v", st, err)
+	}
+
+	// Selective clear over wire.
+	res, err := remote.ClearCache(t.Context(), nodecache.EcosystemGo)
+	if err != nil || res.RemovedEntries != 1 || res.FreedBytes != 6 || res.Cache.EntryCount != 1 {
+		t.Fatalf("remote ClearCache(go): %+v err=%v", res, err)
+	}
+
+	// Full clear over wire.
+	all, err := remote.ClearCache(t.Context(), "")
+	if err != nil || all.RemovedEntries != 1 || all.Cache.UsedBytes != 0 {
+		t.Fatalf("remote ClearCache(all): %+v err=%v", all, err)
 	}
 }

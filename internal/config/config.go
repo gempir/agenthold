@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -270,6 +271,9 @@ type Sandbox struct {
 	// memory runs low, so turns wait instead of starving each other or timing
 	// out while waking sandboxes.
 	Resources SandboxResources `yaml:"resources"`
+	// Cache configures the node-local shared package and build cache shared
+	// across agents running on this node (default 20 GiB).
+	Cache SharedCache `yaml:"cache"`
 	// SandboxdPath is the binary every machine boots as its sandboxd (its initramfs /init). It is
 	// the agenthold binary itself, which is also sandboxd; release builds always use their own
 	// executable. Default: the running executable. Development only: another static Linux
@@ -308,6 +312,38 @@ type SandboxResources struct {
 
 // IsEnabled reports whether automatic resource pausing is enabled.
 func (r SandboxResources) IsEnabled() bool { return r.Enabled == nil || *r.Enabled }
+
+// DefaultCacheBudgetGB is the default disk budget for a node's shared cache.
+const DefaultCacheBudgetGB int64 = 20
+
+// DefaultCachePort is the default node-local HTTP port for direct shared cache endpoints.
+const DefaultCachePort = 15003
+
+// SharedCache configures the node-local cache shared across all agents on this node.
+type SharedCache struct {
+	// BudgetGB caps the disk space this node's shared cache may occupy in GiB.
+	// Default: 20. Set to 0 to disable the shared cache.
+	BudgetGB *int64 `yaml:"budget_gb"`
+	// Port is the node-local HTTP port sandboxes use for direct build/mirror caches
+	// (such as Go's GOCACHEPROG and uv Python standalone builds). Default: 15003.
+	Port int `yaml:"port"`
+	// Dir is where cached artifacts are stored on disk. Default: <data_dir>/shared-cache.
+	Dir string `yaml:"dir"`
+}
+
+// BudgetBytes returns the configured budget in bytes (0 when disabled).
+func (c SharedCache) BudgetBytes() int64 {
+	if c.BudgetGB == nil {
+		return DefaultCacheBudgetGB << 30
+	}
+	if *c.BudgetGB <= 0 {
+		return 0
+	}
+	return *c.BudgetGB << 30
+}
+
+// Enabled reports whether the node's shared cache is enabled.
+func (c SharedCache) Enabled() bool { return c.BudgetBytes() > 0 }
 
 // Firecracker configures the microVM runtime. Release builds extract the
 // runtime artifacts automatically; explicit paths support development builds.
@@ -563,6 +599,11 @@ func applyEnv(cfg *Config) {
 	set(&cfg.Preview.HostSuffix, "AGENTHOLD_PREVIEW_HOST_SUFFIX")
 	set(&cfg.Sandbox.Firecracker.BaseURL, "AGENTHOLD_FIRECRACKER_BASE_URL")
 	set(&cfg.Sandbox.Firecracker.AssetsURL, "AGENTHOLD_FIRECRACKER_ASSETS_URL")
+	if v := strings.TrimSpace(os.Getenv("AGENTHOLD_CACHE_BUDGET_GB")); v != "" {
+		if n, err := strconv.ParseInt(v, 10, 64); err == nil {
+			cfg.Sandbox.Cache.BudgetGB = int64Ptr(n)
+		}
+	}
 	if cfg.DevProxy == "off" { // serve the embedded build even if the file sets a dev proxy
 		cfg.DevProxy = ""
 	}
@@ -630,6 +671,16 @@ func ApplyDefaults(cfg *Config) {
 	}
 	if res.ResumeStagger == 0 {
 		res.ResumeStagger = 5 * time.Second
+	}
+	cache := &sb.Cache
+	if cache.BudgetGB == nil {
+		cache.BudgetGB = int64Ptr(DefaultCacheBudgetGB)
+	}
+	if cache.Port == 0 {
+		cache.Port = DefaultCachePort
+	}
+	if cache.Dir == "" {
+		cache.Dir = filepath.Join(cfg.DataDir, "shared-cache")
 	}
 	fc := &sb.Firecracker
 	if fc.Binary == "" {
@@ -815,6 +866,12 @@ func (c *Config) Validate() error {
 	}
 	if c.Sandbox.Firecracker.SnapshotMaxGB < 0 || c.Sandbox.Firecracker.SnapshotReserveGB < 0 {
 		errs = append(errs, errors.New("sandbox.firecracker: snapshot_max_gb and snapshot_reserve_gb must not be negative"))
+	}
+	if c.Sandbox.Cache.BudgetGB != nil && *c.Sandbox.Cache.BudgetGB < 0 {
+		errs = append(errs, errors.New("sandbox.cache.budget_gb: must not be negative"))
+	}
+	if c.Sandbox.Cache.Port < 1 || c.Sandbox.Cache.Port > 65535 {
+		errs = append(errs, fmt.Errorf("sandbox.cache.port: must be between 1 and 65535, got %d", c.Sandbox.Cache.Port))
 	}
 	for name, u := range map[string]string{"assets_url": c.Sandbox.Firecracker.AssetsURL, "base_url": c.Sandbox.Firecracker.BaseURL} {
 		if p, err := url.Parse(u); u != "" && (err != nil || p.Host == "" || p.User != nil || p.Fragment != "" || p.RawQuery != "" ||

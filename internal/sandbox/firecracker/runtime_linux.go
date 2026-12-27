@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"os"
 	"os/exec"
@@ -95,9 +96,12 @@ func (d *Driver) prepare(ctx context.Context, id sandbox.ID, m *manifest, boot s
 			}
 		}
 	}
+	env := make(map[string]string, len(boot.Env)+len(m.Spec.Env))
+	maps.Copy(env, boot.Env)
+	maps.Copy(env, m.Spec.Env)
 	data, err := sandboxd.EncodeGuestBoot(sandboxd.GuestBoot{
 		AgentID: boot.AgentID, Token: boot.Token, TunnelPort: boot.TunnelPort, Hostname: boot.Hostname,
-		Env: m.Spec.Env, Files: boot.Files, ResetIdentity: m.Fresh, Layers: guestLayers,
+		Env: env, Files: boot.Files, ResetIdentity: m.Fresh, Layers: guestLayers,
 	})
 	if err != nil {
 		return err

@@ -345,6 +345,41 @@ async function handle(req: Request): Promise<Response> {
   }
 
   const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+  const clearCacheMatch = /^\/nodes\/([^/]+)\/cache$/.exec(path);
+  if (req.method === 'DELETE' && clearCacheMatch) {
+    const node = fx.nodes.find((n) => n.id === clearCacheMatch[1]);
+    if (!node) return json({ error: 'not found' }, 404);
+    if (!node.online)
+      return json({ error: `node ${node.name} is offline` }, 503);
+    const cache = node.cache ?? {
+      enabled: true,
+      budgetBytes: 20 * 1024 ** 3,
+      usedBytes: 0,
+      entryCount: 0,
+      hits: 0,
+      misses: 0,
+    };
+    const eco = url.searchParams.get('ecosystem');
+    let freedBytes = 0;
+    let removedEntries = 0;
+    if (eco && cache.byEcosystem?.[eco]) {
+      freedBytes = cache.byEcosystem[eco].usedBytes;
+      removedEntries = cache.byEcosystem[eco].entryCount;
+      delete cache.byEcosystem[eco];
+      cache.usedBytes = Math.max(0, cache.usedBytes - freedBytes);
+      cache.entryCount = Math.max(0, cache.entryCount - removedEntries);
+    } else if (!eco) {
+      freedBytes = cache.usedBytes;
+      removedEntries = cache.entryCount;
+      cache.usedBytes = 0;
+      cache.entryCount = 0;
+      cache.hits = 0;
+      cache.misses = 0;
+      delete cache.byEcosystem;
+    }
+    node.cache = cache;
+    return json({ freedBytes, removedEntries, cache });
+  }
   const refreshMatch = path.match(/^\/agents\/([^/]+)\/models\/refresh$/);
   if (req.method === 'POST' && refreshMatch) {
     const own = fx.agents.find((a) => a.id === refreshMatch[1])?.harness ?? '';

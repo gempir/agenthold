@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"math"
 	"net/http"
 	"runtime"
@@ -12,6 +13,8 @@ import (
 
 	"github.com/gempir/agenthold/internal/api/gen"
 	"github.com/gempir/agenthold/internal/node"
+	"github.com/gempir/agenthold/internal/nodecache"
+	"github.com/gempir/agenthold/internal/sandbox"
 	"github.com/gempir/agenthold/internal/version"
 )
 
@@ -20,6 +23,7 @@ type NodeAdmin interface {
 	Nodes(ctx context.Context) ([]node.Info, error)
 	CreateJoinToken(ctx context.Context, createdBy, name string, ttl time.Duration) (node.JoinToken, error)
 	RemoveNode(ctx context.Context, id string, force bool) error
+	ClearNodeCache(ctx context.Context, id, ecosystem string) (nodecache.ClearResult, error)
 }
 
 func (a *API) nodeInfos(ctx context.Context) ([]node.Info, error) {
@@ -27,7 +31,32 @@ func (a *API) nodeInfos(ctx context.Context) ([]node.Info, error) {
 		return a.Nodes.Nodes(ctx)
 	}
 	// A bare in-process node (tests, development tools) is always connected.
-	return []node.Info{{ID: node.LocalID, Name: node.LocalID, Arch: runtime.GOARCH, Local: true, Connected: true, Version: version.Version}}, nil
+	info := node.Info{ID: node.LocalID, Name: node.LocalID, Arch: runtime.GOARCH, Local: true, Connected: true, Version: version.Version}
+	if ch, ok := a.Node.(node.CacheHost); ok {
+		if st, err := ch.CacheStats(ctx); err == nil {
+			info.Cache = &st
+		}
+	}
+	return []node.Info{info}, nil
+}
+
+func apiNodeCache(st nodecache.Stats) gen.NodeCacheStats {
+	out := gen.NodeCacheStats{
+		Enabled:     st.Enabled,
+		BudgetBytes: st.BudgetBytes,
+		UsedBytes:   st.UsedBytes,
+		EntryCount:  st.EntryCount,
+		Hits:        st.Hits,
+		Misses:      st.Misses,
+	}
+	if len(st.ByEcosystem) > 0 {
+		byEco := make(map[string]gen.NodeCacheEcosystem, len(st.ByEcosystem))
+		for k, v := range st.ByEcosystem {
+			byEco[k] = gen.NodeCacheEcosystem{UsedBytes: v.UsedBytes, EntryCount: v.EntryCount}
+		}
+		out.ByEcosystem = &byEco
+	}
+	return out
 }
 
 func apiNode(info node.Info) gen.NodeInfo {
@@ -45,6 +74,10 @@ func apiNode(info node.Info) gen.NodeInfo {
 		memory := int64(min(info.Capacity.MemoryBytes, math.MaxInt64))
 		disk := int64(min(info.Capacity.DiskBytes, math.MaxInt64))
 		out.Cpus, out.AvailableMemoryBytes, out.FreeDiskBytes = &cpus, &memory, &disk
+	}
+	if info.Cache != nil {
+		c := apiNodeCache(*info.Cache)
+		out.Cache = &c
 	}
 	return out
 }
@@ -122,6 +155,51 @@ func (a *API) DeleteNode(ctx context.Context, req gen.DeleteNodeRequestObject) (
 		return nil, err
 	}
 	return gen.DeleteNode204Response{}, nil
+}
+
+// ClearNodeCache implements gen.StrictServerInterface.
+func (a *API) ClearNodeCache(ctx context.Context, req gen.ClearNodeCacheRequestObject) (gen.ClearNodeCacheResponseObject, error) {
+	if err := a.requireAdmin(ctx); err != nil {
+		return nil, err
+	}
+	ecosystem := ""
+	if req.Params.Ecosystem != nil {
+		ecosystem = strings.TrimSpace(string(*req.Params.Ecosystem))
+		if ecosystem != "" && !nodecache.ValidEcosystem(ecosystem) {
+			return nil, badRequest(fmt.Sprintf("unknown cache ecosystem %q (want go, docker, python or js)", ecosystem))
+		}
+	}
+	var (
+		res nodecache.ClearResult
+		err error
+	)
+	switch {
+	case a.Nodes != nil:
+		res, err = a.Nodes.ClearNodeCache(ctx, req.NodeId, ecosystem)
+	case req.NodeId == node.LocalID:
+		if ch, ok := a.Node.(node.CacheHost); ok {
+			res, err = ch.ClearCache(ctx, ecosystem)
+		} else {
+			err = node.ErrCacheUnsupported
+		}
+	default:
+		err = sql.ErrNoRows
+	}
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return nil, errNotFound
+	case errors.Is(err, sandbox.ErrUnreachable):
+		return nil, errStatus(http.StatusServiceUnavailable, err.Error())
+	case errors.Is(err, node.ErrCacheUnsupported):
+		return nil, errStatus(http.StatusConflict, err.Error())
+	case err != nil:
+		return nil, err
+	}
+	return gen.ClearNodeCache200JSONResponse{
+		FreedBytes:     res.FreedBytes,
+		RemovedEntries: res.RemovedEntries,
+		Cache:          apiNodeCache(res.Cache),
+	}, nil
 }
 
 // nodeByID finds an agent's node. An empty ID is the built-in node.

@@ -71,6 +71,9 @@ type Boot struct {
 	// Files are written into the sandbox before it starts (path -> content),
 	// for example the egress CA certificate.
 	Files map[string][]byte
+	// Env adds node-local per-boot environment variables (such as shared cache
+	// endpoints) without changing Spec.Env or triggering NeedsRebuild.
+	Env map[string]string `json:"env,omitempty"`
 }
 
 // ServerPlaceholder in Spec.Env values is replaced by the address sandboxes

@@ -434,6 +434,20 @@ export const nodes: S['NodeInfo'][] = [
     cpus: 8,
     availableMemoryBytes: 9 * GIB,
     freeDiskBytes: 100 * GIB,
+    cache: {
+      enabled: true,
+      budgetBytes: 20 * GIB,
+      usedBytes: 5.4 * GIB,
+      entryCount: 418,
+      hits: 312,
+      misses: 68,
+      byEcosystem: {
+        go: { usedBytes: 2.6 * GIB, entryCount: 194 },
+        docker: { usedBytes: 1.7 * GIB, entryCount: 28 },
+        python: { usedBytes: 640 * 1024 ** 2, entryCount: 89 },
+        js: { usedBytes: 480 * 1024 ** 2, entryCount: 107 },
+      },
+    },
   },
   {
     id: 'n2',
@@ -446,6 +460,14 @@ export const nodes: S['NodeInfo'][] = [
     availableMemoryBytes: 42 * GIB,
     freeDiskBytes: 800 * GIB,
     lastSeen: ago(0),
+    cache: {
+      enabled: true,
+      budgetBytes: 20 * GIB,
+      usedBytes: 0,
+      entryCount: 0,
+      hits: 0,
+      misses: 0,
+    },
   },
   {
     id: 'n3',
@@ -458,6 +480,18 @@ export const nodes: S['NodeInfo'][] = [
     availableMemoryBytes: 12 * GIB,
     freeDiskBytes: 200 * GIB,
     lastSeen: ago(45),
+    cache: {
+      enabled: true,
+      budgetBytes: 20 * GIB,
+      usedBytes: 3.1 * GIB,
+      entryCount: 142,
+      hits: 90,
+      misses: 22,
+      byEcosystem: {
+        docker: { usedBytes: 2.4 * GIB, entryCount: 19 },
+        python: { usedBytes: 720 * 1024 ** 2, entryCount: 123 },
+      },
+    },
   },
 ];
 

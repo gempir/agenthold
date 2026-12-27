@@ -101,9 +101,10 @@ between these harnesses needs no new sign-in.
 | Antigravity | **Google account** (Google AI plan or free tier): **Sign in with Google** on the provider logins page runs agy's own login, `agy acp --login` (its ACP terminal-auth method), with a throwaway home in one of your sandboxes; you open Google's page and paste back the code | the token file agy wrote, copied to `~/.gemini/antigravity-cli/antigravity-oauth-token` (next to a `.agenthold-login` marker) when the harness starts and removed when the agent stops using the login; the real credential is in the sandbox (the agent is marked "credentials inside sandbox"); the server then signs in with `oauth-personal` | by agy in each sandbox (Google does not rotate refresh tokens) |
 | Antigravity | **Gemini API key** (Google AI Studio) | `GEMINI_API_KEY` placeholder, swapped in `x-goog-api-key` for `generativelanguage.googleapis.com`; the server then signs in with the `gemini-api-key` method on its own | none |
 
-The real values are encrypted at rest with the master key, never returned by the API and never enter the
-sandbox. The proxy replaces a placeholder only inside the one header the harness sends it in, only for the hosts
-(and paths) above. Agents using account logins are therefore not marked "credentials inside sandbox".
+The server encrypts stored logins with the master key. For proxy-backed logins, it substitutes
+credentials only in the headers, hosts and paths listed above. **Antigravity Google sign-in is an
+exception.** Its token file is readable by anyone with terminal access to the agent. Only share such
+an agent with people you trust with that account.
 
 **Refresh.** A ChatGPT login has a short-lived access token and a refresh token that changes on every refresh
 (reusing an old one fails). If every sandbox refreshed on its own, the first would log all the others out. So the

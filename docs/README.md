@@ -21,13 +21,13 @@ The slug `api` belongs to the generated API reference, so the page about tokens,
 ## Publishing
 
 Cloudflare Workers Builds builds and deploys the site from `main`: a Worker with static assets (`wrangler.jsonc`,
-name `agenthold-docs`). There is no GitHub Actions workflow for the docs; the checks run inside that build.
+name `agenthold`). There is no GitHub Actions workflow for the docs; the checks run inside that build.
 
 The Worker project installs with Bun (`bun.lock`) and runs the dashboard commands below.
 
 | Setting | Value |
 | --- | --- |
-| Project name | `agenthold-docs` (must match `name` in `wrangler.jsonc`) |
+| Project name | `agenthold` (must match `name` in `wrangler.jsonc`) |
 | Root directory | `docs` |
 | Build command | `bun run build && bun run lint:docs && bun run typecheck` |
 | Deploy command | `bunx wrangler deploy` |

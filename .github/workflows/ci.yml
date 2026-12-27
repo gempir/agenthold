@@ -299,8 +299,9 @@ jobs:
           bash scripts/deploy/pull_test.sh >"$tmp/pull.log" 2>&1 & p_pull=$!
           bash scripts/deploy/bootstrap_test.sh >"$tmp/boot.log" 2>&1 & p_boot=$!
           sudo bash scripts/deploy/build-local_test.sh >"$tmp/build.log" 2>&1 & p_build=$!
+          bash scripts/release/deb_test.sh >"$tmp/deb.log" 2>&1 & p_deb=$!
           status=0
-          for entry in "pull:$p_pull:$tmp/pull.log" "bootstrap:$p_boot:$tmp/boot.log" "build-local:$p_build:$tmp/build.log"; do
+          for entry in "pull:$p_pull:$tmp/pull.log" "bootstrap:$p_boot:$tmp/boot.log" "build-local:$p_build:$tmp/build.log" "deb:$p_deb:$tmp/deb.log"; do
             IFS=: read -r name pid log <<<"$entry"
             if wait "$pid"; then
               cat "$log"

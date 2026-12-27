@@ -16,11 +16,69 @@ host under `/dl/assets/` (see [runtime artifacts](#runtime-artifacts)). The bina
 runs with by key, a hash of their build inputs. There is no migration from the former container-based
 installation.
 
+## Debian / Ubuntu (APT)
+
+Stable releases (`vX.Y.Z`, `amd64` and `arm64`) are published to a GPG-signed APT repository hosted on
+GitHub Pages at `https://gempir.github.io/agenthold`.
+
+Install the signing key and add the repository:
+
+```sh
+sudo install -d -m 0755 /etc/apt/keyrings
+sudo curl -fsSL https://gempir.github.io/agenthold/gpg.key -o /etc/apt/keyrings/agenthold.asc
+sudo chmod 0644 /etc/apt/keyrings/agenthold.asc
+
+sudo tee /etc/apt/sources.list.d/agenthold.sources >/dev/null <<'EOF'
+Types: deb
+URIs: https://gempir.github.io/agenthold
+Suites: stable
+Components: main
+Signed-By: /etc/apt/keyrings/agenthold.asc
+EOF
+
+sudo apt-get update
+sudo apt-get install -y agenthold
+```
+
+The signing key fingerprint is `58E6 DE85 0F9A 69E9 0A05 3F3E 3B4D 7F64 EA8A 3BE4` (a binary keyring is
+also published at `https://gempir.github.io/agenthold/agenthold-archive-keyring.gpg` for older systems).
+
+The package installs `/usr/bin/agenthold`, its runtime manifest under `/usr/share/agenthold/`, and systemd
+units for both the controller (`agenthold.service`, reading `/etc/agenthold/agenthold.yaml`) and edge nodes
+(`agenthold-node.service`, reading `/etc/agenthold/node.yaml`). Neither service is started on first install;
+write your configuration first (see [Configure](#configure)), then enable the unit you need:
+
+```sh
+sudo systemctl enable --now agenthold        # controller (+ local node)
+# or, on an edge node after `agenthold node --join <token>`:
+sudo systemctl enable --now agenthold-node
+```
+
+### Unattended upgrades
+
+To let Debian or Ubuntu `unattended-upgrades` automatically update `agenthold` whenever a new stable release
+is published:
+
+```sh
+sudo apt-get install -y unattended-upgrades
+sudo tee /etc/apt/apt.conf.d/51unattended-upgrades-agenthold >/dev/null <<'EOF'
+Unattended-Upgrade::Origins-Pattern {
+    "origin=agenthold,codename=stable";
+};
+EOF
+```
+
+On package upgrade, `postinst` runs `systemctl try-restart` on whichever of `agenthold.service` or
+`agenthold-node.service` is active. Both units set `KillMode=process`, so running microVMs stay alive across
+the restart. If a release bumps the guest kernel, base image or harnesses key, set
+`sandbox.firecracker.assets_url` (or let an edge node fetch from its controller) so the new assets are
+downloaded automatically on restart.
+
 ## Download
 
-Official binaries are published as semver GitHub releases (`v0.1.0` and later; tags with a `-` suffix such
-as `v0.2.0-rc.1` are marked as pre-releases), each containing both binaries, their runtime manifests and
-`SHA256SUMS`:
+Official binaries and `.deb` packages are published as semver GitHub releases (`v0.1.0` and later; tags with
+a `-` suffix such as `v0.2.0-rc.1` are marked as pre-releases and are excluded from the `stable` APT
+repository), each containing both binaries, `.deb` packages, their runtime manifests and `SHA256SUMS`:
 
 ```sh
 v=v0.1.0

@@ -136,11 +136,12 @@ An offline installation places the assets before the first start, for example fr
 
 ```sh
 arch=amd64; d=/var/lib/agenthold
-sudo install -d -m 0700 "$d" "$d/kernel" "$d/base" && sudo install -d -m 0755 "$d/assets" "$d/assets/$arch"
-for kind in kernel base; do
+sudo install -d -m 0700 "$d" "$d/kernel" "$d/base" "$d/harnesses" && sudo install -d -m 0755 "$d/assets" "$d/assets/$arch"
+for kind in kernel base harnesses; do
+  if [ "$kind" = harnesses ] && ! jq -e ' .harnesses.key' "runtime-linux-$arch.manifest.json" >/dev/null; then continue; fi
   key=$(jq -er ".$kind.key" runtime-linux-$arch.manifest.json)
   m=build/assets/$arch/$kind-$key.json; sha=$(jq -er .sha256 "$m")
-  dest="$d/$kind/$sha"; [[ $kind == base ]] && dest="$dest.ext4"
+  dest="$d/$kind/$sha"; if [ "$kind" != kernel ]; then dest="$dest.ext4"; fi
   sudo install -m 0644 "$m" "$d/assets/$arch/"
   sudo install -m 0644 "build/assets/$arch/$kind-$key.zst" "$dest.zst"   # decompressed on first start
 done

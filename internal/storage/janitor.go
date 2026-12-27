@@ -130,11 +130,11 @@ func (j *Janitor) Agent(ctx context.Context, agentID string) ([]string, error) {
 	if err != nil || ts == nil {
 		return nil, err
 	}
-	sessions, err := j.Store.ListAgentSessions(ctx, agentID)
+	wss, err := project.FindWorkspaces(ctx, ts)
 	if err != nil {
 		return nil, err
 	}
-	wss, err := project.FindWorkspaces(ctx, ts)
+	sessions, err := j.Store.ListAgentSessions(ctx, agentID)
 	if err != nil {
 		return nil, err
 	}
@@ -157,7 +157,13 @@ func (j *Janitor) Agent(ctx context.Context, agentID string) ([]string, error) {
 		if len(ws.Problems()) > 0 {
 			continue
 		}
-		// A turn may have started while we looked.
+		// Inspection crosses the tunnel. A new owner may have attached, or
+		// an old one may have resumed and already finished another turn.
+		sessions, err = j.Store.ListAgentSessions(ctx, agentID)
+		if err != nil {
+			return removed, err
+		}
+		owners = Owners(ws, sessions)
 		if InUse(owners, j.Sessions, j.now(), j.grace()) != "" {
 			continue
 		}

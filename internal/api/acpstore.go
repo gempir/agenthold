@@ -533,12 +533,10 @@ func (a *API) InstallAgentHarness(ctx context.Context, req gen.InstallAgentHarne
 	}
 	ag := acc.Row.Agent
 	h := strings.TrimSpace(req.Body.Harness)
-	if ok, err := a.ownerHasHarness(ctx, me(ctx).ID, h); err != nil {
+	if ok, err := a.agentCanUseHarness(ctx, me(ctx).ID, ag.OwnerID, h); err != nil {
 		return nil, err
 	} else if !ok {
-		if _, known, err := a.resolveAdapter(ctx, h); err != nil || !known {
-			return nil, badRequest("unknown harness " + h)
-		}
+		return nil, badRequest("unknown harness " + h)
 	}
 	if err := a.Store.AddAgentHarness(ctx, db.AddAgentHarnessParams{AgentID: ag.ID, Harness: h, CreatedAt: a.Now().Unix()}); err != nil {
 		return nil, err

@@ -143,6 +143,9 @@ func TestACPStoreRegistryAndCustomHarnesses(t *testing.T) {
 		Harness: ptr(localHarness.Id),
 	}, nil), 400)
 
+	bobAgent := e.fakeAgent(bob, "")
+	expect(t, "bob cannot install alice harness", bob.do("POST", "/agents/"+bobAgent.Id+"/harnesses", map[string]string{"harness": localHarness.Id}, nil), 400)
+
 	// 5. Alice creates an agent on the built-in fake harness, chats, then switches
 	// to her local ACP harness and verifies Context Handoff carries the conversation!
 	ag := e.fakeAgent(alice, "")

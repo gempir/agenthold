@@ -50,6 +50,7 @@ const (
 // Mode identifies whether this host runs a controller or an edge node.
 type Mode string
 
+// Supported upgrade modes.
 const (
 	ModeController Mode = "controller"
 	ModeNode       Mode = "node"
@@ -58,6 +59,7 @@ const (
 // Channel selects which GitHub Releases are eligible for unattended upgrades.
 type Channel string
 
+// Supported release channels.
 const (
 	ChannelStable     Channel = "stable"
 	ChannelPrerelease Channel = "prerelease"
@@ -317,12 +319,7 @@ func Run(ctx context.Context, opts Options) (Result, error) {
 	res.Action = "upgraded"
 
 	if opts.Prune && currentDir != "" {
-		freed, perr := pruneAfterUpgrade(opts.Root, opts.DataDir, opts.Arch, releaseDir, currentDir, logger)
-		if perr != nil {
-			logger.Warn("post-upgrade prune encountered an error; keeping files", "err", perr)
-		} else {
-			res.PrunedBytes = freed
-		}
+		res.PrunedBytes = pruneAfterUpgrade(opts.Root, opts.DataDir, opts.Arch, releaseDir, currentDir, logger)
 	}
 	return res, nil
 }
@@ -515,8 +512,11 @@ func stageRelease(ctx context.Context, opts Options, target string, logger *slog
 		return "", err
 	}
 	gotVer, err := opts.binaryVersion(ctx, tmpBin)
-	if err != nil || gotVer != target {
-		return "", fmt.Errorf("staged binary reports version %q, want %q (err: %v)", gotVer, target, err)
+	if err != nil {
+		return "", fmt.Errorf("check staged binary version: %w", err)
+	}
+	if gotVer != target {
+		return "", fmt.Errorf("staged binary reports version %q, want %q", gotVer, target)
 	}
 	if err := os.WriteFile(filepath.Join(tmpDir, "runtime.manifest.json"), manifestData, 0o644); err != nil {
 		return "", err
@@ -605,10 +605,10 @@ func switchAndVerify(ctx context.Context, opts Options, target, previousDir, pre
 	rollback := func(cause error) error {
 		logger.Error("upgrade failed health checks; rolling back", "target", target, "previous", previousVer, "err", cause)
 		if err := flipCurrent(opts.Root, previousDir); err != nil {
-			return fmt.Errorf("%w (rollback symlink failed: %v)", cause, err)
+			return fmt.Errorf("%w (rollback symlink failed: %w)", cause, err)
 		}
 		if err := opts.restartService(ctx, opts.Service); err != nil {
-			return fmt.Errorf("%w (rollback restart failed: %v)", cause, err)
+			return fmt.Errorf("%w (rollback restart failed: %w)", cause, err)
 		}
 		if waitHealthy(ctx, opts, previousVer, min(opts.HealthTimeout, 3*time.Minute)) {
 			logger.Info("rollback restored previous release", "version", previousVer)

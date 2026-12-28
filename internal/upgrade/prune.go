@@ -25,7 +25,7 @@ var (
 // pruneAfterUpgrade reclaims old release directories and unreferenced guest assets after a
 // verified switch. Any ambiguity in reading agent state.json files skips asset pruning so an
 // in-use base or harnesses layer is never deleted.
-func pruneAfterUpgrade(root, dataDir, arch, newReleaseDir, prevReleaseDir string, logger *slog.Logger) (int64, error) {
+func pruneAfterUpgrade(root, dataDir, arch, newReleaseDir, prevReleaseDir string, logger *slog.Logger) int64 {
 	var freed int64
 
 	// 1. Prune release directories under <root>/releases (keep newest keepReleases + new + prev).
@@ -63,7 +63,7 @@ func pruneAfterUpgrade(root, dataDir, arch, newReleaseDir, prevReleaseDir string
 	agentBases, agentLayers, err := scanAgentStates(dataDir)
 	if err != nil {
 		logger.Warn("skipping guest asset prune: cannot read all agent states", "err", err)
-		return freed, nil
+		return freed
 	}
 
 	keepBases := map[string]bool{}
@@ -94,7 +94,7 @@ func pruneAfterUpgrade(root, dataDir, arch, newReleaseDir, prevReleaseDir string
 		return true
 	}
 	if !recordKeep(newReleaseDir) || !recordKeep(prevReleaseDir) {
-		return freed, nil
+		return freed
 	}
 
 	freed += pruneAssetDir(filepath.Join(dataDir, "base"), ext4AssetRe, keepBases, logger)
@@ -103,7 +103,7 @@ func pruneAfterUpgrade(root, dataDir, arch, newReleaseDir, prevReleaseDir string
 		freed += pruneAssetDir(filepath.Join(dataDir, "kernel"), kernelAssetRe, keepKernels, logger)
 	}
 	freed += pruneOrphanManifests(dataDir, arch, logger)
-	return freed, nil
+	return freed
 }
 
 func scanAgentStates(dataDir string) (bases, layers map[string]bool, err error) {

@@ -288,7 +288,10 @@ func TestUpgradeDefersWhenBusyAndCompletesWhenIdle(t *testing.T) {
 		Log:                slog.New(slog.DiscardHandler),
 		pollInterval:       10 * time.Millisecond,
 		serviceActive:      func(context.Context, string) bool { return true },
-		restartService:     func(context.Context, string) error { restarts.Add(1); return errors.New("should not restart while busy") },
+		restartService: func(context.Context, string) error {
+			restarts.Add(1)
+			return errors.New("should not restart while busy")
+		},
 		binaryVersion: func(_ context.Context, p string) (string, error) {
 			if strings.Contains(p, "v0.7.0") {
 				return "v0.7.0", nil

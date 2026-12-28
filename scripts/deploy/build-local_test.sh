@@ -375,7 +375,8 @@ if run_build -- --commit "$c1" --tag v0.1.0; then fail '--commit + --tag accepte
 # 9. Prebuilt guest assets published on GitHub Releases skip local kernel/rootfs/harnesses builds.
 reset_env
 seed_gh_asset() {
-  local kind="$1" key="$2" raw="$work/gh-raw-$kind" dir="$work/gh-releases/asset-$kind-$key"
+  local kind="$1" key="$2"
+  local raw="$work/gh-raw-$kind" dir="$work/gh-releases/asset-$kind-$key"
   mkdir -p "$dir"
   printf 'prebuilt %s %s\n' "$kind" "$key" > "$raw"
   zstd -q -f --long=27 "$raw" -o "$dir/$kind-$ARCH-$key.zst"

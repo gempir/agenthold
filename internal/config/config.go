@@ -372,7 +372,7 @@ type Firecracker struct {
 	// GitHub fallback (for air-gapped hosts). AGENTHOLD_FIRECRACKER_GITHUB_RELEASES_URL overrides it.
 	GitHubReleasesURL string `yaml:"github_releases_url"`
 	OverlayGB         int64  `yaml:"overlay_gb"`
-	HomeGB    int64  `yaml:"home_gb"`
+	HomeGB            int64  `yaml:"home_gb"`
 	// Snapshots: sleep keeps a machine's memory (a Firecracker snapshot next
 	// to its disks) and wake resumes its processes; false makes sleep a
 	// shutdown and wake a boot. Default: on, except on a host that is itself a

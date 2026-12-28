@@ -69,7 +69,7 @@ jobs:
         id: check
         env:
           GH_TOKEN: ${{ github.token }}
-          ARCH: ${{ matrix.arch }}
+          TARGET_ARCH: ${{ matrix.arch }}
           FORCE: ${{ inputs.force == true && '1' || '0' }}
         run: |
           set -euo pipefail
@@ -82,7 +82,7 @@ jobs:
             local kind="$1" key="$2" tag="asset-$1-$2"
             local assets_json
             assets_json="$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json assets --jq '[.assets[].name]' 2>/dev/null)" || return 1
-            jq -e --arg j "$kind-$ARCH-$key.json" --arg z "$kind-$ARCH-$key.zst" \
+            jq -e --arg j "$kind-$TARGET_ARCH-$key.json" --arg z "$kind-$TARGET_ARCH-$key.zst" \
               '(index($j) != null) and (index($z) != null)' <<<"$assets_json" >/dev/null
           }
 
@@ -100,7 +100,7 @@ jobs:
           echo "need_kernel=$need_kernel" >> "$GITHUB_OUTPUT"
           echo "need_base=$need_base" >> "$GITHUB_OUTPUT"
           echo "need_harnesses=$need_harnesses" >> "$GITHUB_OUTPUT"
-          echo "Asset check ($ARCH): kernel=$kernel_key (build=$need_kernel), base=$base_key (build=$need_base), harnesses=$harnesses_key (build=$need_harnesses)"
+          echo "Asset check ($TARGET_ARCH): kernel=$kernel_key (build=$need_kernel), base=$base_key (build=$need_base), harnesses=$harnesses_key (build=$need_harnesses)"
 
       - name: Install build dependencies
         if: steps.check.outputs.need_kernel == '1' || steps.check.outputs.need_base == '1' || steps.check.outputs.need_harnesses == '1'
@@ -120,16 +120,16 @@ jobs:
         if: steps.check.outputs.need_kernel == '1'
         env:
           GH_TOKEN: ${{ github.token }}
-          ARCH: ${{ matrix.arch }}
+          TARGET_ARCH: ${{ matrix.arch }}
           KEY: ${{ steps.check.outputs.kernel_key }}
           TARGET_SHA: ${{ steps.check.outputs.sha }}
         run: |
           set -euo pipefail
           bash scripts/release/build-assets.sh --only kernel --out out
           mkdir -p upload
-          ln -f "out/kernel-${KEY}.json" "upload/kernel-${ARCH}-${KEY}.json"
-          ln -f "out/kernel-${KEY}.zst" "upload/kernel-${ARCH}-${KEY}.zst"
-          echo "$(jq -er .compressed.sha256 "upload/kernel-${ARCH}-${KEY}.json")  upload/kernel-${ARCH}-${KEY}.zst" | sha256sum --check --status
+          ln -f "out/kernel-${KEY}.json" "upload/kernel-${TARGET_ARCH}-${KEY}.json"
+          ln -f "out/kernel-${KEY}.zst" "upload/kernel-${TARGET_ARCH}-${KEY}.zst"
+          echo "$(jq -er .compressed.sha256 "upload/kernel-${TARGET_ARCH}-${KEY}.json")  upload/kernel-${TARGET_ARCH}-${KEY}.zst" | sha256sum --check --status
           tag="asset-kernel-${KEY}"
           if ! gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release create "$tag" \
@@ -141,24 +141,24 @@ jobs:
               || gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null
           fi
           gh release upload "$tag" \
-            "upload/kernel-${ARCH}-${KEY}.json" \
-            "upload/kernel-${ARCH}-${KEY}.zst" \
+            "upload/kernel-${TARGET_ARCH}-${KEY}.json" \
+            "upload/kernel-${TARGET_ARCH}-${KEY}.zst" \
             --clobber --repo "$GITHUB_REPOSITORY"
 
       - name: Build and publish base image
         if: steps.check.outputs.need_base == '1'
         env:
           GH_TOKEN: ${{ github.token }}
-          ARCH: ${{ matrix.arch }}
+          TARGET_ARCH: ${{ matrix.arch }}
           KEY: ${{ steps.check.outputs.base_key }}
           TARGET_SHA: ${{ steps.check.outputs.sha }}
         run: |
           set -euo pipefail
           sudo bash scripts/release/build-assets.sh --only base --out out
           mkdir -p upload
-          cp "out/base-${KEY}.json" "upload/base-${ARCH}-${KEY}.json"
-          ln -f "out/base-${KEY}.zst" "upload/base-${ARCH}-${KEY}.zst" 2>/dev/null || cp "out/base-${KEY}.zst" "upload/base-${ARCH}-${KEY}.zst"
-          echo "$(jq -er .compressed.sha256 "upload/base-${ARCH}-${KEY}.json")  upload/base-${ARCH}-${KEY}.zst" | sha256sum --check --status
+          cp "out/base-${KEY}.json" "upload/base-${TARGET_ARCH}-${KEY}.json"
+          ln -f "out/base-${KEY}.zst" "upload/base-${TARGET_ARCH}-${KEY}.zst" 2>/dev/null || cp "out/base-${KEY}.zst" "upload/base-${TARGET_ARCH}-${KEY}.zst"
+          echo "$(jq -er .compressed.sha256 "upload/base-${TARGET_ARCH}-${KEY}.json")  upload/base-${TARGET_ARCH}-${KEY}.zst" | sha256sum --check --status
           tag="asset-base-${KEY}"
           if ! gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release create "$tag" \
@@ -170,24 +170,24 @@ jobs:
               || gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null
           fi
           gh release upload "$tag" \
-            "upload/base-${ARCH}-${KEY}.json" \
-            "upload/base-${ARCH}-${KEY}.zst" \
+            "upload/base-${TARGET_ARCH}-${KEY}.json" \
+            "upload/base-${TARGET_ARCH}-${KEY}.zst" \
             --clobber --repo "$GITHUB_REPOSITORY"
 
       - name: Build and publish harnesses layer
         if: steps.check.outputs.need_harnesses == '1'
         env:
           GH_TOKEN: ${{ github.token }}
-          ARCH: ${{ matrix.arch }}
+          TARGET_ARCH: ${{ matrix.arch }}
           KEY: ${{ steps.check.outputs.harnesses_key }}
           TARGET_SHA: ${{ steps.check.outputs.sha }}
         run: |
           set -euo pipefail
           sudo bash scripts/release/build-assets.sh --only harnesses --out out
           mkdir -p upload
-          cp "out/harnesses-${KEY}.json" "upload/harnesses-${ARCH}-${KEY}.json"
-          ln -f "out/harnesses-${KEY}.zst" "upload/harnesses-${ARCH}-${KEY}.zst" 2>/dev/null || cp "out/harnesses-${KEY}.zst" "upload/harnesses-${ARCH}-${KEY}.zst"
-          echo "$(jq -er .compressed.sha256 "upload/harnesses-${ARCH}-${KEY}.json")  upload/harnesses-${ARCH}-${KEY}.zst" | sha256sum --check --status
+          cp "out/harnesses-${KEY}.json" "upload/harnesses-${TARGET_ARCH}-${KEY}.json"
+          ln -f "out/harnesses-${KEY}.zst" "upload/harnesses-${TARGET_ARCH}-${KEY}.zst" 2>/dev/null || cp "out/harnesses-${KEY}.zst" "upload/harnesses-${TARGET_ARCH}-${KEY}.zst"
+          echo "$(jq -er .compressed.sha256 "upload/harnesses-${TARGET_ARCH}-${KEY}.json")  upload/harnesses-${TARGET_ARCH}-${KEY}.zst" | sha256sum --check --status
           tag="asset-harnesses-${KEY}"
           if ! gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release create "$tag" \
@@ -199,6 +199,6 @@ jobs:
               || gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null
           fi
           gh release upload "$tag" \
-            "upload/harnesses-${ARCH}-${KEY}.json" \
-            "upload/harnesses-${ARCH}-${KEY}.zst" \
+            "upload/harnesses-${TARGET_ARCH}-${KEY}.json" \
+            "upload/harnesses-${TARGET_ARCH}-${KEY}.zst" \
             --clobber --repo "$GITHUB_REPOSITORY"

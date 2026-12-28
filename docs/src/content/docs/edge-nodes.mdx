@@ -73,7 +73,9 @@ HTTPS reverse proxy that terminates TLS.
    sign-in settings are not used.
 3. Run `agenthold node --join <token>` with `AGENTHOLD_CONFIG` pointing at that file. The node saves its
    identity to `<data_dir>/node/state.json` (`node.state_file`) and connects. Later starts need no token:
-   run `agenthold node` (for example from a systemd unit).
+   run `agenthold node` (for example from `agenthold-node.service`, installed via the APT package or
+   `agenthold install --node --config /etc/agenthold/node.yaml --unattended-upgrades --follow https://agents.example.com`;
+   see [Install](/install/#edge-node-setup)).
 
 ```yaml
 # /etc/agenthold/node.yaml

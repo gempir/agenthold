@@ -61,6 +61,13 @@ DEFAULT_GITHUB_RELEASES="https://github.com/gempir/agenthold/releases/download"
 RELEASES="${AGENTHOLD_BUILD_RELEASES:-}"
 RELEASES_SET=0
 [[ -n "$RELEASES" ]] && RELEASES_SET=1
+# Where guest assets (kernel, base, harnesses) come from when not already in the local store:
+#   "auto"   try GitHub Releases (asset-<kind>-<key>) first, fall back to building locally
+#   "github" require prebuilt assets from GitHub Releases (never run local kernel/rootfs builds)
+#   "local"  always build missing assets locally
+ASSETS_MODE="${AGENTHOLD_BUILD_ASSETS:-auto}"
+GITHUB_ASSETS_BASE="${AGENTHOLD_BUILD_ASSETS_URL:-$DEFAULT_GITHUB_RELEASES}"
+GITHUB_ASSETS_BASE="${GITHUB_ASSETS_BASE%/}"
 # How far back from main's head to look when AGENTHOLD_BUILD_RELEASES is a URL for sha-<commit> builds.
 LOOKBACK="${AGENTHOLD_BUILD_LOOKBACK:-20}"
 SEMVER_RE='v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?'
@@ -90,6 +97,8 @@ esac
 if ((RELEASES_SET)); then
   [[ "$RELEASES" == local || "$RELEASES" == ci || "$RELEASES" =~ ^(https://[A-Za-z0-9.-]+(:[0-9]+)?|file://)(/[A-Za-z0-9._~-]+)*$ ]] || { echo "invalid AGENTHOLD_BUILD_RELEASES $RELEASES" >&2; exit 2; }
 fi
+[[ "$ASSETS_MODE" == auto || "$ASSETS_MODE" == github || "$ASSETS_MODE" == local ]] || { echo "invalid AGENTHOLD_BUILD_ASSETS $ASSETS_MODE (want auto, github, or local)" >&2; exit 2; }
+[[ "$GITHUB_ASSETS_BASE" =~ ^(https://[A-Za-z0-9.-]+(:[0-9]+)?|file://)(/[A-Za-z0-9._~-]+)*$ ]] || { echo "invalid AGENTHOLD_BUILD_ASSETS_URL $GITHUB_ASSETS_BASE" >&2; exit 2; }
 [[ "$PARALLEL" == 0 || ( "$PARALLEL" == 1 && -n "$FOLLOW" ) ]] || { echo 'parallel edge builds require AGENTHOLD_BUILD_FOLLOW' >&2; exit 2; }
 [[ "$CI_REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || { echo 'invalid CI repository' >&2; exit 2; }
 [[ "$MAX_ATTEMPTS" =~ ^[1-9][0-9]*$ && "$RETRY_DELAY" =~ ^[0-9]+$ ]] || { echo 'invalid retry limits' >&2; exit 2; }
@@ -500,6 +509,60 @@ missing_assets=0
 for kind in "${asset_kinds[@]}"; do
   stored_asset "$kind" "$(key_for "$kind")" || missing_assets=1
 done
+fetch_github_asset() {
+  local kind="$1" key="$2" tag base_url tmp_json tmp_zst csha csize asset_proto='=https'
+  [[ "$GITHUB_ASSETS_BASE" == file://* ]] && asset_proto='=file'
+  tag="asset-$kind-$key"
+  base_url="$GITHUB_ASSETS_BASE/$tag/$kind-$ARCH-$key"
+  tmp_json="$(mktemp "$store_assets/.$kind-$key.json.XXXXXX")"
+  tmp_zst="$(mktemp "$store_assets/.$kind-$key.zst.XXXXXX")"
+  if ! curl -fsSL --proto "$asset_proto" --proto-redir "$asset_proto" --connect-timeout 15 --max-time 60 -o "$tmp_json" "$base_url.json" 2>/dev/null; then
+    rm -f -- "$tmp_json" "$tmp_zst"
+    return 1
+  fi
+  if ! jq -e --arg kind "$kind" --arg arch "$ARCH" --arg key "$key" '
+      .format == 1 and .kind == $kind and .arch == $arch and .key == $key
+      and (.sha256 | type == "string" and test("^[0-9a-f]{64}$"))
+      and (.compressed.sha256 | type == "string" and test("^[0-9a-f]{64}$"))
+      and (.size | type == "number" and . == floor and . > 0)
+      and (.compressed.size | type == "number" and . == floor and . > 0 and . <= 2000000000)
+    ' "$tmp_json" >/dev/null 2>&1; then
+    rm -f -- "$tmp_json" "$tmp_zst"
+    return 1
+  fi
+  csha="$(jq -er .compressed.sha256 "$tmp_json")"
+  csize="$(jq -er .compressed.size "$tmp_json")"
+  echo "==> fetching $kind $key ($ARCH) from $GITHUB_ASSETS_BASE/$tag"
+  if ! curl -fsSL --proto "$asset_proto" --proto-redir "$asset_proto" --retry 3 --connect-timeout 15 --max-time 1800 \
+      --max-filesize "$csize" -o "$tmp_zst" "$base_url.zst"; then
+    rm -f -- "$tmp_json" "$tmp_zst"
+    return 1
+  fi
+  if [[ "$(stat -c %s -- "$tmp_zst")" != "$csize" ]] || ! printf '%s  %s\n' "$csha" "$tmp_zst" | sha256sum --check --status; then
+    echo "downloaded $kind $key from $GITHUB_ASSETS_BASE failed verification" >&2
+    rm -f -- "$tmp_json" "$tmp_zst"
+    return 1
+  fi
+  chown root:root "$tmp_zst" "$tmp_json"
+  chmod 0644 "$tmp_zst" "$tmp_json"
+  mv -f -- "$tmp_zst" "$store_assets/$kind-$key.zst"
+  mv -f -- "$tmp_json" "$store_assets/$kind-$key.json"
+  return 0
+}
+if ((missing_assets)) && [[ "$ASSETS_MODE" != local ]]; then
+  missing_assets=0
+  for kind in "${asset_kinds[@]}"; do
+    key="$(key_for "$kind")"
+    stored_asset "$kind" "$key" && continue
+    if ! fetch_github_asset "$kind" "$key"; then
+      missing_assets=1
+    fi
+  done
+  if ((missing_assets)) && [[ "$ASSETS_MODE" == github ]]; then
+    echo "required guest assets are not published at $GITHUB_ASSETS_BASE (AGENTHOLD_BUILD_ASSETS=github)" >&2
+    exit 1
+  fi
+fi
 prepare_assets() {
   # The guest kernel only changes with its inputs: cache it by its key.
   kernel_cache="$CACHE/kernel/$kernel_key"

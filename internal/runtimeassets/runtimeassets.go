@@ -6,6 +6,7 @@
 package runtimeassets
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -36,6 +37,9 @@ type Paths struct {
 	HarnessesImage string
 	// Check verifies the images again that this start took as verified from their records.
 	Check *ImageCheck
+	// Updater downloads and verifies newer target assets asynchronously when AllowDeferred
+	// let startup proceed with already-verified local assets.
+	Updater *AssetUpdater
 }
 
 type artifact struct {
@@ -82,13 +86,24 @@ var executable = func() (string, error) {
 
 // Options say where a missing kernel or base image may be fetched from. Both are verified against
 // the asset manifest the same source publishes, so the source must be one the operator trusts (a
-// controller, or a host of their own).
+// controller, GitHub Releases, or a host of their own).
 type Options struct {
 	// AssetsURL is sandbox.firecracker.assets_url: the /dl/ root of an asset source, ending in
-	// "/" (https://agents.example.com/dl/). It wins over the controller.
+	// "/" (https://agents.example.com/dl/). It wins over the controller and GitHub Releases.
 	AssetsURL string
-	// Controller is the controller an edge node joined. Its /dl/ is used when AssetsURL is empty.
+	// Controller is the controller an edge node joined. Its /dl/ is used when AssetsURL is empty
+	// or unavailable.
 	Controller Controller
+	// GitHubReleasesURL is the GitHub Releases download base URL (for example
+	// https://github.com/gempir/agenthold/releases/download) used as a fallback source for
+	// `asset-<kind>-<key>` releases. Empty, "off", or "none" disables GitHub Releases fallback.
+	GitHubReleasesURL string
+	// AllowDeferred lets Prepare start immediately using an already-verified local asset of the
+	// same (arch, kind) when the binary's target key is not yet on disk, queuing the download
+	// in Paths.Updater so upgrades incur no asset-download downtime.
+	AllowDeferred bool
+	// HTTPClient overrides http.DefaultClient when set.
+	HTTPClient *http.Client
 	// Log reports download progress. Default slog.Default().
 	Log *slog.Logger
 }
@@ -126,7 +141,126 @@ func Prepare(ctx context.Context, dataDir string, opts Options) (Paths, error) {
 	case <-ctx.Done():
 		return Paths{}, ctx.Err()
 	}
-	return prepare(ctx, dataDir, assets, http.DefaultClient, opts)
+	client := opts.HTTPClient
+	if client == nil {
+		client = http.DefaultClient
+	}
+	return prepare(ctx, dataDir, assets, client, opts)
+}
+
+// AssetKeys identifies the content-addressed guest assets a release requires.
+type AssetKeys struct {
+	Kernel    string
+	Base      string
+	Harnesses string
+}
+
+// StagedAssets holds the verified manifests and working paths prepared by Stage.
+type StagedAssets struct {
+	Kernel        Asset
+	KernelPath    string
+	Base          Asset
+	BasePath      string
+	Harnesses     *Asset
+	HarnessesPath string
+}
+
+// Stage ensures the guest assets named by keys exist, are decompressed, and are verified in
+// dataDir without restarting any running service. Already-verified images with valid records are
+// reused immediately without re-hashing; newly unpacked images record their verification once
+// settled so the next restart skips full hashing.
+func Stage(ctx context.Context, dataDir, arch string, keys AssetKeys, opts Options) (StagedAssets, error) {
+	if err := ctx.Err(); err != nil {
+		return StagedAssets{}, err
+	}
+	if dataDir == "" {
+		return StagedAssets{}, errors.New("runtime assets: data directory is required")
+	}
+	if arch != "amd64" && arch != "arm64" {
+		return StagedAssets{}, fmt.Errorf("runtime assets: unsupported architecture %q", arch)
+	}
+	if !validKey(keys.Kernel) || !validKey(keys.Base) || (keys.Harnesses != "" && !validKey(keys.Harnesses)) {
+		return StagedAssets{}, errors.New("runtime assets: asset keys must be 32 lowercase hex digits")
+	}
+	abs, err := filepath.Abs(dataDir)
+	if err != nil {
+		return StagedAssets{}, err
+	}
+	if err := secureDir(abs); err != nil {
+		return StagedAssets{}, err
+	}
+	abs, err = filepath.EvalSymlinks(abs)
+	if err != nil {
+		return StagedAssets{}, err
+	}
+	client := opts.HTTPClient
+	if client == nil {
+		client = http.DefaultClient
+	}
+	src := &sources{opts: opts, client: client}
+	d := newDownloader(client, opts.Log)
+	check := &ImageCheck{log: log(opts.Log), delay: checkDelay, bad: map[string]error{}}
+
+	var out StagedAssets
+	var newlyUnpacked []checkedImage
+
+	kAsset, kPath, _, err := ensureAssetFull(ctx, abs, arch, KindKernel, keys.Kernel, src, d, check)
+	if err != nil {
+		return StagedAssets{}, fmt.Errorf("guest kernel: %w", err)
+	}
+	out.Kernel, out.KernelPath = kAsset, kPath
+
+	bAsset, bPath, bNew, err := ensureAssetFull(ctx, abs, arch, KindBase, keys.Base, src, d, check)
+	if err != nil {
+		return StagedAssets{}, fmt.Errorf("base image: %w", err)
+	}
+	out.Base, out.BasePath = bAsset, bPath
+	if bNew {
+		newlyUnpacked = append(newlyUnpacked, checkedImage{path: bPath, want: bAsset.file().artifact})
+	}
+
+	if keys.Harnesses != "" {
+		hAsset, hPath, hNew, err := ensureAssetFull(ctx, abs, arch, KindHarnesses, keys.Harnesses, src, d, check)
+		if err != nil {
+			return StagedAssets{}, fmt.Errorf("harnesses image: %w", err)
+		}
+		out.Harnesses, out.HarnessesPath = &hAsset, hPath
+		if hNew {
+			newlyUnpacked = append(newlyUnpacked, checkedImage{path: hPath, want: hAsset.file().artifact})
+		}
+	}
+
+	// Newly unpacked images were already SHA-256 verified while streaming into place. Waiting
+	// recordSettle while the old service keeps serving lets us write .verified now so the
+	// subsequent restart opens the image without blocking to re-hash gigabytes.
+	if len(newlyUnpacked) > 0 {
+		recordUnpacked(ctx, newlyUnpacked)
+	}
+	return out, nil
+}
+
+// ParseRuntimeManifest extracts the asset keys from a release's runtime-linux-<arch>.manifest.json.
+func ParseRuntimeManifest(data []byte, wantVersion, wantArch string) (AssetKeys, error) {
+	var m manifest
+	d := json.NewDecoder(bytes.NewReader(data))
+	d.DisallowUnknownFields()
+	if err := d.Decode(&m); err != nil {
+		return AssetKeys{}, fmt.Errorf("runtime manifest: %w", err)
+	}
+	if err := d.Decode(new(any)); !errors.Is(err, io.EOF) {
+		return AssetKeys{}, errors.New("runtime manifest has trailing data")
+	}
+	if m.Format != 2 || !safeVersion(m.Version) || (wantVersion != "" && m.Version != wantVersion) || (wantArch != "" && m.Arch != wantArch) {
+		return AssetKeys{}, fmt.Errorf("runtime manifest has unexpected format, version %q or arch %q", m.Version, m.Arch)
+	}
+	if !validKey(m.Kernel.Key) || !validKey(m.Base.Key) || (m.Harnesses != nil && !validKey(m.Harnesses.Key)) {
+		return AssetKeys{}, errors.New("runtime manifest: asset keys must be 32 lowercase hex digits")
+	}
+	keys := AssetKeys{Kernel: m.Kernel.Key, Base: m.Base.Key}
+	if m.Harnesses != nil {
+		keys.Harnesses = m.Harnesses.Key
+	}
+	return keys, nil
 }
 
 func prepare(ctx context.Context, dataDir string, assets fs.FS, client *http.Client, opts Options) (Paths, error) {
@@ -189,17 +323,18 @@ func prepare(ctx context.Context, dataDir string, assets fs.FS, client *http.Cli
 	src := &sources{opts: opts, client: client}
 	d := newDownloader(client, opts.Log)
 	check := &ImageCheck{log: log(opts.Log), delay: checkDelay, bad: map[string]error{}}
-	kernel, err := ensureAsset(ctx, abs, m.Arch, KindKernel, m.Kernel.Key, src, d, check)
+	updater := &AssetUpdater{dataDir: abs, src: src, d: d, check: check, log: log(opts.Log)}
+	kernel, err := ensureAssetOrFallback(ctx, abs, m.Arch, KindKernel, m.Kernel.Key, opts.AllowDeferred, src, d, check, updater)
 	if err != nil {
 		return paths, fmt.Errorf("guest kernel: %w", err)
 	}
-	base, err := ensureAsset(ctx, abs, m.Arch, KindBase, m.Base.Key, src, d, check)
+	base, err := ensureAssetOrFallback(ctx, abs, m.Arch, KindBase, m.Base.Key, opts.AllowDeferred, src, d, check, updater)
 	if err != nil {
 		return paths, fmt.Errorf("base image: %w", err)
 	}
 	var harnesses string
 	if m.Harnesses != nil && m.Harnesses.Key != "" {
-		harnesses, err = ensureAsset(ctx, abs, m.Arch, KindHarnesses, m.Harnesses.Key, src, d, check)
+		harnesses, err = ensureAssetOrFallback(ctx, abs, m.Arch, KindHarnesses, m.Harnesses.Key, opts.AllowDeferred, src, d, check, updater)
 		if err != nil {
 			return paths, fmt.Errorf("harnesses image: %w", err)
 		}
@@ -212,10 +347,14 @@ func prepare(ctx context.Context, dataDir string, assets fs.FS, client *http.Cli
 		}
 		sandboxdPath = self
 	}
+	var pendingUpdater *AssetUpdater
+	if len(updater.pending) > 0 {
+		pendingUpdater = updater
+	}
 	return Paths{
 		Bundled: true, Version: m.Version,
 		Firecracker: filepath.Join(versionDir, "firecracker"), Jailer: filepath.Join(versionDir, "jailer"),
-		Kernel: kernel, Sandboxd: sandboxdPath, BaseImage: base, HarnessesImage: harnesses, Check: check,
+		Kernel: kernel, Sandboxd: sandboxdPath, BaseImage: base, HarnessesImage: harnesses, Check: check, Updater: pendingUpdater,
 	}, nil
 }
 

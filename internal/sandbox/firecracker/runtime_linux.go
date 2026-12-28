@@ -125,7 +125,7 @@ func (d *Driver) prepare(ctx context.Context, id sandbox.ID, m *manifest, boot s
 		ro           bool
 	}
 	binds := []bindEntry{
-		{d.cfg.KernelPath, "kernel", true},
+		{d.kernelPath(), "kernel", true},
 		{d.initrd, "initrd", true},
 		{m.BaseImagePath, "base.ext4", true},
 		{filepath.Join(d.dir(id), "overlay.ext4"), "overlay.ext4", false},

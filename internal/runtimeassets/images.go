@@ -108,6 +108,34 @@ func verifyAndRecord(ctx context.Context, path string, want artifact, wrap func(
 	return true, nil
 }
 
+// recordUnpacked writes .verified records for images that were just decompressed and verified in
+// place, after waiting recordSettle so any subsequent modification produces a strictly newer ctime.
+func recordUnpacked(ctx context.Context, images []checkedImage) {
+	before := make([]fileID, len(images))
+	valid := make([]bool, len(images))
+	for i, img := range images {
+		if id, err := identify(img.path); err == nil {
+			before[i], valid[i] = id, true
+		}
+	}
+	if !sleep(ctx, recordSettle+100*time.Millisecond) {
+		return
+	}
+	now := time.Now()
+	for i, img := range images {
+		if !valid[i] {
+			continue
+		}
+		after, err := identify(img.path)
+		if err != nil || before[i] != after || !time.Unix(0, before[i].Ctime).Before(now.Add(-recordSettle)) {
+			continue
+		}
+		if data, err := json.Marshal(record{Format: recordFormat, SHA256: img.want.SHA256, fileID: before[i]}); err == nil {
+			_ = atomicWrite(ctx, recordPath(img.path), bytes.NewReader(data), digestOf(data), 0o600)
+		}
+	}
+}
+
 // sweepRecords removes the records of images that are gone (pruned with their release).
 func sweepRecords(dir string) {
 	records, _ := filepath.Glob(filepath.Join(dir, ".*.verified"))

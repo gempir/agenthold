@@ -212,7 +212,7 @@ func (d *Driver) BuildLayer(ctx context.Context, opts BuildLayerOptions) (BuildL
 	ok = true
 	return BuildLayerOutput{
 		Arch:       runtime.GOARCH,
-		BaseKey:    strings.TrimSuffix(filepath.Base(d.cfg.BaseImagePath), ".ext4"),
+		BaseKey:    strings.TrimSuffix(filepath.Base(d.baseImagePath()), ".ext4"),
 		RawPath:    rawPath,
 		RawSHA256:  rawSHA,
 		RawSize:    rawSize,

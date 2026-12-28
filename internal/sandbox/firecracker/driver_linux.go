@@ -30,6 +30,7 @@ import (
 type Driver struct {
 	snapshotMu      sync.Mutex
 	snapshotPending int64 // bytes reserved for in-flight snapshots
+	assetsMu        sync.RWMutex
 	cfg             Config
 	// initrd is the initramfs carrying cfg.SandboxdPath (see initrd_linux.go).
 	initrd string
@@ -202,6 +203,96 @@ func checkLayerFile(name string, l LayerFile) error {
 	return nil
 }
 
+// BaseImagePath returns the current default base image path for new or rebuilt machines.
+func (d *Driver) BaseImagePath() string {
+	d.assetsMu.RLock()
+	defer d.assetsMu.RUnlock()
+	return d.cfg.BaseImagePath
+}
+
+func (d *Driver) baseImagePath() string { return d.BaseImagePath() }
+
+func (d *Driver) kernelPath() string {
+	d.assetsMu.RLock()
+	defer d.assetsMu.RUnlock()
+	return d.cfg.KernelPath
+}
+
+func (d *Driver) defaultLayers() []LayerFile {
+	d.assetsMu.RLock()
+	defer d.assetsMu.RUnlock()
+	return slices.Clone(d.cfg.DefaultLayers)
+}
+
+func (d *Driver) hostIdentity() hostIdentity {
+	d.assetsMu.RLock()
+	defer d.assetsMu.RUnlock()
+	return d.host
+}
+
+// UpdateAssets validates and atomically swaps active guest runtime assets on a running Driver.
+func (d *Driver) UpdateAssets(u AssetUpdate) error {
+	var newKernel, newKernelSHA, newBase string
+	var newLayers []LayerFile
+	if u.KernelPath != "" {
+		abs, err := filepath.Abs(u.KernelPath)
+		if err != nil {
+			return fmt.Errorf("kernel: %w", err)
+		}
+		st, err := os.Stat(abs)
+		if err != nil {
+			return fmt.Errorf("kernel: %w", err)
+		}
+		if !st.Mode().IsRegular() || st.Mode()&0o004 == 0 {
+			return errors.New("kernel must be a world-readable regular file")
+		}
+		sha, err := fileSHA256(abs)
+		if err != nil {
+			return fmt.Errorf("kernel sha256: %w", err)
+		}
+		newKernel, newKernelSHA = abs, sha
+	}
+	if u.BaseImagePath != "" {
+		abs, err := filepath.Abs(u.BaseImagePath)
+		if err != nil {
+			return fmt.Errorf("base image: %w", err)
+		}
+		st, err := os.Stat(abs)
+		if err != nil {
+			return fmt.Errorf("base image: %w", err)
+		}
+		if !st.Mode().IsRegular() || st.Mode()&0o004 == 0 {
+			return errors.New("base image must be a world-readable regular file")
+		}
+		newBase = abs
+	}
+	if u.HasDefaultLayers {
+		if len(u.DefaultLayers) > sandboxd.MaxGuestLayers {
+			return fmt.Errorf("too many default layers (%d, max %d)", len(u.DefaultLayers), sandboxd.MaxGuestLayers)
+		}
+		newLayers = make([]LayerFile, len(u.DefaultLayers))
+		for i, l := range u.DefaultLayers {
+			if err := checkLayerFile(fmt.Sprintf("default layer %d", i), l); err != nil {
+				return err
+			}
+			newLayers[i] = l
+		}
+	}
+	d.assetsMu.Lock()
+	defer d.assetsMu.Unlock()
+	if newKernel != "" {
+		d.cfg.KernelPath = newKernel
+		d.host.kernel = newKernelSHA
+	}
+	if newBase != "" {
+		d.cfg.BaseImagePath = newBase
+	}
+	if u.HasDefaultLayers {
+		d.cfg.DefaultLayers = newLayers
+	}
+	return nil
+}
+
 // activeLayers returns all read-only layers attached to m in overlayfs
 // precedence order: m's pinned custom layers first, then dynamic node layers,
 // then static node default layers.
@@ -214,17 +305,18 @@ func (d *Driver) activeLayers(m *manifest) []LayerFile {
 			}
 		}
 	}
-	if len(m.Layers) == 0 && len(extra) == 0 && len(d.cfg.DefaultLayers) == 0 {
+	def := d.defaultLayers()
+	if len(m.Layers) == 0 && len(extra) == 0 && len(def) == 0 {
 		return nil
 	}
-	out := make([]LayerFile, 0, len(m.Layers)+len(extra)+len(d.cfg.DefaultLayers))
+	out := make([]LayerFile, 0, len(m.Layers)+len(extra)+len(def))
 	out = append(out, m.Layers...)
 	for _, l := range extra {
-		if len(out)+len(d.cfg.DefaultLayers) < sandboxd.MaxGuestLayers {
+		if len(out)+len(def) < sandboxd.MaxGuestLayers {
 			out = append(out, l)
 		}
 	}
-	out = append(out, d.cfg.DefaultLayers...)
+	out = append(out, def...)
 	return out
 }
 
@@ -232,8 +324,9 @@ func (d *Driver) resolveLayers(ctx context.Context, refs []string) ([]LayerFile,
 	if len(refs) == 0 {
 		return nil, nil
 	}
-	if len(refs)+len(d.cfg.DefaultLayers) > sandboxd.MaxGuestLayers {
-		return nil, fmt.Errorf("too many total layers (%d custom + %d default, max %d)", len(refs), len(d.cfg.DefaultLayers), sandboxd.MaxGuestLayers)
+	defCount := len(d.defaultLayers())
+	if len(refs)+defCount > sandboxd.MaxGuestLayers {
+		return nil, fmt.Errorf("too many total layers (%d custom + %d default, max %d)", len(refs), defCount, sandboxd.MaxGuestLayers)
 	}
 	if d.cfg.ResolveLayer == nil {
 		return nil, errors.New("custom layers requested but layer resolution is not configured")
@@ -469,7 +562,7 @@ func (d *Driver) Create(ctx context.Context, s sandbox.Spec) (result sandbox.ID,
 		}
 		_ = os.Remove(d.dir(id))
 	}()
-	m := &manifest{BaseImagePath: d.cfg.BaseImagePath, Layers: layers, Version: 1, Spec: s, Subnet: subnet, UID: d.cfg.UIDBase + index, GID: d.cfg.GIDBase + index, State: sandbox.StateCreated}
+	m := &manifest{BaseImagePath: d.baseImagePath(), Layers: layers, Version: 1, Spec: s, Subnet: subnet, UID: d.cfg.UIDBase + index, GID: d.cfg.GIDBase + index, State: sandbox.StateCreated}
 	m.Spec.Env = maps.Clone(s.Env)
 	m.Spec.Layers = slices.Clone(s.Layers)
 	overlay, home := capacities(d.cfg, s)
@@ -932,7 +1025,7 @@ func (d *Driver) Rebuild(ctx context.Context, id sandbox.ID, s sandbox.Spec) err
 	if err = os.Rename(pending, filepath.Join(d.dir(id), "overlay.ext4")); err != nil {
 		return err
 	}
-	m.BaseImagePath = d.cfg.BaseImagePath
+	m.BaseImagePath = d.baseImagePath()
 	m.Layers = layers
 	m.Spec = s
 	m.Spec.Env = maps.Clone(s.Env)

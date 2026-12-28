@@ -209,3 +209,20 @@ func (m *Manager) SessionDepth(agentID, sessionID string) int {
 func (m *Manager) HasBackgroundTasks(sessionID string) bool {
 	return len(m.BackgroundTasks(sessionID)) > 0
 }
+
+// ActiveTurns returns the number of turns currently running across all agents.
+func (m *Manager) ActiveTurns() int {
+	m.mu.Lock()
+	n := len(m.turns)
+	conns := make([]*harnessConn, 0, len(m.conns))
+	for _, c := range m.conns {
+		conns = append(conns, c)
+	}
+	m.mu.Unlock()
+	for _, c := range conns {
+		if c.anySelfTurnRunning() {
+			n++
+		}
+	}
+	return n
+}

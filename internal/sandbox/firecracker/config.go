@@ -34,6 +34,16 @@ const defaultCgroupRoot = "/sys/fs/cgroup/agenthold"
 // ErrUnsupported is returned on hosts which cannot run Firecracker.
 var ErrUnsupported = errors.New("firecracker requires Linux, root, and /dev/kvm")
 
+// AssetUpdate describes one or more verified guest runtime assets to swap into a live Driver.
+// Existing running microVMs keep their attached files; new creates, rebuilds, and future boots
+// pick up the updated assets without restarting the node.
+type AssetUpdate struct {
+	KernelPath       string
+	BaseImagePath    string
+	DefaultLayers    []LayerFile
+	HasDefaultLayers bool
+}
+
 // Config contains extracted runtime paths, independent of application config.
 // SandboxdPath is the host's sandboxd binary: every boot delivers it to the
 // guest as an initramfs, so a guest always runs the sandboxd of the node that

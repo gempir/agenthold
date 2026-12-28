@@ -5,10 +5,10 @@ name: release
 # Firecracker and the jailer; it is also the guests' sandboxd), their runtime manifests and
 # SHA256SUMS. Semver tags with a prerelease suffix (containing '-') are marked as GitHub
 # pre-releases; stable semver tags also rebuild and deploy the signed APT repository on GitHub Pages
-# via apt-repo.yml. Guest kernels, base images and harness layers are never published here: hosts of
-# each architecture build them and serve them under /dl/assets/ (see the deployment docs). Main
-# commits are not published as GitHub releases; CI uploads their binaries as workflow artifacts
-# (ci.yml) and the demo builders build main locally.
+# via apt-repo.yml. Content-addressed guest assets (kernel, base, harnesses) are published via
+# assets.yml to `asset-<kind>-<key>` releases (built only when a key is not already published) and
+# fetched automatically at runtime or during `agenthold upgrade`. Main commits are not published as
+# GitHub releases; CI uploads their binaries as workflow artifacts (ci.yml).
 
 on:
   push:
@@ -154,8 +154,16 @@ jobs:
           path: out/
           if-no-files-found: error
 
+  assets:
+    name: Guest assets
+    uses: ./.github/workflows/assets.yml
+    with:
+      ref: ${{ inputs.tag || github.ref_name }}
+    permissions:
+      contents: write
+
   publish:
-    needs: [build]
+    needs: [build, assets]
     runs-on: ${{ vars.USE_BLACKSMITH == 'true' && 'blacksmith-2vcpu-ubuntu-2404' || 'ubuntu-24.04' }}
     outputs:
       version: ${{ steps.release.outputs.version }}
@@ -202,7 +210,7 @@ jobs:
             "agenthold_${deb_ver}_amd64.deb" "agenthold_${deb_ver}_arm64.deb" \
             > SHA256SUMS)
           flags=(--repo "$GITHUB_REPOSITORY" --verify-tag --title "$VERSION" --generate-notes
-            --notes "Release binaries and Debian packages of $VERSION ($SHA) for linux/amd64 and linux/arm64. Guest kernels, base images and harness layers are served by the hosts that build them; see https://agenthold.dev/install/.")
+            --notes "Release binaries and Debian packages of $VERSION ($SHA) for linux/amd64 and linux/arm64. Content-addressed guest assets (kernel, base, harnesses) are published under \`asset-<kind>-<key>\` releases and fetched automatically; see https://agenthold.dev/install/.")
           [[ "$PRE" == true ]] && flags+=(--prerelease --latest=false)
           if gh release view "$VERSION" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$VERSION" files/* --clobber --repo "$GITHUB_REPOSITORY"

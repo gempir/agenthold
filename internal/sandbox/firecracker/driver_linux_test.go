@@ -382,3 +382,50 @@ func TestStartRefusesOnlyMachinesOfACorruptImage(t *testing.T) {
 		t.Fatalf("started from a corrupt image: %v", err)
 	}
 }
+
+func TestUpdateAssetsSwapsActivePathsAndKernelIdentity(t *testing.T) {
+	d := unitDriver(t)
+	tmp := t.TempDir()
+	newKernel := filepath.Join(tmp, "vmlinux-new")
+	newBase := filepath.Join(tmp, "base-new.ext4")
+	newHarnesses := filepath.Join(tmp, "harnesses-new.ext4")
+	for p, content := range map[string]string{
+		newKernel:    "new-kernel-bytes",
+		newBase:      "new-base-bytes",
+		newHarnesses: "new-harnesses-bytes",
+	} {
+		if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	oldKernelSHA := d.hostIdentity().kernel
+	if err := d.UpdateAssets(AssetUpdate{
+		KernelPath:       newKernel,
+		BaseImagePath:    newBase,
+		DefaultLayers:    []LayerFile{{Path: newHarnesses}},
+		HasDefaultLayers: true,
+	}); err != nil {
+		t.Fatalf("UpdateAssets: %v", err)
+	}
+	if d.BaseImagePath() != newBase || d.kernelPath() != newKernel {
+		t.Fatalf("paths not updated: base=%q kernel=%q", d.BaseImagePath(), d.kernelPath())
+	}
+	if got := d.defaultLayers(); len(got) != 1 || got[0].Path != newHarnesses {
+		t.Fatalf("default layers not updated: %+v", got)
+	}
+	if d.hostIdentity().kernel == oldKernelSHA {
+		t.Fatal("kernel SHA in host identity was not updated")
+	}
+	// Newly created sandboxes pick up the updated base image.
+	id, err := d.Create(context.Background(), sandbox.Spec{AgentID: "ag_swapped"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := d.load(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.BaseImagePath != newBase {
+		t.Fatalf("new sandbox base=%q, want %q", m.BaseImagePath, newBase)
+	}
+}

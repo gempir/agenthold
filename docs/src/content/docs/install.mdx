@@ -10,11 +10,11 @@ the controller for [edge nodes](/edge-nodes/) that do.
 
 A release is one static binary per architecture, `agenthold-linux-amd64` and `agenthold-linux-arm64`. It
 is the server, the [edge node](/edge-nodes/) and the daemon inside every machine, and it embeds Firecracker
-and the jailer. It does **not** contain the guest kernel or the base disk image: those are large,
-architecture-specific **assets**, built natively on a host of each architecture and served by an operator's
-host under `/dl/assets/` (see [runtime artifacts](#runtime-artifacts)). The binary names the two assets it
-runs with by key, a hash of their build inputs. There is no migration from the former container-based
-installation.
+and the jailer. The guest kernel, base disk image, and harnesses layer are large, architecture-specific
+**assets** keyed by a hash of their build inputs and published to content-addressed GitHub Releases
+(`asset-<kind>-<key>`) for both `amd64` and `arm64` (see [runtime artifacts](#runtime-artifacts)). A
+release binary fetches missing assets automatically on first start or during `agenthold upgrade`. There is
+no migration from the former container-based installation.
 
 ## Debian / Ubuntu (APT)
 
@@ -70,9 +70,10 @@ EOF
 
 On package upgrade, `postinst` runs `systemctl try-restart` on whichever of `agenthold.service` or
 `agenthold-node.service` is active. Both units set `KillMode=process`, so running microVMs stay alive across
-the restart. If a release bumps the guest kernel, base image or harnesses key, set
-`sandbox.firecracker.assets_url` (or let an edge node fetch from its controller) so the new assets are
-downloaded automatically on restart.
+the restart. If a release bumps the guest kernel, base image or harnesses key, the upgraded process starts
+immediately using its existing verified local assets and fetches the newer assets asynchronously in the
+background from `assets_url`, its controller, or GitHub Releases (`asset-<kind>-<key>`)—activating them live
+with no asset-download downtime.
 
 ## Download
 
@@ -95,10 +96,12 @@ Commits on `main` are not published as GitHub releases. For a `main` build, down
 `release-arm64` workflow artifact from a green [`ci` workflow](https://github.com/gempir/agenthold/actions/workflows/ci.yml)
 run (for example `gh run download <run-id> -n release-amd64`), or build from source below.
 
-The kernel and base image are not on GitHub. A server fetches them on first start from an asset source
-(see below): set `sandbox.firecracker.assets_url` to the `/dl/` root of a host that builds or serves your
-architecture's assets. The demo, `https://demo.agenthold.dev/dl/`, serves arm64 assets. For amd64 (or to be
-independent of anybody else's host) build them yourself on an x86_64 or arm64 Linux host:
+Content-addressed guest assets (`kernel`, `base`, `harnesses`) for both `amd64` and `arm64` are published
+on GitHub Releases under `asset-<kind>-<key>` tags (rebuilt in CI only when their inputs change). A server
+fetches them automatically on first start—no local asset build is required. You can optionally set
+`sandbox.firecracker.assets_url` to a local `/dl/` mirror (checked before GitHub Releases), or set
+`sandbox.firecracker.github_releases_url: "off"` for air-gapped hosts and build them yourself on an
+`x86_64` or `arm64` Linux host:
 
 ```sh
 sudo scripts/release/build-assets.sh   # build/assets/<arch>/{kernel,base,harnesses}-<key>.{json,zst}
@@ -169,7 +172,15 @@ it is unpacked again from the compressed file.
 
 1. `sandbox.firecracker.assets_url` (`AGENTHOLD_FIRECRACKER_ASSETS_URL`), the `/dl/` root of an asset
    source, ending in `/` (the former `base_url` is read as the same setting);
-2. for an [edge node](/edge-nodes/): the controller it joined.
+2. for an [edge node](/edge-nodes/): the controller it joined;
+3. `sandbox.firecracker.github_releases_url` (`AGENTHOLD_FIRECRACKER_GITHUB_RELEASES_URL`, default
+   `https://github.com/gempir/agenthold/releases/download`): fetches `<base>/asset-<kind>-<key>/<kind>-<arch>-<key>.{json,zst}`
+   directly from GitHub Releases. Set to `"off"` to disable GitHub fallback on air-gapped hosts.
+
+When upgrading an existing installation whose binary names a newer asset key, the server and edge nodes
+**start immediately** using the previously verified local assets and download, decompress, and verify the
+new assets asynchronously in the background—activating them live for future machines without restart
+downtime.
 
 The server fetches `<root>assets/<arch>/<kind>-<key>.json` and then `<kind>-<key>.zst`, checks the
 compressed file and, after decompressing, the uncompressed file against that manifest. Because the manifest
@@ -245,16 +256,22 @@ directories and anything that leaves that directory (including through symlinks)
 development build (without the release bundle) serves operator files and the assets its data directory holds.
 
 Point `AGENTHOLD_CONFIG` at the YAML file and run `agenthold` as root in the foreground. To install a
-systemd service instead, use:
+systemd service (optionally with unattended upgrades from GitHub Releases) instead, use:
 
 ```sh
-sudo agenthold install --config /etc/agenthold/agenthold.yaml
-sudo systemctl enable --now agenthold
+sudo agenthold upgrade --bootstrap --config /etc/agenthold/agenthold.yaml
+sudo /opt/agenthold/current/agenthold install --config /etc/agenthold/agenthold.yaml --unattended-upgrades
+sudo systemctl daemon-reload
+sudo systemctl enable --now agenthold agenthold-upgrade.timer
 sudo journalctl -u agenthold -f
 ```
 
-`install` writes the service but does not start it. The server logs startup errors, including missing KVM,
-invalid configuration and failed runtime downloads.
+`install` writes the service (and, with `--unattended-upgrades`, `agenthold-upgrade.service` and
+`agenthold-upgrade.timer`) without starting it. `agenthold upgrade` downloads and verifies the next semver
+release and any changed guest assets **while the running service stays online**, waits for active turns and
+image builds to finish (`--wait-idle 10m --defer-if-busy`), switches `/opt/agenthold/current`, restarts
+systemd (existing microVMs stay alive via `KillMode=process`), verifies `/healthz` and `/api/v1/version`,
+and automatically rolls back on failure.
 
 ## Back up
 

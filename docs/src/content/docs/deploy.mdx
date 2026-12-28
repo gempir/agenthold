@@ -3,16 +3,37 @@ title: "Deployment"
 description: "Deploy the native binary behind your own HTTPS proxy or tunnel, and how the demo builds and deploys itself."
 ---
 
+## Unattended upgrades from GitHub Releases
+
+Most deployments—both controllers and edge nodes of either architecture (`amd64` and `arm64`)—can upgrade
+unattended directly from GitHub Releases without building binaries or guest assets locally:
+
+- Official semver releases (`v*`, built by `.github/workflows/release.yml`) ship `agenthold-linux-{amd64,arm64}`,
+  their runtime manifests, and `SHA256SUMS`.
+- Content-addressed guest assets (`kernel`, `base`, `harnesses`) are built by `.github/workflows/assets.yml`
+  for both `amd64` and `arm64` and published to immutable `asset-<kind>-<key>` GitHub Releases only when an
+  asset's inputs change.
+- `agenthold upgrade` stages the next release binary and any changed guest assets into `<data_dir>` while the
+  current service stays online, reuses already-verified images without re-hashing, waits for active turns and
+  image builds to finish via `<data_dir>/control.sock` (`--wait-idle 10m --defer-if-busy`), atomically flips
+  `/opt/agenthold/current`, restarts systemd (`KillMode=process` keeps microVMs running), verifies health, and
+  rolls back automatically if health checks fail.
+- Edge nodes can run `agenthold upgrade --mode node --follow https://agents.example.com --config /etc/agenthold/node.yaml`
+  (or install it with `agenthold install --node --unattended-upgrades --follow https://agents.example.com`)
+  to automatically match their controller's semver release using GitHub Releases for their own architecture.
+
 ## The demo builds and deploys itself
 
 The demo at `https://demo.agenthold.dev` runs in the Lima VM `agenthold` on `scarif.local` (arm64, `/dev/kvm`).
-It prepares and deploys new `main` commits and is the project's arm64 asset source.
+It prepares and deploys new `main` commits and also serves arm64 assets under `/dl/assets/`.
 The builder initiates its GitHub requests, and Cloudflare Tunnel carries the demo traffic. GitHub Actions runs what needs no KVM (`ci.yml`: unit tests, lint,
 generated code, web, deploy script tests and native `amd64`/`arm64` release builds uploaded as workflow
-artifacts `release-amd64` and `release-arm64`). Official GitHub releases are published only for semver tags
-(`release.yml`: `v0.1.0` and later, with `agenthold-linux-amd64` and `-arm64`); `main` commits are not
-published as `sha-*` GitHub releases. Guest kernels, base images and harness layers are never on GitHub:
-each architecture's host builds them natively and serves them under `/dl/assets/`.
+artifacts `release-amd64` and `release-arm64`; `assets.yml`: content-addressed guest assets published to
+`asset-<kind>-<key>` GitHub Releases whenever `images/**` or `scripts/guest/**` change). Official GitHub
+releases are published for semver tags (`release.yml`: `v0.1.0` and later, with `agenthold-linux-amd64` and
+`-arm64`); `main` commits are not published as `sha-*` GitHub releases. `build-local.sh` downloads prebuilt
+guest assets from GitHub Releases automatically when available (`AGENTHOLD_BUILD_ASSETS=auto`) and falls
+back to local builds only for unpublished keys.
 
 Publication triggers the puller immediately on a local store. Timers reconcile missed events and wait for CI or controller readiness:
 

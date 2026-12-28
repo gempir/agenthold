@@ -51,7 +51,7 @@ func TestMemoryTools(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Threads: alice's project thread, bob's project thread, and bob's shared agent working on alice's project.
+	// Threads: alice's project thread, bob's project thread, and bob's team agent working on alice's project.
 	for _, s := range []struct{ id, agent, proj string }{
 		{"ses_a_proj", aliceAgent, "prj_alice"},
 		{"ses_a_home", aliceAgent, ""},
@@ -144,7 +144,7 @@ func TestMemoryTools(t *testing.T) {
 		t.Fatalf("bob deleted alice agent memory: %v", err)
 	}
 
-	// Bob's shared agent working on Alice's project can update Alice's shared project memory.
+	// Bob's team agent working on Alice's project can update Alice's shared project memory.
 	updOut, err := call(bobAgent, "ses_b_on_a", "memory_save", map[string]any{
 		"id":      projMem.ID,
 		"title":   "Flaky race test (fixed)",

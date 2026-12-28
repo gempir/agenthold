@@ -586,7 +586,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Agents you own and agents shared with you. Templates are left out unless asked for. */
+        /** @description Agents you own and agents of your teams. Templates are left out unless asked for. */
         get: operations["listAgents"];
         put?: never;
         /** @description Create an agent (needs the agents.create permission). You become its owner; with `teamId` it also belongs to that team. It is placed on the connected node with the most available memory unless an admin names a node in `nodeId`. */
@@ -790,7 +790,7 @@ export interface paths {
         put?: never;
         /**
          * @description Clone the machine: a new agent with a copy of its system and home disks and of its settings,
-         *     (not its shares, sessions, schedules or webhooks).
+         *     (not its sessions, schedules or webhooks).
          *     A running machine is stopped for the copy and started again afterwards (409 while it works on a
          *     prompt). 409 also when its system needs a reset first: it is on an older base image than the current
          *     one, or has pending changes, and a clone would inherit that. The clone is placed on
@@ -848,7 +848,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * @description WebSocket upgrade to an interactive shell in the sandbox (owner or shared user).
+         * @description WebSocket upgrade to an interactive shell in the sandbox (owner or team member).
          *     A sleeping agent is woken. Binary messages carry terminal input and
          *     output. Text messages are JSON: the client sends
          *     `{"type":"resize","cols":N,"rows":N}`; the server sends
@@ -897,7 +897,7 @@ export interface paths {
             cookie?: never;
         };
         get: operations["downloadFile"];
-        /** @description Create or replace a file (owner or shared user). Missing parent directories are created. */
+        /** @description Create or replace a file (owner or team member). Missing parent directories are created. */
         put: operations["uploadFile"];
         post?: never;
         delete?: never;
@@ -956,7 +956,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** @description Save a text file inside the agent's home from the editor (owner or shared user). The file is replaced atomically and keeps its mode; missing parent directories are created. */
+        /** @description Save a text file inside the agent's home from the editor (owner or team member). The file is replaced atomically and keeps its mode; missing parent directories are created. */
         put: operations["writeFileText"];
         post?: never;
         delete?: never;
@@ -1446,7 +1446,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Start a turn (owner or shared user). Wakes the agent if it sleeps. Progress arrives on the event stream. */
+        /** @description Start a turn (owner or team member). Wakes the agent if it sleeps. Progress arrives on the event stream. */
         post: operations["promptSession"];
         delete?: never;
         options?: never;
@@ -1857,52 +1857,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/agents/{agentId}/shares": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description The agent ID. */
-                agentId: components["parameters"]["AgentId"];
-            };
-            cookie?: never;
-        };
-        /** @description The agent's owner and the users it is shared with. */
-        get: operations["listShares"];
-        put?: never;
-        /**
-         * @description Share the agent with another user (owner only), found by verified
-         *     email. A user exists once they have signed in. Shared users can use
-         *     the agent (threads, terminal, files) but not configure, share or delete it.
-         */
-        post: operations["shareAgent"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/agents/{agentId}/shares/{userId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description The agent ID. */
-                agentId: components["parameters"]["AgentId"];
-                userId: string;
-            };
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        /** @description Stop sharing with a user (owner), or leave an agent shared with you. */
-        delete: operations["unshareAgent"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/agents/{agentId}/audit": {
         parameters: {
             query?: never;
@@ -1934,7 +1888,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * @description The machine's exposed ports (owner or shared user). `enabled` is false
+         * @description The machine's exposed ports (owner or team member). `enabled` is false
          *     when the server has no `preview.host_suffix`; the list is then empty.
          */
         get: operations["listExposures"];
@@ -1984,7 +1938,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * @description The machine's services (owner or shared user), with their live status
+         * @description The machine's services (owner or team member), with their live status
          *     while the machine runs (`running` false: the machine is not connected
          *     and every service is down; enabled services start with it).
          */
@@ -2100,7 +2054,7 @@ export interface paths {
         };
         /**
          * @description The last `lines` lines (default 200, at most 10000) of the service's
-         *     output, as plain text (owner or shared user; the machine must run).
+         *     output, as plain text (owner or team member; the machine must run).
          *     Lines starting with `agenthold:` are written by the supervisor
          *     (starts, exits, restarts).
          */
@@ -2343,7 +2297,7 @@ export interface paths {
         get?: never;
         /**
          * @description Make the agent's harness use your account logins. Owner only. Users
-         *     the agent is shared with then use your login through it.
+         *     may use the agent then use your login through it.
          */
         put: operations["useMyLogins"];
         post?: never;
@@ -2406,7 +2360,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Run now (owner or shared user). */
+        /** @description Run now (owner or team member). */
         post: operations["runSchedule"];
         delete?: never;
         options?: never;
@@ -2978,7 +2932,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Copy memories from another accessible agent (owned or shared) into this agent. Owner of the target agent only. */
+        /** @description Copy memories from another accessible agent (owned or your team's) into this agent. Owner of the target agent only. */
         post: operations["importAgentMemories"];
         delete?: never;
         options?: never;
@@ -3242,63 +3196,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/me/shared-threads": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** @description List individual threads shared directly with the current user. */
-        get: operations["listMySharedThreads"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/sessions/{sessionId}/shares": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                sessionId: components["parameters"]["SessionId"];
-            };
-            cookie?: never;
-        };
-        /** @description List users with thread-level access to this session. */
-        get: operations["listSessionShares"];
-        put?: never;
-        /** @description Share this individual thread with an existing user by verified email (viewer or collaborator). */
-        post: operations["shareSession"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/sessions/{sessionId}/shares/{userId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                sessionId: components["parameters"]["SessionId"];
-                userId: string;
-            };
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        /** @description Revoke a user's thread-level access (or leave a thread shared with you). */
-        delete: operations["unshareSession"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/sessions/{sessionId}/review-comments": {
         parameters: {
             query?: never;
@@ -3311,7 +3208,7 @@ export interface paths {
         /** @description List collaborative diff review comments attached to this thread. */
         get: operations["listSessionReviewComments"];
         put?: never;
-        /** @description Create a persistent diff review comment on this thread (allowed for viewers, collaborators, shared users, and owner). */
+        /** @description Create a persistent diff review comment on this thread (anyone with access to the agent). */
         post: operations["createSessionReviewComment"];
         delete?: never;
         options?: never;
@@ -3352,7 +3249,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** @description Delete a diff review comment (author, collaborator, or owner). */
+        /** @description Delete a diff review comment (anyone with access to the agent). */
         delete: operations["deleteSessionReviewComment"];
         options?: never;
         head?: never;
@@ -4055,7 +3952,7 @@ export interface components {
             agents: components["schemas"]["AgentQuota"];
         };
         /**
-         * @description access: use agenthold (own, shared and team agents); without it a user is disabled. agents.create: create and clone agents. agents.unlimited: no auth.user_max_agents limit. users.manage: users, roles and teams. installation.manage: the Overview, full control of all agents, nodes, images, CLI tools, skills, providers, harness versions and the server log.
+         * @description access: use agenthold (own and team agents); without it a user is disabled. agents.create: create and clone agents. agents.unlimited: no auth.user_max_agents limit. users.manage: users, roles and teams. installation.manage: the Overview, full control of all agents, nodes, images, CLI tools, skills, providers, harness versions and the server log.
          * @enum {string}
          */
         Permission: "access" | "agents.create" | "agents.unlimited" | "users.manage" | "installation.manage";
@@ -4094,7 +3991,7 @@ export interface components {
             disabled: boolean;
         };
         /**
-         * @description member: uses the team's agents like a shared user. maintainer: controls them like their owner.
+         * @description member: uses the team's agents. maintainer: controls them like their owner.
          * @enum {string}
          */
         TeamAccess: "member" | "maintainer";
@@ -4452,10 +4349,10 @@ export interface components {
             command: string;
         };
         /**
-         * @description owner: full control (the owner, or a maintainer of the agent's team). shared: use the agent (threads, terminal, files), not configure it (shared with the user, or a member of the agent's team).
+         * @description owner: full control (the owner, or a maintainer of the agent's team). member: use the agent (threads, terminal, files), not configure it (a member of the agent's team).
          * @enum {string}
          */
-        AgentRole: "owner" | "shared";
+        AgentRole: "owner" | "member";
         /**
          * @description personal: belongs to one user and may use personal subscriptions or API keys. team: belongs to a team and uses API credentials (team or organization API key / gateway) only — never personal subscriptions.
          * @enum {string}
@@ -4547,7 +4444,7 @@ export interface components {
             name: string;
             /** @description Markdown instructions (AGENTS.md) applied across the agent’s threads. */
             instructions?: string;
-            /** @description Copy all saved agent memories from an agent you own or that is shared with you. */
+            /** @description Copy all saved agent memories from an agent you have access to. */
             memorySourceAgentId?: string;
             cpus?: number;
             /** Format: int64 */
@@ -4619,7 +4516,7 @@ export interface components {
             instructions?: string;
             /** @description Create the clone as a template instead of a machine. */
             asTemplate?: boolean;
-            /** @description Copy all saved agent memories from an additional agent you own or that is shared with you. */
+            /** @description Copy all saved agent memories from an additional agent you have access to. */
             memorySourceAgentId?: string;
             kind?: components["schemas"]["AgentKind"];
             /** @description Target team for a team clone (required when kind is team; refused if the source has credentials inside its sandbox). */
@@ -5143,8 +5040,6 @@ export interface components {
              * @enum {string}
              */
             settledBy?: "user" | "agent" | "auto";
-            /** @description The caller's effective access level on this thread (owner, shared, collaborator, or viewer). */
-            shareRole?: components["schemas"]["SessionAccessRole"];
         };
         /** @enum {string} */
         PermissionMode: "full-access" | "auto-accept-edits" | "supervised" | "plan";
@@ -5239,7 +5134,7 @@ export interface components {
             defaultProjectGuide: string;
             /** @description The built-in home guide template. */
             defaultHomeGuide: string;
-            /** @description Threads of your agents settle themselves after this many days without activity; 0 = never. It applies to every thread of the agents you own, also those that people you share with started. */
+            /** @description Threads of your agents settle themselves after this many days without activity; 0 = never. It applies to every thread of the agents you own, also those that team members started. */
             threadAutoSettleDays: number;
         };
         UserSettingsUpdate: {
@@ -5330,19 +5225,6 @@ export interface components {
             agent?: string;
             message: string;
         };
-        ShareInput: {
-            /** @description The verified email of a user who has signed in before. */
-            email: string;
-        };
-        Share: {
-            user: components["schemas"]["User"];
-            /** Format: date-time */
-            createdAt: string;
-        };
-        AccessList: {
-            owner: components["schemas"]["User"];
-            shares: components["schemas"]["Share"][];
-        };
         AuditEntry: {
             /** Format: int64 */
             id: number;
@@ -5357,7 +5239,7 @@ export interface components {
         };
         /**
          * @description Who may open an exposure: `private` (the owner and users the machine
-         *     is shared with), `authenticated` (anyone signed in to this agenthold)
+         *     is in its team), `authenticated` (anyone signed in to this agenthold)
          *     or `public` (anyone).
          * @enum {string}
          */
@@ -5369,8 +5251,8 @@ export interface components {
             name: string;
             access: components["schemas"]["ExposureAccess"];
             /**
-             * @description Whether visitors who are neither the owner nor a shared user wake a
-             *     sleeping machine (and keep it awake). Owner and shared users always do.
+             * @description Whether visitors who are neither the owner nor a team member wake a
+             *     sleeping machine (and keep it awake). Owner and team members always do.
              */
             wakeOnRequest: boolean;
             /** @description The full URL of the exposure. */
@@ -5689,7 +5571,7 @@ export interface components {
         /** @enum {string} */
         MemoryImportMode: "skip" | "overwrite" | "duplicate";
         MemoryImportInput: {
-            /** @description Agent id to copy memories from (must be owned by or shared with you). */
+            /** @description Agent id to copy memories from (must be one you have access to). */
             sourceAgentId: string;
             /** @description Specific memory ids to import; omit or pass empty to import all. */
             memoryIds?: string[];
@@ -6018,33 +5900,6 @@ export interface components {
             resourceUri?: string;
             height?: number;
             actions?: components["schemas"]["McpAppAction"][];
-        };
-        /** @enum {string} */
-        SessionShareRole: "viewer" | "collaborator";
-        /** @enum {string} */
-        SessionAccessRole: "owner" | "shared" | "collaborator" | "viewer";
-        SessionShareInput: {
-            /** Format: email */
-            email: string;
-            role: components["schemas"]["SessionShareRole"];
-        };
-        SessionShare: {
-            user: components["schemas"]["User"];
-            role: components["schemas"]["SessionShareRole"];
-            createdBy: string;
-            /** Format: date-time */
-            createdAt: string;
-        };
-        SessionAccessList: {
-            owner: components["schemas"]["User"];
-            shares: components["schemas"]["SessionShare"][];
-        };
-        SharedThread: {
-            session: components["schemas"]["Session"];
-            agentName: string;
-            role: components["schemas"]["SessionShareRole"];
-            /** Format: date-time */
-            sharedAt: string;
         };
         /** @enum {string} */
         ReviewCommentSide: "new" | "old";
@@ -9688,85 +9543,6 @@ export interface operations {
             404: components["responses"]["Error"];
         };
     };
-    listShares: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description The agent ID. */
-                agentId: components["parameters"]["AgentId"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Access list. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AccessList"];
-                };
-            };
-            404: components["responses"]["Error"];
-        };
-    };
-    shareAgent: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description The agent ID. */
-                agentId: components["parameters"]["AgentId"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ShareInput"];
-            };
-        };
-        responses: {
-            /** @description Shared (or already shared). */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Share"];
-                };
-            };
-            400: components["responses"]["Error"];
-            403: components["responses"]["Error"];
-            404: components["responses"]["Error"];
-            409: components["responses"]["Error"];
-        };
-    };
-    unshareAgent: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description The agent ID. */
-                agentId: components["parameters"]["AgentId"];
-                userId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Removed. */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            403: components["responses"]["Error"];
-            404: components["responses"]["Error"];
-        };
-    };
     listAgentAudit: {
         parameters: {
             query?: {
@@ -12157,102 +11933,6 @@ export interface operations {
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
-        };
-    };
-    listMySharedThreads: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Threads shared with the current user. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SharedThread"][];
-                };
-            };
-        };
-    };
-    listSessionShares: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                sessionId: components["parameters"]["SessionId"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Thread access list. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SessionAccessList"];
-                };
-            };
-            404: components["responses"]["Error"];
-        };
-    };
-    shareSession: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                sessionId: components["parameters"]["SessionId"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SessionShareInput"];
-            };
-        };
-        responses: {
-            /** @description Thread shared. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SessionShare"];
-                };
-            };
-            400: components["responses"]["Error"];
-            403: components["responses"]["Error"];
-            404: components["responses"]["Error"];
-            409: components["responses"]["Error"];
-        };
-    };
-    unshareSession: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                sessionId: components["parameters"]["SessionId"];
-                userId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Share removed. */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            403: components["responses"]["Error"];
-            404: components["responses"]["Error"];
         };
     };
     listSessionReviewComments: {

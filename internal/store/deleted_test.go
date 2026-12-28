@@ -31,12 +31,10 @@ func seedDeletable(t *testing.T, s *Store, agent string, threads, events int) {
 	}
 	ex(`INSERT INTO agents (id, owner_id, name, image, cpus, memory_mb, created_at, updated_at) VALUES (?, 'u', ?, '', 1, 1, 1, 1)`, agent, agent)
 	ex(`INSERT INTO sandboxes (agent_id, driver, state, state_changed_at) VALUES (?, 'fake', 'sleeping', 1)`, agent)
-	ex(`INSERT INTO agent_shares (agent_id, user_id, created_at) VALUES (?, 'v', 1)`, agent)
 	ex(`INSERT INTO services (agent_id, name, command, created_at, updated_at) VALUES (?, 'svc', 'x', 1, 1)`, agent)
 	for i := range threads {
 		id := fmt.Sprintf("%s-%d", agent, i)
 		ex(`INSERT INTO agent_sessions (id, agent_id, title, created_by, created_at, updated_at, wake_at) VALUES (?, ?, 'find me', 'u', 1, 1, 1)`, id, agent)
-		ex(`INSERT INTO session_shares (session_id, user_id, role, created_by, created_at) VALUES (?, 'v', 'viewer', 'u', 1)`, id)
 		ex(`INSERT INTO session_queued_messages (id, session_id, user_id, user_name, text, created_at) VALUES (?, ?, 'u', 'U', 'next', 1)`, "q-"+id, id)
 		ex(`INSERT INTO session_review_comments (id, session_id, user_id, user_name, file_path, start_line, end_line, body, created_at) VALUES (?, ?, 'u', 'U', 'f', 1, 1, 'b', 1)`, "c-"+id, id)
 		ex(`INSERT INTO schedules (id, agent_id, session_id, name, cron, prompt, created_by, created_at, updated_at, next_run_at) VALUES (?, ?, ?, 's', '* * * * *', 'p', 'u', 1, 1, 1)`, "s-"+id, agent, id)

@@ -118,8 +118,6 @@ type Querier interface {
 	DeleteSessionEventsFrom(ctx context.Context, arg DeleteSessionEventsFromParams) (int64, error)
 	DeleteSessionQueuedMessage(ctx context.Context, arg DeleteSessionQueuedMessageParams) (int64, error)
 	DeleteSessionReviewComment(ctx context.Context, arg DeleteSessionReviewCommentParams) (int64, error)
-	DeleteSessionShare(ctx context.Context, arg DeleteSessionShareParams) (int64, error)
-	DeleteSharesOfDeleted(ctx context.Context, agentID string) error
 	DeleteSkill(ctx context.Context, id string) (int64, error)
 	DeleteStaleNodeJoinTokens(ctx context.Context, before int64) error
 	DeleteTeam(ctx context.Context, id string) (int64, error)
@@ -184,9 +182,7 @@ type Querier interface {
 	GetSessionEvent(ctx context.Context, arg GetSessionEventParams) (AgentSessionEvent, error)
 	GetSessionQueuedMessage(ctx context.Context, arg GetSessionQueuedMessageParams) (SessionQueuedMessage, error)
 	GetSessionReviewComment(ctx context.Context, arg GetSessionReviewCommentParams) (SessionReviewComment, error)
-	GetSessionShare(ctx context.Context, arg GetSessionShareParams) (SessionShare, error)
 	GetSessionUser(ctx context.Context, arg GetSessionUserParams) (GetSessionUserRow, error)
-	GetShare(ctx context.Context, arg GetShareParams) (AgentShare, error)
 	GetSkill(ctx context.Context, id string) (Skill, error)
 	GetSkillBySlug(ctx context.Context, slug string) (Skill, error)
 	GetTeam(ctx context.Context, id string) (Team, error)
@@ -200,12 +196,10 @@ type Querier interface {
 	GetWebhook(ctx context.Context, id string) (Webhook, error)
 	GetWebhookByToken(ctx context.Context, tokenHash string) (Webhook, error)
 	HasAgentHarness(ctx context.Context, arg HasAgentHarnessParams) (int64, error)
-	HasAnySessionShareOnAgent(ctx context.Context, arg HasAnySessionShareOnAgentParams) (int64, error)
 	HasPreviewConsent(ctx context.Context, arg HasPreviewConsentParams) (int64, error)
 	InsertAudit(ctx context.Context, arg InsertAuditParams) error
 	InsertIndexedEvent(ctx context.Context, arg InsertIndexedEventParams) error
 	InsertSessionEvent(ctx context.Context, arg InsertSessionEventParams) error
-	IsSharedWith(ctx context.Context, arg IsSharedWithParams) (int64, error)
 	// The latest prompt before seq: the start of the turn a history page begins in.
 	LatestSessionPromptBefore(ctx context.Context, arg LatestSessionPromptBeforeParams) (AgentSessionEvent, error)
 	// Sessions of an agent that another agent started, newest first.
@@ -215,7 +209,6 @@ type Querier interface {
 	ListAgentHarnesses(ctx context.Context, agentID string) ([]string, error)
 	ListAgentSchedules(ctx context.Context, agentID string) ([]Schedule, error)
 	ListAgentSessions(ctx context.Context, agentID string) ([]AgentSession, error)
-	ListAgentShares(ctx context.Context, agentID string) ([]ListAgentSharesRow, error)
 	ListAgentSkills(ctx context.Context, agentID string) ([]AgentSkill, error)
 	ListAgentWebhooks(ctx context.Context, agentID string) ([]Webhook, error)
 	ListAgentsByLoginUser(ctx context.Context, loginUserID string) ([]Agent, error)
@@ -273,7 +266,6 @@ type Querier interface {
 	ListSessionEventsBefore(ctx context.Context, arg ListSessionEventsBeforeParams) ([]AgentSessionEvent, error)
 	ListSessionQueuedMessages(ctx context.Context, sessionID string) ([]SessionQueuedMessage, error)
 	ListSessionReviewComments(ctx context.Context, sessionID string) ([]SessionReviewComment, error)
-	ListSessionShares(ctx context.Context, sessionID string) ([]ListSessionSharesRow, error)
 	// Settled threads settled before the cutoff: candidates for the workspace
 	// tidier (which filters to managed project workspaces and sub-thread worktrees).
 	ListSettledWorkspaceSessions(ctx context.Context, cutoff int64) ([]AgentSession, error)
@@ -281,6 +273,8 @@ type Querier interface {
 	ListSkills(ctx context.Context) ([]Skill, error)
 	ListTeamProviderLogins(ctx context.Context, teamID string) ([]TeamProviderLogin, error)
 	ListTeamRoles(ctx context.Context) ([]TeamRole, error)
+	// The users in a team through their roles.
+	ListTeamUsers(ctx context.Context, teamID string) ([]User, error)
 	ListTeams(ctx context.Context) ([]Team, error)
 	// Not those that are being deleted: they wait under an agent 'deleted_...'.
 	ListThreadsToIndex(ctx context.Context) ([]string, error)
@@ -289,18 +283,13 @@ type Querier interface {
 	// the event log: the type condition has to match the partial index
 	// agent_session_events_turns, which then answers the whole query.
 	ListUnfinishedSessions(ctx context.Context) ([]string, error)
-	// Agents the user owns, that are shared with them or that belong to a team
-	// one of their roles is in.
+	// Agents the user owns or that belong to a team one of their roles is in.
 	ListUserAgents(ctx context.Context, userID string) ([]ListUserAgentsRow, error)
 	ListUserAudit(ctx context.Context, userID string) ([]AuditLog, error)
 	ListUserCLICredentials(ctx context.Context, userID string) ([]UserCliCredential, error)
 	ListUserCLIPreferences(ctx context.Context, userID string) ([]UserCliPreference, error)
 	ListUserProviderLogins(ctx context.Context, userID string) ([]ProviderLogin, error)
 	ListUserRoles(ctx context.Context, userID string) ([]UserRole, error)
-	ListUserSharedSessions(ctx context.Context, userID string) ([]ListUserSharedSessionsRow, error)
-	ListUserSharedSessionsForAgent(ctx context.Context, arg ListUserSharedSessionsForAgentParams) ([]ListUserSharedSessionsForAgentRow, error)
-	// Users with this verified email, for sharing. Emails are compared case-insensitively.
-	ListUsersByVerifiedEmail(ctx context.Context, lower string) ([]User, error)
 	// The admin users list: every user, the provider and username they signed
 	// in with (the oldest identity) and how many agents they own.
 	ListUsersWithIdentity(ctx context.Context) ([]ListUsersWithIdentityRow, error)
@@ -387,7 +376,6 @@ type Querier interface {
 	SetUserThreadAutoSettleDays(ctx context.Context, arg SetUserThreadAutoSettleDaysParams) error
 	// Settles an active session; no row when it is settled already.
 	SettleSession(ctx context.Context, arg SettleSessionParams) (int64, error)
-	ShareAgent(ctx context.Context, arg ShareAgentParams) error
 	SnoozeSession(ctx context.Context, arg SnoozeSessionParams) error
 	StartImageBuild(ctx context.Context, arg StartImageBuildParams) error
 	// Only if nobody replaced the credential meanwhile.
@@ -406,7 +394,6 @@ type Querier interface {
 	UnpinSession(ctx context.Context, id string) (int64, error)
 	// Unsettles a settled session; no row when it is active already.
 	UnsettleSession(ctx context.Context, arg UnsettleSessionParams) (int64, error)
-	UnshareAgent(ctx context.Context, arg UnshareAgentParams) (int64, error)
 	UnsnoozeSession(ctx context.Context, id string) (int64, error)
 	UpdateAgent(ctx context.Context, arg UpdateAgentParams) error
 	UpdateAgentRepoBranch(ctx context.Context, arg UpdateAgentRepoBranchParams) error
@@ -434,7 +421,6 @@ type Querier interface {
 	UpsertOrgProviderLogin(ctx context.Context, arg UpsertOrgProviderLoginParams) error
 	UpsertPushSubscription(ctx context.Context, arg UpsertPushSubscriptionParams) error
 	UpsertService(ctx context.Context, arg UpsertServiceParams) error
-	UpsertSessionShare(ctx context.Context, arg UpsertSessionShareParams) error
 	UpsertTeamProviderLogin(ctx context.Context, arg UpsertTeamProviderLoginParams) error
 	UpsertUserCLICredential(ctx context.Context, arg UpsertUserCLICredentialParams) error
 	UpsertUserCLIPreference(ctx context.Context, arg UpsertUserCLIPreferenceParams) error

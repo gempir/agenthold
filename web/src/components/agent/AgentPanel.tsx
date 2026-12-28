@@ -18,7 +18,7 @@ import {
   MessagesSquare,
   Minimize2,
   Settings2,
-  Share2,
+  Send,
   X,
 } from 'lucide-react';
 import { sessionsQuery, type Agent, type Session } from '@/api/queries';
@@ -88,7 +88,7 @@ export function AgentPanel({
   onWide,
   onClose,
   actions,
-  onShare,
+  onHandoff,
   showUsage,
   onShowUsage,
 }: {
@@ -101,8 +101,8 @@ export function AgentPanel({
   onWide: (w: boolean) => void;
   onClose: () => void;
   actions: PanelActions;
-  /** Opens the open thread's share dialog. */
-  onShare?: () => void;
+  /** Hands the open thread of a team agent to a teammate. */
+  onHandoff?: () => void;
   /** Whether the top bar shows the machine's CPU, memory and disk. */
   showUsage: boolean;
   onShowUsage: (show: boolean) => void;
@@ -245,16 +245,16 @@ export function AgentPanel({
                 </button>
               ))}
             </div>
-            {onShare && (
+            {onHandoff && (
               <Button
                 variant="ghost"
                 size="icon-sm"
                 className="text-muted-foreground"
-                aria-label="Share thread"
-                title="Share thread"
-                onClick={onShare}
+                aria-label="Hand off thread"
+                title="Hand off thread"
+                onClick={onHandoff}
               >
-                <Share2 className="size-4" />
+                <Send className="size-4" />
               </Button>
             )}
             <Button
@@ -507,11 +507,7 @@ function ThreadTab({
           agentId={agent.id}
           session={s}
           subthreads={children}
-          canUse={
-            access.canUse &&
-            s?.shareRole !== 'viewer' &&
-            s?.parentKind !== 'claude_subagent'
-          }
+          canUse={access.canUse && s?.parentKind !== 'claude_subagent'}
           agentState={agent.state}
           agentName={agent.name}
           initialRunning={s?.running}

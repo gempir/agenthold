@@ -72,7 +72,7 @@ type Service struct {
 var Tools = []map[string]any{
 	{
 		"name":        "list_agents",
-		"description": "List the other agents you can message (your owner's agents and agents shared with your owner), with their state.",
+		"description": "List the other agents you can message (your owner's agents and the agents of your owner's teams), with their state.",
 		"inputSchema": map[string]any{"type": "object", "properties": map[string]any{}},
 	},
 	{
@@ -107,7 +107,7 @@ var exposureTools = []map[string]any{
 		"name": "expose_port",
 		"description": "Serve a TCP port of your machine over HTTPS at a preview URL and return the URL. " +
 			"Start the server first (it may listen on 127.0.0.1). Access \"private\" (default) lets in your owner " +
-			"and the people your machine is shared with, \"authenticated\" anyone signed in to this agenthold. " +
+			"and, for a team agent, the team, \"authenticated\" anyone signed in to this agenthold. " +
 			"Only your owner can make an exposure public. Signed-in visitors' requests carry X-Agenthold-User, " +
 			"X-Agenthold-Email and a signed X-Agenthold-Identity JWT.",
 		"inputSchema": map[string]any{
@@ -279,7 +279,7 @@ type agentInfo struct {
 }
 
 // reachable lists the agents caller may message: those its owner owns or
-// that are shared with its owner, except caller itself.
+// that are in its owner's teams, except caller itself.
 func (p *Service) reachable(ctx context.Context, caller db.Agent) ([]db.ListUserAgentsRow, error) {
 	rows, err := p.Store.ListUserAgents(ctx, caller.OwnerID)
 	if err != nil {

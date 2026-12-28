@@ -428,6 +428,51 @@ func (q *Queries) ListTeamRoles(ctx context.Context) ([]TeamRole, error) {
 	return items, nil
 }
 
+const listTeamUsers = `-- name: ListTeamUsers :many
+SELECT id, email, email_verified, name, avatar_url, created_at, updated_at, thread_auto_settle_days, project_guide, home_guide, disabled FROM users
+WHERE id IN (
+    SELECT user_roles.user_id FROM user_roles
+    JOIN team_roles ON team_roles.role = user_roles.role
+    WHERE team_roles.team_id = ?)
+ORDER BY name, id
+`
+
+// The users in a team through their roles.
+func (q *Queries) ListTeamUsers(ctx context.Context, teamID string) ([]User, error) {
+	rows, err := q.db.QueryContext(ctx, listTeamUsers, teamID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []User{}
+	for rows.Next() {
+		var i User
+		if err := rows.Scan(
+			&i.ID,
+			&i.Email,
+			&i.EmailVerified,
+			&i.Name,
+			&i.AvatarUrl,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.ThreadAutoSettleDays,
+			&i.ProjectGuide,
+			&i.HomeGuide,
+			&i.Disabled,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listTeams = `-- name: ListTeams :many
 SELECT id, name, description, created_at, updated_at FROM teams ORDER BY name, id
 `

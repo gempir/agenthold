@@ -77,12 +77,12 @@ export function AgentList({ agents }: { agents: Agent[] }) {
   );
 }
 
-/** Whose an agent is, from the viewer's side: "yours", "team Infra" or "shared by Bob". */
+/** Whose an agent is, from the viewer's side: "yours", "team Infra" or "owned by Bob". */
 export function agentOwnership(a: Agent, myId?: string): string {
   if (a.team) return `team ${a.team.name}`;
   return (myId ? a.owner.id === myId : a.role === 'owner')
     ? 'yours'
-    : `shared by ${a.owner.name}`;
+    : `owned by ${a.owner.name}`;
 }
 
 /** Templates are never chatted with: each row opens its settings, where it is cloned. */
@@ -220,7 +220,7 @@ export function NewAgentDialog({ onClose }: { onClose: () => void }) {
   // Unknown until /me loads; the server decides anyway.
   const mayCreate = !meData || can(meData, 'agents.create');
   const full = !mayCreate || quotaFull(quota);
-  // Two kinds of agents: personal (for one user) and team (shared with a team,
+  // Two kinds of agents: personal (for one user) and team (for a team,
   // API credentials only — never personal subscriptions).
   const teams = meData?.teams ?? [];
   const [kind, setKind] = useState<AgentKind>('personal');
@@ -294,7 +294,7 @@ export function NewAgentDialog({ onClose }: { onClose: () => void }) {
           <DialogTitle>New agent</DialogTitle>
           <DialogDescription>
             Choose a personal agent (uses your personal logins) or a team agent
-            (shared with a team, API credentials only).
+            (for a team, API credentials only).
           </DialogDescription>
         </DialogHeader>
         <form
@@ -356,7 +356,7 @@ export function NewAgentDialog({ onClose }: { onClose: () => void }) {
                   Team
                 </span>
                 <span className="text-xs text-muted-foreground">
-                  Shared with a team. API credentials only — never personal
+                  For a team. API credentials only — never personal
                   subscriptions.
                 </span>
               </label>

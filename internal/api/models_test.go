@@ -136,7 +136,7 @@ func TestModelPickerFlow(t *testing.T) {
 func TestModelAccess(t *testing.T) {
 	t.Parallel()
 	tm := newTeam(t)
-	tm.share("bob")
+	tm.join("bob")
 	var sess gen.Session
 	expect(t, "session", tm.bob.do("POST", "/agents/"+tm.agent.Id+"/sessions", map[string]string{}, &sess), 201)
 	expect(t, "shared user reads models", tm.bob.do("GET", "/agents/"+tm.agent.Id+"/models", nil, nil), 200)

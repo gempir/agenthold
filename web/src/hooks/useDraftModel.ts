@@ -58,14 +58,14 @@ export function useDraftModel(agent: Agent | undefined, enabled = true) {
     (agent.harness === harness || agent.harnesses.includes(harness));
   const draftHarness = available && harness !== agent?.harness ? harness : '';
   const crossAgent = !!saved && !!agent && saved.agentId !== agent.id;
-  const shared = agent?.role !== 'owner';
-  const canReadCatalog = !shared || !draftHarness;
+  const member = agent?.role !== 'owner';
+  const canReadCatalog = !member || !draftHarness;
   const checkCatalog = !!(
     available &&
     saved &&
     crossAgent &&
     canReadCatalog &&
-    ((shared && saved.choice.model) || Object.keys(saved.choice.options).length)
+    ((member && saved.choice.model) || Object.keys(saved.choice.options).length)
   );
   const catalog = useQuery({
     ...modelsQuery(agent?.id ?? '', draftHarness || undefined),
@@ -79,7 +79,7 @@ export function useDraftModel(agent: Agent | undefined, enabled = true) {
     } else {
       const { model, options } = saved.choice;
       const canUseModel =
-        !shared ||
+        !member ||
         !model ||
         (canReadCatalog &&
           catalog.data?.source === 'harness' &&

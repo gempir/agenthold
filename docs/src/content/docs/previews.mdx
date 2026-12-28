@@ -8,7 +8,7 @@ A machine can expose any TCP port its software listens on. Each exposure gets it
 `Host` header, connects to the port inside the microVM through the machine's tunnel (this works for machines on
 [edge nodes](/edge-nodes/) too) and proxies HTTP, streaming responses and WebSockets.
 
-A sleeping machine wakes up on the first request of its owner or a user it is shared with. A browser sees a short
+A sleeping machine wakes up on the first request of its owner or a team member. A browser sees a short
 "Waking up" page that reloads itself while it boots; other clients get `503` with `Retry-After`. Their requests count
 as activity, so a machine being browsed does not fall asleep. Other visitors (anyone on a `public` exposure, users
 without access on an `authenticated` one) see "This app is asleep" and do not keep it awake, unless the owner turns
@@ -76,7 +76,7 @@ ingress:
 ## Expose a port
 
 - In the UI: agent settings, **Preview**. The owner exposes a port, picks the name and access, changes access
-  and removes exposures. Shared users see the links.
+  and removes exposures. Team members see the links.
 - Over the API: `GET`/`POST /api/v1/agents/{id}/exposures`, `PATCH`/`DELETE /api/v1/agents/{id}/exposures/{exposureId}`
   (owner only for changes). Every change is in the agent's audit log.
 - From inside the machine: the agent's platform tools `expose_port(port, name?, access?)`, `list_exposures()` and
@@ -92,7 +92,7 @@ machine started, agenthold gives the app time first: it tries the port again for
 
 | Access | Who gets in |
 | --- | --- |
-| `private` (default) | the machine's owner and the users it is shared with |
+| `private` (default) | the machine's owner and, for a team agent, the team |
 | `authenticated` | anyone signed in to this agenthold |
 | `public` | anyone; no identity is passed on |
 

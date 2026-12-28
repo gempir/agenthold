@@ -16,7 +16,7 @@ export interface ChatEntry {
 const SIDEBAR_POLL_MS = 15_000;
 
 /**
- * Everything the user can talk to: their agents, agents shared with them,
+ * Everything the user can talk to: their agents, their teams' agents,
  * and every agent's threads (sessions in the API), newest activity first:
  * all of them (chats), and split into active and settled ones.
  *

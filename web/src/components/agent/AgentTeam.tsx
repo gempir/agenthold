@@ -57,7 +57,7 @@ export function AgentTeam({
       </div>
       <p className="text-sm text-muted-foreground">
         {agent.kind === 'team'
-          ? `Team agents are shared with their team's members (and controlled by maintainers) and only use team or organization API credentials — never personal subscriptions. ${agent.owner.name} stays its owner.`
+          ? `Team agents are used by their team's members (and controlled by maintainers) and only use team or organization API credentials — never personal subscriptions. ${agent.owner.name} stays its owner.`
           : `Personal agents can use your personal provider logins (subscriptions or API keys). Assigning a team converts this into a team agent that only uses API credentials.`}
       </p>
       <form

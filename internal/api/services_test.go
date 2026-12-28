@@ -39,7 +39,7 @@ func TestServicesCRUDAndLogs(t *testing.T) {
 	tm := newTeam(t)
 	e, alice, bob, dave := tm.e, tm.alice, tm.bob, tm.dave
 	ag := tm.agent.Id
-	tm.share("bob")
+	tm.join("bob")
 	base := "/agents/" + ag + "/services"
 
 	var list gen.ServiceList

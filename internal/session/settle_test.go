@@ -76,7 +76,7 @@ func TestAutoSettle(t *testing.T) {
 	ctx := context.Background()
 	const t0 = int64(1_000_000)
 	e.session("ses_old", "usr_owner", t0)
-	e.session("ses_guest", "usr_guest", t0) // started by a shared user: the owner's setting applies
+	e.session("ses_guest", "usr_guest", t0) // started by a team member: the owner's setting applies
 	e.session("ses_new", "usr_owner", t0+2*day)
 	e.session("ses_busy", "usr_owner", t0)
 	if err := e.st.SetSessionStatus(ctx, db.SetSessionStatusParams{Status: "running", UpdatedAt: t0, ID: "ses_busy"}); err != nil {

@@ -4,7 +4,7 @@ description: "The trust model and boundaries around agents and credentials."
 ---
 
 Agents execute code and may encounter hostile prompts or content. Users authenticate and can access only
-agents they own or that have been shared with them. The host, its operator and any node are trusted: the
+agents they own or that belong to their teams. The host, its operator and any node are trusted: the
 node runs as root and holds decrypted credentials in memory for the agents it hosts.
 
 Each agent runs in a Firecracker microVM with a separate guest kernel and disks. The jailer constrains the
@@ -19,11 +19,11 @@ injected credential, and account credentials explicitly saved through a terminal
 See [egress and credentials](/egress/).
 
 All agents can reach public internet destinations. An agent can exfiltrate data it can read, and prompt
-injection can cause it to act on hostile content. The system does not prevent either. Share agents and
-provider logins only with users you trust to use them.
+injection can cause it to act on hostile content. The system does not prevent either. Give teams agents and
+provider credentials only if you trust their members to use them.
 
-The server uses OIDC, GitHub OAuth or one local administrator; owners control configuration and sharing,
-while shared users can use the agent. API tokens inherit their user's permissions. Session cookies and
+The server uses OIDC, GitHub OAuth or one local administrator; owners control configuration and teams,
+while team members can use the agent. API tokens inherit their user's permissions. Session cookies and
 WebSocket origin checks protect browser sessions. Put the plain HTTP service behind an HTTPS reverse proxy
 or tunnel and consider rate limits at that boundary.
 

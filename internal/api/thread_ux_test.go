@@ -166,7 +166,7 @@ func TestRewindSideChatsPinSnoozeAndSearch(t *testing.T) {
 
 	agAlice := e.fakeAgent(alice, "")
 	agBob := e.fakeAgent(bob, "")
-	expect(t, "share with carol", alice.do("POST", "/agents/"+agAlice.Id+"/shares", map[string]any{"email": "c@example.com"}, nil), 200)
+	e.join(agAlice.Id, carol.me().Id)
 
 	// Create parent session and run 2 turns.
 	var sess gen.Session

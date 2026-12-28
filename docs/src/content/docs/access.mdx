@@ -1,0 +1,44 @@
+---
+title: "Access and audit"
+description: "Who can use an agent, team agents, and the audit log."
+---
+
+## Who can do what
+
+Every agent has one **owner**: the user who created it. A personal agent is the owner's alone. The only way to
+give other people access is a **team agent**: it belongs to a [team](/auth/#personal-vs-team-agents), and the
+team's roles decide who is in it. For any agent, a user is one of:
+
+| Relation | Can |
+| --- | --- |
+| owner, or a maintainer of the agent's team | everything: use the agent, change its settings, team, harness, schedules and webhooks, read the audit log, reset its system, clone and delete it |
+| member of the agent's team | use the agent: read sessions (live) and files, create sessions, prompt, cancel, open terminals, change files, start and stop it, run schedules |
+| anyone else | nothing; the agent does not exist for them (API requests about it return 404) |
+
+Installation admins control every agent. All checks are made on the server, in `internal/authz`. The UI only hides
+what a user cannot do.
+
+## Giving others access
+
+Make the agent a team agent on its **General** settings (or `PATCH /api/v1/agents/{id}` with `{"teamId": ...}`), or
+create it as one. Admins define teams and their roles under **Settings → Access → Teams**. Losing a role, or moving
+the agent out of the team, takes effect at once, including for live session streams.
+
+Team members have a terminal, so they can read everything inside the sandbox. Team agents only use team or
+organization [API credentials](/auth/#personal-vs-team-agents), never anybody's personal logins, and these stay on
+the server. Git is different: the agent's requests carry the owner's
+[git and GitHub credentials](/git/#who-can-use-your-credentials), so a team member can have it push or open pull
+requests as the owner.
+
+## Watching together
+
+Any number of people with access can watch a session live. The stream shows everyone who is watching, as
+`owner` or `member`. Every prompt in the log names the user who sent it. In a team agent's thread, mentioning a
+teammate (`@name`) in a prompt, or **Hand off thread**, records a handoff notice.
+
+## Audit log
+
+The owner sees an agent's **Audit log**: who did what, and when. It records prompts (with the prompt text),
+cancels, permission answers, sessions created and deleted, terminals opened, harness logins, provider logins
+attached, detached and used, file uploads, folders and deletions, starts, stops, system resets, setting changes and
+deletions.

@@ -11,7 +11,6 @@ import (
 	"github.com/coder/websocket"
 
 	"github.com/gempir/agenthold/internal/api/gen"
-	"github.com/gempir/agenthold/internal/auth/authtest"
 	"github.com/gempir/agenthold/internal/config"
 	"github.com/gempir/agenthold/internal/store/db"
 )
@@ -50,24 +49,54 @@ func newTeamOn(t *testing.T, e *env) *team {
 	return tm
 }
 
-// share makes alice share her agent with who.
-func (tm *team) share(who string) {
-	tm.e.t.Helper()
-	expect(tm.e.t, "share with "+who, tm.alice.do("POST", "/agents/"+tm.agent.Id+"/shares", gen.ShareInput{Email: tm.emails[who]}, nil), 200)
+// join gives a user access to an agent the only way there is: the agent
+// becomes a team agent (of a team of its own) and the user a member of that
+// team.
+func (e *env) join(agentID, userID string) {
+	e.t.Helper()
+	team, role := "tm_"+agentID, "r-"+agentID
+	for _, q := range []struct {
+		query string
+		args  []any
+	}{
+		{`INSERT OR IGNORE INTO roles (name, description, builtin, created_at, updated_at) VALUES (?, '', 0, 0, 0)`, []any{role}},
+		{`INSERT OR IGNORE INTO teams (id, name, description, created_at, updated_at) VALUES (?, ?, '', 0, 0)`, []any{team, team}},
+		{`INSERT OR IGNORE INTO team_roles (team_id, role, access) VALUES (?, ?, 'member')`, []any{team, role}},
+		{`INSERT OR IGNORE INTO user_roles (user_id, source, role) VALUES (?, 'manual', ?)`, []any{userID, role}},
+		{`UPDATE agents SET kind = 'team', team_id = ?, login_user_id = '' WHERE id = ?`, []any{team, agentID}},
+	} {
+		if _, err := e.store.DB.ExecContext(e.t.Context(), q.query, q.args...); err != nil {
+			e.t.Fatal(err)
+		}
+	}
 }
 
-// unshare makes alice stop sharing her agent with who.
-func (tm *team) unshare(who string) {
-	tm.e.t.Helper()
-	expect(tm.e.t, "unshare "+who, tm.alice.do("DELETE", "/agents/"+tm.agent.Id+"/shares/"+tm.ids[who], nil, nil), 204)
+// leave takes a user out of an agent's team again.
+func (e *env) leave(agentID, userID string) {
+	e.t.Helper()
+	if _, err := e.store.DB.ExecContext(e.t.Context(), `DELETE FROM user_roles WHERE user_id = ? AND role = ?`, userID, "r-"+agentID); err != nil {
+		e.t.Fatal(err)
+	}
 }
 
-// TestAccessMatrix checks the agent endpoints for the owner, a shared user
+// join makes who a member of alice's agent's team.
+func (tm *team) join(who string) {
+	tm.e.t.Helper()
+	tm.e.join(tm.agent.Id, tm.ids[who])
+}
+
+// leave takes who out of the team again.
+func (tm *team) leave(who string) {
+	tm.e.t.Helper()
+	tm.e.leave(tm.agent.Id, tm.ids[who])
+}
+
+// TestAccessMatrix checks the agent endpoints for the owner, a team member
 // and a stranger, server-side.
 func TestAccessMatrix(t *testing.T) {
 	t.Parallel()
 	tm := newTeam(t)
-	tm.share("bob")
+	tm.join("bob")
 	ag := tm.agent.Id
 	var sess gen.Session
 	tm.alice.do("POST", "/agents/"+ag+"/sessions", map[string]string{}, &sess)
@@ -75,7 +104,7 @@ func TestAccessMatrix(t *testing.T) {
 	type call struct {
 		name, method, path string
 		body               any
-		owner              bool // owner only; otherwise shared users may too
+		owner              bool // owner only; otherwise team members may too
 	}
 	calls := []call{
 		{"get agent", "GET", "/agents/" + ag, nil, false},
@@ -83,7 +112,6 @@ func TestAccessMatrix(t *testing.T) {
 		{"get session", "GET", "/sessions/" + sess.Id, nil, false},
 		{"session events", "GET", "/sessions/" + sess.Id + "/events", nil, false},
 		{"list files", "GET", "/agents/" + ag + "/files", nil, false},
-		{"access list", "GET", "/agents/" + ag + "/shares", nil, false},
 		{"harness state", "GET", "/agents/" + ag + "/harness", nil, false},
 		{"schedules", "GET", "/agents/" + ag + "/schedules", nil, false},
 		{"create session", "POST", "/agents/" + ag + "/sessions", map[string]string{}, false},
@@ -91,16 +119,15 @@ func TestAccessMatrix(t *testing.T) {
 		{"upload", "PUT", "/agents/" + ag + "/files/content?path=x.txt", "data", false},
 		{"mkdir", "POST", "/agents/" + ag + "/files/mkdir", map[string]string{"path": "d"}, false},
 		{"patch agent", "PATCH", "/agents/" + ag, gen.AgentPatch{IdleMinutes: ptr(20)}, true},
-		{"share", "POST", "/agents/" + ag + "/shares", gen.ShareInput{Email: tm.emails["carol"]}, true},
 		{"audit", "GET", "/agents/" + ag + "/audit", nil, true},
-		{"use my logins", "PUT", "/agents/" + ag + "/login", nil, true},
+		{"webhook", "POST", "/agents/" + ag + "/webhooks", gen.WebhookInput{Name: "h", PromptTemplate: "go"}, true},
 		{"clone", "POST", "/agents/" + ag + "/clone", gen.CloneInput{Name: "copy"}, true},
 	}
 	users := []struct {
 		name   string
 		c      *client
-		access string // none, shared, owner
-	}{{"dave (stranger)", tm.dave, "none"}, {"bob (shared)", tm.bob, "shared"}, {"alice (owner)", tm.alice, "owner"}}
+		access string // none, member, owner
+	}{{"dave (stranger)", tm.dave, "none"}, {"bob (member)", tm.bob, "member"}, {"alice (owner)", tm.alice, "owner"}}
 
 	for _, u := range users {
 		for _, c := range calls {
@@ -115,13 +142,13 @@ func TestAccessMatrix(t *testing.T) {
 				}
 				tm.e.sessions.Wait()
 				tm.e.sandboxes.Wait()
-				allowed := u.access == "owner" || (u.access == "shared" && !c.owner)
+				allowed := u.access == "owner" || (u.access == "member" && !c.owner)
 				switch {
 				case allowed && status >= 400:
 					t.Fatalf("status %d, want success", status)
 				case !allowed && u.access == "none" && status != http.StatusNotFound:
 					t.Fatalf("status %d, want 404 for someone without access", status)
-				case !allowed && u.access == "shared" && status != http.StatusForbidden:
+				case !allowed && u.access == "member" && status != http.StatusForbidden:
 					t.Fatalf("status %d, want 403", status)
 				}
 			})
@@ -130,12 +157,12 @@ func TestAccessMatrix(t *testing.T) {
 
 	// State-changing calls, checked once each.
 	expect(t, "stranger stops", tm.dave.do("POST", "/agents/"+ag+"/stop", nil, nil), 404)
-	expect(t, "shared user stops", tm.bob.do("POST", "/agents/"+ag+"/stop", nil, nil), 202)
+	expect(t, "member stops", tm.bob.do("POST", "/agents/"+ag+"/stop", nil, nil), 202)
 	tm.e.sandboxes.Wait()
-	expect(t, "shared user starts", tm.bob.do("POST", "/agents/"+ag+"/start", nil, nil), 202)
+	expect(t, "member starts", tm.bob.do("POST", "/agents/"+ag+"/start", nil, nil), 202)
 	tm.e.sandboxes.Wait()
-	expect(t, "shared user resets", tm.bob.do("POST", "/agents/"+ag+"/rebuild", nil, nil), 403)
-	expect(t, "shared user deletes", tm.bob.do("DELETE", "/agents/"+ag, nil, nil), 403)
+	expect(t, "member resets", tm.bob.do("POST", "/agents/"+ag+"/rebuild", nil, nil), 403)
+	expect(t, "member deletes", tm.bob.do("DELETE", "/agents/"+ag, nil, nil), 403)
 	expect(t, "stranger deletes", tm.dave.do("DELETE", "/agents/"+ag, nil, nil), 404)
 	for _, tc := range []struct {
 		name, path string
@@ -143,17 +170,17 @@ func TestAccessMatrix(t *testing.T) {
 		want       int
 	}{
 		{"stranger terminal", "", tm.dave, http.StatusNotFound},
-		{"shared user harness login", "?auth=x", tm.bob, http.StatusForbidden},
+		{"member harness login", "?auth=x", tm.bob, http.StatusForbidden},
 	} {
 		r := tc.c.raw("GET", "/agents/"+ag+"/terminal"+tc.path, nil)
 		r.Body.Close()
 		expect(t, tc.name, r.StatusCode, tc.want)
 	}
-	// The shared user's terminal is not refused (a plain GET is not a WebSocket upgrade).
+	// The member's terminal is not refused (a plain GET is not a WebSocket upgrade).
 	r := tm.bob.raw("GET", "/agents/"+ag+"/terminal", nil)
 	r.Body.Close()
 	if r.StatusCode == http.StatusForbidden || r.StatusCode == http.StatusNotFound {
-		t.Fatalf("shared user terminal: %d", r.StatusCode)
+		t.Fatalf("member terminal: %d", r.StatusCode)
 	}
 	expect(t, "owner resets", tm.alice.do("POST", "/agents/"+ag+"/rebuild", nil, nil), 202)
 	tm.e.sandboxes.Wait()
@@ -162,95 +189,19 @@ func TestAccessMatrix(t *testing.T) {
 	expect(t, "deleted", tm.bob.do("GET", "/agents/"+ag, nil, nil), 404)
 }
 
-func TestShareByEmail(t *testing.T) {
+func TestTeamMemberWatchesLiveSession(t *testing.T) {
 	t.Parallel()
 	tm := newTeam(t)
-	e, ag := tm.e, tm.agent.Id
-	path := "/agents/" + ag + "/shares"
-
-	var list []gen.Agent
-	tm.bob.do("GET", "/agents", nil, &list)
-	if len(list) != 0 {
-		t.Fatal("bob sees the agent before it is shared")
-	}
-
-	// Found by verified email, case-insensitively.
-	var sh gen.Share
-	expect(t, "share", tm.alice.do("POST", path, gen.ShareInput{Email: " B@Example.COM "}, &sh), 200)
-	if sh.User.Id != tm.ids["bob"] {
-		t.Fatalf("shared with %+v", sh.User)
-	}
-	expect(t, "share again", tm.alice.do("POST", path, gen.ShareInput{Email: "b@example.com"}, nil), 200)
-	tm.bob.do("GET", "/agents", nil, &list)
-	if len(list) != 1 || list[0].Id != ag || list[0].Role != gen.Shared || list[0].Owner.Id != tm.ids["alice"] {
-		t.Fatalf("bob's agents %+v", list)
-	}
-	if got := tm.alice.agent(ag); got.Role != gen.Owner {
-		t.Fatalf("alice role %s", got.Role)
-	}
-
-	// Who can be shared with.
-	expect(t, "unknown email", tm.alice.do("POST", path, gen.ShareInput{Email: "nobody@example.com"}, nil), 404)
-	expect(t, "not an email", tm.alice.do("POST", path, gen.ShareInput{Email: "bob"}, nil), 400)
-	expect(t, "own email", tm.alice.do("POST", path, gen.ShareInput{Email: "a@example.com"}, nil), 400)
-	e.idp.SignInAs(authtest.User{Subject: "mallory", Name: "Mallory", Email: "m@example.com", EmailVerified: false})
-	mallory := e.anon()
-	if res, err := mallory.http.Get(mallory.base + "/api/v1/auth/login/oidc"); err == nil {
-		res.Body.Close()
-	}
-	expect(t, "unverified email", tm.alice.do("POST", path, gen.ShareInput{Email: "m@example.com"}, nil), 404)
-	// Two accounts with the same verified email (different providers): ambiguous.
-	e.github.SignInAs(authtest.GitHubUser{ID: 77, Login: "dave2", PrimaryEmail: "d@example.com", EmailVerified: true})
-	gh := e.anon()
-	if res, err := gh.http.Get(gh.base + "/api/v1/auth/login/github"); err == nil {
-		res.Body.Close()
-	}
-	expect(t, "ambiguous email", tm.alice.do("POST", path, gen.ShareInput{Email: "d@example.com"}, nil), 409)
-
-	// Only the owner shares.
-	expect(t, "shared user shares", tm.bob.do("POST", path, gen.ShareInput{Email: "c@example.com"}, nil), 403)
-	expect(t, "stranger shares", tm.carol.do("POST", path, gen.ShareInput{Email: "c@example.com"}, nil), 404)
-
-	// Shared users see the access list.
-	tm.share("carol")
-	var access gen.AccessList
-	expect(t, "access list", tm.bob.do("GET", path, nil, &access), 200)
-	names := []string{}
-	for _, s := range access.Shares {
-		names = append(names, s.User.Name)
-	}
-	if access.Owner.Name != "Alice" || strings.Join(names, ",") != "Bob,Carol" {
-		t.Fatalf("access %s / %v", access.Owner.Name, names)
-	}
-
-	// A shared user cannot remove others, but can leave.
-	expect(t, "bob removes carol", tm.bob.do("DELETE", path+"/"+tm.ids["carol"], nil, nil), 403)
-	expect(t, "bob leaves", tm.bob.do("DELETE", path+"/"+tm.ids["bob"], nil, nil), 204)
-	expect(t, "bob after leaving", tm.bob.do("GET", "/agents/"+ag, nil, nil), 404)
-	tm.unshare("carol")
-	expect(t, "carol after unshare", tm.carol.do("GET", "/agents/"+ag, nil, nil), 404)
-	expect(t, "unshare again", tm.alice.do("DELETE", path+"/"+tm.ids["carol"], nil, nil), 404)
-
-	var audit []gen.AuditEntry
-	tm.alice.do("GET", "/agents/"+ag+"/audit", nil, &audit)
-	if !hasAction(audit, "share.add") || !hasAction(audit, "share.remove") {
-		t.Fatalf("audit %+v", audit)
-	}
-}
-
-func TestSharedUserWatchesLiveSession(t *testing.T) {
-	t.Parallel()
-	tm := newTeam(t)
-	tm.share("bob")
-	tm.share("carol")
+	tm.join("bob")
+	tm.join("carol")
 	e := tm.e
 	var sess gen.Session
-	expect(t, "shared user creates session", tm.carol.do("POST", "/agents/"+tm.agent.Id+"/sessions", map[string]string{}, &sess), 201)
+	expect(t, "member creates session", tm.carol.do("POST", "/agents/"+tm.agent.Id+"/sessions", map[string]string{}, &sess), 201)
 
 	watcher := e.stream(tm.bob, sess.Id, 0)
 	op := e.stream(tm.carol, sess.Id, 0)
 	expect(t, "stranger prompts", tm.dave.do("POST", "/sessions/"+sess.Id+"/prompt", map[string]string{"text": "hi"}, nil), 404)
-	expect(t, "shared user prompts", tm.carol.do("POST", "/sessions/"+sess.Id+"/prompt", map[string]string{"text": "slow 5"}, nil), 202)
+	expect(t, "member prompts", tm.carol.do("POST", "/sessions/"+sess.Id+"/prompt", map[string]string{"text": "slow 5"}, nil), 202)
 
 	got := watcher.until(isType("turn_end"))
 	op.until(isType("turn_end"))
@@ -289,7 +240,7 @@ func TestSharedUserWatchesLiveSession(t *testing.T) {
 		for _, v := range m.Viewers {
 			names = append(names, v.Name+":"+v.Role)
 		}
-		if strings.Join(names, ",") == "Alice:owner,Bob:shared,Carol:shared" {
+		if strings.Join(names, ",") == "Alice:owner,Bob:member,Carol:member" {
 			break
 		}
 	}
@@ -307,8 +258,8 @@ func TestSharedUserWatchesLiveSession(t *testing.T) {
 		t.Fatalf("no prompt entry for Carol: %+v", entries)
 	}
 
-	// Unsharing ends a live view.
-	tm.unshare("bob")
+	// Leaving the team ends a live view.
+	tm.leave("bob")
 	rctx, rcancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer rcancel()
 	for {
@@ -328,7 +279,6 @@ func TestAdminCanAccessOtherUsersAgent(t *testing.T) {
 	})
 	ops := e.login("ops", "Ops", "ops@example.com")
 	alice := e.login("alice", "Alice", "alice@example.com")
-	bob := e.login("bob", "Bob", "bob@example.com")
 	dave := e.login("dave", "Dave", "dave@example.com")
 
 	var ag gen.Agent
@@ -342,7 +292,7 @@ func TestAdminCanAccessOtherUsersAgent(t *testing.T) {
 	var sess gen.Session
 	expect(t, "alice creates session", alice.do("POST", "/agents/"+ag.Id+"/sessions", map[string]string{"title": "Alice thread"}, &sess), 201)
 
-	// GET /agents stays scoped to the admin's own + shared agents.
+	// GET /agents stays scoped to the admin's own + team agents.
 	var adminAgents []gen.Agent
 	expect(t, "admin list agents", ops.do("GET", "/agents", nil, &adminAgents), 200)
 	if len(adminAgents) != 0 {
@@ -368,12 +318,8 @@ func TestAdminCanAccessOtherUsersAgent(t *testing.T) {
 	expect(t, "admin get session", ops.do("GET", "/sessions/"+sess.Id, nil, nil), 200)
 	expect(t, "admin session events", ops.do("GET", "/sessions/"+sess.Id+"/events", nil, nil), 200)
 	expect(t, "admin list files", ops.do("GET", "/agents/"+ag.Id+"/files", nil, nil), 200)
-	expect(t, "admin list shares", ops.do("GET", "/agents/"+ag.Id+"/shares", nil, nil), 200)
 	expect(t, "admin audit log", ops.do("GET", "/agents/"+ag.Id+"/audit", nil, nil), 200)
 	expect(t, "admin patch agent", ops.do("PATCH", "/agents/"+ag.Id, gen.AgentPatch{IdleMinutes: ptr(30)}, nil), 200)
-	expect(t, "admin share with owner fails", ops.do("POST", "/agents/"+ag.Id+"/shares", gen.ShareInput{Email: "alice@example.com"}, nil), 400)
-	expect(t, "admin share with bob", ops.do("POST", "/agents/"+ag.Id+"/shares", gen.ShareInput{Email: "bob@example.com"}, nil), 200)
-	expect(t, "admin unshare bob", ops.do("DELETE", "/agents/"+ag.Id+"/shares/"+bob.me().Id, nil, nil), 204)
 
 	// Admin terminal is not refused.
 	r := ops.raw("GET", "/agents/"+ag.Id+"/terminal", nil)
@@ -398,19 +344,19 @@ func TestAdminCanAccessOtherUsersAgent(t *testing.T) {
 		t.Fatalf("cloned agent = %+v", cloned)
 	}
 
-	// If Alice explicitly shares her agent with ops, GET /agents returns owner role consistently.
-	expect(t, "alice shares with ops", alice.do("POST", "/agents/"+ag.Id+"/shares", gen.ShareInput{Email: "ops@example.com"}, nil), 200)
-	expect(t, "admin list agents with share", ops.do("GET", "/agents", nil, &adminAgents), 200)
-	var sharedFound *gen.Agent
+	// If ops is in the agent's team, GET /agents returns owner role consistently.
+	e.join(ag.Id, ops.me().Id)
+	expect(t, "admin list agents with membership", ops.do("GET", "/agents", nil, &adminAgents), 200)
+	var teamFound *gen.Agent
 	for i := range adminAgents {
 		if adminAgents[i].Id == ag.Id {
-			sharedFound = &adminAgents[i]
+			teamFound = &adminAgents[i]
 		}
 	}
-	if sharedFound == nil || sharedFound.Role != gen.Owner || sharedFound.Owner.Email != "alice@example.com" {
-		t.Fatalf("shared agent in admin list = %+v", sharedFound)
+	if teamFound == nil || teamFound.Role != gen.Owner || teamFound.Owner.Email != "alice@example.com" {
+		t.Fatalf("team agent in admin list = %+v", teamFound)
 	}
-	expect(t, "alice unshares ops", alice.do("DELETE", "/agents/"+ag.Id+"/shares/"+ops.me().Id, nil, nil), 204)
+	e.leave(ag.Id, ops.me().Id)
 
 	// Demoting the admin cuts live stream and revokes access immediately.
 	watcher := e.stream(ops, sess.Id, 0)

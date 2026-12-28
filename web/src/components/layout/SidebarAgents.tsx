@@ -28,7 +28,6 @@ export function AgentsSidebarView({
 }) {
   const shell = useShell();
   const me = useQuery(meQuery).data;
-  const myId = me?.user.id;
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex h-8 shrink-0 items-center gap-1 px-2">
@@ -103,17 +102,10 @@ export function AgentsSidebarView({
                         <title>Disk nearly full</title>
                       </HardDrive>
                     )}
-                    {(agent.kind === 'team' ||
-                      (myId
-                        ? agent.owner.id !== myId
-                        : agent.role === 'shared')) && (
+                    {agent.kind === 'team' && (
                       <Users
                         className="size-3.5 shrink-0 text-subtle-foreground"
-                        aria-label={
-                          agent.team
-                            ? `team ${agent.team.name}`
-                            : `shared by ${agent.owner.name}`
-                        }
+                        aria-label={`team ${agent.team?.name ?? ''}`}
                       />
                     )}
                   </span>

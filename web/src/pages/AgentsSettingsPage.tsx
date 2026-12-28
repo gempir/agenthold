@@ -8,7 +8,7 @@ import { useShell } from '@/components/layout/shell';
 import { Button } from '@/components/ui/button';
 import { can } from '@/lib/roles';
 
-/** Account settings: your agents and agents shared with you. */
+/** Account settings: your agents and your teams' agents. */
 export function AgentsSettingsPage() {
   const [open, setOpen] = useState(false);
   const me = useQuery(meQuery).data;
@@ -20,7 +20,7 @@ export function AgentsSettingsPage() {
     <>
       <SettingsHeader
         title="Agents"
-        description="Agents you own and agents shared with you"
+        description="Agents you own and agents of your teams"
       >
         {can(me, 'agents.create') && (
           <Button size="sm" onClick={() => setOpen(true)}>

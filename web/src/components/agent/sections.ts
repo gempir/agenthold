@@ -5,7 +5,6 @@ import {
   HardDrive,
   Server,
   Settings2,
-  Share2,
   Sparkles,
   type LucideIcon,
 } from 'lucide-react';
@@ -17,7 +16,6 @@ export type AgentSection =
   | 'skills'
   | 'services'
   | 'storage'
-  | 'sharing'
   | 'activity';
 
 export interface Access {
@@ -73,13 +71,6 @@ export const AGENT_SECTIONS: {
     label: 'Storage',
     hint: 'Disks, thread workspaces and caches: what takes the space',
     icon: HardDrive,
-    show: () => true,
-  },
-  {
-    id: 'sharing',
-    label: 'Sharing',
-    hint: 'Who can use it',
-    icon: Share2,
     show: () => true,
   },
   {

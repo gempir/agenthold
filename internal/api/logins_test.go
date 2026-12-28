@@ -227,13 +227,11 @@ func TestSwitchingHarnessUsesTheOtherLogin(t *testing.T) {
 }
 
 // TestProviderLoginIsolation: one user's login is never used by another
-// user's agents; sharing an agent lends the owner's login, never takes the
-// shared user's.
+// user's agents.
 func TestProviderLoginIsolation(t *testing.T) {
 	t.Parallel()
 	tm := newTeam(t)
 	e, ag := tm.e, tm.agent.Id
-	tm.share("bob")
 	expect(t, "bob connects", tm.bob.connect("fake", "token", "fake-bob-secret-0001"), 200)
 
 	// Alice's agent uses Alice's logins; she has none, so nothing is injected.
@@ -243,16 +241,11 @@ func TestProviderLoginIsolation(t *testing.T) {
 	if len(e.injections(ag).Injections) != 0 {
 		t.Fatal("another user's login injected")
 	}
-	// A shared user cannot attach their login; there is no way to name someone else's.
-	expect(t, "shared user binds", tm.bob.do("PUT", "/agents/"+ag+"/login", nil, nil), 403)
-	expect(t, "stranger binds", tm.dave.do("PUT", "/agents/"+ag+"/login", nil, nil), 404)
-	expect(t, "shared user unbinds", tm.bob.do("DELETE", "/agents/"+ag+"/login", nil, nil), 403)
+	// Nobody else attaches a login; there is no way to name someone else's.
+	expect(t, "stranger binds", tm.bob.do("PUT", "/agents/"+ag+"/login", nil, nil), 404)
+	expect(t, "stranger unbinds", tm.bob.do("DELETE", "/agents/"+ag+"/login", nil, nil), 404)
 
-	// The owner connects; the shared user sees whose login it is and uses it through the agent.
 	expect(t, "alice connects", tm.alice.connect("fake", "token", "fake-alice-secret-0002"), 200)
-	if l := tm.bob.agent(ag).Login; l.User.Id != tm.ids["alice"] || l.Mine || !l.Connected {
-		t.Fatalf("bob sees %+v", l)
-	}
 	if a := e.injections(ag); len(a.Injections) != 1 || a.Injections[0].Value != "fake-alice-secret-0002" {
 		t.Fatal("alice's login not injected")
 	}

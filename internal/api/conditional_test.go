@@ -29,7 +29,6 @@ func TestUnchangedListsAnswerNotModified(t *testing.T) {
 	e := newEnv(t)
 	alice := e.login("alice", "Alice", "a@example.com")
 	bob := e.login("bob", "Bob", "b@example.com")
-	bobID := bob.me().Id
 	ag := e.fakeAgent(alice, "")
 	var sess gen.Session
 	expect(t, "create", alice.do("POST", "/agents/"+ag.Id+"/sessions", map[string]string{}, &sess), 201)
@@ -58,12 +57,12 @@ func TestUnchangedListsAnswerNotModified(t *testing.T) {
 	}
 	refused("signed out", e.anon(), 401)
 	refused("another user", bob, 404)
-	expect(t, "share", alice.do("POST", "/agents/"+ag.Id+"/shares", gen.ShareInput{Email: "b@example.com"}, nil), 200)
+	e.join(ag.Id, bob.me().Id)
 	// Bob's list says he is not the owner, so Alice's copy is not his.
-	shared := bob.poll(threads, etag)
-	expect(t, "shared", shared.StatusCode, 200)
-	expect(t, "shared, unchanged", bob.poll(threads, shared.Header.Get("ETag")).StatusCode, 304)
-	expect(t, "unshare", alice.do("DELETE", "/agents/"+ag.Id+"/shares/"+bobID, nil, nil), 204)
-	etag = shared.Header.Get("ETag")
+	joined := bob.poll(threads, etag)
+	expect(t, "member", joined.StatusCode, 200)
+	expect(t, "member, unchanged", bob.poll(threads, joined.Header.Get("ETag")).StatusCode, 304)
+	e.leave(ag.Id, bob.me().Id)
+	etag = joined.Header.Get("ETag")
 	refused("access revoked", bob, 404)
 }

@@ -90,13 +90,13 @@ func TestAgentToAgentVisibility(t *testing.T) {
 	if got := newSessionText(t, e, tm.bob, bobs.Id, "agents"); !strings.Contains(got, "no other agents") {
 		t.Fatalf("list for bob: %s", got)
 	}
-	// Shared with bob: his agents can list and address it.
-	tm.share("bob")
+	// With bob in the team, their agents can list and address it.
+	tm.join("bob")
 	if got := newSessionText(t, e, tm.bob, bobs.Id, "agents"); !strings.Contains(got, `"name": "shared"`) {
-		t.Fatalf("list after share: %s", got)
+		t.Fatalf("list after joining: %s", got)
 	}
 	if got := newSessionText(t, e, tm.bob, bobs.Id, "ask shared hello"); !strings.Contains(got, "echo: hello") {
-		t.Fatalf("after share: %s", got)
+		t.Fatalf("after joining: %s", got)
 	}
 	// It does not work the other way round: alice's agent cannot reach bob's.
 	if got := newSessionText(t, e, tm.alice, tm.agent.Id, "ask bobs hi"); !strings.Contains(got, "no agent with that name") {
@@ -111,10 +111,10 @@ func TestAgentToAgentVisibility(t *testing.T) {
 	if got := newSessionText(t, e, tm.bob, bobs.Id, "ask bobs hi"); !strings.Contains(got, "cannot message itself") {
 		t.Fatalf("self: %s", got)
 	}
-	// Unsharing takes the access away again.
-	tm.unshare("bob")
+	// Leaving the team takes the access away again.
+	tm.leave("bob")
 	if got := newSessionText(t, e, tm.bob, bobs.Id, "ask shared hello"); !strings.Contains(got, "no agent with that name") {
-		t.Fatalf("after unshare: %s", got)
+		t.Fatalf("after leaving: %s", got)
 	}
 }
 

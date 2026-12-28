@@ -16,142 +16,6 @@ import (
 	"github.com/gempir/agenthold/internal/store/db"
 )
 
-// ListMySharedThreads implements gen.StrictServerInterface.
-func (a *API) ListMySharedThreads(ctx context.Context, _ gen.ListMySharedThreadsRequestObject) (gen.ListMySharedThreadsResponseObject, error) {
-	rows, err := a.Store.ListUserSharedSessions(ctx, me(ctx).ID)
-	if err != nil {
-		return nil, err
-	}
-	out := gen.ListMySharedThreads200JSONResponse{}
-	for _, r := range rows {
-		qcount, _ := a.Store.CountSessionQueuedMessages(ctx, r.AgentSession.ID)
-		s, err := a.apiSessionWith(ctx, r.AgentSession, r.AgentHarness, int(qcount))
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, gen.SharedThread{
-			Session:   s,
-			AgentName: r.AgentName,
-			Role:      gen.SessionShareRole(r.ShareRole),
-			SharedAt:  ts(r.SharedAt),
-		})
-	}
-	return out, nil
-}
-
-// ListSessionShares implements gen.StrictServerInterface.
-func (a *API) ListSessionShares(ctx context.Context, req gen.ListSessionSharesRequestObject) (gen.ListSessionSharesResponseObject, error) {
-	acc, err := a.authz.Session(ctx, me(ctx).ID, req.SessionId, authz.SessionRead)
-	if err != nil {
-		return nil, err
-	}
-	owner, err := a.Store.GetUser(ctx, acc.AgentRow.Agent.OwnerID)
-	if err != nil {
-		return nil, err
-	}
-	rows, err := a.Store.ListSessionShares(ctx, acc.Session.ID)
-	if err != nil {
-		return nil, err
-	}
-	out := gen.ListSessionShares200JSONResponse{
-		Owner:  apiUser(owner),
-		Shares: []gen.SessionShare{},
-	}
-	for _, r := range rows {
-		out.Shares = append(out.Shares, gen.SessionShare{
-			User:      apiUser(r.User),
-			Role:      gen.SessionShareRole(r.Role),
-			CreatedBy: r.CreatedBy,
-			CreatedAt: ts(r.SharedAt),
-		})
-	}
-	return out, nil
-}
-
-// ShareSession implements gen.StrictServerInterface.
-func (a *API) ShareSession(ctx context.Context, req gen.ShareSessionRequestObject) (gen.ShareSessionResponseObject, error) {
-	acc, err := a.authz.Session(ctx, me(ctx).ID, req.SessionId, authz.SessionManageShares)
-	if err != nil {
-		return nil, err
-	}
-	if req.Body == nil {
-		return nil, badRequest("body is required")
-	}
-	role := strings.TrimSpace(string(req.Body.Role))
-	if !authz.ValidSessionShareRole(role) {
-		return nil, badRequest("role must be viewer or collaborator")
-	}
-	email := strings.TrimSpace(string(req.Body.Email))
-	if email == "" || len(email) > 320 || !strings.Contains(email, "@") {
-		return nil, badRequest("email must be an email address")
-	}
-	users, err := a.Store.ListUsersByVerifiedEmail(ctx, email)
-	if err != nil {
-		return nil, err
-	}
-	switch len(users) {
-	case 0:
-		return nil, errStatus(http.StatusNotFound, "nobody with this verified email has signed in yet")
-	case 1:
-	default:
-		return nil, errStatus(http.StatusConflict, "several accounts use this email address")
-	}
-	target := users[0]
-	if target.ID == acc.AgentRow.Agent.OwnerID {
-		return nil, badRequest("this user already owns the agent")
-	}
-	now := a.Now().Unix()
-	if err := a.Store.UpsertSessionShare(ctx, db.UpsertSessionShareParams{
-		SessionID: acc.Session.ID,
-		UserID:    target.ID,
-		Role:      role,
-		CreatedBy: me(ctx).ID,
-		CreatedAt: now,
-	}); err != nil {
-		return nil, err
-	}
-	sh, err := a.Store.GetSessionShare(ctx, db.GetSessionShareParams{
-		SessionID: acc.Session.ID,
-		UserID:    target.ID,
-	})
-	if err != nil {
-		return nil, err
-	}
-	a.record(ctx, acc.AgentRow.Agent, audit.SessionShareAdd, acc.Session.ID, map[string]any{
-		"userId": target.ID, "email": target.Email, "role": role,
-	})
-	return gen.ShareSession200JSONResponse{
-		User:      apiUser(target),
-		Role:      gen.SessionShareRole(sh.Role),
-		CreatedBy: sh.CreatedBy,
-		CreatedAt: ts(sh.CreatedAt),
-	}, nil
-}
-
-// UnshareSession implements gen.StrictServerInterface.
-func (a *API) UnshareSession(ctx context.Context, req gen.UnshareSessionRequestObject) (gen.UnshareSessionResponseObject, error) {
-	u := me(ctx)
-	acc, err := a.authz.Session(ctx, u.ID, req.SessionId, authz.SessionRead)
-	if err != nil {
-		return nil, err
-	}
-	if !authz.CanUnshareSession(acc.Role, u.ID, req.UserId) {
-		return nil, authz.ErrForbidden
-	}
-	n, err := a.Store.DeleteSessionShare(ctx, db.DeleteSessionShareParams{
-		SessionID: acc.Session.ID,
-		UserID:    req.UserId,
-	})
-	if err != nil {
-		return nil, err
-	}
-	if n == 0 {
-		return nil, errNotFound
-	}
-	a.record(ctx, acc.AgentRow.Agent, audit.SessionShareRemove, acc.Session.ID, map[string]any{"userId": req.UserId})
-	return gen.UnshareSession204Response{}, nil
-}
-
 func apiReviewComment(r db.SessionReviewComment) gen.SessionReviewComment {
 	out := gen.SessionReviewComment{
 		Id:        r.ID,
@@ -189,7 +53,7 @@ func (a *API) broadcastReviewComments(ctx context.Context, sessionID string) {
 
 // ListSessionReviewComments implements gen.StrictServerInterface.
 func (a *API) ListSessionReviewComments(ctx context.Context, req gen.ListSessionReviewCommentsRequestObject) (gen.ListSessionReviewCommentsResponseObject, error) {
-	acc, err := a.authz.Session(ctx, me(ctx).ID, req.SessionId, authz.SessionRead)
+	acc, err := a.authz.Session(ctx, me(ctx).ID, req.SessionId, authz.AgentRead)
 	if err != nil {
 		return nil, err
 	}
@@ -206,7 +70,7 @@ func (a *API) ListSessionReviewComments(ctx context.Context, req gen.ListSession
 
 // CreateSessionReviewComment implements gen.StrictServerInterface.
 func (a *API) CreateSessionReviewComment(ctx context.Context, req gen.CreateSessionReviewCommentRequestObject) (gen.CreateSessionReviewCommentResponseObject, error) {
-	acc, err := a.authz.Session(ctx, me(ctx).ID, req.SessionId, authz.SessionComment)
+	acc, err := a.authz.Session(ctx, me(ctx).ID, req.SessionId, authz.AgentRead)
 	if err != nil {
 		return nil, err
 	}
@@ -224,9 +88,9 @@ func (a *API) CreateSessionReviewComment(ctx context.Context, req gen.CreateSess
 	if body == "" || len(body) > 8192 {
 		return nil, badRequest("body must be 1 to 8192 characters")
 	}
-	side := string(gen.ShareCommentSideNew)
+	side := string(gen.ReviewCommentSideNew)
 	if req.Body.Side != nil && *req.Body.Side != "" {
-		if *req.Body.Side != gen.ShareCommentSideNew && *req.Body.Side != gen.ShareCommentSideOld {
+		if *req.Body.Side != gen.ReviewCommentSideNew && *req.Body.Side != gen.ReviewCommentSideOld {
 			return nil, badRequest("side must be new or old")
 		}
 		side = string(*req.Body.Side)
@@ -265,7 +129,7 @@ func (a *API) CreateSessionReviewComment(ctx context.Context, req gen.CreateSess
 // ResolveSessionReviewComment implements gen.StrictServerInterface.
 func (a *API) ResolveSessionReviewComment(ctx context.Context, req gen.ResolveSessionReviewCommentRequestObject) (gen.ResolveSessionReviewCommentResponseObject, error) {
 	u := me(ctx)
-	acc, err := a.authz.Session(ctx, u.ID, req.SessionId, authz.SessionRead)
+	acc, err := a.authz.Session(ctx, u.ID, req.SessionId, authz.AgentRead)
 	if err != nil {
 		return nil, err
 	}
@@ -280,7 +144,7 @@ func (a *API) ResolveSessionReviewComment(ctx context.Context, req gen.ResolveSe
 		return nil, err
 	}
 	// Author, collaborator, shared user, or owner may resolve a review comment.
-	if row.UserID != u.ID && !authz.CanSession(acc.Role, authz.SessionPrompt) {
+	if row.UserID != u.ID && !authz.CanSession(acc.Role, authz.AgentPrompt) {
 		return nil, authz.ErrForbidden
 	}
 	if !row.ResolvedAt.Valid {
@@ -301,7 +165,7 @@ func (a *API) ResolveSessionReviewComment(ctx context.Context, req gen.ResolveSe
 // DeleteSessionReviewComment implements gen.StrictServerInterface.
 func (a *API) DeleteSessionReviewComment(ctx context.Context, req gen.DeleteSessionReviewCommentRequestObject) (gen.DeleteSessionReviewCommentResponseObject, error) {
 	u := me(ctx)
-	acc, err := a.authz.Session(ctx, u.ID, req.SessionId, authz.SessionRead)
+	acc, err := a.authz.Session(ctx, u.ID, req.SessionId, authz.AgentRead)
 	if err != nil {
 		return nil, err
 	}
@@ -315,7 +179,7 @@ func (a *API) DeleteSessionReviewComment(ctx context.Context, req gen.DeleteSess
 	if err != nil {
 		return nil, err
 	}
-	if row.UserID != u.ID && !authz.CanSession(acc.Role, authz.SessionPrompt) {
+	if row.UserID != u.ID && !authz.CanSession(acc.Role, authz.AgentPrompt) {
 		return nil, authz.ErrForbidden
 	}
 	if _, err := a.Store.DeleteSessionReviewComment(ctx, db.DeleteSessionReviewCommentParams{
@@ -330,26 +194,23 @@ func (a *API) DeleteSessionReviewComment(ctx context.Context, req gen.DeleteSess
 
 // --- @teammate Handoff Notices ---
 
-func (a *API) sessionCollaborators(ctx context.Context, sess db.AgentSession, ag db.Agent) []db.User {
-	seen := map[string]bool{}
+// teammates are the users an agent's thread can be handed off to: its owner
+// and, for a team agent, the members of its team.
+func (a *API) teammates(ctx context.Context, ag db.Agent) []db.User {
 	var out []db.User
-	add := func(u db.User) {
-		if u.ID != "" && !seen[u.ID] {
-			seen[u.ID] = true
-			out = append(out, u)
-		}
-	}
 	if owner, err := a.Store.GetUser(ctx, ag.OwnerID); err == nil {
-		add(owner)
+		out = append(out, owner)
 	}
-	if agShares, err := a.Store.ListAgentShares(ctx, ag.ID); err == nil {
-		for _, sh := range agShares {
-			add(sh.User)
-		}
+	if ag.TeamID == "" {
+		return out
 	}
-	if sessShares, err := a.Store.ListSessionShares(ctx, sess.ID); err == nil {
-		for _, sh := range sessShares {
-			add(sh.User)
+	members, err := a.Store.ListTeamUsers(ctx, ag.TeamID)
+	if err != nil {
+		return out
+	}
+	for _, u := range members {
+		if u.ID != ag.OwnerID && u.Disabled == 0 {
+			out = append(out, u)
 		}
 	}
 	return out
@@ -384,7 +245,7 @@ func matchTeammate(users []db.User, query string) (db.User, bool) {
 // HandoffSession implements gen.StrictServerInterface.
 func (a *API) HandoffSession(ctx context.Context, req gen.HandoffSessionRequestObject) (gen.HandoffSessionResponseObject, error) {
 	u := me(ctx)
-	acc, err := a.authz.Session(ctx, u.ID, req.SessionId, authz.SessionPrompt)
+	acc, err := a.authz.Session(ctx, u.ID, req.SessionId, authz.AgentPrompt)
 	if err != nil {
 		return nil, err
 	}
@@ -395,10 +256,10 @@ func (a *API) HandoffSession(ctx context.Context, req gen.HandoffSessionRequestO
 	if len(note) > 1000 {
 		return nil, badRequest("note must be at most 1000 characters")
 	}
-	teammates := a.sessionCollaborators(ctx, acc.Session, acc.AgentRow.Agent)
+	teammates := a.teammates(ctx, acc.AgentRow.Agent)
 	target, ok := matchTeammate(teammates, req.Body.Target)
 	if !ok {
-		return nil, errStatus(http.StatusNotFound, "no collaborator with access to this thread matches "+strings.TrimSpace(req.Body.Target))
+		return nil, errStatus(http.StatusNotFound, "no teammate with access to this thread matches "+strings.TrimSpace(req.Body.Target))
 	}
 	msg := fmt.Sprintf("%s handed off to @%s", u.Name, target.Name)
 	if note != "" {
@@ -425,7 +286,7 @@ func (a *API) HandoffSession(ctx context.Context, req gen.HandoffSessionRequestO
 var mentionRe = regexp.MustCompile(`(?:^|[\s(])@([A-Za-z0-9._%+\-]+(?:@[A-Za-z0-9.\-]+\.[A-Za-z]{2,})?)`)
 
 // recordMentionHandoffs scans a prompt for @teammate mentions matching a
-// collaborator with access to the thread and appends a clean handoff notice.
+// teammate with access to the thread and appends a clean handoff notice.
 func (a *API) recordMentionHandoffs(ctx context.Context, sess db.AgentSession, actor db.User, text string) {
 	if !strings.Contains(text, "@") {
 		return
@@ -438,7 +299,7 @@ func (a *API) recordMentionHandoffs(ctx context.Context, sess db.AgentSession, a
 	if err != nil {
 		return
 	}
-	teammates := a.sessionCollaborators(ctx, sess, ag)
+	teammates := a.teammates(ctx, ag)
 	notified := map[string]bool{actor.ID: true}
 	for _, m := range matches {
 		token := strings.TrimRight(m[1], ".,;:!?")

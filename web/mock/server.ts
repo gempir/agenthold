@@ -201,7 +201,7 @@ const json = (body: unknown, status = 200) => Response.json(body, { status });
 
 /** Lists whose fixtures are simply empty. */
 const EMPTY =
-  /\/(queue|review-comments|schedules|webhooks|audit|providers|harnesses|shared-threads|repos|tokens|search|commits)$/;
+  /\/(queue|review-comments|schedules|webhooks|audit|providers|harnesses|repos|tokens|search|commits)$/;
 
 async function handle(req: Request): Promise<Response> {
   const url = new URL(req.url);
@@ -339,7 +339,6 @@ async function handle(req: Request): Promise<Response> {
       if (!sk) return json({ error: 'not found' }, 404);
       return json(sk);
     }
-    if (path.endsWith('/shares')) return json({ owner: fx.user, shares: [] });
     if (EMPTY.test(path)) return json([]);
     return json({ error: `not mocked: ${path}` }, 404);
   }

@@ -15,7 +15,6 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/oapi-codegen/runtime"
-	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
 // Defines values for AgentPermissionPolicy.
@@ -170,16 +169,16 @@ func (e AgentPatchPermissionPolicy) Valid() bool {
 
 // Defines values for AgentRole.
 const (
-	Owner  AgentRole = "owner"
-	Shared AgentRole = "shared"
+	AgentRoleMember AgentRole = "member"
+	AgentRoleOwner  AgentRole = "owner"
 )
 
 // Valid indicates whether the value is a known member of the AgentRole enum.
 func (e AgentRole) Valid() bool {
 	switch e {
-	case Owner:
+	case AgentRoleMember:
 		return true
-	case Shared:
+	case AgentRoleOwner:
 		return true
 	default:
 		return false
@@ -1157,16 +1156,16 @@ func (e ProviderLoginStatus) Valid() bool {
 
 // Defines values for ReviewCommentSide.
 const (
-	ShareCommentSideNew ReviewCommentSide = "new"
-	ShareCommentSideOld ReviewCommentSide = "old"
+	ReviewCommentSideNew ReviewCommentSide = "new"
+	ReviewCommentSideOld ReviewCommentSide = "old"
 )
 
 // Valid indicates whether the value is a known member of the ReviewCommentSide enum.
 func (e ReviewCommentSide) Valid() bool {
 	switch e {
-	case ShareCommentSideNew:
+	case ReviewCommentSideNew:
 		return true
-	case ShareCommentSideOld:
+	case ReviewCommentSideOld:
 		return true
 	default:
 		return false
@@ -1275,30 +1274,6 @@ func (e SessionSettledBy) Valid() bool {
 	case SessionSettledByAuto:
 		return true
 	case SessionSettledByUser:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for SessionAccessRole.
-const (
-	ShareAccessCollaborator SessionAccessRole = "collaborator"
-	ShareAccessOwner        SessionAccessRole = "owner"
-	ShareAccessShared       SessionAccessRole = "shared"
-	ShareAccessViewer       SessionAccessRole = "viewer"
-)
-
-// Valid indicates whether the value is a known member of the SessionAccessRole enum.
-func (e SessionAccessRole) Valid() bool {
-	switch e {
-	case ShareAccessCollaborator:
-		return true
-	case ShareAccessOwner:
-		return true
-	case ShareAccessShared:
-		return true
-	case ShareAccessViewer:
 		return true
 	default:
 		return false
@@ -1416,24 +1391,6 @@ func (e SessionSearchResultMatchField) Valid() bool {
 	case SessionSearchResultMatchFieldProject:
 		return true
 	case SessionSearchResultMatchFieldTitle:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for SessionShareRole.
-const (
-	ShareRoleCollaborator SessionShareRole = "collaborator"
-	ShareRoleViewer       SessionShareRole = "viewer"
-)
-
-// Valid indicates whether the value is a known member of the SessionShareRole enum.
-func (e SessionShareRole) Valid() bool {
-	switch e {
-	case ShareRoleCollaborator:
-		return true
-	case ShareRoleViewer:
 		return true
 	default:
 		return false
@@ -1893,12 +1850,6 @@ type APIToken struct {
 	Prefix string `json:"prefix"`
 }
 
-// AccessList defines model for AccessList.
-type AccessList struct {
-	Owner  User    `json:"owner"`
-	Shares []Share `json:"shares"`
-}
-
 // AcpRegistryAgent defines model for AcpRegistryAgent.
 type AcpRegistryAgent struct {
 	// AddedId ID of your already-added custom harness, if any.
@@ -2046,7 +1997,7 @@ type Agent struct {
 	Owner            User                  `json:"owner"`
 	PermissionPolicy AgentPermissionPolicy `json:"permissionPolicy"`
 
-	// Role owner: full control (the owner, or a maintainer of the agent's team). shared: use the agent (threads, terminal, files), not configure it (shared with the user, or a member of the agent's team).
+	// Role owner: full control (the owner, or a maintainer of the agent's team). member: use the agent (threads, terminal, files), not configure it (a member of the agent's team).
 	Role AgentRole `json:"role"`
 
 	// SleepsAt When the agent goes to sleep if nothing happens. Absent while busy or not running.
@@ -2100,7 +2051,7 @@ type AgentInput struct {
 	Kind     *AgentKind `json:"kind,omitempty"`
 	MemoryMb *int64     `json:"memoryMb,omitempty"`
 
-	// MemorySourceAgentId Copy all saved agent memories from an agent you own or that is shared with you.
+	// MemorySourceAgentId Copy all saved agent memories from an agent you have access to.
 	MemorySourceAgentId *string `json:"memorySourceAgentId,omitempty"`
 	Model               *string `json:"model,omitempty"`
 	Name                string  `json:"name"`
@@ -2242,7 +2193,7 @@ type AgentQuota struct {
 	Used int `json:"used"`
 }
 
-// AgentRole owner: full control (the owner, or a maintainer of the agent's team). shared: use the agent (threads, terminal, files), not configure it (shared with the user, or a member of the agent's team).
+// AgentRole owner: full control (the owner, or a maintainer of the agent's team). member: use the agent (threads, terminal, files), not configure it (a member of the agent's team).
 type AgentRole string
 
 // AgentSkillsList defines model for AgentSkillsList.
@@ -2706,7 +2657,7 @@ type CloneInput struct {
 	// Kind personal: belongs to one user and may use personal subscriptions or API keys. team: belongs to a team and uses API credentials (team or organization API key / gateway) only — never personal subscriptions.
 	Kind *AgentKind `json:"kind,omitempty"`
 
-	// MemorySourceAgentId Copy all saved agent memories from an additional agent you own or that is shared with you.
+	// MemorySourceAgentId Copy all saved agent memories from an additional agent you have access to.
 	MemorySourceAgentId *string `json:"memorySourceAgentId,omitempty"`
 	Name                string  `json:"name"`
 
@@ -2888,7 +2839,7 @@ type Error struct {
 // Exposure defines model for Exposure.
 type Exposure struct {
 	// Access Who may open an exposure: `private` (the owner and users the machine
-	// is shared with), `authenticated` (anyone signed in to this agenthold)
+	// is in its team), `authenticated` (anyone signed in to this agenthold)
 	// or `public` (anyone).
 	Access    ExposureAccess `json:"access"`
 	AgentId   string         `json:"agentId"`
@@ -2903,20 +2854,20 @@ type Exposure struct {
 	// Url The full URL of the exposure.
 	Url string `json:"url"`
 
-	// WakeOnRequest Whether visitors who are neither the owner nor a shared user wake a
-	// sleeping machine (and keep it awake). Owner and shared users always do.
+	// WakeOnRequest Whether visitors who are neither the owner nor a team member wake a
+	// sleeping machine (and keep it awake). Owner and team members always do.
 	WakeOnRequest bool `json:"wakeOnRequest"`
 }
 
 // ExposureAccess Who may open an exposure: `private` (the owner and users the machine
-// is shared with), `authenticated` (anyone signed in to this agenthold)
+// is in its team), `authenticated` (anyone signed in to this agenthold)
 // or `public` (anyone).
 type ExposureAccess string
 
 // ExposureInput defines model for ExposureInput.
 type ExposureInput struct {
 	// Access Who may open an exposure: `private` (the owner and users the machine
-	// is shared with), `authenticated` (anyone signed in to this agenthold)
+	// is in its team), `authenticated` (anyone signed in to this agenthold)
 	// or `public` (anyone).
 	Access *ExposureAccess `json:"access,omitempty"`
 
@@ -2938,7 +2889,7 @@ type ExposureList struct {
 // ExposurePatch defines model for ExposurePatch.
 type ExposurePatch struct {
 	// Access Who may open an exposure: `private` (the owner and users the machine
-	// is shared with), `authenticated` (anyone signed in to this agenthold)
+	// is in its team), `authenticated` (anyone signed in to this agenthold)
 	// or `public` (anyone).
 	Access        *ExposureAccess `json:"access,omitempty"`
 	Name          *string         `json:"name,omitempty"`
@@ -3371,7 +3322,7 @@ type MemoryImportInput struct {
 	MemoryIds *[]string         `json:"memoryIds,omitempty"`
 	Mode      *MemoryImportMode `json:"mode,omitempty"`
 
-	// SourceAgentId Agent id to copy memories from (must be owned by or shared with you).
+	// SourceAgentId Agent id to copy memories from (must be one you have access to).
 	SourceAgentId string `json:"sourceAgentId"`
 }
 
@@ -3690,14 +3641,14 @@ type OverviewUsage struct {
 	SampledAt     time.Time `json:"sampledAt"`
 }
 
-// Permission access: use agenthold (own, shared and team agents); without it a user is disabled. agents.create: create and clone agents. agents.unlimited: no auth.user_max_agents limit. users.manage: users, roles and teams. installation.manage: the Overview, full control of all agents, nodes, images, CLI tools, skills, providers, harness versions and the server log.
+// Permission access: use agenthold (own and team agents); without it a user is disabled. agents.create: create and clone agents. agents.unlimited: no auth.user_max_agents limit. users.manage: users, roles and teams. installation.manage: the Overview, full control of all agents, nodes, images, CLI tools, skills, providers, harness versions and the server log.
 type Permission string
 
 // PermissionInfo defines model for PermissionInfo.
 type PermissionInfo struct {
 	Description string `json:"description"`
 
-	// Id access: use agenthold (own, shared and team agents); without it a user is disabled. agents.create: create and clone agents. agents.unlimited: no auth.user_max_agents limit. users.manage: users, roles and teams. installation.manage: the Overview, full control of all agents, nodes, images, CLI tools, skills, providers, harness versions and the server log.
+	// Id access: use agenthold (own and team agents); without it a user is disabled. agents.create: create and clone agents. agents.unlimited: no auth.user_max_agents limit. users.manage: users, roles and teams. installation.manage: the Overview, full control of all agents, nodes, images, CLI tools, skills, providers, harness versions and the server log.
 	Id   Permission `json:"id"`
 	Name string     `json:"name"`
 }
@@ -4250,8 +4201,7 @@ type Session struct {
 	SettledAt *time.Time `json:"settledAt,omitempty"`
 
 	// SettledBy Who settled it: a user, the agent itself (platform tools), or the auto-settle job after the agent owner's period without activity. Absent while it is active.
-	SettledBy *SessionSettledBy  `json:"settledBy,omitempty"`
-	ShareRole *SessionAccessRole `json:"shareRole,omitempty"`
+	SettledBy *SessionSettledBy `json:"settledBy,omitempty"`
 
 	// Snoozed True while the thread is snoozed (indefinitely or until snoozedUntil).
 	Snoozed *bool `json:"snoozed,omitempty"`
@@ -4267,15 +4217,6 @@ type Session struct {
 
 // SessionSettledBy Who settled it: a user, the agent itself (platform tools), or the auto-settle job after the agent owner's period without activity. Absent while it is active.
 type SessionSettledBy string
-
-// SessionAccessList defines model for SessionAccessList.
-type SessionAccessList struct {
-	Owner  User           `json:"owner"`
-	Shares []SessionShare `json:"shares"`
-}
-
-// SessionAccessRole defines model for SessionAccessRole.
-type SessionAccessRole string
 
 // SessionEvent defines model for SessionEvent.
 type SessionEvent struct {
@@ -4438,43 +4379,6 @@ type SessionSettingsPatch struct {
 	PermissionMode *PermissionMode    `json:"permissionMode,omitempty"`
 }
 
-// SessionShare defines model for SessionShare.
-type SessionShare struct {
-	CreatedAt time.Time        `json:"createdAt"`
-	CreatedBy string           `json:"createdBy"`
-	Role      SessionShareRole `json:"role"`
-	User      User             `json:"user"`
-}
-
-// SessionShareInput defines model for SessionShareInput.
-type SessionShareInput struct {
-	Email openapi_types.Email `json:"email"`
-	Role  SessionShareRole    `json:"role"`
-}
-
-// SessionShareRole defines model for SessionShareRole.
-type SessionShareRole string
-
-// Share defines model for Share.
-type Share struct {
-	CreatedAt time.Time `json:"createdAt"`
-	User      User      `json:"user"`
-}
-
-// ShareInput defines model for ShareInput.
-type ShareInput struct {
-	// Email The verified email of a user who has signed in before.
-	Email string `json:"email"`
-}
-
-// SharedThread defines model for SharedThread.
-type SharedThread struct {
-	AgentName string           `json:"agentName"`
-	Role      SessionShareRole `json:"role"`
-	Session   Session          `json:"session"`
-	SharedAt  time.Time        `json:"sharedAt"`
-}
-
 // Skill defines model for Skill.
 type Skill struct {
 	AgentId       *string         `json:"agentId,omitempty"`
@@ -4627,7 +4531,7 @@ type Team struct {
 	Roles []TeamRoleGrant `json:"roles"`
 }
 
-// TeamAccess member: uses the team's agents like a shared user. maintainer: controls them like their owner.
+// TeamAccess member: uses the team's agents. maintainer: controls them like their owner.
 type TeamAccess string
 
 // TeamInput defines model for TeamInput.
@@ -4639,7 +4543,7 @@ type TeamInput struct {
 
 // TeamMembership defines model for TeamMembership.
 type TeamMembership struct {
-	// Access member: uses the team's agents like a shared user. maintainer: controls them like their owner.
+	// Access member: uses the team's agents. maintainer: controls them like their owner.
 	Access      TeamAccess `json:"access"`
 	Description string     `json:"description"`
 	Id          string     `json:"id"`
@@ -4689,7 +4593,7 @@ type TeamRef struct {
 
 // TeamRoleGrant defines model for TeamRoleGrant.
 type TeamRoleGrant struct {
-	// Access member: uses the team's agents like a shared user. maintainer: controls them like their owner.
+	// Access member: uses the team's agents. maintainer: controls them like their owner.
 	Access TeamAccess `json:"access"`
 	Role   string     `json:"role"`
 }
@@ -4844,7 +4748,7 @@ type UserSettings struct {
 	// ProjectGuide The AGENTS.md template written into the workspace of every project thread (the default when you set none). Variables: {{name}}, {{description}}, {{layout}}, {{workflow}}, {{instructions}}, {{repo_guides}}.
 	ProjectGuide string `json:"projectGuide"`
 
-	// ThreadAutoSettleDays Threads of your agents settle themselves after this many days without activity; 0 = never. It applies to every thread of the agents you own, also those that people you share with started.
+	// ThreadAutoSettleDays Threads of your agents settle themselves after this many days without activity; 0 = never. It applies to every thread of the agents you own, also those that team members started.
 	ThreadAutoSettleDays int `json:"threadAutoSettleDays"`
 }
 
@@ -5542,9 +5446,6 @@ type PutServiceJSONRequestBody = ServiceInput
 // CreateSessionJSONRequestBody defines body for CreateSession for application/json ContentType.
 type CreateSessionJSONRequestBody CreateSessionJSONBody
 
-// ShareAgentJSONRequestBody defines body for ShareAgent for application/json ContentType.
-type ShareAgentJSONRequestBody = ShareInput
-
 // CreateAgentSkillJSONRequestBody defines body for CreateAgentSkill for application/json ContentType.
 type CreateAgentSkillJSONRequestBody = SkillInput
 
@@ -5703,9 +5604,6 @@ type RewindSessionJSONRequestBody = RewindSessionInput
 
 // UpdateSessionSettingsJSONRequestBody defines body for UpdateSessionSettings for application/json ContentType.
 type UpdateSessionSettingsJSONRequestBody = SessionSettingsPatch
-
-// ShareSessionJSONRequestBody defines body for ShareSession for application/json ContentType.
-type ShareSessionJSONRequestBody = SessionShareInput
 
 // StartSideChatJSONRequestBody defines body for StartSideChat for application/json ContentType.
 type StartSideChatJSONRequestBody StartSideChatJSONBody
@@ -6004,15 +5902,6 @@ type ServerInterface interface {
 	// (POST /agents/{agentId}/sessions)
 	CreateSession(w http.ResponseWriter, r *http.Request, agentId AgentId)
 
-	// (GET /agents/{agentId}/shares)
-	ListShares(w http.ResponseWriter, r *http.Request, agentId AgentId)
-
-	// (POST /agents/{agentId}/shares)
-	ShareAgent(w http.ResponseWriter, r *http.Request, agentId AgentId)
-
-	// (DELETE /agents/{agentId}/shares/{userId})
-	UnshareAgent(w http.ResponseWriter, r *http.Request, agentId AgentId, userId string)
-
 	// (GET /agents/{agentId}/skills)
 	ListAgentSkills(w http.ResponseWriter, r *http.Request, agentId string)
 
@@ -6244,9 +6133,6 @@ type ServerInterface interface {
 	// (PUT /me/settings)
 	UpdateMySettings(w http.ResponseWriter, r *http.Request)
 
-	// (GET /me/shared-threads)
-	ListMySharedThreads(w http.ResponseWriter, r *http.Request)
-
 	// (GET /me/tokens)
 	ListTokens(w http.ResponseWriter, r *http.Request)
 
@@ -6417,15 +6303,6 @@ type ServerInterface interface {
 
 	// (POST /sessions/{sessionId}/settle)
 	SettleSession(w http.ResponseWriter, r *http.Request, sessionId SessionId)
-
-	// (GET /sessions/{sessionId}/shares)
-	ListSessionShares(w http.ResponseWriter, r *http.Request, sessionId SessionId)
-
-	// (POST /sessions/{sessionId}/shares)
-	ShareSession(w http.ResponseWriter, r *http.Request, sessionId SessionId)
-
-	// (DELETE /sessions/{sessionId}/shares/{userId})
-	UnshareSession(w http.ResponseWriter, r *http.Request, sessionId SessionId, userId string)
 
 	// (POST /sessions/{sessionId}/side-chats)
 	StartSideChat(w http.ResponseWriter, r *http.Request, sessionId SessionId)
@@ -6946,21 +6823,6 @@ func (_ Unimplemented) CreateSession(w http.ResponseWriter, r *http.Request, age
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
-// (GET /agents/{agentId}/shares)
-func (_ Unimplemented) ListShares(w http.ResponseWriter, r *http.Request, agentId AgentId) {
-	w.WriteHeader(http.StatusNotImplemented)
-}
-
-// (POST /agents/{agentId}/shares)
-func (_ Unimplemented) ShareAgent(w http.ResponseWriter, r *http.Request, agentId AgentId) {
-	w.WriteHeader(http.StatusNotImplemented)
-}
-
-// (DELETE /agents/{agentId}/shares/{userId})
-func (_ Unimplemented) UnshareAgent(w http.ResponseWriter, r *http.Request, agentId AgentId, userId string) {
-	w.WriteHeader(http.StatusNotImplemented)
-}
-
 // (GET /agents/{agentId}/skills)
 func (_ Unimplemented) ListAgentSkills(w http.ResponseWriter, r *http.Request, agentId string) {
 	w.WriteHeader(http.StatusNotImplemented)
@@ -7346,11 +7208,6 @@ func (_ Unimplemented) UpdateMySettings(w http.ResponseWriter, r *http.Request) 
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
-// (GET /me/shared-threads)
-func (_ Unimplemented) ListMySharedThreads(w http.ResponseWriter, r *http.Request) {
-	w.WriteHeader(http.StatusNotImplemented)
-}
-
 // (GET /me/tokens)
 func (_ Unimplemented) ListTokens(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
@@ -7633,21 +7490,6 @@ func (_ Unimplemented) UpdateSessionSettings(w http.ResponseWriter, r *http.Requ
 
 // (POST /sessions/{sessionId}/settle)
 func (_ Unimplemented) SettleSession(w http.ResponseWriter, r *http.Request, sessionId SessionId) {
-	w.WriteHeader(http.StatusNotImplemented)
-}
-
-// (GET /sessions/{sessionId}/shares)
-func (_ Unimplemented) ListSessionShares(w http.ResponseWriter, r *http.Request, sessionId SessionId) {
-	w.WriteHeader(http.StatusNotImplemented)
-}
-
-// (POST /sessions/{sessionId}/shares)
-func (_ Unimplemented) ShareSession(w http.ResponseWriter, r *http.Request, sessionId SessionId) {
-	w.WriteHeader(http.StatusNotImplemented)
-}
-
-// (DELETE /sessions/{sessionId}/shares/{userId})
-func (_ Unimplemented) UnshareSession(w http.ResponseWriter, r *http.Request, sessionId SessionId, userId string) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -10639,93 +10481,6 @@ func (siw *ServerInterfaceWrapper) CreateSession(w http.ResponseWriter, r *http.
 	handler.ServeHTTP(w, r)
 }
 
-// ListShares operation middleware
-func (siw *ServerInterfaceWrapper) ListShares(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "agentId" -------------
-	var agentId AgentId
-
-	err = runtime.BindStyledParameterWithOptions("simple", "agentId", chi.URLParam(r, "agentId"), &agentId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "agentId", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ListShares(w, r, agentId)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// ShareAgent operation middleware
-func (siw *ServerInterfaceWrapper) ShareAgent(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "agentId" -------------
-	var agentId AgentId
-
-	err = runtime.BindStyledParameterWithOptions("simple", "agentId", chi.URLParam(r, "agentId"), &agentId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "agentId", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ShareAgent(w, r, agentId)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// UnshareAgent operation middleware
-func (siw *ServerInterfaceWrapper) UnshareAgent(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "agentId" -------------
-	var agentId AgentId
-
-	err = runtime.BindStyledParameterWithOptions("simple", "agentId", chi.URLParam(r, "agentId"), &agentId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "agentId", Err: err})
-		return
-	}
-
-	// ------------- Path parameter "userId" -------------
-	var userId string
-
-	err = runtime.BindStyledParameterWithOptions("simple", "userId", chi.URLParam(r, "userId"), &userId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "userId", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.UnshareAgent(w, r, agentId, userId)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
 // ListAgentSkills operation middleware
 func (siw *ServerInterfaceWrapper) ListAgentSkills(w http.ResponseWriter, r *http.Request) {
 
@@ -12482,20 +12237,6 @@ func (siw *ServerInterfaceWrapper) UpdateMySettings(w http.ResponseWriter, r *ht
 	handler.ServeHTTP(w, r)
 }
 
-// ListMySharedThreads operation middleware
-func (siw *ServerInterfaceWrapper) ListMySharedThreads(w http.ResponseWriter, r *http.Request) {
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ListMySharedThreads(w, r)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
 // ListTokens operation middleware
 func (siw *ServerInterfaceWrapper) ListTokens(w http.ResponseWriter, r *http.Request) {
 
@@ -14152,93 +13893,6 @@ func (siw *ServerInterfaceWrapper) SettleSession(w http.ResponseWriter, r *http.
 	handler.ServeHTTP(w, r)
 }
 
-// ListSessionShares operation middleware
-func (siw *ServerInterfaceWrapper) ListSessionShares(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "sessionId" -------------
-	var sessionId SessionId
-
-	err = runtime.BindStyledParameterWithOptions("simple", "sessionId", chi.URLParam(r, "sessionId"), &sessionId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "sessionId", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ListSessionShares(w, r, sessionId)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// ShareSession operation middleware
-func (siw *ServerInterfaceWrapper) ShareSession(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "sessionId" -------------
-	var sessionId SessionId
-
-	err = runtime.BindStyledParameterWithOptions("simple", "sessionId", chi.URLParam(r, "sessionId"), &sessionId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "sessionId", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ShareSession(w, r, sessionId)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// UnshareSession operation middleware
-func (siw *ServerInterfaceWrapper) UnshareSession(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "sessionId" -------------
-	var sessionId SessionId
-
-	err = runtime.BindStyledParameterWithOptions("simple", "sessionId", chi.URLParam(r, "sessionId"), &sessionId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "sessionId", Err: err})
-		return
-	}
-
-	// ------------- Path parameter "userId" -------------
-	var userId string
-
-	err = runtime.BindStyledParameterWithOptions("simple", "userId", chi.URLParam(r, "userId"), &userId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "userId", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.UnshareSession(w, r, sessionId, userId)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
 // StartSideChat operation middleware
 func (siw *ServerInterfaceWrapper) StartSideChat(w http.ResponseWriter, r *http.Request) {
 
@@ -15301,15 +14955,6 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Get(options.BaseURL+"/sessions/{sessionId}/events/{eventSeq}/images/{index}", wrapper.GetSessionEventImage)
 	})
 	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/agents/{agentId}/shares", wrapper.ListShares)
-	})
-	r.Group(func(r chi.Router) {
-		r.Post(options.BaseURL+"/agents/{agentId}/shares", wrapper.ShareAgent)
-	})
-	r.Group(func(r chi.Router) {
-		r.Delete(options.BaseURL+"/agents/{agentId}/shares/{userId}", wrapper.UnshareAgent)
-	})
-	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/agents/{agentId}/audit", wrapper.ListAgentAudit)
 	})
 	r.Group(func(r chi.Router) {
@@ -15557,18 +15202,6 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/agents/{agentId}/browser/close", wrapper.BrowserClose)
-	})
-	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/me/shared-threads", wrapper.ListMySharedThreads)
-	})
-	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/sessions/{sessionId}/shares", wrapper.ListSessionShares)
-	})
-	r.Group(func(r chi.Router) {
-		r.Post(options.BaseURL+"/sessions/{sessionId}/shares", wrapper.ShareSession)
-	})
-	r.Group(func(r chi.Router) {
-		r.Delete(options.BaseURL+"/sessions/{sessionId}/shares/{userId}", wrapper.UnshareSession)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/sessions/{sessionId}/review-comments", wrapper.ListSessionReviewComments)
@@ -21431,166 +21064,6 @@ func (response CreateSession409JSONResponse) VisitCreateSessionResponse(w http.R
 	return err
 }
 
-type ListSharesRequestObject struct {
-	AgentId AgentId `json:"agentId"`
-}
-
-type ListSharesResponseObject interface {
-	VisitListSharesResponse(w http.ResponseWriter) error
-}
-
-type ListShares200JSONResponse AccessList
-
-func (response ListShares200JSONResponse) VisitListSharesResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(200)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type ListShares404JSONResponse struct{ ErrorJSONResponse }
-
-func (response ListShares404JSONResponse) VisitListSharesResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(404)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type ShareAgentRequestObject struct {
-	AgentId AgentId `json:"agentId"`
-	Body    *ShareAgentJSONRequestBody
-}
-
-type ShareAgentResponseObject interface {
-	VisitShareAgentResponse(w http.ResponseWriter) error
-}
-
-type ShareAgent200JSONResponse Share
-
-func (response ShareAgent200JSONResponse) VisitShareAgentResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(200)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type ShareAgent400JSONResponse struct{ ErrorJSONResponse }
-
-func (response ShareAgent400JSONResponse) VisitShareAgentResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(400)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type ShareAgent403JSONResponse Error
-
-func (response ShareAgent403JSONResponse) VisitShareAgentResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(403)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type ShareAgent404JSONResponse Error
-
-func (response ShareAgent404JSONResponse) VisitShareAgentResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(404)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type ShareAgent409JSONResponse Error
-
-func (response ShareAgent409JSONResponse) VisitShareAgentResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(409)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type UnshareAgentRequestObject struct {
-	AgentId AgentId `json:"agentId"`
-	UserId  string  `json:"userId"`
-}
-
-type UnshareAgentResponseObject interface {
-	VisitUnshareAgentResponse(w http.ResponseWriter) error
-}
-
-type UnshareAgent204Response struct {
-}
-
-func (response UnshareAgent204Response) VisitUnshareAgentResponse(w http.ResponseWriter) error {
-	w.WriteHeader(204)
-	return nil
-}
-
-type UnshareAgent403JSONResponse struct{ ErrorJSONResponse }
-
-func (response UnshareAgent403JSONResponse) VisitUnshareAgentResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(403)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type UnshareAgent404JSONResponse Error
-
-func (response UnshareAgent404JSONResponse) VisitUnshareAgentResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(404)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
 type ListAgentSkillsRequestObject struct {
 	AgentId string `json:"agentId"`
 }
@@ -25700,27 +25173,6 @@ func (response UpdateMySettings400JSONResponse) VisitUpdateMySettingsResponse(w 
 	return err
 }
 
-type ListMySharedThreadsRequestObject struct {
-}
-
-type ListMySharedThreadsResponseObject interface {
-	VisitListMySharedThreadsResponse(w http.ResponseWriter) error
-}
-
-type ListMySharedThreads200JSONResponse []SharedThread
-
-func (response ListMySharedThreads200JSONResponse) VisitListMySharedThreadsResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(200)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
 type ListTokensRequestObject struct {
 }
 
@@ -28728,166 +28180,6 @@ func (response SettleSession404JSONResponse) VisitSettleSessionResponse(w http.R
 	return err
 }
 
-type ListSessionSharesRequestObject struct {
-	SessionId SessionId `json:"sessionId"`
-}
-
-type ListSessionSharesResponseObject interface {
-	VisitListSessionSharesResponse(w http.ResponseWriter) error
-}
-
-type ListSessionShares200JSONResponse SessionAccessList
-
-func (response ListSessionShares200JSONResponse) VisitListSessionSharesResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(200)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type ListSessionShares404JSONResponse struct{ ErrorJSONResponse }
-
-func (response ListSessionShares404JSONResponse) VisitListSessionSharesResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(404)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type ShareSessionRequestObject struct {
-	SessionId SessionId `json:"sessionId"`
-	Body      *ShareSessionJSONRequestBody
-}
-
-type ShareSessionResponseObject interface {
-	VisitShareSessionResponse(w http.ResponseWriter) error
-}
-
-type ShareSession200JSONResponse SessionShare
-
-func (response ShareSession200JSONResponse) VisitShareSessionResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(200)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type ShareSession400JSONResponse struct{ ErrorJSONResponse }
-
-func (response ShareSession400JSONResponse) VisitShareSessionResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(400)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type ShareSession403JSONResponse Error
-
-func (response ShareSession403JSONResponse) VisitShareSessionResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(403)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type ShareSession404JSONResponse Error
-
-func (response ShareSession404JSONResponse) VisitShareSessionResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(404)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type ShareSession409JSONResponse Error
-
-func (response ShareSession409JSONResponse) VisitShareSessionResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(409)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type UnshareSessionRequestObject struct {
-	SessionId SessionId `json:"sessionId"`
-	UserId    string    `json:"userId"`
-}
-
-type UnshareSessionResponseObject interface {
-	VisitUnshareSessionResponse(w http.ResponseWriter) error
-}
-
-type UnshareSession204Response struct {
-}
-
-func (response UnshareSession204Response) VisitUnshareSessionResponse(w http.ResponseWriter) error {
-	w.WriteHeader(204)
-	return nil
-}
-
-type UnshareSession403JSONResponse struct{ ErrorJSONResponse }
-
-func (response UnshareSession403JSONResponse) VisitUnshareSessionResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(403)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type UnshareSession404JSONResponse Error
-
-func (response UnshareSession404JSONResponse) VisitUnshareSessionResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(404)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
 type StartSideChatRequestObject struct {
 	SessionId SessionId `json:"sessionId"`
 	Body      *StartSideChatJSONRequestBody
@@ -30527,15 +29819,6 @@ type StrictServerInterface interface {
 	// (POST /agents/{agentId}/sessions)
 	CreateSession(ctx context.Context, request CreateSessionRequestObject) (CreateSessionResponseObject, error)
 
-	// (GET /agents/{agentId}/shares)
-	ListShares(ctx context.Context, request ListSharesRequestObject) (ListSharesResponseObject, error)
-
-	// (POST /agents/{agentId}/shares)
-	ShareAgent(ctx context.Context, request ShareAgentRequestObject) (ShareAgentResponseObject, error)
-
-	// (DELETE /agents/{agentId}/shares/{userId})
-	UnshareAgent(ctx context.Context, request UnshareAgentRequestObject) (UnshareAgentResponseObject, error)
-
 	// (GET /agents/{agentId}/skills)
 	ListAgentSkills(ctx context.Context, request ListAgentSkillsRequestObject) (ListAgentSkillsResponseObject, error)
 
@@ -30767,9 +30050,6 @@ type StrictServerInterface interface {
 	// (PUT /me/settings)
 	UpdateMySettings(ctx context.Context, request UpdateMySettingsRequestObject) (UpdateMySettingsResponseObject, error)
 
-	// (GET /me/shared-threads)
-	ListMySharedThreads(ctx context.Context, request ListMySharedThreadsRequestObject) (ListMySharedThreadsResponseObject, error)
-
 	// (GET /me/tokens)
 	ListTokens(ctx context.Context, request ListTokensRequestObject) (ListTokensResponseObject, error)
 
@@ -30940,15 +30220,6 @@ type StrictServerInterface interface {
 
 	// (POST /sessions/{sessionId}/settle)
 	SettleSession(ctx context.Context, request SettleSessionRequestObject) (SettleSessionResponseObject, error)
-
-	// (GET /sessions/{sessionId}/shares)
-	ListSessionShares(ctx context.Context, request ListSessionSharesRequestObject) (ListSessionSharesResponseObject, error)
-
-	// (POST /sessions/{sessionId}/shares)
-	ShareSession(ctx context.Context, request ShareSessionRequestObject) (ShareSessionResponseObject, error)
-
-	// (DELETE /sessions/{sessionId}/shares/{userId})
-	UnshareSession(ctx context.Context, request UnshareSessionRequestObject) (UnshareSessionResponseObject, error)
 
 	// (POST /sessions/{sessionId}/side-chats)
 	StartSideChat(ctx context.Context, request StartSideChatRequestObject) (StartSideChatResponseObject, error)
@@ -33634,92 +32905,6 @@ func (sh *strictHandler) CreateSession(w http.ResponseWriter, r *http.Request, a
 	}
 }
 
-// ListShares operation middleware
-func (sh *strictHandler) ListShares(w http.ResponseWriter, r *http.Request, agentId AgentId) {
-	var request ListSharesRequestObject
-
-	request.AgentId = agentId
-
-	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
-		return sh.ssi.ListShares(ctx, request.(ListSharesRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "ListShares")
-	}
-
-	response, err := handler(r.Context(), w, r, request)
-
-	if err != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(ListSharesResponseObject); ok {
-		if err := validResponse.VisitListSharesResponse(w); err != nil {
-			sh.options.ResponseErrorHandlerFunc(w, r, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
-	}
-}
-
-// ShareAgent operation middleware
-func (sh *strictHandler) ShareAgent(w http.ResponseWriter, r *http.Request, agentId AgentId) {
-	var request ShareAgentRequestObject
-
-	request.AgentId = agentId
-
-	var body ShareAgentJSONRequestBody
-	if err := runtime.BindJSONBody(r, &body); err != nil {
-		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
-		return
-	}
-	request.Body = &body
-
-	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
-		return sh.ssi.ShareAgent(ctx, request.(ShareAgentRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "ShareAgent")
-	}
-
-	response, err := handler(r.Context(), w, r, request)
-
-	if err != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(ShareAgentResponseObject); ok {
-		if err := validResponse.VisitShareAgentResponse(w); err != nil {
-			sh.options.ResponseErrorHandlerFunc(w, r, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
-	}
-}
-
-// UnshareAgent operation middleware
-func (sh *strictHandler) UnshareAgent(w http.ResponseWriter, r *http.Request, agentId AgentId, userId string) {
-	var request UnshareAgentRequestObject
-
-	request.AgentId = agentId
-	request.UserId = userId
-
-	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
-		return sh.ssi.UnshareAgent(ctx, request.(UnshareAgentRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "UnshareAgent")
-	}
-
-	response, err := handler(r.Context(), w, r, request)
-
-	if err != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(UnshareAgentResponseObject); ok {
-		if err := validResponse.VisitUnshareAgentResponse(w); err != nil {
-			sh.options.ResponseErrorHandlerFunc(w, r, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
-	}
-}
-
 // ListAgentSkills operation middleware
 func (sh *strictHandler) ListAgentSkills(w http.ResponseWriter, r *http.Request, agentId string) {
 	var request ListAgentSkillsRequestObject
@@ -35907,30 +35092,6 @@ func (sh *strictHandler) UpdateMySettings(w http.ResponseWriter, r *http.Request
 	}
 }
 
-// ListMySharedThreads operation middleware
-func (sh *strictHandler) ListMySharedThreads(w http.ResponseWriter, r *http.Request) {
-	var request ListMySharedThreadsRequestObject
-
-	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
-		return sh.ssi.ListMySharedThreads(ctx, request.(ListMySharedThreadsRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "ListMySharedThreads")
-	}
-
-	response, err := handler(r.Context(), w, r, request)
-
-	if err != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(ListMySharedThreadsResponseObject); ok {
-		if err := validResponse.VisitListMySharedThreadsResponse(w); err != nil {
-			sh.options.ResponseErrorHandlerFunc(w, r, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
-	}
-}
-
 // ListTokens operation middleware
 func (sh *strictHandler) ListTokens(w http.ResponseWriter, r *http.Request) {
 	var request ListTokensRequestObject
@@ -37565,92 +36726,6 @@ func (sh *strictHandler) SettleSession(w http.ResponseWriter, r *http.Request, s
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(SettleSessionResponseObject); ok {
 		if err := validResponse.VisitSettleSessionResponse(w); err != nil {
-			sh.options.ResponseErrorHandlerFunc(w, r, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
-	}
-}
-
-// ListSessionShares operation middleware
-func (sh *strictHandler) ListSessionShares(w http.ResponseWriter, r *http.Request, sessionId SessionId) {
-	var request ListSessionSharesRequestObject
-
-	request.SessionId = sessionId
-
-	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
-		return sh.ssi.ListSessionShares(ctx, request.(ListSessionSharesRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "ListSessionShares")
-	}
-
-	response, err := handler(r.Context(), w, r, request)
-
-	if err != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(ListSessionSharesResponseObject); ok {
-		if err := validResponse.VisitListSessionSharesResponse(w); err != nil {
-			sh.options.ResponseErrorHandlerFunc(w, r, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
-	}
-}
-
-// ShareSession operation middleware
-func (sh *strictHandler) ShareSession(w http.ResponseWriter, r *http.Request, sessionId SessionId) {
-	var request ShareSessionRequestObject
-
-	request.SessionId = sessionId
-
-	var body ShareSessionJSONRequestBody
-	if err := runtime.BindJSONBody(r, &body); err != nil {
-		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
-		return
-	}
-	request.Body = &body
-
-	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
-		return sh.ssi.ShareSession(ctx, request.(ShareSessionRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "ShareSession")
-	}
-
-	response, err := handler(r.Context(), w, r, request)
-
-	if err != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(ShareSessionResponseObject); ok {
-		if err := validResponse.VisitShareSessionResponse(w); err != nil {
-			sh.options.ResponseErrorHandlerFunc(w, r, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
-	}
-}
-
-// UnshareSession operation middleware
-func (sh *strictHandler) UnshareSession(w http.ResponseWriter, r *http.Request, sessionId SessionId, userId string) {
-	var request UnshareSessionRequestObject
-
-	request.SessionId = sessionId
-	request.UserId = userId
-
-	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
-		return sh.ssi.UnshareSession(ctx, request.(UnshareSessionRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "UnshareSession")
-	}
-
-	response, err := handler(r.Context(), w, r, request)
-
-	if err != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(UnshareSessionResponseObject); ok {
-		if err := validResponse.VisitUnshareSessionResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

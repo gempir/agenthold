@@ -25,11 +25,11 @@ remembered per browser). It stays readable and usable: open it from there, and *
 header. A new message in a settled thread, from anyone (a person, a schedule, another agent), makes it
 active again.
 
-- **Who can settle.** Whoever may send prompts to the agent: its owner and the people it is shared with. The agent
+- **Who can settle.** Whoever may send prompts to the agent: its owner and, for a team agent, the team. The agent
   itself can settle its own threads with its [platform tools](/agents/#its-own-threads).
 - **Auto-settle.** Threads with no activity for a number of days settle themselves. The number is a setting of the
   agent's **owner** (Settings, **Threads**; default 3 days, *Never* turns it off), and it applies to every
-  thread of their agents, also those that people they share with started: a thread has one state for everyone
+  thread of their agents, also those that team members started: a thread has one state for everyone
   who sees it, so one person's setting has to decide, and the owner is the one who runs the agent. Unsettling a
   thread by hand starts the period over, so it is not settled again right away. A thread with a running turn is
   never auto-settled. The server checks once at start and then every hour.
@@ -42,7 +42,7 @@ changes nothing), `settledAt` and `settledBy` (`user`, `agent` or `auto`) on eve
 
 ## How a turn works
 
-1. A user prompts a thread (the agent's owner or a user it is shared with). If the agent sleeps, the prompt wakes it.
+1. A user prompts a thread (the agent's owner or a team member). If the agent sleeps, the prompt wakes it.
 2. The server makes sure the agent's harness is running. sandboxd starts it as the `agent` user, in
    `/home/agent`, with the sandbox's environment plus what the adapter adds. Its stdio goes over the tunnel.
    One harness process serves all of an agent's sessions.
@@ -103,8 +103,8 @@ between these harnesses needs no new sign-in.
 
 The server encrypts stored logins with the master key. For proxy-backed logins, it substitutes
 credentials only in the headers, hosts and paths listed above. **Antigravity Google sign-in is an
-exception.** Its token file is readable by anyone with terminal access to the agent. Only share such
-an agent with people you trust with that account.
+exception.** Its token file is readable by anyone with terminal access to the agent. Team agents never get
+it, but installation admins can open any agent's terminal.
 
 **Refresh.** A ChatGPT login has a short-lived access token and a refresh token that changes on every refresh
 (reusing an old one fails). If every sandbox refreshed on its own, the first would log all the others out. So the
@@ -126,7 +126,7 @@ in-sandbox sign-ins. They use **API credentials** (`api_key` or `gateway`) only:
 first (`PUT /api/v1/teams/{teamId}/providers/{provider}`), falling back to organization-wide API credentials
 (`PUT /api/v1/org/providers/{provider}` with `api_key` or `gateway`). Organization OAuth tokens are never delivered
 to team agents.
-Everyone who can prompt that agent (users it is shared with, schedules, webhooks, other agents) then uses your
+Everyone who can prompt that agent (team members, schedules, webhooks, other agents) then uses your
 login through it, which is why the choice is explicit and visible. You can stop it at any time (**Stop using**),
 also from the settings page, which lists the agents using your logins. Your login is only delivered while you can
 still see the agent.
@@ -325,7 +325,7 @@ seconds, leaves the turn on the current model with a notice; the switch is not t
 
 Who chooses: the owner sets the agent default and may use any model id, also one the harness does not list (an alias,
 or an OpenCode `provider/model` of a provider configured in the sandbox); the harness decides at the next message.
-Users the agent is shared with choose a conversation's model among the models the harness reported, with their
+Team members choose a conversation's model among the models the harness reported, with their
 reported options, and cannot type ids; before the agent's first conversation they keep the default.
 
 | Harness | Models depend on | Effort | Fast mode | Built-in list |
@@ -358,7 +358,7 @@ models, one that never ran on this agent only its default model. A dot on a harn
   `POST /agents/{id}/harnesses`. The picker also warns when the harness has no login it could start with (an account
   login that is not connected: connect it under Provider logins or sign in inside the sandbox).
 
-Users the agent is shared with can use the installed harnesses. `GET /agents/{id}/models?harness=<id>` is for those who
+Team members can use the installed harnesses. `GET /agents/{id}/models?harness=<id>` is for those who
 may configure the agent: it returns the stored catalog or the built-in list of that harness, with the login the agent
 would have there.
 

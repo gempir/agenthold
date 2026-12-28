@@ -3,7 +3,7 @@ title: "Database"
 description: "Where agenthold keeps its SQLite database, and how to back it up."
 ---
 
-agenthold stores users, agent settings, sharing, conversations and encrypted credentials in a SQLite file
+agenthold stores users, agent settings, teams, conversations and encrypted credentials in a SQLite file
 at `<data_dir>/agenthold.db`. Agent filesystem contents live in the node's separate disk files. The server
 creates the file and applies its migrations when it starts. SQLite runs in WAL mode with foreign keys and a
 busy timeout. Keep `data_dir` on persistent local storage.

@@ -43,7 +43,7 @@ const SEARCH_KEYS = /mac|iphone|ipad/i.test(
 /** Who may settle: whoever may send prompts to the agent. */
 const canUse = (c: ChatEntry) =>
   c.session.parentKind !== 'claude_subagent' &&
-  (c.agent.role === 'owner' || c.agent.role === 'shared');
+  (c.agent.role === 'owner' || c.agent.role === 'member');
 
 export function Sidebar() {
   const me = useQuery(meQuery);
@@ -392,7 +392,7 @@ export function Sidebar() {
             <ErrorText error={actionError} />
             <ul aria-label="Threads" className="grid grid-cols-1 gap-px">
               {index.agents.map(({ agent }) =>
-                agent.role === 'owner' || agent.role === 'shared' ? (
+                agent.role === 'owner' || agent.role === 'member' ? (
                   <DraftRow key={agent.id} agent={agent} query={q} />
                 ) : null,
               )}

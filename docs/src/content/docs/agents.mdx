@@ -45,9 +45,9 @@ machine sleeps.
 
 ## Rules
 
-- An agent may message the agents its **owner** owns and the agents that are shared with its owner. Any other
-  agent does not exist for it, not even by id. Sharing is one-way: if Alice shares an agent with Bob, Bob's
-  agents can message it, but Alice's agents cannot message Bob's.
+- An agent may message the agents its **owner** owns and the agents of its owner's teams. Any other agent does
+  not exist for it, not even by id. This is one-way for personal agents: Bob's agents can message a team agent of
+  a team Bob is in, but that agent can only reach what its own owner can.
 - Messages are sent in the owner's name ("agent planner (for Alice)") and appear in the target's audit log.
 - Every turn has a depth: 0 when a person, a schedule or a webhook started it, and one more than the deepest turn
   the calling agent is running when an agent started it. A call that would exceed depth 4 fails with an error

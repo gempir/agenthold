@@ -193,7 +193,6 @@ export const sessions: S['Session'][] = [
   session('s1c', 'a1', 'Trace project sorting', 1, {
     ...childOf('s1'),
     parentKind: 'claude_subagent',
-    shareRole: 'viewer',
   }),
   session(
     's2',
@@ -711,7 +710,7 @@ export const permissionCatalog: S['PermissionInfo'][] = [
     id: 'access',
     name: 'Use agenthold',
     description:
-      'Sign in and use own, shared and team agents. Without it the user is disabled.',
+      'Sign in and use own and team agents. Without it the user is disabled.',
   },
   {
     id: 'agents.create',
@@ -748,7 +747,7 @@ export const roles: S['RoleInfo'][] = [
   },
   {
     name: 'user',
-    description: 'Uses its own, shared and team agents.',
+    description: 'Uses its own and team agents.',
     builtin: true,
     permissions: ['access'],
     users: 1,
@@ -1797,7 +1796,7 @@ export const memories: S['Memory'][] = [
     agentId: 'a3',
     title: 'Check authz boundaries on every new HTTP endpoint',
     content:
-      'Verify non-owners get 404 (not 403) when they cannot read a resource, and shared users only get read/prompt actions.',
+      'Verify non-owners get 404 (not 403) when they cannot read a resource, and team members only get use actions.',
     tags: ['security', 'authz'],
     pinned: true,
     shared: false,

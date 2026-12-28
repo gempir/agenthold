@@ -97,7 +97,7 @@ export const sandboxLimitsQuery = queryOptions({
   retry: false,
 });
 
-/** Agents you own and agents shared with you. */
+/** Agents you own and agents of your teams. */
 export const agentsQuery = queryOptions({
   queryKey: ['agents'],
   queryFn: () => unwrap(api.GET('/agents')),
@@ -127,11 +127,6 @@ export type Session = components['schemas']['Session'];
 export type SessionGit = components['schemas']['SessionGit'];
 export type PermissionMode = components['schemas']['PermissionMode'];
 export type QueuedMessage = components['schemas']['QueuedMessage'];
-export type SessionShareRole = components['schemas']['SessionShareRole'];
-export type SessionAccessRole = components['schemas']['SessionAccessRole'];
-export type SessionShare = components['schemas']['SessionShare'];
-export type SessionAccessList = components['schemas']['SessionAccessList'];
-export type SharedThread = components['schemas']['SharedThread'];
 export type SessionReviewComment =
   components['schemas']['SessionReviewComment'];
 export type ReviewCommentSide = components['schemas']['ReviewCommentSide'];
@@ -154,18 +149,6 @@ export const sessionQueueQuery = (sessionId: string) =>
     queryFn: () =>
       unwrap(
         api.GET('/sessions/{sessionId}/queue', {
-          params: { path: { sessionId } },
-        }),
-      ),
-    retry: false,
-  });
-
-export const sessionSharesQuery = (sessionId: string) =>
-  queryOptions({
-    queryKey: ['sessions', sessionId, 'shares'],
-    queryFn: () =>
-      unwrap(
-        api.GET('/sessions/{sessionId}/shares', {
           params: { path: { sessionId } },
         }),
       ),
@@ -276,24 +259,12 @@ export const acpRegistryQuery = (q: string, limit = 30) =>
     retry: false,
   });
 
-export type AccessList = components['schemas']['AccessList'];
-export type Share = components['schemas']['Share'];
 export type AuditEntry = components['schemas']['AuditEntry'];
 export type AgentRole = components['schemas']['AgentRole'];
 
-/** Owners configure, share and delete; shared users only use the agent. */
+/** Owners configure and delete; team members only use the agent. */
 export const isOwner = (a: { role: AgentRole } | undefined) =>
   a?.role === 'owner';
-
-export const accessQuery = (agentId: string) =>
-  queryOptions({
-    queryKey: ['agents', agentId, 'shares'],
-    queryFn: () =>
-      unwrap(
-        api.GET('/agents/{agentId}/shares', { params: { path: { agentId } } }),
-      ),
-    retry: false,
-  });
 
 export type ProviderLoginInfo = components['schemas']['ProviderLoginInfo'];
 export type AgentLogin = components['schemas']['AgentLogin'];

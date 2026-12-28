@@ -382,25 +382,12 @@ func (a *API) apiSessionWith(ctx context.Context, s db.AgentSession, agentHarnes
 			SessionTitle *string `json:"sessionTitle,omitempty"`
 		}{AgentId: s.OriginAgentID, AgentName: name, SessionId: s.OriginSessionID, SessionTitle: parentTitle}
 	}
-	if caller := me(ctx); caller != nil {
-		if ag, err := a.Store.GetAgent(ctx, s.AgentID); err == nil {
-			if sr, _, err := a.authz.SessionRoleOf(ctx, caller.ID, s, ag); err == nil && sr.Valid() {
-				r := gen.SessionAccessRole(sr)
-				out.ShareRole = &r
-			}
-		}
-	}
 	return out, nil
 }
 
-// sessionAccess loads a session after checking thread-level (or agent-level)
-// access. Maps authz.AgentRead -> SessionRead and authz.AgentPrompt -> SessionPrompt.
+// sessionAccess loads a session after checking access to its agent.
 func (a *API) sessionAccess(ctx context.Context, sessionID string, action authz.Action) (db.AgentSession, error) {
-	sa := authz.SessionRead
-	if action != authz.AgentRead {
-		sa = authz.SessionPrompt
-	}
-	acc, err := a.authz.Session(ctx, me(ctx).ID, sessionID, sa)
+	acc, err := a.authz.Session(ctx, me(ctx).ID, sessionID, action)
 	return acc.Session, err
 }
 
@@ -786,13 +773,9 @@ func (a *API) RenameSession(ctx context.Context, req gen.RenameSessionRequestObj
 
 // DeleteSession implements gen.StrictServerInterface.
 func (a *API) DeleteSession(ctx context.Context, req gen.DeleteSessionRequestObject) (gen.DeleteSessionResponseObject, error) {
-	acc, err := a.authz.Session(ctx, me(ctx).ID, req.SessionId, authz.SessionPrompt)
+	acc, err := a.authz.Session(ctx, me(ctx).ID, req.SessionId, authz.AgentPrompt)
 	if err != nil {
 		return nil, err
-	}
-	// Only the agent owner or an agent-shared user may delete a thread.
-	if acc.Role != authz.SessionOwner && acc.Role != authz.SessionShared {
-		return nil, authz.ErrForbidden
 	}
 	s := acc.Session
 	if err := a.Sessions.Delete(ctx, s.ID); err != nil {
@@ -1060,13 +1043,12 @@ func (a *API) stream(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := auth.WithUser(r.Context(), u)
-	acc, err := a.authz.Session(ctx, u.ID, chi.URLParam(r, "sessionId"), authz.SessionRead)
+	acc, err := a.authz.Session(ctx, u.ID, chi.URLParam(r, "sessionId"), authz.AgentRead)
 	if err != nil {
 		writeError(w, r, err)
 		return
 	}
 	s := acc.Session
-	agent := acc.AgentRow.Agent
 	q := r.URL.Query()
 	after, _ := strconv.ParseInt(q.Get("after"), 10, 64)
 	tail, _ := strconv.Atoi(q.Get("tail"))
@@ -1195,12 +1177,13 @@ func (a *API) stream(w http.ResponseWriter, r *http.Request) {
 				_ = wsjson.Write(streamCtx, ws, map[string]any{"type": "status", "running": running})
 			}
 		case <-tick.C:
-			// Access can be withdrawn (unshared, or the account disabled) while watching.
+			// Access can be withdrawn (team membership, or the account disabled) while watching.
 			if !a.stillAllowed(streamCtx, u.ID) {
 				_ = ws.Close(websocket.StatusPolicyViolation, accessEnded)
 				return
 			}
-			if sRole, _, err := a.authz.SessionRoleOf(streamCtx, u.ID, s, agent); err == nil && !authz.CanSession(sRole, authz.SessionRead) {
+			// Re-read the agent too: it may have left the user's team.
+			if _, err := a.authz.Session(streamCtx, u.ID, s.ID, authz.AgentRead); errors.Is(err, authz.ErrNotFound) {
 				_ = ws.Close(websocket.StatusPolicyViolation, "access removed")
 				return
 			}

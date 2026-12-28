@@ -57,8 +57,8 @@ func (s *Session) GitData(ctx context.Context, req GitRequest) (GitReply, error)
 
 // ReadText reads a file inside the home for a viewer or editor: at most
 // maxBytes of it, and with startLine/endLine > 0 only those lines.
-func (s *Session) ReadText(ctx context.Context, path string, maxBytes int64, startLine, endLine int, deny ...string) (TextFile, error) {
-	c, err := s.Open(ctx, Open{Op: OpFSReadText, Path: path, MaxBytes: maxBytes, StartLine: startLine, EndLine: endLine, Deny: deny})
+func (s *Session) ReadText(ctx context.Context, path string, maxBytes int64, startLine, endLine int) (TextFile, error) {
+	c, err := s.Open(ctx, Open{Op: OpFSReadText, Path: path, MaxBytes: maxBytes, StartLine: startLine, EndLine: endLine})
 	if err != nil {
 		return TextFile{}, err
 	}
@@ -73,8 +73,8 @@ func (s *Session) ReadText(ctx context.Context, path string, maxBytes int64, sta
 
 // WriteText replaces a file inside the home with content atomically (an
 // existing file keeps its mode) and describes the written file.
-func (s *Session) WriteText(ctx context.Context, path string, content []byte, deny ...string) (TextFile, error) {
-	c, err := s.Open(ctx, Open{Op: OpFSWriteText, Path: path, Deny: deny})
+func (s *Session) WriteText(ctx context.Context, path string, content []byte) (TextFile, error) {
+	c, err := s.Open(ctx, Open{Op: OpFSWriteText, Path: path})
 	if err != nil {
 		return TextFile{}, err
 	}

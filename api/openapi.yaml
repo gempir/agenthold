@@ -21,7 +21,6 @@ tags:
   - name: admin
   - name: files
   - name: sessions
-  - name: sharing
   - name: tokens
   - name: provider-logins
     description: Claude Code and Codex logins kept on your account and used by your agents.
@@ -768,7 +767,7 @@ paths:
     get:
       operationId: listAgents
       tags: [agents]
-      description: Agents you own and agents shared with you. Templates are left out unless asked for.
+      description: Agents you own and agents of your teams. Templates are left out unless asked for.
       parameters:
         - name: template
           in: query
@@ -1012,7 +1011,7 @@ paths:
       tags: [agents]
       description: |
         Clone the machine: a new agent with a copy of its system and home disks and of its settings,
-        (not its shares, sessions, schedules or webhooks).
+        (not its sessions, schedules or webhooks).
         A running machine is stopped for the copy and started again afterwards (409 while it works on a
         prompt). 409 also when its system needs a reset first: it is on an older base image than the current
         one, or has pending changes, and a clone would inherit that. The clone is placed on
@@ -1097,7 +1096,7 @@ paths:
       operationId: openTerminal
       tags: [streams]
       description: |
-        WebSocket upgrade to an interactive shell in the sandbox (owner or shared user).
+        WebSocket upgrade to an interactive shell in the sandbox (owner or team member).
         A sleeping agent is woken. Binary messages carry terminal input and
         output. Text messages are JSON: the client sends
         `{"type":"resize","cols":N,"rows":N}`; the server sends
@@ -1165,7 +1164,7 @@ paths:
     put:
       operationId: uploadFile
       tags: [files]
-      description: Create or replace a file (owner or shared user). Missing parent directories are created.
+      description: Create or replace a file (owner or team member). Missing parent directories are created.
       requestBody:
         required: true
         content:
@@ -1234,7 +1233,7 @@ paths:
       operationId: writeFileText
       tags: [files]
       description: >-
-        Save a text file inside the agent's home from the editor (owner or shared user). The file is replaced
+        Save a text file inside the agent's home from the editor (owner or team member). The file is replaced
         atomically and keeps its mode; missing parent directories are created.
       requestBody:
         required: true
@@ -1877,7 +1876,7 @@ paths:
     post:
       operationId: promptSession
       tags: [sessions]
-      description: Start a turn (owner or shared user). Wakes the agent if it sleeps. Progress arrives on the event stream.
+      description: Start a turn (owner or team member). Wakes the agent if it sleeps. Progress arrives on the event stream.
       requestBody:
         required: true
         content:
@@ -2343,62 +2342,12 @@ paths:
         "101": { description: Switching to WebSocket. }
         "404": { $ref: "#/components/responses/Error" }
 
-  /agents/{agentId}/shares:
-    parameters:
-      - $ref: "#/components/parameters/AgentId"
-    get:
-      operationId: listShares
-      tags: [sharing]
-      description: The agent's owner and the users it is shared with.
-      responses:
-        "200":
-          description: Access list.
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/AccessList" }
-        "404": { $ref: "#/components/responses/Error" }
-    post:
-      operationId: shareAgent
-      tags: [sharing]
-      description: |
-        Share the agent with another user (owner only), found by verified
-        email. A user exists once they have signed in. Shared users can use
-        the agent (threads, terminal, files) but not configure, share or delete it.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: "#/components/schemas/ShareInput" }
-      responses:
-        "200":
-          description: Shared (or already shared).
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Share" }
-        "400": { $ref: "#/components/responses/Error" }
-        "403": { $ref: "#/components/responses/Error" }
-        "404": { $ref: "#/components/responses/Error" }
-        "409": { $ref: "#/components/responses/Error" }
-
-  /agents/{agentId}/shares/{userId}:
-    parameters:
-      - $ref: "#/components/parameters/AgentId"
-      - { name: userId, in: path, required: true, schema: { type: string } }
-    delete:
-      operationId: unshareAgent
-      tags: [sharing]
-      description: Stop sharing with a user (owner), or leave an agent shared with you.
-      responses:
-        "204": { description: Removed. }
-        "403": { $ref: "#/components/responses/Error" }
-        "404": { $ref: "#/components/responses/Error" }
-
   /agents/{agentId}/audit:
     parameters:
       - $ref: "#/components/parameters/AgentId"
     get:
       operationId: listAgentAudit
-      tags: [sharing]
+      tags: [agents]
       description: Who did what to this agent (owner only). Newest first.
       parameters:
         - { name: before, in: query, schema: { type: integer, format: int64 } }
@@ -2421,7 +2370,7 @@ paths:
       operationId: listExposures
       tags: [exposure]
       description: |
-        The machine's exposed ports (owner or shared user). `enabled` is false
+        The machine's exposed ports (owner or team member). `enabled` is false
         when the server has no `preview.host_suffix`; the list is then empty.
       responses:
         "200":
@@ -2492,7 +2441,7 @@ paths:
       operationId: listServices
       tags: [services]
       description: |
-        The machine's services (owner or shared user), with their live status
+        The machine's services (owner or team member), with their live status
         while the machine runs (`running` false: the machine is not connected
         and every service is down; enabled services start with it).
       responses:
@@ -2613,7 +2562,7 @@ paths:
       tags: [services]
       description: |
         The last `lines` lines (default 200, at most 10000) of the service's
-        output, as plain text (owner or shared user; the machine must run).
+        output, as plain text (owner or team member; the machine must run).
         Lines starting with `agenthold:` are written by the supervisor
         (starts, exits, restarts).
       parameters:
@@ -2897,7 +2846,7 @@ paths:
       tags: [provider-logins]
       description: |
         Make the agent's harness use your account logins. Owner only. Users
-        the agent is shared with then use your login through it.
+        may use the agent then use your login through it.
       responses:
         "200":
           description: The agent.
@@ -2989,7 +2938,7 @@ paths:
     post:
       operationId: runSchedule
       tags: [triggers]
-      description: Run now (owner or shared user).
+      description: Run now (owner or team member).
       responses:
         "202": { description: The turn started. }
         "403": { $ref: "#/components/responses/Error" }
@@ -3778,7 +3727,7 @@ paths:
       operationId: importAgentMemories
       tags: [agents]
       description: >-
-        Copy memories from another accessible agent (owned or shared) into this agent.
+        Copy memories from another accessible agent (owned or your team's) into this agent.
         Owner of the target agent only.
       requestBody:
         required: true
@@ -4074,75 +4023,12 @@ paths:
         "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
 
-  # --- Phase 3A: Multiplayer Thread Sharing & Collaborative Review Comments ---
-
-  /me/shared-threads:
-    get:
-      operationId: listMySharedThreads
-      tags: [sharing]
-      description: List individual threads shared directly with the current user.
-      responses:
-        "200":
-          description: Threads shared with the current user.
-          content:
-            application/json:
-              schema:
-                type: array
-                items: { $ref: "#/components/schemas/SharedThread" }
-
-  /sessions/{sessionId}/shares:
-    parameters:
-      - $ref: "#/components/parameters/SessionId"
-    get:
-      operationId: listSessionShares
-      tags: [sharing]
-      description: List users with thread-level access to this session.
-      responses:
-        "200":
-          description: Thread access list.
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/SessionAccessList" }
-        "404": { $ref: "#/components/responses/Error" }
-    post:
-      operationId: shareSession
-      tags: [sharing]
-      description: Share this individual thread with an existing user by verified email (viewer or collaborator).
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: "#/components/schemas/SessionShareInput" }
-      responses:
-        "200":
-          description: Thread shared.
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/SessionShare" }
-        "400": { $ref: "#/components/responses/Error" }
-        "403": { $ref: "#/components/responses/Error" }
-        "404": { $ref: "#/components/responses/Error" }
-        "409": { $ref: "#/components/responses/Error" }
-
-  /sessions/{sessionId}/shares/{userId}:
-    parameters:
-      - $ref: "#/components/parameters/SessionId"
-      - { name: userId, in: path, required: true, schema: { type: string } }
-    delete:
-      operationId: unshareSession
-      tags: [sharing]
-      description: Revoke a user's thread-level access (or leave a thread shared with you).
-      responses:
-        "204": { description: Share removed. }
-        "403": { $ref: "#/components/responses/Error" }
-        "404": { $ref: "#/components/responses/Error" }
-
   /sessions/{sessionId}/review-comments:
     parameters:
       - $ref: "#/components/parameters/SessionId"
     get:
       operationId: listSessionReviewComments
-      tags: [sharing]
+      tags: [sessions]
       description: List collaborative diff review comments attached to this thread.
       responses:
         "200":
@@ -4155,8 +4041,8 @@ paths:
         "404": { $ref: "#/components/responses/Error" }
     post:
       operationId: createSessionReviewComment
-      tags: [sharing]
-      description: Create a persistent diff review comment on this thread (allowed for viewers, collaborators, shared users, and owner).
+      tags: [sessions]
+      description: Create a persistent diff review comment on this thread (anyone with access to the agent).
       requestBody:
         required: true
         content:
@@ -4177,7 +4063,7 @@ paths:
       - { name: commentId, in: path, required: true, schema: { type: string } }
     post:
       operationId: resolveSessionReviewComment
-      tags: [sharing]
+      tags: [sessions]
       description: Mark a diff review comment as resolved.
       responses:
         "200":
@@ -4194,8 +4080,8 @@ paths:
       - { name: commentId, in: path, required: true, schema: { type: string } }
     delete:
       operationId: deleteSessionReviewComment
-      tags: [sharing]
-      description: Delete a diff review comment (author, collaborator, or owner).
+      tags: [sessions]
+      description: Delete a diff review comment (anyone with access to the agent).
       responses:
         "204": { description: Deleted. }
         "403": { $ref: "#/components/responses/Error" }
@@ -4206,7 +4092,7 @@ paths:
       - $ref: "#/components/parameters/SessionId"
     post:
       operationId: handoffSession
-      tags: [sharing]
+      tags: [sessions]
       description: Record a @teammate handoff notice in the thread event log.
       requestBody:
         required: true
@@ -5164,7 +5050,7 @@ components:
       enum: [access, agents.create, agents.unlimited, users.manage, installation.manage]
       x-enum-varnames: [PermissionAccess, PermissionAgentsCreate, PermissionAgentsUnlimited, PermissionUsersManage, PermissionInstallationManage]
       description: >-
-        access: use agenthold (own, shared and team agents); without it a user is disabled. agents.create: create
+        access: use agenthold (own and team agents); without it a user is disabled. agents.create: create
         and clone agents. agents.unlimited: no auth.user_max_agents limit. users.manage: users, roles and teams.
         installation.manage: the Overview, full control of all agents, nodes, images, CLI tools, skills, providers, harness
         versions and the server log.
@@ -5220,7 +5106,7 @@ components:
       type: string
       enum: [member, maintainer]
       x-enum-varnames: [TeamAccessMember, TeamAccessMaintainer]
-      description: 'member: uses the team''s agents like a shared user. maintainer: controls them like their owner.'
+      description: 'member: uses the team''s agents. maintainer: controls them like their owner.'
 
     TeamRoleGrant:
       type: object
@@ -5522,10 +5408,11 @@ components:
 
     AgentRole:
       type: string
-      enum: [owner, shared]
+      enum: [owner, member]
+      x-enum-varnames: [AgentRoleOwner, AgentRoleMember]
       description: >-
-        owner: full control (the owner, or a maintainer of the agent's team). shared: use the agent (threads,
-        terminal, files), not configure it (shared with the user, or a member of the agent's team).
+        owner: full control (the owner, or a maintainer of the agent's team). member: use the agent (threads,
+        terminal, files), not configure it (a member of the agent's team).
 
     AgentKind:
       type: string
@@ -5607,7 +5494,7 @@ components:
       properties:
         name: { type: string, minLength: 1, maxLength: 100 }
         instructions: { type: string, maxLength: 16000, description: "Markdown instructions (AGENTS.md) applied across the agent’s threads." }
-        memorySourceAgentId: { type: string, description: Copy all saved agent memories from an agent you own or that is shared with you. }
+        memorySourceAgentId: { type: string, description: Copy all saved agent memories from an agent you have access to. }
         cpus: { type: number }
         memoryMb: { type: integer, format: int64 }
         diskGb: { type: integer, format: int64, minimum: 1, maximum: 1048576, description: Combined writable disk size in GiB. Defaults to 10. }
@@ -5680,7 +5567,7 @@ components:
         name: { type: string, minLength: 1, maxLength: 100 }
         instructions: { type: string, maxLength: 16000, description: "Override the cloned agent’s AGENTS.md. Omit to inherit, or pass an empty string to clear it." }
         asTemplate: { type: boolean, description: Create the clone as a template instead of a machine. }
-        memorySourceAgentId: { type: string, description: Copy all saved agent memories from an additional agent you own or that is shared with you. }
+        memorySourceAgentId: { type: string, description: Copy all saved agent memories from an additional agent you have access to. }
         kind: { $ref: "#/components/schemas/AgentKind" }
         teamId: { type: string, description: "Target team for a team clone (required when kind is team; refused if the source has credentials inside its sandbox)." }
 
@@ -6247,10 +6134,6 @@ components:
           description: >-
             Who settled it: a user, the agent itself (platform tools), or the auto-settle job after the agent
             owner's period without activity. Absent while it is active.
-        shareRole:
-          $ref: "#/components/schemas/SessionAccessRole"
-          description: >-
-            The caller's effective access level on this thread (owner, shared, collaborator, or viewer).
 
     PermissionMode:
       type: string
@@ -6374,7 +6257,7 @@ components:
           maximum: 365
           description: >-
             Threads of your agents settle themselves after this many days without activity; 0 = never. It applies
-            to every thread of the agents you own, also those that people you share with started.
+            to every thread of the agents you own, also those that team members started.
 
     UserSettingsUpdate:
       type: object
@@ -6477,28 +6360,6 @@ components:
         agent: { type: string, description: Agent id the record names, if any. }
         message: { type: string }
 
-    ShareInput:
-      type: object
-      required: [email]
-      properties:
-        email: { type: string, minLength: 1, maxLength: 320, description: The verified email of a user who has signed in before. }
-
-    Share:
-      type: object
-      required: [user, createdAt]
-      properties:
-        user: { $ref: "#/components/schemas/User" }
-        createdAt: { type: string, format: date-time }
-
-    AccessList:
-      type: object
-      required: [owner, shares]
-      properties:
-        owner: { $ref: "#/components/schemas/User" }
-        shares:
-          type: array
-          items: { $ref: "#/components/schemas/Share" }
-
     AuditEntry:
       type: object
       required: [id, at, user, action, target, details]
@@ -6516,7 +6377,7 @@ components:
       type: string
       description: |
         Who may open an exposure: `private` (the owner and users the machine
-        is shared with), `authenticated` (anyone signed in to this agenthold)
+        is in its team), `authenticated` (anyone signed in to this agenthold)
         or `public` (anyone).
       enum: [private, authenticated, public]
 
@@ -6532,8 +6393,8 @@ components:
         wakeOnRequest:
           type: boolean
           description: |
-            Whether visitors who are neither the owner nor a shared user wake a
-            sleeping machine (and keep it awake). Owner and shared users always do.
+            Whether visitors who are neither the owner nor a team member wake a
+            sleeping machine (and keep it awake). Owner and team members always do.
         url: { type: string, description: The full URL of the exposure. }
         createdBy:
           type: string
@@ -6931,7 +6792,7 @@ components:
       type: object
       required: [sourceAgentId]
       properties:
-        sourceAgentId: { type: string, description: "Agent id to copy memories from (must be owned by or shared with you)." }
+        sourceAgentId: { type: string, description: "Agent id to copy memories from (must be one you have access to)." }
         memoryIds:
           type: array
           description: "Specific memory ids to import; omit or pass empty to import all."
@@ -7345,56 +7206,12 @@ components:
           type: array
           items: { $ref: "#/components/schemas/McpAppAction" }
 
-    # --- Phase 3A: Multiplayer Thread Sharing & Collaborative Review Comments ---
-
-    SessionShareRole:
-      type: string
-      enum: [viewer, collaborator]
-      x-enum-varnames: [ShareRoleViewer, ShareRoleCollaborator]
-
-    SessionAccessRole:
-      type: string
-      enum: [owner, shared, collaborator, viewer]
-      x-enum-varnames: [ShareAccessOwner, ShareAccessShared, ShareAccessCollaborator, ShareAccessViewer]
-
-    SessionShareInput:
-      type: object
-      required: [email, role]
-      properties:
-        email: { type: string, format: email }
-        role: { $ref: "#/components/schemas/SessionShareRole" }
-
-    SessionShare:
-      type: object
-      required: [user, role, createdBy, createdAt]
-      properties:
-        user: { $ref: "#/components/schemas/User" }
-        role: { $ref: "#/components/schemas/SessionShareRole" }
-        createdBy: { type: string }
-        createdAt: { type: string, format: date-time }
-
-    SessionAccessList:
-      type: object
-      required: [owner, shares]
-      properties:
-        owner: { $ref: "#/components/schemas/User" }
-        shares:
-          type: array
-          items: { $ref: "#/components/schemas/SessionShare" }
-
-    SharedThread:
-      type: object
-      required: [session, agentName, role, sharedAt]
-      properties:
-        session: { $ref: "#/components/schemas/Session" }
-        agentName: { type: string }
-        role: { $ref: "#/components/schemas/SessionShareRole" }
-        sharedAt: { type: string, format: date-time }
+    # --- Diff review comments and handoffs ---
 
     ReviewCommentSide:
       type: string
       enum: [new, old]
-      x-enum-varnames: [ShareCommentSideNew, ShareCommentSideOld]
+      x-enum-varnames: [ReviewCommentSideNew, ReviewCommentSideOld]
 
     SessionReviewCommentInput:
       type: object

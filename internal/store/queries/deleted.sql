@@ -23,9 +23,6 @@ UPDATE agent_sessions SET agent_id = sqlc.arg(deleted_id),
     origin_agent_id = '', origin_session_id = '', project_id = '', settled_at = NULL, wake_at = NULL
 WHERE id = sqlc.arg(id);
 
--- name: DeleteSharesOfDeleted :exec
-DELETE FROM session_shares WHERE session_id IN (SELECT s.id FROM agent_sessions s WHERE s.agent_id = ?);
-
 -- name: DeleteQueueOfDeleted :exec
 DELETE FROM session_queued_messages WHERE session_id IN (SELECT s.id FROM agent_sessions s WHERE s.agent_id = ?);
 

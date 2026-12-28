@@ -319,46 +319,6 @@ func (q *Queries) ListIdentities(ctx context.Context) ([]ListIdentitiesRow, erro
 	return items, nil
 }
 
-const listUsersByVerifiedEmail = `-- name: ListUsersByVerifiedEmail :many
-SELECT id, email, email_verified, name, avatar_url, created_at, updated_at, thread_auto_settle_days, project_guide, home_guide, disabled FROM users WHERE LOWER(email) = LOWER(?) AND email_verified = 1 ORDER BY created_at
-`
-
-// Users with this verified email, for sharing. Emails are compared case-insensitively.
-func (q *Queries) ListUsersByVerifiedEmail(ctx context.Context, lower string) ([]User, error) {
-	rows, err := q.db.QueryContext(ctx, listUsersByVerifiedEmail, lower)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []User{}
-	for rows.Next() {
-		var i User
-		if err := rows.Scan(
-			&i.ID,
-			&i.Email,
-			&i.EmailVerified,
-			&i.Name,
-			&i.AvatarUrl,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-			&i.ThreadAutoSettleDays,
-			&i.ProjectGuide,
-			&i.HomeGuide,
-			&i.Disabled,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listUsersWithIdentity = `-- name: ListUsersWithIdentity :many
 SELECT users.id, users.email, users.email_verified, users.name, users.avatar_url, users.created_at, users.updated_at, users.thread_auto_settle_days, users.project_guide, users.home_guide, users.disabled,
     CAST(COALESCE((SELECT i.provider FROM identities i WHERE i.user_id = users.id ORDER BY i.created_at LIMIT 1), '') AS TEXT) AS provider,

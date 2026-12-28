@@ -82,7 +82,7 @@ type previewKey struct{}
 // visitor is who is asking for an exposure.
 type visitor struct {
 	user   *db.User
-	member bool // owner or shared user of the machine
+	member bool // owner or team member of the machine
 }
 
 func (a *API) servePreview(w http.ResponseWriter, r *http.Request, name string, proxy http.Handler) {
@@ -130,7 +130,7 @@ func (a *API) servePreview(w http.ResponseWriter, r *http.Request, name string, 
 			return
 		}
 		if preview.Access(e.Access) == preview.Private && !v.member {
-			a.previewFail(w, r, http.StatusForbidden, "No access", "You do not have access to this preview. Ask its owner to share the machine with you.")
+			a.previewFail(w, r, http.StatusForbidden, "No access", "You do not have access to this preview. Previews are open to its owner and, for a team agent, the team.")
 			return
 		}
 		t.user = v.user
@@ -216,8 +216,8 @@ func (a *API) previewVisitor(r *http.Request, e db.Exposure) (visitor, error) {
 	return visitor{user: u, member: member}, nil
 }
 
-// isMember reports whether u owns the exposure's machine or it is shared
-// with u. Checked on every request, so unsharing applies at once.
+// isMember reports whether u owns the exposure's machine or is in its team.
+// Checked on every request, so losing access applies at once.
 func (a *API) isMember(ctx context.Context, u *db.User, e db.Exposure) (bool, error) {
 	ag, err := a.Store.GetAgent(ctx, e.AgentID)
 	if err != nil {
@@ -388,7 +388,7 @@ func (a *API) authorizePreview(w http.ResponseWriter, r *http.Request) {
 	switch preview.Access(e.Access) {
 	case preview.Private:
 		if !member {
-			previewPage(w, http.StatusForbidden, "No access", "You do not have access to this preview. Ask its owner to share the machine with you.", "")
+			previewPage(w, http.StatusForbidden, "No access", "You do not have access to this preview. Previews are open to its owner and, for a team agent, the team.", "")
 			return
 		}
 	case preview.Authenticated:

@@ -22,7 +22,7 @@ own cgroup, independent of threads and terminals:
   still sleeps after its idle timeout (traffic to its preview URLs counts as activity).
 
 Owners create, change, start, stop, restart and remove services in the machine's **Services** settings or with
-`PUT /api/v1/agents/{id}/services/{name}` and its siblings ([API reference](/api/)). Users the machine is shared with
+`PUT /api/v1/agents/{id}/services/{name}` and its siblings ([API reference](/api/)). Team members
 see their status and follow their logs.
 
 Never put secret values such as API keys into a service's `env`: it is stored in plain text and readable inside

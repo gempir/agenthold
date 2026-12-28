@@ -233,12 +233,12 @@ func TestPreviewPrivateEndToEnd(t *testing.T) {
 
 	// A shared user gets in (and is out again once unshared); a stranger is
 	// refused at the main host.
-	tm.share("bob")
+	tm.join("bob")
 	if r := get(t, e.browser(bob, true), ex.Url, nil); r.status != 200 {
 		t.Fatalf("shared user: %d %s", r.status, r.body)
 	}
 	app.last(t)
-	tm.unshare("bob")
+	tm.leave("bob")
 	if r := get(t, e.browser(bob, true), ex.Url, nil); r.status != 403 {
 		t.Fatalf("unshared user: %d", r.status)
 	}
@@ -315,7 +315,7 @@ func TestPreviewAccessModes(t *testing.T) {
 	e, alice, bob, dave := tm.e, tm.alice, tm.bob, tm.dave
 	app := startUpstream(t)
 	ex := e.expose(alice, tm.agent.Id, app.port, "authenticated")
-	tm.share("bob")
+	tm.join("bob")
 
 	// Shared users read the list but cannot change it.
 	var list gen.ExposureList
@@ -520,7 +520,7 @@ func TestPreviewGateRedirects(t *testing.T) {
 
 	// Session fixation: a sign-in link from the attacker's browser does not
 	// sign the victim in as the attacker.
-	tm.share("bob")
+	tm.join("bob")
 	attacker := startFlow(e.browser(tm.bob, false), "/")
 	victim := e.browser(e.anon(), false)
 	if r := get(t, victim, attacker.String(), nil); r.status != 400 {

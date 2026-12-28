@@ -310,8 +310,7 @@ export function HomePage() {
                 </>
               ) : (
                 <p>
-                  Ask an admin to share an agent, add you to a team, or grant
-                  agent creation.
+                  Ask an admin to add you to a team or grant agent creation.
                 </p>
               )}
             </div>

@@ -90,23 +90,23 @@ func TestProjectAndAgentMemoriesAPI(t *testing.T) {
 		"content": "Under 70 characters.",
 	}, &bobMem2), 201)
 
-	// Alice cannot see bobAg memories before sharing.
-	expect(t, "alice list unshared", alice.do("GET", "/agents/"+bobAg.Id+"/memories", nil, nil), 404)
-	// Bob shares bobAg with Alice.
-	expect(t, "share bobAg", bob.do("POST", "/agents/"+bobAg.Id+"/shares", map[string]any{"email": "alice@example.com"}, nil), 200)
+	// Alice cannot see bobAg memories before joining its team.
+	expect(t, "alice list outside the team", alice.do("GET", "/agents/"+bobAg.Id+"/memories", nil, nil), 404)
+	// Alice joins bobAg's team.
+	e.join(bobAg.Id, alice.me().Id)
 	// Alice can read bobAg memories (for import), but cannot create/delete on bobAg.
 	var bobAgMems []gen.Memory
-	expect(t, "alice list shared", alice.do("GET", "/agents/"+bobAg.Id+"/memories", nil, &bobAgMems), 200)
+	expect(t, "alice list as member", alice.do("GET", "/agents/"+bobAg.Id+"/memories", nil, &bobAgMems), 200)
 	if len(bobAgMems) != 2 {
-		t.Fatalf("expected 2 memories from shared agent, got %d", len(bobAgMems))
+		t.Fatalf("expected 2 memories from the team agent, got %d", len(bobAgMems))
 	}
-	expect(t, "alice cannot mutate shared", alice.do("POST", "/agents/"+bobAg.Id+"/memories", map[string]any{
+	expect(t, "alice as member cannot mutate", alice.do("POST", "/agents/"+bobAg.Id+"/memories", map[string]any{
 		"title": "nope", "content": "forbidden",
 	}, nil), 403)
 
-	// Alice imports memories from Bob's shared agent into aliceAg1!
+	// Alice imports memories from Bob's team agent into aliceAg1!
 	var imp gen.MemoryImportResult
-	expect(t, "import from shared", alice.do("POST", "/agents/"+aliceAg1.Id+"/memories/import", map[string]any{
+	expect(t, "import from the team agent", alice.do("POST", "/agents/"+aliceAg1.Id+"/memories/import", map[string]any{
 		"sourceAgentId": bobAg.Id,
 		"mode":          "skip",
 	}, &imp), 200)

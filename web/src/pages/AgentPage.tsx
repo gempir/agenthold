@@ -54,7 +54,7 @@ import {
 import { HarnessMeta } from '@/components/agent/HarnessMeta';
 import { agentDraftKey } from '@/lib/drafts';
 import { DraftChat } from '@/components/chat/DraftChat';
-import { ThreadShareDialog } from '@/components/chat/ThreadShareDialog';
+import { HandoffDialog } from '@/components/chat/HandoffDialog';
 import { UsageMeter } from '@/components/agent/UsageMeter';
 import { Crumb, CrumbSep, TopBar } from '@/components/layout/TopBar';
 import { readPref, writePref } from '@/components/layout/shell';
@@ -66,9 +66,9 @@ import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 
 import ChatView from '@/components/chat/ChatView';
 
-/** Owners and shared users use an agent; only owners configure it. */
+/** Owners and team members use an agent; only owners configure it. */
 export const accessOf = (a: Agent) => ({
-  canUse: a.role === 'owner' || a.role === 'shared',
+  canUse: a.role === 'owner' || a.role === 'member',
   isOwner: a.role === 'owner',
 });
 
@@ -117,7 +117,7 @@ export function AgentPage({
   const [draftPermissionMode, setDraftPermissionMode] =
     useState<PermissionMode>('full-access');
   const [backgroundSessions, setBackgroundSessions] = useState<Session[]>([]);
-  const [shareOpen, setShareOpen] = useState(false);
+  const [handoffOpen, setHandoffOpen] = useState(false);
   const [showUsage, setShowUsage] = useState(
     () => readPref('usageMeter', '') === '1',
   );
@@ -155,12 +155,9 @@ export function AgentPage({
   const baseAccess = accessOf(a);
   const selected = active;
   const nativeSubagent = selected?.parentKind === 'claude_subagent';
-  const access =
-    nativeSubagent || selected?.shareRole === 'viewer'
-      ? { canUse: false, isOwner: false }
-      : selected?.shareRole === 'collaborator'
-        ? { canUse: true, isOwner: false }
-        : baseAccess;
+  const access = nativeSubagent
+    ? { canUse: false, isOwner: false }
+    : baseAccess;
 
   // The panel's workspace: files and threads open in tabs beside the thread.
   const openTab = (t: DynamicTab) => onPanel(openPanelTab(agentId, t));
@@ -607,7 +604,11 @@ export function AgentPage({
           }}
           onClose={() => onPanel(undefined)}
           actions={actions}
-          onShare={selected ? () => setShareOpen(true) : undefined}
+          onHandoff={
+            a.team && selected && access.canUse
+              ? () => setHandoffOpen(true)
+              : undefined
+          }
           showUsage={showUsage}
           onShowUsage={(show) => {
             setShowUsage(show);
@@ -615,14 +616,12 @@ export function AgentPage({
           }}
         />
       )}
-      {selected && (
-        <ThreadShareDialog
+      {a.team && selected && (
+        <HandoffDialog
           sessionId={selected.id}
           sessionTitle={selected.title}
-          isOwner={access.isOwner}
-          canPrompt={access.canUse}
-          open={shareOpen}
-          onOpenChange={setShareOpen}
+          open={handoffOpen}
+          onOpenChange={setHandoffOpen}
         />
       )}
     </div>

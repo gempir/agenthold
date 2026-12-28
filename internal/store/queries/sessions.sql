@@ -205,7 +205,10 @@ FROM agent_sessions
 JOIN agents ON agents.id = agent_sessions.agent_id
 LEFT JOIN projects ON projects.id = agent_sessions.project_id
 WHERE (agents.owner_id = sqlc.arg(user_id)
-       OR agents.id IN (SELECT agent_shares.agent_id FROM agent_shares WHERE agent_shares.user_id = sqlc.arg(user_id)))
+       OR (agents.team_id != '' AND agents.team_id IN (
+            SELECT team_roles.team_id FROM team_roles
+            JOIN user_roles ON user_roles.role = team_roles.role
+            WHERE user_roles.user_id = sqlc.arg(user_id))))
   AND (INSTR(LOWER(agent_sessions.title), CAST(sqlc.arg(needle) AS TEXT)) > 0
        OR INSTR(LOWER(agent_sessions.git_branch), CAST(sqlc.arg(needle) AS TEXT)) > 0
        OR INSTR(LOWER(agent_sessions.git_project), CAST(sqlc.arg(needle) AS TEXT)) > 0
@@ -222,7 +225,10 @@ FROM agent_sessions
 JOIN agents ON agents.id = agent_sessions.agent_id
 LEFT JOIN thread_search ON thread_search.session_id = agent_sessions.id
 WHERE (agents.owner_id = sqlc.arg(user_id)
-       OR agents.id IN (SELECT agent_shares.agent_id FROM agent_shares WHERE agent_shares.user_id = sqlc.arg(user_id)))
+       OR (agents.team_id != '' AND agents.team_id IN (
+            SELECT team_roles.team_id FROM team_roles
+            JOIN user_roles ON user_roles.role = team_roles.role
+            WHERE user_roles.user_id = sqlc.arg(user_id))))
 ORDER BY agent_sessions.updated_at DESC;
 
 -- name: ListThreadsToIndex :many

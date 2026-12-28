@@ -61,7 +61,7 @@ type workflowArgs struct {
 	Trigger string `json:"trigger"`
 }
 
-// A shared user can prompt the agent, but cannot configure persistent
+// A team member can prompt the agent, but cannot configure persistent
 // triggers as its owner. Take the actor from the live turn on this agent.
 func (p *Service) workflowActor(ctx context.Context, caller db.Agent, sessionID string) (string, error) {
 	if caller.IsTemplate == 1 {

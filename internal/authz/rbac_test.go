@@ -5,22 +5,18 @@ import (
 	"testing"
 )
 
-func TestAgentRoleOf(t *testing.T) {
+func TestRoleOf(t *testing.T) {
 	for _, tt := range []struct {
-		name, user, owner string
-		shared            bool
-		team              string
-		want              Role
+		name, user, owner, team string
+		want                    Role
 	}{
-		{"owner", "alice", "alice", false, "", Owner},
-		{"team member", "bob", "alice", false, TeamMember, Shared},
-		{"team maintainer", "carol", "alice", false, TeamMaintainer, Owner},
-		{"shared and maintainer", "carol", "alice", true, TeamMaintainer, Owner},
-		{"shared, member", "bob", "alice", true, TeamMember, Shared},
-		{"stranger", "eve", "alice", false, "", None},
-		{"anonymous maintainer", "", "alice", false, TeamMaintainer, None},
+		{"owner", "alice", "alice", "", Owner},
+		{"team member", "bob", "alice", TeamMember, Member},
+		{"team maintainer", "carol", "alice", TeamMaintainer, Owner},
+		{"stranger", "eve", "alice", "", None},
+		{"anonymous maintainer", "", "alice", TeamMaintainer, None},
 	} {
-		if got := AgentRoleOf(tt.user, tt.owner, tt.shared, tt.team); got != tt.want {
+		if got := RoleOf(tt.user, tt.owner, tt.team); got != tt.want {
 			t.Errorf("%s: got %q, want %q", tt.name, got, tt.want)
 		}
 	}

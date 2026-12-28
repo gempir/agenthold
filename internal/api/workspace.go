@@ -175,7 +175,7 @@ func (a *API) ReadFileText(ctx context.Context, req gen.ReadFileTextRequestObjec
 	if start < 0 || end < 0 || (end > 0 && start > end) {
 		return nil, badRequest("invalid line range")
 	}
-	acc, err := a.readAgentOrSharedSession(ctx, req.AgentId)
+	_, err = a.authz.Agent(ctx, me(ctx).ID, req.AgentId, authz.AgentRead)
 	if err != nil {
 		return nil, err
 	}
@@ -183,7 +183,7 @@ func (a *API) ReadFileText(ctx context.Context, req gen.ReadFileTextRequestObjec
 	if err != nil {
 		return nil, err
 	}
-	f, err := s.ReadText(ctx, p, maxBytes, start, end, a.fileDeny(ctx, acc)...)
+	f, err := s.ReadText(ctx, p, maxBytes, start, end)
 	if err != nil {
 		return nil, err
 	}
@@ -207,7 +207,7 @@ func (a *API) WriteFileText(ctx context.Context, req gen.WriteFileTextRequestObj
 	if err != nil {
 		return nil, err
 	}
-	f, err := s.WriteText(ctx, p, []byte(req.Body.Content), a.fileDeny(ctx, acc)...)
+	f, err := s.WriteText(ctx, p, []byte(req.Body.Content))
 	if err != nil {
 		return nil, err
 	}

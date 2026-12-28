@@ -6,9 +6,8 @@ import (
 	"github.com/gempir/agenthold/internal/store/db"
 )
 
-// Shared agents show up for the shared user; strangers see nothing; users
-// are found for sharing by verified email only, case-insensitively.
-func TestSharesAndEmailLookup(t *testing.T) {
+// Team agents show up for their team; strangers see nothing.
+func TestListUserAgents(t *testing.T) {
 	t.Parallel()
 	s, err := Open(t.Context(), ":memory:")
 	if err != nil {
@@ -31,15 +30,16 @@ func TestSharesAndEmailLookup(t *testing.T) {
 	if err := s.CreateSandbox(ctx, db.CreateSandboxParams{AgentID: "ag", Driver: "fake", State: "running"}); err != nil {
 		t.Fatal(err)
 	}
-	users, err := s.ListUsersByVerifiedEmail(ctx, "BOB@example.COM")
-	if err != nil || len(users) != 1 || users[0].ID != "bob" {
-		t.Fatalf("lookup: %+v, %v", users, err)
-	}
-	if err := s.ShareAgent(ctx, db.ShareAgentParams{AgentID: "ag", UserID: "bob"}); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.ShareAgent(ctx, db.ShareAgentParams{AgentID: "ag", UserID: "bob"}); err != nil {
-		t.Fatalf("sharing twice: %v", err)
+	for _, q := range []string{
+		`INSERT INTO roles (name, description, builtin, created_at, updated_at) VALUES ('eng', '', 0, 0, 0)`,
+		`INSERT INTO teams (id, name, description, created_at, updated_at) VALUES ('tm', 'Eng', '', 0, 0)`,
+		`INSERT INTO team_roles (team_id, role, access) VALUES ('tm', 'eng', 'member')`,
+		`INSERT INTO user_roles (user_id, source, role) VALUES ('bob', 'manual', 'eng')`,
+		`UPDATE agents SET kind = 'team', team_id = 'tm' WHERE id = 'ag'`,
+	} {
+		if _, err := s.DB.ExecContext(ctx, q); err != nil {
+			t.Fatal(err)
+		}
 	}
 	for user, want := range map[string]int{"alice": 1, "bob": 1, "eve": 0} {
 		rows, err := s.ListUserAgents(ctx, user)

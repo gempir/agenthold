@@ -231,9 +231,8 @@ func (a *API) ListAgents(ctx context.Context, req gen.ListAgentsRequestObject) (
 		case want == gen.True && !t, want == gen.False && t:
 			continue
 		}
-		// Listed: owned, shared or in a team. A shared agent of a team the
-		// user maintains is under its control.
-		role := authz.AgentRoleOf(u.ID, r.Agent.OwnerID, true, teamAccess[r.Agent.TeamID])
+		// Listed: owned or in a team.
+		role := authz.RoleOf(u.ID, r.Agent.OwnerID, teamAccess[r.Agent.TeamID])
 		if isAdmin {
 			role = authz.Owner
 		}
@@ -438,14 +437,11 @@ func (a *API) CreateAgent(ctx context.Context, req gen.CreateAgentRequestObject)
 
 // GetAgent implements gen.StrictServerInterface.
 func (a *API) GetAgent(ctx context.Context, req gen.GetAgentRequestObject) (gen.GetAgentResponseObject, error) {
-	acc, err := a.readAgentOrSharedSession(ctx, req.AgentId)
+	acc, err := a.authz.Agent(ctx, me(ctx).ID, req.AgentId, authz.AgentRead)
 	if err != nil {
 		return nil, err
 	}
 	role := acc.Role
-	if role == authz.None {
-		role = authz.Shared
-	}
 	infos, err := a.nodeInfos(ctx)
 	if err != nil {
 		return nil, err

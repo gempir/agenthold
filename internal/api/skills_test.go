@@ -118,15 +118,15 @@ func TestAgentScopedSkillsCRUDInstallAuthzAndDelivery(t *testing.T) {
 		t.Fatalf("unexpected agent skills list: %+v", listed)
 	}
 
-	// Share ag1 with Bob (can_use): Bob can view enabled skills, but cannot create/edit/delete/install.
-	expect(t, "alice shares ag1 with bob", alice.do("POST", "/agents/"+ag1.Id+"/shares", map[string]any{"email": "bob@example.com"}, nil), 200)
+	// Bob joins ag1's team: Bob can view enabled skills, but cannot create/edit/delete/install.
+	e.join(ag1.Id, bob.me().Id)
 	var bobList gen.AgentSkillsList
-	expect(t, "bob shared can list ag1 skills", bob.do("GET", "/agents/"+ag1.Id+"/skills", nil, &bobList), 200)
+	expect(t, "bob member can list ag1 skills", bob.do("GET", "/agents/"+ag1.Id+"/skills", nil, &bobList), 200)
 	if len(bobList.Skills) != 2 {
 		t.Fatalf("expected bob to see 2 enabled skills, got %d", len(bobList.Skills))
 	}
-	expect(t, "bob shared cannot create ag1 skill", bob.do("POST", "/agents/"+ag1.Id+"/skills", map[string]any{"slug": "nope", "content": "# Nope"}, nil), 403)
-	expect(t, "bob shared cannot delete ag1 skill", bob.do("DELETE", "/agents/"+ag1.Id+"/skills/"+installed.Id, nil, nil), 403)
+	expect(t, "bob member cannot create ag1 skill", bob.do("POST", "/agents/"+ag1.Id+"/skills", map[string]any{"slug": "nope", "content": "# Nope"}, nil), 403)
+	expect(t, "bob member cannot delete ag1 skill", bob.do("DELETE", "/agents/"+ag1.Id+"/skills/"+installed.Id, nil, nil), 403)
 
 	// Materialize into ag1 and ag2 sandboxes:
 	// - ag1 gets perf-tuning (+ companion file) AND the agent override of shared-guide

@@ -211,7 +211,7 @@ export function HarnessMeta({
         value={value}
         defaultLabel={defaultLabel}
         defaultChoice={agentDefault}
-        // Shared users choose among the models the harness reported.
+        // Team members choose among the models the harness reported.
         disabled={
           !canUse ||
           (!switchable && !!session && others.length === 0) ||

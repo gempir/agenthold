@@ -42,8 +42,6 @@ const (
 	AgentRebuild    = "agent.rebuild"
 	AgentClone      = "agent.clone"
 	AgentMove       = "agent.move"
-	ShareAdd        = "share.add"
-	ShareRemove     = "share.remove"
 	ExposeAdd       = "exposure.add"
 	ExposeUpdate    = "exposure.update"
 	ExposeRemove    = "exposure.remove"
@@ -88,8 +86,6 @@ const (
 	OrgProviderDelete  = "org.provider.delete"
 	TeamProviderPut    = "team.provider.put"
 	TeamProviderDelete = "team.provider.delete"
-	SessionShareAdd    = "session.share.add"
-	SessionShareRemove = "session.share.remove"
 	SessionHandoff     = "session.handoff"
 
 	CLIToolCreate     = "cli_tool.create"

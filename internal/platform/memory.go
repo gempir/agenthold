@@ -124,7 +124,7 @@ func (p *Service) memoryCall(ctx context.Context, caller db.Agent, sessionID, to
 }
 
 // threadProject resolves the project of sessionID without restricting by caller.OwnerID,
-// so a shared agent running a thread in another user's project uses that project's memories.
+// so a team agent running a thread in another user's project uses that project's memories.
 func (p *Service) threadProject(ctx context.Context, caller db.Agent, sessionID string) (db.Project, bool) {
 	if sessionID == "" {
 		return db.Project{}, false

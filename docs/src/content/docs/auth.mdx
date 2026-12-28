@@ -32,7 +32,7 @@ The login page then shows a username and password form (`POST /api/v1/auth/local
 usernames take the same time to answer, and attempts are rate limited per client address (10 per 5 minutes) and
 overall (60 per 5 minutes). Behind a reverse proxy the client address is the proxy's, so the per-client limit
 applies to everyone together. The local admin is an ordinary user (identity provider `local`, subject = username)
-with no email address, so other users cannot share agents with it by email. Changing the username creates a new
+with no email address. Changing the username creates a new
 user.
 
 If neither `auth.local` nor any provider is configured, nobody can sign in: the server still starts, logs a
@@ -50,8 +50,7 @@ An identity is stored as (provider `id`, subject). Changing a provider's `id` de
 so pick it once. Accounts are never merged by email address: signing in with Keycloak and with GitHub
 creates two separate users, because an email claim alone does not prove that both logins belong to the same person.
 
-A user exists once they have signed in. Agents are shared by the email address a provider reported as
-verified; see [Sharing and audit](/sharing/).
+A user exists once they have signed in.
 
 ## Roles, permissions and teams
 
@@ -61,7 +60,7 @@ permissions themselves are fixed:
 
 | Permission | Allows |
 | --- | --- |
-| `access` | Signing in and using agenthold: the agents the user owns, that are shared with it, or that belong to one of its teams (threads, prompts, terminal, files). Without it the user is **disabled**, whatever else its roles grant. |
+| `access` | Signing in and using agenthold: the agents the user owns or that belong to one of its teams (threads, prompts, terminal, files). Without it the user is **disabled**, whatever else its roles grant. |
 | `agents.create` | Creating and cloning agents, up to `auth.user_max_agents` (default 2; templates and clones count). |
 | `agents.unlimited` | Owning any number of agents: `auth.user_max_agents` does not apply. |
 | `users.manage` | The users list, giving and taking roles, disabling users, and defining roles, permissions and teams. |
@@ -79,8 +78,7 @@ access to this agenthold"* and can only sign out. Every API call but `GET /me` a
 tokens do nothing, its schedules and webhooks do not run, and its agents get no platform tools.
 
 **New installs default to no roles**: a person who signs in and matches no rule below gets no access until the
-config or an admin gives them a role. Sharing does not change roles: a shared agent is usable by a user with
-`access`, not by a disabled user.
+config or an admin gives them a role. Being in a team does not help a disabled user: its agents need `access` too.
 
 Nobody can hand out a permission they do not have: giving or taking a role, or changing a role's permissions,
 needs every permission involved. So `users.manage` alone does not make anybody an admin.

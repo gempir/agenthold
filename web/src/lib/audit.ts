@@ -19,8 +19,6 @@ const ACTIONS: Record<string, string> = {
   'agent.start': 'Started the agent',
   'agent.stop': 'Stopped the agent',
   'agent.rebuild': 'Reset the agent system',
-  'share.add': 'Shared',
-  'share.remove': 'Stopped sharing',
   'secret.attach': 'Attached a secret',
   'secret.detach': 'Detached a secret',
   'exposure.add': 'Exposed a port',
@@ -59,7 +57,6 @@ export function describeDetails(e: Pick<AuditEntry, 'action' | 'details'>) {
             : '';
     return [s(d.session), why].filter(Boolean).join(', ');
   }
-  if (e.action.startsWith('share.')) return s(d.email) || s(d.userId);
   if (e.action === 'browser.navigate') return s(d.url);
   if (e.action === 'browser.interact')
     return [s(d.action), s(d.selector) || s(d.key)].filter(Boolean).join(' ');
@@ -74,6 +71,3 @@ export function describeDetails(e: Pick<AuditEntry, 'action' | 'details'>) {
   const t = s(d.text);
   return t.length > MAX_TEXT ? `${t.slice(0, MAX_TEXT)}…` : t;
 }
-
-export const SHARED_HELP =
-  'People you share with can start threads with the agent, use its terminal and files, and start or stop it. Only you can change its settings and sharing, or delete it.';

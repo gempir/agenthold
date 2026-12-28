@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/gempir/agenthold/internal/api/gen"
+	"github.com/gempir/agenthold/internal/authz"
 	"github.com/gempir/agenthold/internal/node"
 	"github.com/gempir/agenthold/internal/sandbox"
 	"github.com/gempir/agenthold/internal/tunnel"
@@ -354,7 +355,7 @@ func (a *API) GetAdminOverview(ctx context.Context, _ gen.GetAdminOverviewReques
 
 // GetAgentUsage implements gen.StrictServerInterface.
 func (a *API) GetAgentUsage(ctx context.Context, req gen.GetAgentUsageRequestObject) (gen.GetAgentUsageResponseObject, error) {
-	acc, err := a.readAgentOrSharedSession(ctx, req.AgentId)
+	acc, err := a.authz.Agent(ctx, me(ctx).ID, req.AgentId, authz.AgentRead)
 	if err != nil {
 		return nil, err
 	}

@@ -56,7 +56,7 @@ export function CloneAgent({ agent }: { agent: Agent }) {
       <p className="text-sm text-muted-foreground">
         {template
           ? 'Copies the template’s files and settings into a new agent. The template is not changed.'
-          : 'Makes a new agent with a copy of this one’s system, home files and settings. Conversations, schedules, webhooks and sharing are not copied.'}
+          : 'Makes a new agent with a copy of this one’s system, home files and settings. Conversations, schedules and webhooks are not copied.'}
         {!template && agent.state === 'running' && (
           <>
             {' '}

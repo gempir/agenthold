@@ -157,14 +157,14 @@ func TestAgentWorkflowWebhook(t *testing.T) {
 func TestAgentWorkflowAccessAndValidation(t *testing.T) {
 	t.Parallel()
 	tm := newTeam(t)
-	tm.share("bob")
+	tm.join("bob")
 	e, alice, agentID := tm.e, tm.alice, tm.agent.Id
 	var s gen.Session
 	expect(t, "session", alice.do("POST", "/agents/"+agentID+"/sessions", map[string]string{}, &s), 201)
 	// Even in an owner-created thread it is the current prompter that counts.
 	args := map[string]any{"name": "test", "trigger": "schedule", "prompt": "go", "cron": "@hourly"}
 	if got := e.workflowTool(tm.bob, s.Id, "create_workflow", args); !strings.Contains(got, "forbidden") {
-		t.Fatalf("shared user could configure workflows: %s", got)
+		t.Fatalf("member could configure workflows: %s", got)
 	}
 	raw, _ := json.Marshal(args)
 	if _, err := e.platform.Call(t.Context(), agentID, s.Id, "create_workflow", raw); err == nil {

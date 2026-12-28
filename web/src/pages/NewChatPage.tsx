@@ -74,7 +74,7 @@ export function NewChatPage() {
           <p className="mt-2 max-w-sm text-sm text-muted-foreground">
             {mayCreate
               ? 'Agents are persistent assistants, each with its own computer. Create one to start a thread.'
-              : 'No agents are available yet. Ask an admin to share one, add you to a team, or grant agent creation.'}
+              : 'No agents are available yet. Ask an admin to add you to a team or grant agent creation.'}
           </p>
         </div>
         {mayCreate && (

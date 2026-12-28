@@ -145,7 +145,7 @@ for (const fromTemplate of [false, true]) {
       'GET /sandbox/limits': limits,
       'GET /harnesses': [],
       'GET /agents': [
-        agent({ role: 'shared', owner: { ...me.user, id: 'u2', name: 'Bob' } }),
+        agent({ role: 'member', owner: { ...me.user, id: 'u2', name: 'Bob' } }),
       ],
       'GET /agents?template=true': [template()],
       [`POST ${path}`]: { status: 500, body: { error: 'stop' } },
@@ -168,7 +168,7 @@ for (const fromTemplate of [false, true]) {
       ).toBeNull();
     await userEvent.click(
       await screen.findByRole('menuitemradio', {
-        name: /builder.*Shared by Bob/,
+        name: /builder.*Owned by Bob/,
       }),
     );
     await userEvent.click(screen.getByRole('button', { name: 'Create' }));
@@ -186,7 +186,7 @@ it('has no template choice without templates, or for templates shared by others'
     'GET /harnesses': [],
     'GET /agents?template=true': [
       template({
-        role: 'shared',
+        role: 'member',
         owner: { ...me.user, id: 'u2', name: 'Bob' },
       }),
     ],

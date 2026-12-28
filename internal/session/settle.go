@@ -72,7 +72,7 @@ func (m *Manager) recordUnsettledByActivity(ctx context.Context, sess db.AgentSe
 // AutoSettler settles the threads that saw no activity for as many days as
 // their agent's owner chose (users.thread_auto_settle_days; 0 = never). The
 // owner's setting applies to every thread of the agent, whoever started it,
-// so that all viewers of a shared agent see the same state.
+// so that all viewers of a team agent see the same state.
 //
 // It is a periodic job rather than computed on read so that the state is the
 // same everywhere it is read (the API, the platform tools), each

@@ -36,59 +36,21 @@ const agent = (over: Partial<Agent> = {}): Agent => ({
   stateChangedAt: '2030-01-01T00:00:00Z',
   needsRebuild: false,
   isTemplate: false,
-  role: 'shared',
+  role: 'member',
   createdAt: '2030-01-01T00:00:00Z',
   updatedAt: '2030-01-01T00:00:00Z',
   ...over,
 });
 
 const bob = { id: 'u2', email: 'b@x.io', name: 'Bob', avatarUrl: '' };
-const carol = { id: 'u3', email: 'c@x.io', name: 'Carol', avatarUrl: '' };
 
-it('sharing tab lists access and shares by email', async () => {
-  const { calls } = mockApi({
-    'GET /me': me,
-    'GET /agents/a1': agent({ role: 'owner' }),
-    'GET /agents/a1/sessions': [],
-    'GET /harnesses': [],
-    'GET /agents/a1/shares': {
-      owner: me.user,
-      shares: [{ user: bob, createdAt: '2030-01-01T00:00:00Z' }],
-    },
-    'POST /agents/a1/shares': {
-      user: carol,
-      createdAt: '2030-01-01T00:00:00Z',
-    },
-  });
-  renderApp('/a/a1/settings?tab=sharing');
-  const people = await screen.findByRole('list', {
-    name: 'People with access',
-  });
-  expect(within(people).getByText('Alice')).toBeInTheDocument();
-  expect(within(people).getByText('Bob')).toBeInTheDocument();
-  expect(
-    within(people).getByRole('button', { name: 'Remove Bob' }),
-  ).toBeVisible();
-  await userEvent.type(screen.getByLabelText('Email'), 'c@x.io');
-  await userEvent.click(screen.getByRole('button', { name: 'Share' }));
-  await waitFor(() =>
-    expect(calls.find((c) => c.key === 'POST /agents/a1/shares')?.body).toEqual(
-      { email: 'c@x.io' },
-    ),
-  );
-});
-
-it('shared user chats but sees no activity, owner settings or share form', async () => {
+it('team member chats but sees no activity or owner settings', async () => {
   stubGlobal('WebSocket', FakeSocket);
   mockApi({
     'GET /me': { user: bob },
     'GET /harnesses': [],
-    'GET /agents/a1': agent({ role: 'shared', state: 'running' }),
+    'GET /agents/a1': agent({ role: 'member', state: 'running' }),
     'GET /agents/a1/sessions': [],
-    'GET /agents/a1/shares': {
-      owner: me.user,
-      shares: [{ user: bob, createdAt: '2030-01-01T00:00:00Z' }],
-    },
   });
   renderApp('/a/a1');
   expect(
@@ -103,12 +65,9 @@ it('shared user chats but sees no activity, owner settings or share form', async
   const nav = await screen.findByRole('navigation', { name: 'Agent settings' });
   expect(within(nav).queryByRole('link', { name: 'Terminal' })).toBeNull();
   expect(within(nav).queryByRole('link', { name: 'Audit log' })).toBeNull();
+  expect(within(nav).queryByRole('link', { name: 'Sharing' })).toBeNull();
   expect(screen.queryByRole('button', { name: 'Delete' })).toBeNull();
   expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
-  await userEvent.click(within(nav).getByRole('link', { name: 'Sharing' }));
-  await screen.findByText('People with access', { selector: 'h2' });
-  expect(screen.queryByRole('button', { name: 'Share' })).toBeNull();
-  expect(screen.getByRole('button', { name: 'Leave' })).toBeVisible();
 });
 
 const session = (over: Partial<Session> = {}): Session => ({
@@ -519,11 +478,11 @@ it('shows the server error of a refused install', async () => {
   expect(screen.getByRole('dialog')).toBeVisible();
 });
 
-it('shared users see only the current harness in the model picker', async () => {
+it('team members see only the current harness in the model picker', async () => {
   const { calls } = mockApi({
     'GET /me': { user: bob },
     'GET /harnesses': harnessTypes,
-    'GET /agents/a1': agent({ role: 'shared', state: 'running' }),
+    'GET /agents/a1': agent({ role: 'member', state: 'running' }),
     'GET /agents/a1/sessions': [],
     'GET /agents/a1/models': claudeModels,
   });

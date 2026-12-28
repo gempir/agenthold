@@ -52,8 +52,8 @@ function setup(role: Agent['role']) {
   });
 }
 
-it('shows write controls and the terminal to shared users', async () => {
-  setup('shared');
+it('shows write controls and the terminal to team members', async () => {
+  setup('member');
   renderApp('/a/a1?panel=files');
   await screen.findByText('notes.txt');
   expect(screen.getByRole('button', { name: 'Upload' })).toBeVisible();

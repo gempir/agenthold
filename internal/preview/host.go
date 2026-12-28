@@ -19,7 +19,7 @@ type Access string
 
 // Access modes.
 const (
-	Private       Access = "private"       // the owner and users the machine is shared with
+	Private       Access = "private"       // the owner and the machine's team
 	Authenticated Access = "authenticated" // any signed-in user
 	Public        Access = "public"        // anyone
 )

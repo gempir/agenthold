@@ -136,7 +136,7 @@ it('lists and creates shared project memories', async () => {
 
 it('imports memories from another agent in agent settings', async () => {
   const a1 = makeAgent('a1', 'taffy');
-  const a2 = makeAgent('a2', 'reviewer', 'shared');
+  const a2 = makeAgent('a2', 'reviewer', 'member');
   const a1Mems: Memory[] = [
     mem({
       id: 'mem_a1',

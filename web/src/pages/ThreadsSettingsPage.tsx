@@ -28,7 +28,7 @@ export function ThreadsSettingsPage() {
     <>
       <SettingsHeader
         title="Threads"
-        description="A settled thread is done: unpinned threads move into Settled, and a new message makes the thread active again. You, people you share an agent with, and the agent itself can settle threads."
+        description="A settled thread is done: unpinned threads move into Settled, and a new message makes the thread active again. You, the team of a team agent, and the agent itself can settle threads."
       />
       <div className="grid gap-6">
         {settings.isPending ? (
@@ -53,8 +53,7 @@ export function ThreadsSettingsPage() {
             <p className="text-xs text-muted-foreground">
               Threads of the agents you own settle themselves after this long
               without a new message. It applies to every thread of your agents,
-              also those that people you share them with started; their own
-              setting applies to their agents.
+              also those that team members started.
             </p>
             {save.isSuccess && (
               <p role="status" className="text-xs text-success">

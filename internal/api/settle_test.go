@@ -31,7 +31,7 @@ func countAction(entries []gen.AuditEntry, action string) int {
 func TestSettleSessions(t *testing.T) {
 	t.Parallel()
 	tm := newTeam(t)
-	tm.share("bob")
+	tm.join("bob")
 	ag := tm.agent.Id
 	var sess gen.Session
 	expect(t, "create", tm.alice.do("POST", "/agents/"+ag+"/sessions", map[string]string{}, &sess), 201)

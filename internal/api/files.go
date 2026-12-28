@@ -17,33 +17,10 @@ import (
 
 const maxUpload = 1 << 30 // 1 GiB
 
-// readAgentOrSharedSession checks agent read access, or falls back to
-// read-only access (Role == authz.None, so fileDeny applies) when the user has
-// at least one thread-level share on a session of agentID.
-func (a *API) readAgentOrSharedSession(ctx context.Context, agentID string) (authz.AgentAccess, error) {
-	u := me(ctx)
-	acc, err := a.authz.Agent(ctx, u.ID, agentID, authz.AgentRead)
-	if err == nil {
-		return acc, nil
-	}
-	if !errors.Is(err, authz.ErrNotFound) {
-		return authz.AgentAccess{}, err
-	}
-	ok, serr := a.authz.HasSessionShareOnAgent(ctx, u.ID, agentID)
-	if serr != nil || !ok {
-		return authz.AgentAccess{}, authz.ErrNotFound
-	}
-	row, rerr := a.Store.GetAgentWithSandbox(ctx, agentID)
-	if rerr != nil {
-		return authz.AgentAccess{}, authz.ErrNotFound
-	}
-	return authz.AgentAccess{Row: row, Role: authz.None}, nil
-}
-
 // connected returns the agent's tunnel session after checking that the user
-// may read the agent (or a shared thread of it). File operations do not wake sleeping agents.
+// may read the agent. File operations do not wake sleeping agents.
 func (a *API) connected(ctx context.Context, agentID string) (*tunnel.Session, error) {
-	if _, err := a.readAgentOrSharedSession(ctx, agentID); err != nil {
+	if _, err := a.authz.Agent(ctx, me(ctx).ID, agentID, authz.AgentRead); err != nil {
 		return nil, err
 	}
 	return a.session(ctx, agentID)
@@ -108,7 +85,7 @@ func (a *API) ListFiles(ctx context.Context, req gen.ListFilesRequestObject) (ge
 // DownloadFile implements gen.StrictServerInterface. The file is streamed:
 // the response starts once sandboxd reports the size.
 func (a *API) DownloadFile(ctx context.Context, req gen.DownloadFileRequestObject) (gen.DownloadFileResponseObject, error) {
-	acc, err := a.readAgentOrSharedSession(ctx, req.AgentId)
+	_, err := a.authz.Agent(ctx, me(ctx).ID, req.AgentId, authz.AgentRead)
 	if err != nil {
 		return nil, err
 	}
@@ -116,12 +93,11 @@ func (a *API) DownloadFile(ctx context.Context, req gen.DownloadFileRequestObjec
 	if err != nil {
 		return nil, err
 	}
-	deny := a.fileDeny(ctx, acc)
 	pr, pw := ioPipe()
 	sizeCh := make(chan int64, 1)
 	errCh := make(chan error, 1)
 	go func() {
-		err := s.ReadFile(ctx, req.Params.Path, func(n int64) { sizeCh <- n }, pw, deny...)
+		err := s.ReadFile(ctx, req.Params.Path, func(n int64) { sizeCh <- n }, pw)
 		_ = pw.CloseWithError(err)
 		errCh <- err
 	}()
@@ -136,23 +112,6 @@ func (a *API) DownloadFile(ctx context.Context, req gen.DownloadFileRequestObjec
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	}
-}
-
-// fileDeny lists the paths users who cannot open a terminal must not read
-// (or overwrite) through file operations: harness logins and sandboxd's
-// boot file. (Everyone with a terminal can read them there; such agents are
-// marked credentialsInSandbox.)
-func (a *API) fileDeny(ctx context.Context, acc authz.AgentAccess) []string {
-	if authz.Can(acc.Role, authz.AgentTerminal) {
-		return nil
-	}
-	deny := []string{"/etc/agenthold"}
-	if ad, ok, _ := a.resolveAdapter(ctx, acc.Row.Agent.Harness); ok {
-		for _, p := range ad.CredentialPaths {
-			deny = append(deny, "~/"+p)
-		}
-	}
-	return deny
 }
 
 type downloadResponse struct {

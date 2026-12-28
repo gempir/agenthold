@@ -629,7 +629,7 @@ function ImportMemoriesDialog({
         <DialogHeader>
           <DialogTitle>Import memories from another agent</DialogTitle>
           <DialogDescription>
-            Copy memories from any agent you own or that is shared with you.
+            Copy memories from any agent you have access to.
           </DialogDescription>
         </DialogHeader>
 

@@ -190,16 +190,16 @@ func TestSessionEventAndImage(t *testing.T) {
 	}
 
 	// Same access as the history: outsiders and signed-out callers are refused,
-	// a viewer of the session may read, and loses it when unshared.
+	// a team member may read, and loses it on leaving.
 	for _, path := range []string{event, image, image + "?at=" + itoa(slimAt), "/sessions/" + id + "/history"} {
 		expect(t, "outsider "+path, bob.do("GET", path, nil, nil), 404)
 		expect(t, "signed out "+path, e.anon().do("GET", path, nil, nil), 401)
 	}
 	bobID := bob.me().Id
-	expect(t, "share", alice.do("POST", "/sessions/"+id+"/shares", map[string]string{"email": "b@example.com", "role": "viewer"}, nil), 200)
-	expect(t, "viewer event", bob.do("GET", event, nil, nil), 200)
-	expect(t, "viewer image", bob.do("GET", image, nil, nil), 200)
-	expect(t, "unshare", alice.do("DELETE", "/sessions/"+id+"/shares/"+bobID, nil, nil), 204)
-	expect(t, "former viewer event", bob.do("GET", event, nil, nil), 404)
-	expect(t, "former viewer image", bob.do("GET", image, nil, nil), 404)
+	e.join(ag.Id, bobID)
+	expect(t, "member event", bob.do("GET", event, nil, nil), 200)
+	expect(t, "member image", bob.do("GET", image, nil, nil), 200)
+	e.leave(ag.Id, bobID)
+	expect(t, "former member event", bob.do("GET", event, nil, nil), 404)
+	expect(t, "former member image", bob.do("GET", image, nil, nil), 404)
 }

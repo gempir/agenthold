@@ -355,23 +355,23 @@ func TestTeams(t *testing.T) {
 	expect(t, "unknown team", alice.do("POST", "/agents", gen.AgentInput{Name: "x", Harness: ptr("fake"), TeamId: ptr("team_nope")}, nil), 400)
 	expect(t, "team agent", alice.do("POST", "/agents", gen.AgentInput{Name: "pay", Harness: ptr("fake"), TeamId: &team.Id}, &ag), 201)
 	e.sandboxes.Wait()
-	if ag.Team == nil || ag.Team.Id != team.Id || ag.Team.Name != "Payments" || ag.Role != gen.Owner {
+	if ag.Team == nil || ag.Team.Id != team.Id || ag.Team.Name != "Payments" || ag.Role != gen.AgentRoleOwner {
 		t.Fatalf("agent = %+v", ag)
 	}
 	var got gen.Agent
 	expect(t, "bob sees it", bob.do("GET", "/agents/"+ag.Id, nil, &got), 200)
-	if got.Role != gen.Shared {
+	if got.Role != gen.AgentRoleMember {
 		t.Fatalf("bob's role = %s", got.Role)
 	}
 	var listed []gen.Agent
 	expect(t, "bob lists it", bob.do("GET", "/agents", nil, &listed), 200)
-	if len(listed) != 1 || listed[0].Id != ag.Id || listed[0].Role != gen.Shared {
+	if len(listed) != 1 || listed[0].Id != ag.Id || listed[0].Role != gen.AgentRoleMember {
 		t.Fatalf("bob's agents = %+v", listed)
 	}
 	expect(t, "bob cannot configure it", bob.do("PATCH", "/agents/"+ag.Id, gen.AgentPatch{Name: ptr("mine")}, nil), 403)
 	expect(t, "carol configures it", carol.do("PATCH", "/agents/"+ag.Id, gen.AgentPatch{Name: ptr("payments bot")}, nil), 200)
 	expect(t, "carol lists it as hers to control", carol.do("GET", "/agents", nil, &listed), 200)
-	if len(listed) != 1 || listed[0].Role != gen.Owner {
+	if len(listed) != 1 || listed[0].Role != gen.AgentRoleOwner {
 		t.Fatalf("carol's agents = %+v", listed)
 	}
 	expect(t, "eve does not see it", eve.do("GET", "/agents/"+ag.Id, nil, nil), 404)
@@ -395,7 +395,7 @@ func TestTeams(t *testing.T) {
 	expect(t, "users only", alice.do("GET", "/admin/teams", nil, nil), 403)
 	expect(t, "delete team", root.do("DELETE", "/admin/teams/"+team.Id, nil, nil), 204)
 	expect(t, "alice keeps it", alice.do("GET", "/agents/"+ag.Id, nil, &got), 200)
-	if got.Team != nil || got.Role != gen.Owner {
+	if got.Team != nil || got.Role != gen.AgentRoleOwner {
 		t.Fatalf("after deleting the team: %+v", got)
 	}
 	expect(t, "carol lost it for good", carol.do("GET", "/agents/"+ag.Id, nil, nil), 404)

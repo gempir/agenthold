@@ -70,9 +70,6 @@ type Open struct {
 	Mode os.FileMode `json:"mode,omitempty"`
 	// Recursive applies to fs.remove and fs.mkdir.
 	Recursive bool `json:"recursive,omitempty"`
-	// Deny lists absolute paths (files or directories) that fs operations must
-	// refuse, checked after resolving symlinks.
-	Deny []string `json:"deny,omitempty"`
 
 	// dial
 	Port int `json:"port,omitempty"`

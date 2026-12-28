@@ -78,7 +78,7 @@ func moveToDeleted(ctx context.Context, q *db.Queries, move func(deletedID strin
 		return q.DeleteEmptyDeletedAgent(ctx, deletedID)
 	}
 	for _, del := range []func(context.Context, string) error{
-		q.DeleteSharesOfDeleted, q.DeleteQueueOfDeleted, q.DeleteReviewCommentsOfDeleted,
+		q.DeleteQueueOfDeleted, q.DeleteReviewCommentsOfDeleted,
 		q.DeleteSchedulesOfDeleted, q.DeleteWebhooksOfDeleted,
 	} {
 		if err := del(ctx, deletedID); err != nil {

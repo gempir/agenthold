@@ -29,7 +29,7 @@ function AgentChoice({ agent, myId }: { agent: Agent; myId?: string }) {
       ? agent.memoryMb / 1024 + ' GiB'
       : agent.memoryMb + ' MiB';
   const disk = diskSize(agent);
-  const shared = myId ? agent.owner.id !== myId : agent.role === 'shared';
+  const others = myId ? agent.owner.id !== myId : agent.role !== 'owner';
   return (
     <>
       <AgentAvatar agentId={agent.id} name={agent.name} state={agent.state} />
@@ -39,9 +39,9 @@ function AgentChoice({ agent, myId }: { agent: Agent; myId?: string }) {
           {agent.isTemplate && (
             <span className="text-2xs text-muted-foreground">Template</span>
           )}
-          {(shared || agent.team) && (
+          {(others || agent.team) && (
             <span className="truncate text-2xs text-muted-foreground">
-              {agent.team?.name ?? `Shared by ${agent.owner.name}`}
+              {agent.team?.name ?? `Owned by ${agent.owner.name}`}
             </span>
           )}
         </span>

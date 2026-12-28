@@ -62,15 +62,6 @@ func (q *Queries) DeleteSchedulesOfDeleted(ctx context.Context, agentID string) 
 	return err
 }
 
-const deleteSharesOfDeleted = `-- name: DeleteSharesOfDeleted :exec
-DELETE FROM session_shares WHERE session_id IN (SELECT s.id FROM agent_sessions s WHERE s.agent_id = ?)
-`
-
-func (q *Queries) DeleteSharesOfDeleted(ctx context.Context, agentID string) error {
-	_, err := q.db.ExecContext(ctx, deleteSharesOfDeleted, agentID)
-	return err
-}
-
 const deleteWebhooksOfDeleted = `-- name: DeleteWebhooksOfDeleted :exec
 DELETE FROM webhooks WHERE session_id IN (SELECT s.id FROM agent_sessions s WHERE s.agent_id = ?)
 `

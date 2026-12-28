@@ -31,7 +31,8 @@ SELECT s.id, a.name, e.seq, e.type, e.data
 FROM agent_session_events e
 JOIN agent_sessions s ON s.id = e.session_id
 JOIN agents a ON a.id = s.agent_id
-WHERE (a.owner_id = ?1 OR a.id IN (SELECT agent_id FROM agent_shares WHERE user_id = ?1))
+WHERE (a.owner_id = ?1 OR a.team_id IN (
+    SELECT tr.team_id FROM team_roles tr JOIN user_roles ur ON ur.role = tr.role WHERE ur.user_id = ?1))
   AND e.type IN ('prompt', 'update', 'error')
   AND INSTR(LOWER(e.data), CAST(?2 AS TEXT)) > 0
 ORDER BY s.updated_at DESC, e.seq DESC, s.id
@@ -137,6 +138,19 @@ func addUser(t testing.TB, st *store.Store, id string) {
 
 func addAgent(t testing.TB, st *store.Store, id, owner string) {
 	exec(t, st, `INSERT INTO agents (id, owner_id, name, image, cpus, memory_mb, created_at, updated_at) VALUES (?, ?, ?, '', 1, 512, 1, 1)`, id, owner, "agent "+id)
+}
+
+// join puts the agent in a team of its own and the user in that team.
+func join(t testing.TB, st *store.Store, agent, user string) {
+	exec(t, st, `INSERT OR IGNORE INTO roles (name, description, builtin, created_at, updated_at) VALUES (?, '', 0, 0, 0)`, "r-"+agent)
+	exec(t, st, `INSERT OR IGNORE INTO teams (id, name, description, created_at, updated_at) VALUES (?1, ?1, '', 0, 0)`, "t-"+agent)
+	exec(t, st, `INSERT OR IGNORE INTO team_roles (team_id, role, access) VALUES (?, ?, 'member')`, "t-"+agent, "r-"+agent)
+	exec(t, st, `INSERT OR IGNORE INTO user_roles (user_id, source, role) VALUES (?, 'manual', ?)`, user, "r-"+agent)
+	exec(t, st, `UPDATE agents SET kind = 'team', team_id = ? WHERE id = ?`, "t-"+agent, agent)
+}
+
+func leave(t testing.TB, st *store.Store, agent, user string) {
+	exec(t, st, `DELETE FROM user_roles WHERE user_id = ? AND role = ?`, user, "r-"+agent)
 }
 
 func addThread(t testing.TB, st *store.Store, id, agent string, updatedAt int64) {
@@ -505,9 +519,9 @@ func TestSearchMatchesReference(t *testing.T) {
 				case op < 72:
 					exec(t, st, `UPDATE agent_sessions SET updated_at = ? WHERE id = ?`, r.IntN(20), id)
 				case op < 74:
-					exec(t, st, `INSERT INTO agent_shares (agent_id, user_id, created_at) VALUES (?, ?, 1) ON CONFLICT DO NOTHING`, agents[r.IntN(5)], users[r.IntN(4)])
+					join(t, st, agents[r.IntN(5)], users[r.IntN(4)])
 				case op < 76:
-					exec(t, st, `DELETE FROM agent_shares WHERE agent_id = ? AND user_id = ?`, agents[r.IntN(5)], users[r.IntN(4)])
+					leave(t, st, agents[r.IntN(5)], users[r.IntN(4)])
 				case op < 84:
 					if _, err := x.batch(t.Context(), id); err != nil {
 						t.Fatal(err)
@@ -701,9 +715,9 @@ func TestSearchAccess(t *testing.T) {
 	}
 	for range 2 { // from the log, then from the index
 		check(map[string]int{"owner": 1, "friend": 0, "stranger": 0, "nobody": 0})
-		exec(t, st, `INSERT INTO agent_shares (agent_id, user_id, created_at) VALUES ('a', 'friend', 1)`)
+		join(t, st, "a", "friend")
 		check(map[string]int{"owner": 1, "friend": 1, "stranger": 0})
-		exec(t, st, `DELETE FROM agent_shares`)
+		leave(t, st, "a", "friend")
 		check(map[string]int{"owner": 1, "friend": 0, "stranger": 0})
 		pass(t, st)
 	}

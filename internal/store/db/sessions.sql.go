@@ -747,7 +747,10 @@ FROM agent_sessions
 JOIN agents ON agents.id = agent_sessions.agent_id
 LEFT JOIN thread_search ON thread_search.session_id = agent_sessions.id
 WHERE (agents.owner_id = ?1
-       OR agents.id IN (SELECT agent_shares.agent_id FROM agent_shares WHERE agent_shares.user_id = ?1))
+       OR (agents.team_id != '' AND agents.team_id IN (
+            SELECT team_roles.team_id FROM team_roles
+            JOIN user_roles ON user_roles.role = team_roles.role
+            WHERE user_roles.user_id = ?1)))
 ORDER BY agent_sessions.updated_at DESC
 `
 
@@ -1141,7 +1144,10 @@ FROM agent_sessions
 JOIN agents ON agents.id = agent_sessions.agent_id
 LEFT JOIN projects ON projects.id = agent_sessions.project_id
 WHERE (agents.owner_id = ?1
-       OR agents.id IN (SELECT agent_shares.agent_id FROM agent_shares WHERE agent_shares.user_id = ?1))
+       OR (agents.team_id != '' AND agents.team_id IN (
+            SELECT team_roles.team_id FROM team_roles
+            JOIN user_roles ON user_roles.role = team_roles.role
+            WHERE user_roles.user_id = ?1)))
   AND (INSTR(LOWER(agent_sessions.title), CAST(?2 AS TEXT)) > 0
        OR INSTR(LOWER(agent_sessions.git_branch), CAST(?2 AS TEXT)) > 0
        OR INSTR(LOWER(agent_sessions.git_project), CAST(?2 AS TEXT)) > 0

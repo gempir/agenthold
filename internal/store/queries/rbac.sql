@@ -107,6 +107,15 @@ FROM team_roles
 JOIN user_roles ON user_roles.role = team_roles.role
 WHERE team_roles.team_id = ? AND user_roles.user_id = ?;
 
+-- name: ListTeamUsers :many
+-- The users in a team through their roles.
+SELECT * FROM users
+WHERE id IN (
+    SELECT user_roles.user_id FROM user_roles
+    JOIN team_roles ON team_roles.role = user_roles.role
+    WHERE team_roles.team_id = ?)
+ORDER BY name, id;
+
 -- name: SetAgentTeam :exec
 -- Keeps kind, team_id and login_user_id consistent: team agents never keep a
 -- personal login binding.

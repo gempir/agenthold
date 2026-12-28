@@ -46,11 +46,11 @@ func TestCloneAgent(t *testing.T) {
 	tm := newTeam(t)
 	e, alice := tm.e, tm.alice
 	src := tm.agent
-	tm.share("bob")
+	tm.join("bob")
 	ag := src.Id
 
 	// What a clone copies: settings, disks. What it does not:
-	// shares, sessions, schedules, webhooks.
+	// the team, sessions, schedules, webhooks.
 	const instructions = "Review changes carefully."
 	expect(t, "patch", alice.do("PATCH", "/agents/"+ag, gen.AgentPatch{IdleMinutes: ptr(42), MemoryMb: ptr(int64(2048)), Instructions: ptr(instructions)}, nil), 200)
 	expect(t, "session", alice.do("POST", "/agents/"+ag+"/sessions", map[string]string{}, nil), 201)
@@ -62,7 +62,7 @@ func TestCloneAgent(t *testing.T) {
 	}
 	// Only the owner may clone, and empty names / unknown agents are refused.
 	clonePath := "/agents/" + ag + "/clone"
-	expect(t, "shared user clone", tm.bob.do("POST", clonePath, gen.CloneInput{Name: "stolen"}, nil), 403)
+	expect(t, "member clone", tm.bob.do("POST", clonePath, gen.CloneInput{Name: "stolen"}, nil), 403)
 	expect(t, "stranger clone", tm.dave.do("POST", clonePath, gen.CloneInput{Name: "stolen"}, nil), 404)
 	expect(t, "anonymous clone", e.anon().do("POST", clonePath, gen.CloneInput{Name: "stolen"}, nil), 401)
 	expect(t, "unknown agent clone", alice.do("POST", "/agents/nope/clone", gen.CloneInput{Name: "stolen"}, nil), 404)
@@ -80,7 +80,7 @@ func TestCloneAgent(t *testing.T) {
 	startsBefore := mustSandbox(t, e, ag).Starts
 
 	dst := e.cloneOf(alice, src, "the copy", false)
-	if dst.Id == src.Id || dst.Name != "the copy" || dst.Owner.Id != tm.ids["alice"] || dst.Role != gen.Owner {
+	if dst.Id == src.Id || dst.Name != "the copy" || dst.Owner.Id != tm.ids["alice"] || dst.Role != gen.AgentRoleOwner {
 		t.Fatalf("clone = %+v", dst)
 	}
 	if dst.ClonedFrom == nil || *dst.ClonedFrom != ag || dst.IsTemplate {
@@ -97,7 +97,7 @@ func TestCloneAgent(t *testing.T) {
 		t.Fatalf("clone instructions = %v", got.Instructions)
 	}
 	if got := tm.bob.agent(ag); got.Instructions != nil {
-		t.Fatal("shared user received the owner's instructions setting")
+		t.Fatal("member received the owner's instructions setting")
 	}
 	if got.DiskGb == nil || src.DiskGb == nil || *got.DiskGb != *src.DiskGb {
 		t.Fatalf("clone disk size = %v, source = %v", got.DiskGb, src.DiskGb)
@@ -135,29 +135,28 @@ func TestCloneAgent(t *testing.T) {
 		t.Fatalf("driver clone of %q", sb.ClonedFrom)
 	}
 
-	// Shares, sessions, schedules and webhooks are not copied.
+	// Sessions, schedules and webhooks are not copied, and the clone of someone
+	// outside the team is a personal agent.
 	var sessions []gen.Session
 	alice.do("GET", "/agents/"+dst.Id+"/sessions", nil, &sessions)
 	var schedules []gen.Schedule
 	alice.do("GET", "/agents/"+dst.Id+"/schedules", nil, &schedules)
 	var hooks []gen.Webhook
 	alice.do("GET", "/agents/"+dst.Id+"/webhooks", nil, &hooks)
-	var shares struct{ Shares []gen.Share }
-	alice.do("GET", "/agents/"+dst.Id+"/shares", nil, &shares)
-	if len(sessions)+len(schedules)+len(hooks)+len(shares.Shares) != 0 {
-		t.Fatalf("clone has sessions %d, schedules %d, webhooks %d, shares %d", len(sessions), len(schedules), len(hooks), len(shares.Shares))
+	if len(sessions)+len(schedules)+len(hooks) != 0 {
+		t.Fatalf("clone has sessions %d, schedules %d, webhooks %d", len(sessions), len(schedules), len(hooks))
 	}
 	expect(t, "bob sees the clone", tm.bob.do("GET", "/agents/"+dst.Id, nil, nil), 404)
-	// Sharing the clone with bob never leaks its clonedFrom lineage.
-	expect(t, "share clone", alice.do("POST", "/agents/"+dst.Id+"/shares", gen.ShareInput{Email: tm.emails["bob"]}, nil), 200)
+	// A member of the clone's team never learns its clonedFrom lineage.
+	e.join(dst.Id, tm.ids["bob"])
 	if got := tm.bob.agent(dst.Id); got.ClonedFrom != nil {
-		t.Fatalf("a shared user learns the source id %q", *got.ClonedFrom)
+		t.Fatalf("a member learns the source id %q", *got.ClonedFrom)
 	}
 	var bobList []gen.Agent
 	tm.bob.do("GET", "/agents", nil, &bobList)
 	for _, a := range bobList {
 		if a.Id == dst.Id && a.ClonedFrom != nil {
-			t.Fatalf("list for the shared user leaked clonedFrom: %+v", a)
+			t.Fatalf("list for the member leaked clonedFrom: %+v", a)
 		}
 	}
 
@@ -201,7 +200,7 @@ func TestTemplates(t *testing.T) {
 	t.Parallel()
 	tm := newTeam(t)
 	e, alice := tm.e, tm.alice
-	tm.share("bob")
+	tm.join("bob")
 	ag := tm.agent.Id
 	e.writeHome(ag, "toolchain.txt", "installed")
 
@@ -254,8 +253,8 @@ func TestTemplates(t *testing.T) {
 	}
 
 	// Shared users and strangers cannot clone it either.
-	expect(t, "shared user clones template", tm.bob.do("POST", "/agents/"+ag+"/clone", gen.CloneInput{Name: "x"}, nil), 403)
-	expect(t, "shared user converts", tm.bob.do("PATCH", "/agents/"+ag, gen.AgentPatch{IsTemplate: ptr(false)}, nil), 403)
+	expect(t, "member clones template", tm.bob.do("POST", "/agents/"+ag+"/clone", gen.CloneInput{Name: "x"}, nil), 403)
+	expect(t, "member converts", tm.bob.do("PATCH", "/agents/"+ag, gen.AgentPatch{IsTemplate: ptr(false)}, nil), 403)
 
 	// New agent from template = clone; the template stays what it is.
 	dst := e.cloneOf(alice, tpl, "from template", false)

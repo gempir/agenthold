@@ -116,9 +116,9 @@ Credentials belong to one user and only serve the agents that user **owns**:
 
 - The proxy adds your GitHub or HTTPS credential only to requests from agents whose owner is you. Other users'
   agents never get it, even on the same node.
-- **Sharing gives your access to whoever can prompt the agent.** Someone you share an agent with can ask it to
-  push or call the GitHub API, and those requests carry *your* token. Share agents that hold
-  credentials only with people you would trust with that access, or use a narrower token (see below).
+- **A team agent gives your access to whoever can prompt it.** A member of its team can ask it to push or call
+  the GitHub API, and those requests carry *your* token. Make an agent that holds your credentials a team agent
+  only if you would trust the team with that access, or use a narrower token (see below).
 - Prefer narrow grants. A GitHub App lets you pick the repositories at install time, and its tokens expire. An
   OAuth App token can reach everything your account can, within its scopes. A pasted token can be a
   fine-grained token limited to some repositories.

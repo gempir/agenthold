@@ -66,8 +66,8 @@ func readListReply(r io.Reader) (ListReply, error) {
 
 // ReadFile streams a file out of the sandbox. size is called with the file
 // size before any data is written to w.
-func (s *Session) ReadFile(ctx context.Context, path string, size func(int64), w io.Writer, deny ...string) error {
-	c, err := s.Open(ctx, Open{Op: OpFSRead, Path: path, Deny: deny})
+func (s *Session) ReadFile(ctx context.Context, path string, size func(int64), w io.Writer) error {
+	c, err := s.Open(ctx, Open{Op: OpFSRead, Path: path})
 	if err != nil {
 		return err
 	}

@@ -36,17 +36,14 @@ const (
 )
 
 // homeFile validates a path for the text operations: inside the home
-// (also after resolving symlinks), not the home itself, not denied.
-func (d *Daemon) homeFile(p string, deny []string) (string, error) {
+// (also after resolving symlinks), not the home itself.
+func (d *Daemon) homeFile(p string) (string, error) {
 	abs, err := d.homePath(p)
 	if err != nil {
 		return "", err
 	}
 	if abs == filepath.Clean(d.acct.home) {
 		return "", errors.New("the home is a directory")
-	}
-	if d.denied(abs, deny) {
-		return "", errDenied
 	}
 	return abs, nil
 }
@@ -94,7 +91,7 @@ func validUTF8Prefix(b []byte) []byte {
 }
 
 func (d *Daemon) fsReadText(st net.Conn, o tunnel.Open) error {
-	abs, err := d.homeFile(o.Path, o.Deny)
+	abs, err := d.homeFile(o.Path)
 	if err != nil {
 		return err
 	}
@@ -183,7 +180,7 @@ func (d *Daemon) fsReadText(st net.Conn, o tunnel.Open) error {
 }
 
 func (d *Daemon) fsWriteText(st net.Conn, o tunnel.Open) error {
-	abs, err := d.homeFile(o.Path, o.Deny)
+	abs, err := d.homeFile(o.Path)
 	if err != nil {
 		return err
 	}

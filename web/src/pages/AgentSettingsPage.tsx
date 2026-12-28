@@ -8,7 +8,6 @@ import { HarnessPanel } from '@/components/HarnessPanel';
 import { MemorySection } from '@/components/MemorySection';
 import { SkillsManager } from '@/components/skills/SkillsManager';
 import { ServicesTab } from '@/components/ServicesTab';
-import { SharingTab } from '@/components/SharingTab';
 import { Loading } from '@/components/Spinner';
 import { Button } from '@/components/ui/button';
 import {
@@ -164,8 +163,6 @@ function Section({
       return <ServicesTab agentId={a.id} isOwner={isOwner} />;
     case 'storage':
       return <StorageTab agentId={a.id} canWrite={canUse} />;
-    case 'sharing':
-      return <SharingTab agentId={a.id} isOwner={isOwner} />;
     case 'activity':
       return isOwner ? <ActivityTab agentId={a.id} /> : null;
   }

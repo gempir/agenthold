@@ -21,7 +21,7 @@ function workflows(path = '/workflows') {
     'GET /harnesses': [],
     'GET /agents': [
       agent,
-      { ...agent, id: 'two', name: 'Reviewer', role: 'shared' },
+      { ...agent, id: 'two', name: 'Reviewer', role: 'member' },
     ],
     'GET /agents/one/sessions': [],
     'GET /agents/two/sessions': [],
@@ -55,7 +55,7 @@ function workflows(path = '/workflows') {
   return { ...renderApp(path), calls };
 }
 
-it('links to all workflows from the sidebar and limits shared agents to running schedules', async () => {
+it('links to all workflows from the sidebar and limits team members to running schedules', async () => {
   const { calls } = workflows();
   expect(
     await screen.findByRole('link', { name: 'Workflows' }),

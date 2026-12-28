@@ -91,12 +91,6 @@ type AgentSessionEvent struct {
 	Data      string
 }
 
-type AgentShare struct {
-	AgentID   string
-	UserID    string
-	CreatedAt int64
-}
-
 type AgentSkill struct {
 	ID            string
 	AgentID       string
@@ -513,14 +507,6 @@ type SessionReviewComment struct {
 	Body       string
 	ResolvedAt sql.NullInt64
 	CreatedAt  int64
-}
-
-type SessionShare struct {
-	SessionID string
-	UserID    string
-	Role      string
-	CreatedBy string
-	CreatedAt int64
 }
 
 type Skill struct {

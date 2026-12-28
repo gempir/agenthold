@@ -39,14 +39,7 @@ func (c Checker) RoleOf(ctx context.Context, userID string, a db.Agent) (Role, e
 	if err != nil {
 		return None, err
 	}
-	if team == TeamMaintainer {
-		return Owner, nil
-	}
-	n, err := c.Q.IsSharedWith(ctx, db.IsSharedWithParams{AgentID: a.ID, UserID: userID})
-	if err != nil {
-		return None, err
-	}
-	return AgentRoleOf(userID, a.OwnerID, n > 0, team), nil
+	return RoleOf(userID, a.OwnerID, team), nil
 }
 
 // Agent loads an agent if userID may perform action on it. Users who cannot
@@ -74,7 +67,7 @@ func (c Checker) Agent(ctx context.Context, userID, agentID string, action Actio
 }
 
 // CanDelegate reports whether agents owned by userID may message target:
-// the user owns target, it is shared with them or in one of their teams.
+// the user owns target or it is in one of their teams.
 func (c Checker) CanDelegate(ctx context.Context, userID string, target db.Agent) (bool, error) {
 	role, err := c.RoleOf(ctx, userID, target)
 	if err != nil {
@@ -84,63 +77,18 @@ func (c Checker) CanDelegate(ctx context.Context, userID string, target db.Agent
 }
 
 // SessionAccess is a session together with its parent agent and the caller's
-// effective session role (derived from agent access or a session_shares row).
+// role on that agent: access to a session is access to its agent.
 type SessionAccess struct {
-	Session   db.AgentSession
-	AgentRow  db.GetAgentWithSandboxRow
-	AgentRole Role
-	Role      SessionRole
+	Session  db.AgentSession
+	AgentRow db.GetAgentWithSandboxRow
+	Role     Role
 }
 
-// SessionRoleOf computes userID's effective SessionRole on sess/agent.
-func (c Checker) SessionRoleOf(ctx context.Context, userID string, sess db.AgentSession, agent db.Agent) (SessionRole, Role, error) {
-	if userID == "" {
-		return SessionNone, None, nil
-	}
-	if sess.ParentKind == db.ClaudeSubagent {
-		parent, err := c.Q.GetAgentSession(ctx, sess.OriginSessionID)
-		if errors.Is(err, sql.ErrNoRows) || (err == nil && parent.AgentID != sess.AgentID) {
-			return SessionNone, None, nil
-		}
-		if err != nil {
-			return SessionNone, None, err
-		}
-		role, agRole, err := c.SessionRoleOf(ctx, userID, parent, agent)
-		if CanSession(role, SessionRead) {
-			return SessionViewer, agRole, err
-		}
-		return SessionNone, agRole, err
-	}
-	agRole, err := c.RoleOf(ctx, userID, agent)
-	if err != nil {
-		return SessionNone, None, err
-	}
-	switch agRole {
-	case Owner:
-		return SessionOwner, Owner, nil
-	case Shared:
-		return SessionShared, Shared, nil
-	}
-	sh, err := c.Q.GetSessionShare(ctx, db.GetSessionShareParams{SessionID: sess.ID, UserID: userID})
-	if errors.Is(err, sql.ErrNoRows) {
-		return SessionNone, None, nil
-	}
-	if err != nil {
-		return SessionNone, None, err
-	}
-	switch sh.Role {
-	case string(SessionCollaborator):
-		return SessionCollaborator, None, nil
-	case string(SessionViewer):
-		return SessionViewer, None, nil
-	}
-	return SessionNone, None, nil
-}
-
-// Session loads a session if userID may perform action on it. Users who cannot
-// even read the session get ErrNotFound; users with read access lacking action
-// get ErrForbidden.
-func (c Checker) Session(ctx context.Context, userID, sessionID string, action SessionAction) (SessionAccess, error) {
+// Session loads a session if userID may perform action on its agent. Users who
+// cannot even read the agent get ErrNotFound, others lacking the action
+// ErrForbidden. The transcript of a Claude subagent is read-only: every action
+// but AgentRead is forbidden on it.
+func (c Checker) Session(ctx context.Context, userID, sessionID string, action Action) (SessionAccess, error) {
 	sess, err := c.Q.GetAgentSession(ctx, sessionID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return SessionAccess{}, ErrNotFound
@@ -148,40 +96,23 @@ func (c Checker) Session(ctx context.Context, userID, sessionID string, action S
 	if err != nil {
 		return SessionAccess{}, err
 	}
-	row, err := c.Q.GetAgentWithSandbox(ctx, sess.AgentID)
-	if errors.Is(err, sql.ErrNoRows) {
-		return SessionAccess{}, ErrNotFound
+	// A subagent transcript is only as visible as the thread that started it.
+	for p := sess; p.ParentKind == db.ClaudeSubagent; {
+		p, err = c.Q.GetAgentSession(ctx, p.OriginSessionID)
+		if errors.Is(err, sql.ErrNoRows) || (err == nil && p.AgentID != sess.AgentID) {
+			return SessionAccess{}, ErrNotFound
+		}
+		if err != nil {
+			return SessionAccess{}, err
+		}
 	}
+	acc, err := c.Agent(ctx, userID, sess.AgentID, AgentRead)
 	if err != nil {
 		return SessionAccess{}, err
 	}
-	sRole, agRole, err := c.SessionRoleOf(ctx, userID, sess, row.Agent)
-	if err != nil {
-		return SessionAccess{}, err
+	out := SessionAccess{Session: sess, AgentRow: acc.Row, Role: acc.Role}
+	if !Can(acc.Role, action) || (sess.ParentKind == db.ClaudeSubagent && action != AgentRead) {
+		return out, ErrForbidden
 	}
-	if !CanSession(sRole, SessionRead) {
-		return SessionAccess{}, ErrNotFound
-	}
-	acc := SessionAccess{Session: sess, AgentRow: row, AgentRole: agRole, Role: sRole}
-	if !CanSession(sRole, action) {
-		return acc, ErrForbidden
-	}
-	return acc, nil
-}
-
-// HasSessionShareOnAgent reports whether userID has a thread-level share on any
-// session of agentID (used to grant read-only diff/file access without terminal
-// or write privileges).
-func (c Checker) HasSessionShareOnAgent(ctx context.Context, userID, agentID string) (bool, error) {
-	if userID == "" {
-		return false, nil
-	}
-	n, err := c.Q.HasAnySessionShareOnAgent(ctx, db.HasAnySessionShareOnAgentParams{
-		AgentID: agentID,
-		UserID:  userID,
-	})
-	if err != nil {
-		return false, err
-	}
-	return n > 0, nil
+	return out, nil
 }

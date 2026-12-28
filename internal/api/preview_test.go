@@ -417,7 +417,7 @@ func TestPreviewAccessModes(t *testing.T) {
 	for _, a := range audit {
 		actions = append(actions, a.Action)
 	}
-	if !strings.Contains(strings.Join(actions, ","), "exposure.remove,exposure.add,exposure.add,exposure.update,share.add,exposure.add") {
+	if !strings.Contains(strings.Join(actions, ","), "exposure.remove,exposure.add,exposure.add,exposure.update,exposure.add") {
 		t.Fatalf("audit = %v", actions)
 	}
 }

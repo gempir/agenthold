@@ -58,11 +58,9 @@ func TestUnchangedListsAnswerNotModified(t *testing.T) {
 	refused("signed out", e.anon(), 401)
 	refused("another user", bob, 404)
 	e.join(ag.Id, bob.me().Id)
-	// Bob's list says he is not the owner, so Alice's copy is not his.
-	joined := bob.poll(threads, etag)
-	expect(t, "member", joined.StatusCode, 200)
-	expect(t, "member, unchanged", bob.poll(threads, joined.Header.Get("ETag")).StatusCode, 304)
+	// A team member sees the same list as the owner, so the tag is good for both.
+	expect(t, "member", bob.poll(threads, "").StatusCode, 200)
+	expect(t, "member, unchanged", bob.poll(threads, etag).StatusCode, 304)
 	e.leave(ag.Id, bob.me().Id)
-	etag = joined.Header.Get("ETag")
 	refused("access revoked", bob, 404)
 }

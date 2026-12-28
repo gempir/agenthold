@@ -643,7 +643,7 @@ func TestLocalAdminLogin(t *testing.T) {
 	var ag gen.Agent
 	expect(t, "create agent", admin.do("POST", "/agents", gen.AgentInput{Name: "mine", Harness: ptr("fake")}, &ag), 201)
 	e.sandboxes.Wait()
-	if ag.Role != gen.Owner || ag.Owner.Id != u.Id {
+	if ag.Role != gen.AgentRoleOwner || ag.Owner.Id != u.Id {
 		t.Fatalf("agent = %+v", ag)
 	}
 	expect(t, "logout", admin.do("POST", "/auth/logout", nil, nil), 204)

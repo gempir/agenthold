@@ -306,7 +306,7 @@ func TestAdminCanAccessOtherUsersAgent(t *testing.T) {
 	// Admin can inspect and manage another user's agent with owner-level role.
 	var got gen.Agent
 	expect(t, "admin get agent", ops.do("GET", "/agents/"+ag.Id, nil, &got), 200)
-	if got.Role != gen.Owner || got.Owner.Email != "alice@example.com" || got.Instructions == nil || *got.Instructions != "owner note" {
+	if got.Role != gen.AgentRoleOwner || got.Owner.Email != "alice@example.com" || got.Instructions == nil || *got.Instructions != "owner note" {
 		t.Fatalf("admin got agent = %+v", got)
 	}
 
@@ -353,7 +353,7 @@ func TestAdminCanAccessOtherUsersAgent(t *testing.T) {
 			teamFound = &adminAgents[i]
 		}
 	}
-	if teamFound == nil || teamFound.Role != gen.Owner || teamFound.Owner.Email != "alice@example.com" {
+	if teamFound == nil || teamFound.Role != gen.AgentRoleOwner || teamFound.Owner.Email != "alice@example.com" {
 		t.Fatalf("team agent in admin list = %+v", teamFound)
 	}
 	e.leave(ag.Id, ops.me().Id)

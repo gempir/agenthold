@@ -80,7 +80,7 @@ func TestCloneAgent(t *testing.T) {
 	startsBefore := mustSandbox(t, e, ag).Starts
 
 	dst := e.cloneOf(alice, src, "the copy", false)
-	if dst.Id == src.Id || dst.Name != "the copy" || dst.Owner.Id != tm.ids["alice"] || dst.Role != gen.Owner {
+	if dst.Id == src.Id || dst.Name != "the copy" || dst.Owner.Id != tm.ids["alice"] || dst.Role != gen.AgentRoleOwner {
 		t.Fatalf("clone = %+v", dst)
 	}
 	if dst.ClonedFrom == nil || *dst.ClonedFrom != ag || dst.IsTemplate {

@@ -43,9 +43,6 @@ func TestReadWriteText(t *testing.T) {
 			t.Fatalf("read %q: no error", p)
 		}
 	}
-	if _, err := s.ReadText(t.Context(), "src/main.go", 0, 0, 0, filepath.Join(home, "src")); err == nil {
-		t.Fatal("denied path read")
-	}
 
 	// Writes are atomic, create parents and keep an existing file's mode.
 	if err := os.Chmod(filepath.Join(home, "lines.txt"), 0o755); err != nil {

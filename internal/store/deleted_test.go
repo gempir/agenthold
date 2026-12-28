@@ -157,10 +157,6 @@ func TestRemoveAgentStoppedAnywhere(t *testing.T) {
 		if err != nil || len(users) != 2 || users[0].Agents+users[1].Agents != 1 {
 			t.Fatalf("users: %+v, %v", users, err)
 		}
-		shared, err := s.ListUserSharedSessions(ctx, "v")
-		if err != nil || len(shared) != 2 {
-			t.Fatalf("shared threads: %d, %v", len(shared), err)
-		}
 		due, err := s.DueSessionWakeups(ctx, 10)
 		if err != nil || len(due) != 2 {
 			t.Fatalf("wake-ups: %d, %v", len(due), err)

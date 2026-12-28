@@ -396,51 +396,7 @@ func (a *API) ListSessions(ctx context.Context, req gen.ListSessionsRequestObjec
 	u := me(ctx)
 	acc, err := a.authz.Agent(ctx, u.ID, req.AgentId, authz.AgentRead)
 	if err != nil {
-		if !errors.Is(err, authz.ErrNotFound) {
-			return nil, err
-		}
-		// Thread-only viewers/collaborators see ONLY the sessions explicitly shared with them.
-		sharedRows, serr := a.Store.ListUserSharedSessionsForAgent(ctx, db.ListUserSharedSessionsForAgentParams{
-			AgentID: req.AgentId,
-			UserID:  u.ID,
-		})
-		if serr != nil {
-			return nil, serr
-		}
-		if len(sharedRows) == 0 {
-			return nil, authz.ErrNotFound
-		}
-		ag, aerr := a.Store.GetAgent(ctx, req.AgentId)
-		if aerr != nil {
-			return nil, authz.ErrNotFound
-		}
-		out := gen.ListSessions200JSONResponse{}
-		for _, r := range sharedRows {
-			qcount, _ := a.Store.CountSessionQueuedMessages(ctx, r.AgentSession.ID)
-			s, err := a.apiSessionWith(ctx, r.AgentSession, ag.Harness, int(qcount))
-			if err != nil {
-				return nil, err
-			}
-			out = append(out, s)
-		}
-		// Native transcripts inherit read access from the thread that ran them.
-		for i := 0; i < len(out); i++ {
-			children, err := a.Store.ListChildSessions(ctx, out[i].Id)
-			if err != nil {
-				return nil, err
-			}
-			for _, child := range children {
-				if child.ParentKind != db.ClaudeSubagent || child.AgentID != req.AgentId {
-					continue
-				}
-				s, err := a.apiSessionWith(ctx, child, ag.Harness, 0)
-				if err != nil {
-					return nil, err
-				}
-				out = append(out, s)
-			}
-		}
-		return out, nil
+		return nil, err
 	}
 	rows, err := a.Store.ListAgentSessions(ctx, req.AgentId)
 	if err != nil {

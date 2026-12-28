@@ -144,7 +144,7 @@ func (a *API) ResolveSessionReviewComment(ctx context.Context, req gen.ResolveSe
 		return nil, err
 	}
 	// Author, collaborator, shared user, or owner may resolve a review comment.
-	if row.UserID != u.ID && !authz.CanSession(acc.Role, authz.AgentPrompt) {
+	if row.UserID != u.ID && !authz.Can(acc.Role, authz.AgentPrompt) {
 		return nil, authz.ErrForbidden
 	}
 	if !row.ResolvedAt.Valid {
@@ -179,7 +179,7 @@ func (a *API) DeleteSessionReviewComment(ctx context.Context, req gen.DeleteSess
 	if err != nil {
 		return nil, err
 	}
-	if row.UserID != u.ID && !authz.CanSession(acc.Role, authz.AgentPrompt) {
+	if row.UserID != u.ID && !authz.Can(acc.Role, authz.AgentPrompt) {
 		return nil, authz.ErrForbidden
 	}
 	if _, err := a.Store.DeleteSessionReviewComment(ctx, db.DeleteSessionReviewCommentParams{

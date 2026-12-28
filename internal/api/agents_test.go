@@ -39,7 +39,7 @@ func TestAgentLifecycleAndAccess(t *testing.T) {
 	const instructions = "# Role\n\n    Keep the indentation.\n"
 	var ag gen.Agent
 	expect(t, "create", bob.do("POST", "/agents", gen.AgentInput{Name: "Bob's agent", MemoryMb: ptr(int64(1024)), DiskGb: ptr(int64(20)), Instructions: ptr(instructions)}, &ag), 201)
-	if ag.Role != gen.Owner || ag.Owner.Name != "Bob" || ag.DiskGb == nil || *ag.DiskGb != 20 || ag.Instructions == nil || *ag.Instructions != instructions {
+	if ag.Role != gen.AgentRoleOwner || ag.Owner.Name != "Bob" || ag.DiskGb == nil || *ag.DiskGb != 20 || ag.Instructions == nil || *ag.Instructions != instructions {
 		t.Fatalf("created = %+v", ag)
 	}
 	e.sandboxes.Wait()

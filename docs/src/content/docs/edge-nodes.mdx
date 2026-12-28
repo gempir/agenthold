@@ -73,7 +73,9 @@ HTTPS reverse proxy that terminates TLS.
    sign-in settings are not used.
 3. Run `agenthold node --join <token>` with `AGENTHOLD_CONFIG` pointing at that file. The node saves its
    identity to `<data_dir>/node/state.json` (`node.state_file`) and connects. Later starts need no token:
-   run `agenthold node` (for example from a systemd unit).
+   run `agenthold node` (for example from `agenthold-node.service`, installed via the APT package or
+   `agenthold install --node --config /etc/agenthold/node.yaml --unattended-upgrades --follow https://agents.example.com`;
+   see [Install](/install/#edge-node-setup)).
 
 ```yaml
 # /etc/agenthold/node.yaml
@@ -87,21 +89,19 @@ connects to a node, so nodes can sit behind NAT.
 
 ## Kernel, base image and version
 
-A node needs the guest kernel and base image that its release names (by key, see
+A node needs the guest kernel, base image, and harnesses layer that its release names (by key, see
 [runtime artifacts](/install/#runtime-artifacts)), **for its own architecture**. Keys depend only on the
 assets' build inputs, so consecutive releases usually name the same ones and an upgraded node downloads
 nothing. A node that lacks one fetches it from `sandbox.firecracker.assets_url` if set, then from the
-controller it joined, at `<public_url>/dl/assets/<arch>/<kind>-<key>.{json,zst}`. The controller tells the
-node its `/dl/` address every time the node joins or connects, and the node keeps it in its state file (a
-node whose assets are in place does not contact the controller for this; one that has to download asks again
-first). So `public_url` must be reachable from the node, and the controller must have the node's assets.
+controller it joined (`/dl/assets/<arch>/<kind>-<key>.{json,zst}`), and finally from GitHub Releases
+(`asset-<kind>-<key>`, unless `sandbox.firecracker.github_releases_url` is `"off"`). On upgrade, a node
+with previously verified local assets starts immediately and fetches newer keys asynchronously in the
+background without delaying reconnection.
 
-A controller serves the assets in its own data directory: those of its own architecture, which it uses
-itself, and any others placed there. An edge node of **another architecture** than its controller (an amd64
-node of an arm64 controller) therefore either gets them from `assets_url` (a host that builds that
-architecture) or builds and places them itself: the demo's amd64 node korriban builds its own with
-`build-local.sh` and `pull.sh` (see [deployment](/deploy/#edge-node-of-another-architecture)). The node checks
-every file against the asset manifest it fetched, which comes from the same source: use sources you trust.
+An edge node of **another architecture** than its controller (for example an `amd64` node joined to an
+`arm64` controller) therefore no longer needs its own local asset build container: it pulls its `amd64`
+assets directly from GitHub Releases (or from `assets_url`), and can upgrade unattended in lockstep with
+its controller via `agenthold upgrade --mode node --follow <controller-url>`.
 
 Since assets are named by key, a node and its controller need not run the same release to share them. Edge
 nodes and the controller should still run the same release; upgrade the controller first, then its nodes. A

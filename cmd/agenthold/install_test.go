@@ -21,3 +21,28 @@ func TestSystemdUnit(t *testing.T) {
 		}
 	}
 }
+
+func TestSystemdUpgradeUnits(t *testing.T) {
+	svc, timer, err := systemdUpgradeUnits("/opt/agenthold", "/etc/agenthold/agenthold.yaml", false, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`"/opt/agenthold/current/agenthold" upgrade`, `--wait-idle 10m --defer-if-busy`, `Nice=10`} {
+		if !strings.Contains(svc, want) {
+			t.Errorf("controller upgrade service missing %q: %s", want, svc)
+		}
+	}
+	if !strings.Contains(timer, "OnUnitInactiveSec=15m") {
+		t.Errorf("timer unexpected: %s", timer)
+	}
+
+	nodeSvc, _, err := systemdUpgradeUnits("/opt/agenthold", "/etc/agenthold/node.yaml", true, "https://agents.example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`--mode node`, `--follow "https://agents.example.com"`} {
+		if !strings.Contains(nodeSvc, want) {
+			t.Errorf("node upgrade service missing %q: %s", want, nodeSvc)
+		}
+	}
+}

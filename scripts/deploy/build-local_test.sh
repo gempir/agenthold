@@ -372,4 +372,27 @@ for bad in "sha-$c1" "v01.0.0" "v0.1" "v0.1.0-" "v0.1.0..1"; do
 done
 if run_build -- --commit "$c1" --tag v0.1.0; then fail '--commit + --tag accepted'; fi
 
+# 9. Prebuilt guest assets published on GitHub Releases skip local kernel/rootfs/harnesses builds.
+reset_env
+seed_gh_asset() {
+  local kind="$1" key="$2"
+  local raw="$work/gh-raw-$kind" dir="$work/gh-releases/asset-$kind-$key"
+  mkdir -p "$dir"
+  printf 'prebuilt %s %s\n' "$kind" "$key" > "$raw"
+  zstd -q -f --long=27 "$raw" -o "$dir/$kind-$ARCH-$key.zst"
+  jq -n --arg kind "$kind" --arg arch "$ARCH" --arg key "$key" \
+    --arg sha "$(sha256sum "$raw" | cut -d' ' -f1)" --argjson size "$(stat -c %s "$raw")" \
+    --arg csha "$(sha256sum "$dir/$kind-$ARCH-$key.zst" | cut -d' ' -f1)" \
+    --argjson csize "$(stat -c %s "$dir/$kind-$ARCH-$key.zst")" \
+    '{format:1,kind:$kind,arch:$arch,key:$key,sha256:$sha,size:$size,compressed:{sha256:$csha,size:$csize}}' \
+    > "$dir/$kind-$ARCH-$key.json"
+}
+seed_gh_asset kernel "$kkey"
+seed_gh_asset base "$bkey"
+seed_gh_asset harnesses "$hkey"
+run_build AGENTHOLD_BUILD_ASSETS=github -- --tag v0.1.0 || fail 'prebuilt github assets build'
+if grep -Eq '==> phase (kernel|assets)' "$work/run.log"; then fail 'prebuilt github assets still ran local asset build'; fi
+grep -q "gh-download:asset-base-$bkey/base-$ARCH-$bkey.zst" "$work/events.log" || fail 'did not download prebuilt base asset from GitHub Releases'
+verify_pull_check "v0.1.0"
+
 echo 'build-local tests passed'

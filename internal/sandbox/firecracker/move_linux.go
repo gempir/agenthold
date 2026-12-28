@@ -144,7 +144,7 @@ func (d *Driver) ImportHome(ctx context.Context, s sandbox.Spec, meta sandbox.Ho
 		return "", err
 	}
 	m := &manifest{
-		BaseImagePath: d.cfg.BaseImagePath, Layers: layers, Version: 1, Spec: s, Subnet: subnet,
+		BaseImagePath: d.baseImagePath(), Layers: layers, Version: 1, Spec: s, Subnet: subnet,
 		UID: d.cfg.UIDBase + index, GID: d.cfg.GIDBase + index, State: sandbox.StateCreated,
 	}
 	m.Spec.Env = maps.Clone(s.Env)

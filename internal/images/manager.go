@@ -203,6 +203,13 @@ func (m *Manager) Close() {
 	m.wg.Wait()
 }
 
+// ActiveBuilds returns the number of custom image builds currently running.
+func (m *Manager) ActiveBuilds() int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return len(m.liveLogs)
+}
+
 func (m *Manager) layerStore() *node.LayerStore {
 	return node.NewLayerStore(m.DataDir)
 }

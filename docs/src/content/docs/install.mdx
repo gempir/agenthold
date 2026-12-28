@@ -10,11 +10,11 @@ the controller for [edge nodes](/edge-nodes/) that do.
 
 A release is one static binary per architecture, `agenthold-linux-amd64` and `agenthold-linux-arm64`. It
 is the server, the [edge node](/edge-nodes/) and the daemon inside every machine, and it embeds Firecracker
-and the jailer. It does **not** contain the guest kernel or the base disk image: those are large,
-architecture-specific **assets**, built natively on a host of each architecture and served by an operator's
-host under `/dl/assets/` (see [runtime artifacts](#runtime-artifacts)). The binary names the two assets it
-runs with by key, a hash of their build inputs. There is no migration from the former container-based
-installation.
+and the jailer. The guest kernel, base disk image, and harnesses layer are large, architecture-specific
+**assets** keyed by a hash of their build inputs and published to content-addressed GitHub Releases
+(`asset-<kind>-<key>`) for both `amd64` and `arm64` (see [runtime artifacts](#runtime-artifacts)). A
+release binary fetches missing assets automatically on first start or during `agenthold upgrade`. There is
+no migration from the former container-based installation.
 
 ## Debian / Ubuntu (APT)
 
@@ -70,9 +70,10 @@ EOF
 
 On package upgrade, `postinst` runs `systemctl try-restart` on whichever of `agenthold.service` or
 `agenthold-node.service` is active. Both units set `KillMode=process`, so running microVMs stay alive across
-the restart. If a release bumps the guest kernel, base image or harnesses key, set
-`sandbox.firecracker.assets_url` (or let an edge node fetch from its controller) so the new assets are
-downloaded automatically on restart.
+the restart. If a release bumps the guest kernel, base image or harnesses key, the upgraded process starts
+immediately using its existing verified local assets and fetches the newer assets asynchronously in the
+background from `assets_url`, its controller, or GitHub Releases (`asset-<kind>-<key>`)—activating them live
+with no asset-download downtime.
 
 ## Download
 
@@ -95,10 +96,12 @@ Commits on `main` are not published as GitHub releases. For a `main` build, down
 `release-arm64` workflow artifact from a green [`ci` workflow](https://github.com/gempir/agenthold/actions/workflows/ci.yml)
 run (for example `gh run download <run-id> -n release-amd64`), or build from source below.
 
-The kernel and base image are not on GitHub. A server fetches them on first start from an asset source
-(see below): set `sandbox.firecracker.assets_url` to the `/dl/` root of a host that builds or serves your
-architecture's assets. The demo, `https://demo.agenthold.dev/dl/`, serves arm64 assets. For amd64 (or to be
-independent of anybody else's host) build them yourself on an x86_64 or arm64 Linux host:
+Content-addressed guest assets (`kernel`, `base`, `harnesses`) for both `amd64` and `arm64` are published
+on GitHub Releases under `asset-<kind>-<key>` tags (rebuilt in CI only when their inputs change). A server
+fetches them automatically on first start—no local asset build is required. You can optionally set
+`sandbox.firecracker.assets_url` to a local `/dl/` mirror (checked before GitHub Releases), or set
+`sandbox.firecracker.github_releases_url: "off"` for air-gapped hosts and build them yourself on an
+`x86_64` or `arm64` Linux host:
 
 ```sh
 sudo scripts/release/build-assets.sh   # build/assets/<arch>/{kernel,base,harnesses}-<key>.{json,zst}
@@ -154,6 +157,7 @@ An installation keeps them in its data directory:
 | `<data_dir>/assets/<arch>/<kind>-<key>.json` | the asset manifest |
 | `<data_dir>/kernel/<sha256>` and `.zst` | the verified kernel and its compressed file |
 | `<data_dir>/base/<sha256>.ext4` and `.zst` | the verified base image and its compressed file |
+| `<data_dir>/harnesses/<sha256>.ext4` and `.zst` | the verified harnesses layer and its compressed file |
 
 On start the server reads each manifest and checks the uncompressed file against it; a verified file needs no
 network access, a mismatching one stops the server instead of being replaced. When something is missing it
@@ -169,17 +173,29 @@ it is unpacked again from the compressed file.
 
 1. `sandbox.firecracker.assets_url` (`AGENTHOLD_FIRECRACKER_ASSETS_URL`), the `/dl/` root of an asset
    source, ending in `/` (the former `base_url` is read as the same setting);
-2. for an [edge node](/edge-nodes/): the controller it joined.
+2. for an [edge node](/edge-nodes/): the controller it joined;
+3. `sandbox.firecracker.github_releases_url` (`AGENTHOLD_FIRECRACKER_GITHUB_RELEASES_URL`, default
+   `https://github.com/gempir/agenthold/releases/download`): fetches `<base>/asset-<kind>-<key>/<kind>-<arch>-<key>.{json,zst}`
+   directly from GitHub Releases. Set to `"off"` to disable GitHub fallback on air-gapped hosts.
 
-The server fetches `<root>assets/<arch>/<kind>-<key>.json` and then `<kind>-<key>.zst`, checks the
-compressed file and, after decompressing, the uncompressed file against that manifest. Because the manifest
-comes from the source, **the source must be one you trust** (your controller or your own host); the
-checksums protect against damaged transfers, not against a malicious source.
+When upgrading an existing installation whose binary names a newer asset key, the server and edge nodes
+**start immediately** using the previously verified local assets and download, decompress, and verify the
+new assets asynchronously in the background—activating them live for future machines without restart
+downtime.
+
+The server fetches the asset manifest and `.zst` archive from the first matching source, checks the
+compressed file and, after decompressing, verifies the uncompressed file against the manifest. Only use
+sources you trust (GitHub Releases, your controller, or your own mirror); the checksums protect against
+damaged transfers.
+
+No extra configuration is required to fetch guest assets from GitHub Releases. To point at your own `/dl/`
+mirror first, or to disable GitHub Releases on an air-gapped host:
 
 ```yaml
 sandbox:
   firecracker:
-    assets_url: https://agents.example.com/dl/
+    assets_url: https://agents.example.com/dl/   # optional: checked before GitHub Releases
+    github_releases_url: "off"                    # optional: disable GitHub Releases fallback
 ```
 
 The download resumes where it stopped: bytes accumulate in `.<sha256>.ext4.zst.part` next to the file
@@ -244,17 +260,81 @@ opened is an error (`500`, logged), never replaced by the generated file of the 
 directories and anything that leaves that directory (including through symlinks) are never served. A
 development build (without the release bundle) serves operator files and the assets its data directory holds.
 
-Point `AGENTHOLD_CONFIG` at the YAML file and run `agenthold` as root in the foreground. To install a
-systemd service instead, use:
+## Systemd and unattended upgrades (static binary)
+
+If you are not using the [Debian / Ubuntu APT repository](#debian--ubuntu-apt) (for example on Arch Linux
+or another Linux distribution), `agenthold` includes a built-in updater (`agenthold upgrade`) that manages
+versioned releases under `/opt/agenthold/releases/<version>/` with an atomic `/opt/agenthold/current`
+symlink.
+
+### Controller setup
+
+1. Write `/etc/agenthold/agenthold.yaml` (see [Configure](#configure)).
+2. Bootstrap the latest stable release and pre-stage its guest assets from GitHub Releases:
 
 ```sh
-sudo agenthold install --config /etc/agenthold/agenthold.yaml
-sudo systemctl enable --now agenthold
+sudo ./agenthold-linux-amd64 upgrade --bootstrap --config /etc/agenthold/agenthold.yaml
+```
+
+3. Install the systemd service and unattended-upgrade timer, then enable both:
+
+```sh
+sudo /opt/agenthold/current/agenthold install \
+  --config /etc/agenthold/agenthold.yaml \
+  --unattended-upgrades
+sudo systemctl daemon-reload
+sudo systemctl enable --now agenthold agenthold-upgrade.timer
 sudo journalctl -u agenthold -f
 ```
 
-`install` writes the service but does not start it. The server logs startup errors, including missing KVM,
-invalid configuration and failed runtime downloads.
+### Edge node setup
+
+On an edge node (including one of a different architecture than its controller), follow the controller's
+version so the node upgrades automatically after the controller does:
+
+```sh
+# 1. Write /etc/agenthold/node.yaml, then bootstrap the controller's release:
+sudo ./agenthold-linux-amd64 upgrade --bootstrap \
+  --mode node \
+  --follow https://agents.example.com \
+  --config /etc/agenthold/node.yaml
+
+# 2. Join the controller once (token from Settings → Nodes):
+sudo AGENTHOLD_CONFIG=/etc/agenthold/node.yaml \
+  /opt/agenthold/current/agenthold node --join <token>
+
+# 3. Install the edge node service + unattended-upgrade timer:
+sudo /opt/agenthold/current/agenthold install \
+  --node \
+  --config /etc/agenthold/node.yaml \
+  --unattended-upgrades \
+  --follow https://agents.example.com
+sudo systemctl daemon-reload
+sudo systemctl enable --now agenthold-node agenthold-upgrade.timer
+```
+
+### How `agenthold upgrade` minimizes downtime
+
+- **Pre-staging while online:** Downloads and verifies the next release binary (`SHA256SUMS` + `--version`)
+  and any changed guest assets from GitHub Releases (or `assets_url`) while the running service continues
+  serving traffic. Already-verified images are reused immediately without re-downloading or re-hashing.
+- **Idle-aware restarts:** `agenthold-upgrade.service` passes `--wait-idle 10m --defer-if-busy`, querying
+  the root-only local control socket (`<data_dir>/control.sock`) so upgrades wait for active turns and
+  image builds to finish before restarting. If the host stays busy, the release remains staged on disk and
+  switches on the next idle timer run.
+- **MicroVMs survive restarts + automatic rollback:** Both `agenthold.service` and `agenthold-node.service`
+  use `KillMode=process`, keeping running microVMs alive across restarts. After flipping
+  `/opt/agenthold/current` and restarting systemd, `agenthold upgrade` verifies `/healthz` and
+  `/api/v1/version` (or node reconnection in the journal) and rolls back automatically on failure.
+- **Useful commands:**
+  - `sudo /opt/agenthold/current/agenthold upgrade --check` — check if a newer release is available
+  - `sudo /opt/agenthold/current/agenthold upgrade --stage-only` — download & verify binary + assets without restarting
+  - `sudo /opt/agenthold/current/agenthold upgrade --version v0.15.1` — pin a specific semver release
+  - `sudo /opt/agenthold/current/agenthold upgrade --channel prerelease` — track prerelease tags (`v*-rc.*`)
+
+To run `agenthold` manually without unattended upgrades, point `AGENTHOLD_CONFIG` at your YAML file and
+run `agenthold` in the foreground, or run `sudo agenthold install --config /etc/agenthold/agenthold.yaml`
+without `--unattended-upgrades`.
 
 ## Back up
 

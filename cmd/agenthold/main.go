@@ -66,6 +66,7 @@ import (
 	"github.com/gempir/agenthold/internal/tools"
 	"github.com/gempir/agenthold/internal/trigger"
 	"github.com/gempir/agenthold/internal/tunnel"
+	"github.com/gempir/agenthold/internal/upgrade"
 	"github.com/gempir/agenthold/internal/version"
 	"github.com/gempir/agenthold/web"
 )
@@ -94,6 +95,8 @@ func main() {
 			err = runHashPassword(os.Args[2:])
 		case "install":
 			err = runInstall(os.Args[2:])
+		case "upgrade":
+			err = runUpgrade(os.Args[2:])
 		case "tools":
 			err = sandboxd.RunToolsCLI(os.Args[2:], os.Stdin, os.Stdout, os.Stderr)
 		case "skills":
@@ -255,16 +258,17 @@ func run() error {
 
 	// The built-in node exists only when this host runs VMs (or uses the fake driver).
 	clusterCfg := node.ClusterConfig{Store: st, CA: ca, Log: logger}
-	var imageCheck *runtimeassets.ImageCheck
+	var host *localHost
 	if driverName != "none" {
-		host, err := startLocalHost(ctx, cfg, driverName, runtimeassets.Controller{}, logger)
+		var err error
+		host, err = startLocalHost(ctx, cfg, driverName, runtimeassets.Controller{}, logger)
 		if err != nil {
 			return err
 		}
 		if err := host.useCA(ctx, ca); err != nil {
 			return err
 		}
-		clusterCfg.Local, imageCheck = host.node, host.images
+		clusterCfg.Local = host.node
 		clusterCfg.LocalName, _ = os.Hostname()
 	} else {
 		logger.Info("no local node (sandbox.driver resolved to none): agents run on edge nodes only")
@@ -313,11 +317,10 @@ func run() error {
 	defer imageMgr.Close()
 	{
 		baseSpec := specForAgent
-		baseRevision := cfg.Sandbox.Firecracker.BaseImage
 		specForAgent = func(a db.Agent) sandbox.Spec {
 			s := baseSpec(a)
 			if driverName == "firecracker" {
-				s.Image = baseRevision
+				s.Image = host.baseImagePath()
 			}
 			for k, v := range cliSvc.Env(context.Background(), a) {
 				s.Env[k] = v
@@ -655,7 +658,16 @@ func run() error {
 		logger.Info("listening", "addr", cfg.Listen, "public_url", cfg.PublicURL, "version", version.Version)
 		errc <- srv.ListenAndServe()
 	}()
-	go imageCheck.Run(ctx)
+	if err := upgrade.ServeStatus(ctx, cfg.DataDir, func() upgrade.RuntimeStatus {
+		return upgrade.RuntimeStatus{
+			Version:      version.Version,
+			ActiveTurns:  sessions.ActiveTurns(),
+			ActiveBuilds: imageMgr.ActiveBuilds(),
+		}
+	}); err != nil {
+		logger.Warn("local upgrade control socket unavailable", "err", err)
+	}
+	host.runBackground(ctx)
 
 	select {
 	case err := <-errc:

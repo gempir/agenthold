@@ -329,17 +329,18 @@ func (d *Driver) HasSnapshot(id sandbox.ID) bool {
 func (d *Driver) compatible(id sandbox.ID, m *manifest, s *snapshotInfo) error {
 	_, _, vcpus := resources(m)
 	mem := d.bootMemory(m)
+	host := d.hostIdentity()
 	switch {
 	case s.Format != snapshotFormat:
 		return fmt.Errorf("snapshot format %d", s.Format)
-	case s.Firecracker != d.host.firecracker:
+	case s.Firecracker != host.firecracker:
 		return errors.New("the Firecracker binary changed since the snapshot")
-	case s.Kernel != d.host.kernel:
+	case s.Kernel != host.kernel:
 		return errors.New("guest kernel changed since the snapshot")
-	case s.HostCPU != d.host.cpu:
+	case s.HostCPU != host.cpu:
 		return errors.New("host CPU model changed since the snapshot")
-	case s.HostKernel != d.host.hostKernel:
-		return fmt.Errorf("host kernel changed since the snapshot (%s, now %s)", s.HostKernel, d.host.hostKernel)
+	case s.HostKernel != host.hostKernel:
+		return fmt.Errorf("host kernel changed since the snapshot (%s, now %s)", s.HostKernel, host.hostKernel)
 	case s.Sandboxd != filepath.Base(d.initrd):
 		// The guest would keep running the old sandboxd, and a machine that
 		// only ever sleeps and wakes would never get a new one.
@@ -554,9 +555,10 @@ func (d *Driver) suspend(ctx context.Context, id sandbox.ID, m *manifest) (err e
 	if err = d.waitExit(context.WithoutCancel(ctx), m); err != nil {
 		return err
 	}
+	host := d.hostIdentity()
 	info := snapshotInfo{
-		Format: snapshotFormat, Created: time.Now().UTC(), Firecracker: d.host.firecracker, Kernel: d.host.kernel,
-		Sandboxd: filepath.Base(d.initrd), ResumeVersion: sandboxd.ResumeVersion, HostCPU: d.host.cpu, HostKernel: d.host.hostKernel,
+		Format: snapshotFormat, Created: time.Now().UTC(), Firecracker: host.firecracker, Kernel: host.kernel,
+		Sandboxd: filepath.Base(d.initrd), ResumeVersion: sandboxd.ResumeVersion, HostCPU: host.cpu, HostKernel: host.hostKernel,
 		BaseImagePath: m.BaseImagePath, Layers: d.activeLayers(m), VCPUs: vcpus, MemoryMiB: mem, Balloon: m.Balloon, BalloonMiB: balloon,
 	}
 	// From here a failure must not resume the VM (it is gone): the caller's

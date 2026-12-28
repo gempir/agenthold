@@ -104,3 +104,9 @@ func (*Driver) Clone(context.Context, sandbox.ID, sandbox.Spec) (sandbox.ID, err
 func (*Driver) BuildLayer(context.Context, BuildLayerOptions) (BuildLayerOutput, error) {
 	return BuildLayerOutput{}, ErrUnsupported
 }
+
+// BaseImagePath returns the current default base image path (unavailable off Linux).
+func (*Driver) BaseImagePath() string { return "" }
+
+// UpdateAssets is unavailable off Linux.
+func (*Driver) UpdateAssets(AssetUpdate) error { return ErrUnsupported }

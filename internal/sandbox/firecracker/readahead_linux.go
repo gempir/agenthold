@@ -172,7 +172,7 @@ func (d *Driver) readWake(ctx context.Context, w *wakeReads, start func()) {
 		return // resumes: it reads its memory instead
 	}
 	// In the order a wake needs them.
-	w.files = []string{d.initrd, d.cfg.KernelPath, m.BaseImagePath, filepath.Join(d.dir(w.id), "overlay.ext4"), filepath.Join(d.dir(w.id), "home.ext4")}
+	w.files = []string{d.initrd, d.kernelPath(), m.BaseImagePath, filepath.Join(d.dir(w.id), "overlay.ext4"), filepath.Join(d.dir(w.id), "home.ext4")}
 	for _, l := range d.activeLayers(m) {
 		w.files = append(w.files, l.Path)
 	}

@@ -1,0 +1,11 @@
+[Unit]
+Description=Check for and apply agenthold releases from GitHub Releases
+
+[Timer]
+OnBootSec=5m
+OnUnitInactiveSec=15m
+RandomizedDelaySec=2m
+Persistent=true
+
+[Install]
+WantedBy=timers.target

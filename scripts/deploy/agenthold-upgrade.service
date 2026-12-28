@@ -1,0 +1,12 @@
+[Unit]
+Description=agenthold unattended upgrade from GitHub Releases
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+ExecStart=/opt/agenthold/current/agenthold upgrade --config /etc/agenthold/agenthold.yaml --wait-idle 10m --defer-if-busy
+EnvironmentFile=-/etc/agenthold/upgrade.env
+Nice=10
+IOSchedulingClass=idle

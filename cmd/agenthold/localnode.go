@@ -35,13 +35,57 @@ import (
 type localHost struct {
 	node       *node.Local
 	driver     string
+	fc         *firecracker.Driver
 	cfg        *config.Config
 	log        *slog.Logger
 	images     *runtimeassets.ImageCheck
+	updater    *runtimeassets.AssetUpdater
 	cacheStore *nodecache.Store
 
 	mu sync.Mutex
 	ca *egress.CA
+}
+
+// baseImagePath returns the current default base image path (reflecting any live background update).
+func (h *localHost) baseImagePath() string {
+	if h != nil && h.fc != nil {
+		return h.fc.BaseImagePath()
+	}
+	if h != nil && h.cfg != nil {
+		return h.cfg.Sandbox.Firecracker.BaseImage
+	}
+	return ""
+}
+
+// runBackground starts background asset verification and deferred asset downloads, hot-swapping
+// newly verified assets into the live Firecracker driver without restarting the service.
+func (h *localHost) runBackground(ctx context.Context) {
+	if h == nil {
+		return
+	}
+	go h.images.Run(ctx)
+	if h.updater == nil || h.fc == nil {
+		return
+	}
+	go h.updater.Run(ctx, func(u runtimeassets.AssetUpdate) {
+		var upd firecracker.AssetUpdate
+		switch u.Kind {
+		case runtimeassets.KindKernel:
+			upd.KernelPath = u.Path
+		case runtimeassets.KindBase:
+			upd.BaseImagePath = u.Path
+		case runtimeassets.KindHarnesses:
+			upd.DefaultLayers = []firecracker.LayerFile{{Path: u.Path}}
+			upd.HasDefaultLayers = true
+		default:
+			return
+		}
+		if err := h.fc.UpdateAssets(upd); err != nil {
+			h.log.Error("activate background guest asset update", "kind", u.Kind, "key", u.Key, "path", u.Path, "err", err)
+			return
+		}
+		h.log.Info("activated updated guest asset without restart", "kind", u.Kind, "key", u.Key, "path", u.Path)
+	})
 }
 
 // startLocalHost prepares this host to run sandboxes with driverName
@@ -49,6 +93,7 @@ type localHost struct {
 // all-in-one server): a missing base image is fetched from it. Listeners stop when ctx ends.
 func startLocalHost(ctx context.Context, cfg *config.Config, driverName string, controller runtimeassets.Controller, logger *slog.Logger) (*localHost, error) {
 	var imageCheck *runtimeassets.ImageCheck
+	var assetUpdater *runtimeassets.AssetUpdater
 	if driverName == "firecracker" {
 		if err := firecracker.CheckHost(ctx); err != nil {
 			return nil, err
@@ -58,12 +103,17 @@ func startLocalHost(ctx context.Context, cfg *config.Config, driverName string, 
 			assetsURL = cfg.Sandbox.Firecracker.BaseURL
 		}
 		paths, err := runtimeassets.Prepare(ctx, cfg.DataDir, runtimeassets.Options{
-			AssetsURL: assetsURL, Controller: controller, Log: logger,
+			AssetsURL:         assetsURL,
+			Controller:        controller,
+			GitHubReleasesURL: cfg.Sandbox.Firecracker.GitHubReleasesURL,
+			AllowDeferred:     true,
+			Log:               logger,
 		})
 		if err != nil {
 			return nil, fmt.Errorf("runtime artifacts: %w", err)
 		}
 		imageCheck = paths.Check
+		assetUpdater = paths.Updater
 		if paths.Bundled {
 			cfg.Sandbox.Firecracker.Binary = paths.Firecracker
 			cfg.Sandbox.Firecracker.Jailer = paths.Jailer
@@ -105,7 +155,7 @@ func startLocalHost(ctx context.Context, cfg *config.Config, driverName string, 
 		ProxyPort: cfg.Egress.ProxyPort, DNSPort: cfg.Egress.DNSPort,
 		OpenPorts: openPorts,
 	}
-	h := &localHost{driver: driverName, cfg: cfg, log: logger, images: imageCheck, cacheStore: cacheStore}
+	h := &localHost{driver: driverName, cfg: cfg, log: logger, images: imageCheck, updater: assetUpdater, cacheStore: cacheStore}
 	driver, err := newDriver(ctx, cfg, driverName, fw, driverCallbacks{
 		checkImage: imageCheck.Err,
 		shutdown:   func(ctx context.Context, id sandbox.ID) error { return node.Client(h.node, string(id)).Shutdown(ctx) },
@@ -157,6 +207,7 @@ func startLocalHost(ctx context.Context, cfg *config.Config, driverName string, 
 	}
 	switch d := driver.(type) {
 	case *firecracker.Driver:
+		h.fc = d
 		h.node.SetLayerBuilder(h.firecrackerLayerBuilder(d, hub, tunnelPort))
 	default:
 		if driverName == "fake" {

@@ -245,6 +245,10 @@ type Secrets struct {
 // start check all use it.
 const MinMemoryMB = 1024
 
+// DefaultGitHubReleasesURL is the default GitHub Releases download base URL for
+// content-addressed guest assets.
+const DefaultGitHubReleasesURL = "https://github.com/gempir/agenthold/releases/download"
+
 // Sandbox configures agent sandboxes.
 type Sandbox struct {
 	// Driver selects the built-in local node: "auto" (default: firecracker
@@ -360,9 +364,15 @@ type Firecracker struct {
 	// node joined. AGENTHOLD_FIRECRACKER_ASSETS_URL overrides it.
 	AssetsURL string `yaml:"assets_url"`
 	// BaseURL is the former name of AssetsURL (a /dl/ root), used when AssetsURL is empty.
-	BaseURL   string `yaml:"base_url"`
-	OverlayGB int64  `yaml:"overlay_gb"`
-	HomeGB    int64  `yaml:"home_gb"`
+	BaseURL string `yaml:"base_url"`
+	// GitHubReleasesURL is the GitHub Releases download base URL used as a built-in fallback
+	// source for content-addressed guest assets (`asset-<kind>-<key>`) when they are not in
+	// data_dir, AssetsURL, or the joined controller. Default:
+	// https://github.com/gempir/agenthold/releases/download. Set to "off" or "none" to disable
+	// GitHub fallback (for air-gapped hosts). AGENTHOLD_FIRECRACKER_GITHUB_RELEASES_URL overrides it.
+	GitHubReleasesURL string `yaml:"github_releases_url"`
+	OverlayGB         int64  `yaml:"overlay_gb"`
+	HomeGB            int64  `yaml:"home_gb"`
 	// Snapshots: sleep keeps a machine's memory (a Firecracker snapshot next
 	// to its disks) and wake resumes its processes; false makes sleep a
 	// shutdown and wake a boot. Default: on, except on a host that is itself a
@@ -604,6 +614,7 @@ func applyEnv(cfg *Config) {
 			cfg.Sandbox.Cache.BudgetGB = int64Ptr(n)
 		}
 	}
+	set(&cfg.Sandbox.Firecracker.GitHubReleasesURL, "AGENTHOLD_FIRECRACKER_GITHUB_RELEASES_URL")
 	if cfg.DevProxy == "off" { // serve the embedded build even if the file sets a dev proxy
 		cfg.DevProxy = ""
 	}
@@ -694,6 +705,9 @@ func ApplyDefaults(cfg *Config) {
 	}
 	if fc.BaseImage == "" {
 		fc.BaseImage = filepath.Join(cfg.DataDir, "base", "base.ext4")
+	}
+	if fc.GitHubReleasesURL == "" {
+		fc.GitHubReleasesURL = DefaultGitHubReleasesURL
 	}
 	if fc.OverlayGB == 0 {
 		fc.OverlayGB = 8
@@ -877,6 +891,11 @@ func (c *Config) Validate() error {
 		if p, err := url.Parse(u); u != "" && (err != nil || p.Host == "" || p.User != nil || p.Fragment != "" || p.RawQuery != "" ||
 			(p.Scheme != "https" && p.Scheme != "http") || !strings.HasSuffix(p.Path, "/")) {
 			errs = append(errs, fmt.Errorf("sandbox.firecracker.%s: want the /dl/ root of an asset source, an absolute HTTP(S) URL without credentials ending in \"/\", got %q", name, u))
+		}
+	}
+	if u := strings.TrimSpace(c.Sandbox.Firecracker.GitHubReleasesURL); u != "" && !strings.EqualFold(u, "off") && !strings.EqualFold(u, "none") {
+		if p, err := url.Parse(u); err != nil || p.Host == "" || p.User != nil || p.Fragment != "" || p.RawQuery != "" || (p.Scheme != "https" && p.Scheme != "http") {
+			errs = append(errs, fmt.Errorf("sandbox.firecracker.github_releases_url: want an absolute HTTP(S) URL without credentials or \"off\", got %q", u))
 		}
 	}
 	seen := map[string]bool{}
